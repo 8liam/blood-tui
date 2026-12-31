@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The compiler is 140 MB to download and changes only with blood.lock.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('blood.lock') }}
+
+      # Compiled code. A changed source starts from the newest cache and compiles only what changed.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/blood
+          key: compiled-${{ runner.os }}-${{ hashFiles('blood.lock') }}-${{ hashFiles('**/*.blood') }}
+          restore-keys: compiled-${{ runner.os }}-${{ hashFiles('blood.lock') }}-
+
+      - name: Get the compiler
+        run: tools/toolchain.sh >> "$GITHUB_PATH"
+
+      - name: Check
+        run: blood check
+
+      - name: Lint
+        run: blood lint
+
+      - name: Test
+        run: blood test
+
+      - name: Take over a pseudo-terminal
+        run: python3 tools/pty_check.py

@@ -3,12 +3,12 @@
 
 usage: tools/parity.py upstream       read upstream's tests, exports, parts, examples and commands
        tools/parity.py write [--run]  write parity/*.md
-       tools/parity.py check [--run]  fail when parity/*.md or a claim in notes.tsv is out of date
+       tools/parity.py check [--run]  fail when parity/*.md or a claim in a notes file is out of date
 
 Without --run it uses the results of the last `blood test`, kept in .cache/tests.json.
 
 An upstream test counts as done only when a Blood test with the same title, in the file of the same
-name, passed. Everything else is matched by name, or by a line in parity/notes.tsv:
+name, passed. Everything else is matched by name, or by a line in parity/*notes.tsv:
 
     kind <tab> key <tab> status <tab> where <tab> reason
 
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 UPSTREAM = ROOT / ".upstream"
 PACKAGE = UPSTREAM / "packages" / "tui"
 LISTS = ROOT / "parity" / "upstream"
-NOTES = ROOT / "parity" / "notes.tsv"
+NOTES = ROOT / "parity"
 RESULTS = ROOT / ".cache" / "tests.json"
 STATUSES = ("done", "partial", "missing", "na")
 WORDS = {"done": "done", "partial": "partial", "missing": "missing", "na": "not applicable"}
@@ -165,7 +165,9 @@ def blood_symbols() -> dict[str, set[str]]:
 
 def notes() -> dict[tuple[str, str], tuple[str, str, str]]:
     found = {}
-    for number, line in enumerate(NOTES.read_text().splitlines(), 1):
+    lines = [(f"parity/{path.name}:{number}", line) for path in sorted(NOTES.glob("*notes.tsv"))
+             for number, line in enumerate(path.read_text().splitlines(), 1)]
+    for at, line in lines:
         if not line or line.startswith("#"):
             continue
         fields = line.split("\t")
@@ -175,9 +177,9 @@ def notes() -> dict[tuple[str, str], tuple[str, str, str]]:
         rest += [""] * (3 - len(rest))
         status, where, reason = rest[:3]
         if kind not in KINDS or status not in STATUSES:
-            sys.exit(f"parity/notes.tsv:{number}: unknown kind or status")
+            sys.exit(f"{at}: unknown kind or status")
         if status in ("na", "partial") and not reason:
-            sys.exit(f"parity/notes.tsv:{number}: `{status}` needs a reason")
+            sys.exit(f"{at}: `{status}` needs a reason")
         found[kind, key] = (status, where, reason)
     return found
 
@@ -261,7 +263,7 @@ def render() -> tuple[dict[str, str], dict[str, Counter[str]]]:
         pages[f"{kind}s.md"] = "\n".join(lines) + "\n"
     unused = set(matcher.notes) - matcher.used
     if unused:
-        sys.exit(f"parity/notes.tsv names what upstream doesn't have: {sorted(unused)[:5]}")
+        sys.exit(f"parity/*notes.tsv names what upstream doesn't have: {sorted(unused)[:5]}")
     pages["README.md"] = summary(totals)
     return pages, totals
 
@@ -270,7 +272,7 @@ def summary(totals: dict[str, Counter[str]]) -> str:
     lines = ["# Parity with upstream", "",
              "Against `vercel-labs/tui` 0.5.3 at `908ff8e08622523a56d7da4afe9beafde61723d7`.",
              "Written by `tools/parity.py` from upstream's sources and this repository's test results.",
-             "Don't edit it: `parity/notes.tsv` holds what the script can't match by name.", "",
+             "Don't edit it: the `notes.tsv` files hold what the script can't match by name.", "",
              "| | Upstream has | Done | Partial | Missing | Not applicable |", "|---|---:|---:|---:|---:|---:|"]
     for kind, title in KINDS.items():
         count = totals[kind]

@@ -5,5 +5,6 @@
 # Build output and caches
 .blood/
 .cache/
+.tools/
 build/
 __pycache__/

@@ -295,10 +295,10 @@ Written by `tools/parity.py`. Don't edit it.
 | custom-body-pointer: a body that draws its own items keeps the precise hit areas | missing |  |  |
 | custom-body-pointer: a text-only Table body ignores clicks on its header, even when scrolled | missing |  |  |
 | custom-body-pointer: an Item-drawing Table body also ignores clicks on its header | missing |  |  |
-| deadlines: a held lone Esc is delivered as Escape when its deadline passes | missing |  |  |
-| deadlines: a held ESC [ never eats the next read's text | missing |  |  |
-| deadlines: an unfinished prefix is discarded at its deadline, and input after it is normal | missing |  |  |
-| deadlines: the deadlines are configurable for tests | missing |  |  |
+| deadlines: a held lone Esc is delivered as Escape when its deadline passes | done | `btui/tests/deadlines_tests.blood` |  |
+| deadlines: a held ESC [ never eats the next read's text | done | `btui/tests/deadlines_tests.blood` |  |
+| deadlines: an unfinished prefix is discarded at its deadline, and input after it is normal | done | `btui/tests/deadlines_tests.blood` |  |
+| deadlines: the deadlines are configurable for tests | done | `btui/tests/deadlines_tests.blood` |  |
 | deadlines: a split mouse report arrives as one wheel key through the app | missing |  |  |
 | dialog-keys: a dialog sees every key before its parts, and leaves unhandled keys to them | missing |  |  |
 | dialog-keys: Escape closes a dialog its keys left alone, and not one they handled | missing |  |  |
@@ -721,7 +721,7 @@ Written by `tools/parity.py`. Don't edit it.
 | parts: unnamed components of one kind probe their id once each per frame | missing |  |  |
 | parts: an explicit suffix keeps its place among unnamed components | missing |  |  |
 | parts: CommitDetails names a settled change, with no way to cancel it | missing |  |  |
-| plain: plainOutput asks for plain output off a terminal and on a dumb one | missing |  |  |
+| plain: plainOutput asks for plain output off a terminal and on a dumb one | done | `btui/tests/plain_tests.blood` |  |
 | plain: plain output follows the stream the app draws on, not stdout | missing |  |  |
 | plain: a stream that is a terminal still gets escapes off a non-tty stdout | missing |  |  |
 | plain: a prompt's plain lines go to the stream it's given | missing |  |  |
@@ -1010,32 +1010,32 @@ Written by `tools/parity.py`. Don't edit it.
 | tabs: a click past the tabs that fit does not open an undrawn tab | missing |  |  |
 | tabs: an agent opens a tab | missing |  |  |
 | terminal: an app draws on the stream it's given, such as stderr | missing |  |  |
-| terminal: a lone Esc reaches the app when its deadline passes | missing |  |  |
-| terminal: a read that completes the sequence cancels the lone Esc deadline | missing |  |  |
+| terminal: a lone Esc reaches the app when its deadline passes | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: a read that completes the sequence cancels the lone Esc deadline | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: an app's cursor shape goes back when it stops | missing |  |  |
 | terminal: a terminal focus report reaches the app's onFocusChange | missing |  |  |
-| terminal: an escapeDelay of zero delivers a lone Esc without a timer | missing |  |  |
+| terminal: an escapeDelay of zero delivers a lone Esc without a timer | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: keyDelays reaches the reader runApp makes | missing |  |  |
 | terminal: done settles when the app stops, so cleanup runs after the terminal is back | missing |  |  |
 | terminal: an app that awaits done handles an unhandled Ctrl+C | missing |  |  |
-| terminal: giving back a stream with the mouse and key events puts every mode back | missing |  |  |
-| terminal: the mouse follows motion by default, or reports clicks and the wheel only | missing |  |  |
-| terminal: the mouse off keeps alternate scroll on, and gives it back | missing |  |  |
+| terminal: giving back a stream with the mouse and key events puts every mode back | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: the mouse follows motion by default, or reports clicks and the wheel only | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: the mouse off keeps alternate scroll on, and gives it back | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a mouse app asks for focus reports, so a blur ends a capture | missing |  |  |
-| terminal: focus reports follow the mouse and key events | missing |  |  |
-| terminal: focus reports follow a mouse capture changed while the app runs | missing |  |  |
-| terminal: either capture mode turns alternate scroll off, and gives it back | missing |  |  |
-| terminal: alternate scroll is given back on suspend and taken again on resume | missing |  |  |
-| terminal: a clicks-only mouse is given back on suspend and taken again on resume | missing |  |  |
-| terminal: mouse capture can change while the app runs, and suspend keeps the change | missing |  |  |
+| terminal: focus reports follow the mouse and key events | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: focus reports follow a mouse capture changed while the app runs | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: either capture mode turns alternate scroll off, and gives it back | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: alternate scroll is given back on suspend and taken again on resume | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: a clicks-only mouse is given back on suspend and taken again on resume | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: mouse capture can change while the app runs, and suspend keeps the change | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a view can switch mouse capture while the app runs | missing |  |  |
-| terminal: a read's keys arrive together when the terminal gives them, and one at a time otherwise | missing |  |  |
-| terminal: a suspended app puts the stream back, and takes it again on resume | missing |  |  |
+| terminal: a read's keys arrive together when the terminal gives them, and one at a time otherwise | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: a suspended app puts the stream back, and takes it again on resume | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: the terminal's pixel-size answers reach the frame and never the keys | missing |  |  |
 | terminal: a terminal that doesn't answer leaves the pixel size unknown | missing |  |  |
-| terminal: a suspend whose stop is ignored takes the terminal back | missing |  |  |
-| terminal: a SIGCONT after a restore does not take the terminal back | missing |  |  |
-| terminal: a restore during an ignored suspend does not restart the app | missing |  |  |
+| terminal: a suspend whose stop is ignored takes the terminal back | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: a SIGCONT after a restore does not take the terminal back | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: a restore during an ignored suspend does not restart the app | done | `btui/tests/terminal_tests.blood` |  |
 | test-app: a test app clicks what it finds on the screen, and turns the wheel | missing |  |  |
 | test-app: a test app with mouse motion off still clicks and scrolls | missing |  |  |
 | test-app: a view can turn the mouse off for its parts | missing |  |  |
