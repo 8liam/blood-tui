@@ -1,0 +1,335 @@
+// Ported from vercel-labs/tui packages/tui/test/focus.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy, Eq)
+priv enum FocusKind {
+    Input
+    /// Draws whether it has the focus, and puts the cursor on it while it does.
+    Marker
+    /// Takes Tab for itself.
+    Tabber
+}
+
+priv struct FocusField {
+    id: str
+    kind: FocusKind = .Input
+    tab_index: Option<i64> = .None
+    auto_focus: bool = false
+    disabled: bool = false
+}
+
+/// A dialog under the fields, with one field of its own.
+priv struct FocusDialog {
+    id: str
+    open: bool = false
+    inside: FocusField
+}
+
+priv struct FocusApp {
+    /// One a row, from the top.
+    fields: Vec<FocusField>
+    dialogs: Vec<FocusDialog> = []
+    /// What each field heard of the focus, as `focus id reason`.
+    events: Vec<str> = []
+    tabs: i64 = 0
+}
+
+/// Draws a field, and says whether it took Tab.
+priv fn draw_focus_field(mut f: Frame, rect: Rect, field: FocusField) -> bool {
+    if field.kind is .Input {
+        let _ = input(mut f, rect, id: field.id, tab_index: field.tab_index, auto_focus: field.auto_focus, disabled: field.disabled)
+        return false
+    }
+    let root = f.open_root("marker", id: field.id, disabled: field.disabled)
+    let tabber = field.kind is .Tabber
+    let part = f.open_part(root, rect, name: "view", focusable: true, keys: tabber, accepts_tab: tabber)
+    let took = part.hears is .Keys && f.event_key().name is .Tab
+    if took { f.take_event() }
+    if !tabber {
+        f.text_in(rect, rect.x, rect.y, if part.focused { "focused" } else { "idle" })
+        if part.focused { f.cursor = .Some(Cursor { x: rect.x, y: rect.y }) }
+    }
+    part.close(mut f)
+    took
+}
+
+priv fn draw_focus_dialog(mut f: Frame, rect: Rect, dialog: FocusDialog) {
+    let _ = Dialog.root(mut f, id: dialog.id, open: .Some(dialog.open)) { mut f, box =>
+        box.content(mut f, rect) { mut f, part =>
+            let _ = draw_focus_field(mut f, part.rect, dialog.inside)
+        }
+    }
+}
+
+priv fn note_focus(mut events: Vec<str>, what: view str, told: Option<FocusDetails>) {
+    if told is .Some(details) { events.push("$what ${details.id} ${details.reason}") }
+}
+
+priv fn focus_view(mut app: FocusApp, mut f: Frame) {
+    let row: i64 = 0
+    for field in app.fields {
+        if draw_focus_field(mut f, Rect { y: row, rows: 1, ..f.rect }, field) { app.tabs += 1 }
+        row += 1
+    }
+    let below = Rect { y: row, rows: f.rect.rows - row, ..f.rect }
+    for dialog in app.dialogs { draw_focus_dialog(mut f, below, dialog) }
+    for field in app.fields {
+        note_focus(mut app.events, "blur", f.focus_lost(field.id))
+    }
+    for field in app.fields {
+        note_focus(mut app.events, "focus", f.focus_gained(field.id))
+    }
+}
+
+priv fn focus_app(move state: FocusApp, rows: i64 = 8) -> TestApp<FocusApp> {
+    test_app(state, focus_view, columns: 30, rows: rows, mouse: .Motion)
+}
+
+priv fn focus_inputs(ids: Vec<str>) -> Vec<FocusField> { [ FocusField { id: id.clone() } for id in ids ] }
+
+priv fn open_dialog(mut app: TestApp<FocusApp>, index: u64, open: bool) {
+    app.update { mut state => state.dialogs[index].open = open }
+}
+
+test "an app focuses a root by id, reads the focused part, and hears each change once" {
+    let app = focus_app(FocusApp { fields: focus_inputs(["first", "second"]) })
+    assert app.focused() == "first/field"
+    assert app.state().events == ["focus first auto"]
+    assert app.focus("second")
+    assert app.focused() == "second/field"
+    let heard = ["focus first auto", "blur first programmatic", "focus second programmatic"]
+    assert app.state().events == heard
+    // Focusing the same part again is not a change.
+    assert app.focus("second")
+    assert app.state().events == heard
+    assert !app.focus("missing")
+    app.close()
+}
+
+test "Tab and Shift+Tab follow tabIndex, then draw order, and skip disabled parts" {
+    let app = focus_app(FocusApp { fields: [
+        FocusField { id: "plain" },
+        FocusField { id: "late", tab_index: .Some(2) },
+        FocusField { id: "early", tab_index: .Some(1) },
+        FocusField { id: "off", disabled: true },
+    ] })
+    // The first part drawn takes the focus when nothing asks for it.
+    assert app.focused() == "plain/field"
+    // Parts with an index come first, lowest first; the rest follow in draw order.
+    for step in [("tab", "early/field"), ("tab", "late/field"), ("tab", "plain/field"), ("shift+tab", "late/field")] {
+        app.press(step.0)
+        assert app.focused() == step.1
+    }
+    app.close()
+}
+
+test "a negative tabIndex stays out of Tab order but focus still reaches it" {
+    let app = focus_app(FocusApp { fields: [FocusField { id: "first" }, FocusField { id: "out", tab_index: .Some(-1) }, FocusField { id: "last" }] })
+    app.press("tab")
+    assert app.focused() == "last/field"
+    app.press("tab")
+    assert app.focused() == "first/field"
+    assert app.focus("out")
+    assert app.focused() == "out/field"
+    app.close()
+}
+
+test "a dialog saves the focus behind it and restores it when it closes" {
+    let dialog = FocusDialog { id: "dialog", inside: FocusField { id: "prompt" } }
+    // A second field behind it, so going back isn't only going to the first one.
+    let app = focus_app(FocusApp { fields: focus_inputs(["title", "editor"]), dialogs: [dialog] })
+    assert app.focus("editor")
+    open_dialog(mut app, 0, true)
+    assert app.focused() == "prompt/field"
+    open_dialog(mut app, 0, false)
+    assert app.focused() == "editor/field"
+    app.close()
+}
+
+test "closing a dialog whose saved part is gone focuses the first eligible part" {
+    let dialog = FocusDialog { id: "dialog", inside: FocusField { id: "prompt" } }
+    // The eager field comes after the editor, so the fallback must not prefer it.
+    let fields: Vec<FocusField> = [FocusField { id: "temp" }, FocusField { id: "editor" }, FocusField { id: "eager", auto_focus: true }]
+    let app = focus_app(FocusApp { fields, dialogs: [dialog] })
+    app.focus("temp")
+    assert app.focused() == "temp/field"
+    open_dialog(mut app, 0, true)
+    app.update { mut state =>
+        state.fields = [FocusField { id: "editor" }, FocusField { id: "eager", auto_focus: true }]
+        state.dialogs[0].open = false
+    }
+    assert app.focused() == "editor/field"
+    app.close()
+}
+
+test "nested dialogs restore the focus in order" {
+    let outer = FocusDialog { id: "outer", inside: FocusField { id: "outside-input" } }
+    let inner = FocusDialog { id: "inner", inside: FocusField { id: "inside-input" } }
+    let app = focus_app(FocusApp { fields: focus_inputs(["editor"]), dialogs: [outer, inner] })
+    open_dialog(mut app, 0, true)
+    assert app.focused() == "outside-input/field"
+    open_dialog(mut app, 1, true)
+    assert app.focused() == "inside-input/field"
+    open_dialog(mut app, 1, false)
+    assert app.focused() == "outside-input/field"
+    open_dialog(mut app, 0, false)
+    assert app.focused() == "editor/field"
+    app.close()
+}
+
+test "a part that accepts Tab gets it; Tab still moves the focus everywhere else" {
+    let app = focus_app(FocusApp { fields: [FocusField { id: "tabber", kind: .Tabber }, FocusField { id: "input" }] })
+    assert app.focused() == "tabber/view"
+    app.press("tab")
+    assert app.state().tabs == 1
+    assert app.focused() == "tabber/view"
+    app.focus("input")
+    assert app.focused() == "input/field"
+    app.press("tab")
+    assert app.focused() == "tabber/view"
+    assert app.state().tabs == 1
+    app.close()
+}
+
+test "autoFocus takes the focus, and callbacks do not fire on every frame" {
+    let app = focus_app(FocusApp { fields: [FocusField { id: "plain" }, FocusField { id: "chosen", auto_focus: true }] })
+    assert app.focused() == "chosen/field"
+    assert app.state().events == ["focus chosen auto"]
+    app.type_text("abc")
+    app.press("left")
+    app.redraw()
+    app.settle()
+    app.advance(16.0)
+    assert app.state().events == ["focus chosen auto"]
+    app.close()
+}
+
+test "opening and closing a dialog redraws the part that gains and loses the focus" {
+    let dialog = FocusDialog { id: "dialog", inside: FocusField { id: "inside", kind: .Marker } }
+    let app = focus_app(FocusApp { fields: [FocusField { id: "behind", kind: .Marker }], dialogs: [dialog] }, 5)
+    assert app.focused() == "behind/view"
+    assert app.find("focused") == .Some(Point { x: 0, y: 0 })
+    assert app.frame().cursor == .Some(Cursor { x: 0, y: 0 })
+    open_dialog(mut app, 0, true)
+    assert app.focused() == "inside/view"
+    // The part behind is drawn again as unfocused, and the new part as focused, in this frame.
+    assert app.find("idle") == .Some(Point { x: 0, y: 0 })
+    assert app.find("focused") == .Some(Point { x: 1, y: 2 })
+    assert app.frame().cursor == .Some(Cursor { x: 1, y: 2 })
+    open_dialog(mut app, 0, false)
+    assert app.focused() == "behind/view"
+    assert app.find("focused") == .Some(Point { x: 0, y: 0 })
+    assert app.frame().cursor == .Some(Cursor { x: 0, y: 0 })
+    assert app.find("idle") is .None
+    app.close()
+}
+
+test "disabling the last eligible part clears the focus and calls onBlur" {
+    let app = focus_app(FocusApp { fields: [FocusField { id: "only", kind: .Marker }] }, 1)
+    assert app.focused() == "only/view"
+    assert app.state().events == ["focus only auto"]
+    app.update { mut state => state.fields[0].disabled = true }
+    assert app.focused() == ""
+    assert app.state().events == ["focus only auto", "blur only removed"]
+    assert app.screen() == ["idle"]
+    app.close()
+}
+
+test "a click reports the click reason to both focus callbacks" {
+    let app = focus_app(FocusApp { fields: [FocusField { id: "first", kind: .Marker }, FocusField { id: "second", kind: .Marker }] })
+    assert app.focused() == "first/view"
+    app.click(0, 1)
+    assert app.focused() == "second/view"
+    assert app.state().events == ["focus first auto", "blur first click", "focus second click"]
+    app.close()
+}
+
+// Layers of their own
+
+/// Fields, and under them a layer that isn't a dialog.
+priv struct LayerApp {
+    fields: Vec<str>
+    /// The fields drawn in the layer, one a row.
+    inside: Vec<str> = []
+    rect: Rect = Rect { y: 2, columns: 20, rows: 3 }
+    open: bool = false
+    modal: bool = true
+    initial_focus: str = ""
+    final_focus: str = ""
+    /// The cells of what opened it.
+    trigger: Option<Rect> = .None
+    dismissed: i64 = 0
+    typed: Vec<str> = []
+}
+
+priv fn layer_view(mut app: LayerApp, mut f: Frame) {
+    for y in 0..app.fields.len() {
+        let events = input(mut f, Rect { y: y.to_i64(), rows: 1, ..f.rect }, id: app.fields[y])
+        if events.changed is .Some(change) { app.typed.push(change.value.clone()) }
+    }
+    let root = f.open_root("layer", RootProps {})
+    if !app.open { return }
+    let layer = LayerOptions {
+        modal: app.modal
+        initial_focus: app.initial_focus
+        final_focus: app.final_focus
+        also: app.trigger
+        outside_press: !app.modal
+    }
+    let part = f.open_part(root, app.rect, name: "content", layer: .Some(layer))
+    if part.hears is .OutsidePress {
+        app.dismissed += 1
+        app.open = false
+        f.take_event()
+    }
+    for y in 0..app.inside.len() { let _ = input(mut f, Rect { y: app.rect.y + y.to_i64(), rows: 1, ..app.rect }, id: app.inside[y]) }
+    part.close(mut f)
+}
+
+priv fn layer_app(move state: LayerApp) -> TestApp<LayerApp> {
+    test_app(state, layer_view, columns: 20, rows: 5, mouse: .Motion)
+}
+
+test "a layer's initialFocus takes the focus when it opens, and finalFocus when it closes" {
+    let app = layer_app(LayerApp { fields: ["editor", "other"], inside: ["first", "second"], initial_focus: "second", final_focus: "editor" })
+    assert app.focused() == "editor/field"
+    // The focus behind the layer is on another part, so a restore would show the difference.
+    app.focus("other")
+    app.update { mut state => state.open = true }
+    assert app.focused() == "second/field"
+    app.update { mut state => state.open = false }
+    assert app.focused() == "editor/field"
+    app.close()
+}
+
+test "a non-modal layer leaves the keys behind it working and hears a press outside it" {
+    let app = layer_app(LayerApp {
+        fields: ["field"]
+        rect: Rect { x: 5, y: 2, columns: 4, rows: 1 }
+        open: true
+        modal: false
+        trigger: .Some(Rect { columns: 3, rows: 1 })
+    })
+    app.type_text("a")
+    // A non-modal layer keeps no keys from the part behind it.
+    assert app.state().typed == ["a"]
+    // A press on the trigger is not outside the layer, and one inside it isn't either.
+    app.click(1, 0)
+    assert app.state().dismissed == 0
+    app.click(6, 2)
+    assert app.state().dismissed == 0
+    app.click(15, 3)
+    assert app.state().dismissed == 1
+    assert !app.state().open
+    app.close()
+}
+
+test "a non-modal layer that moves the focus gives it back when it closes" {
+    let app = layer_app(LayerApp { fields: ["editor", "second"], modal: false, initial_focus: "second" })
+    assert app.focused() == "editor/field"
+    app.update { mut state => state.open = true }
+    assert app.focused() == "second/field"
+    app.update { mut state => state.open = false }
+    assert app.focused() == "editor/field"
+    app.close()
+}

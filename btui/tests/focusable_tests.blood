@@ -1,0 +1,214 @@
+// Ported from vercel-labs/tui packages/tui/test/focusable.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A view that asks for the focus and can't take it, beside a button that can.
+priv struct BesideButton {
+    as_list: bool = false
+    lines: Vec<str> = numbered_lines(20, 0)
+    items: Vec<ListboxItem> = numbered_items(12, "item", "Item")
+    offsets: Vec<i64> = []
+    highlighted: Vec<str> = []
+    keys: Vec<str> = []
+}
+
+priv fn beside_button_view(mut app: BesideButton, mut f: Frame) {
+    let (left, right) = columns2(f.rect, 10, -1)
+    if app.as_list {
+        let events = listbox(mut f, left, id: "items", items: app.items, auto_focus: true, focusable: false)
+        if events.highlighted is .Some(change) { app.highlighted.push(change.value.clone()) }
+    } else {
+        let events = scroll_area(mut f, left, id: "log", lines: app.lines, auto_focus: true, focusable: false)
+        if events.offset_changed is .Some(change) { app.offsets.push(change.value) }
+    }
+    let _ = button(mut f, Rect { rows: 1, ..right }, id: "save", auto_focus: true)
+}
+
+priv fn beside_button_keys(key: Key, mut app: BesideButton, mut _: Frame) -> bool {
+    app.keys.push(key.name.text().to_owned())
+    true
+}
+
+priv fn beside_button_app(move state: BesideButton) -> TestApp<BesideButton> {
+    test_app(state, beside_button_view, columns: 20, rows: 4, mouse: .Motion, keys: .Some(beside_button_keys))
+}
+
+test "a scroll area that isn't focusable scrolls with the wheel and takes no focus or keys" {
+    let app = beside_button_app(BesideButton {})
+    // `auto_focus` is ignored when it can't focus.
+    assert app.focused() == "save/content"
+    assert !app.focus("log")
+    app.wheel(2, 2, true)
+    // The wheel still scrolls it.
+    assert app.state().offsets == [3]
+    assert app.focused() == "save/content"
+    app.press("down")
+    assert app.state().keys == ["down"]
+    assert app.state().offsets == [3]
+    app.click(2, 2)
+    assert app.focused() == "save/content"
+    app.close()
+}
+
+test "a listbox that isn't focusable scrolls its view with the wheel and leaves the highlight" {
+    let app = beside_button_app(BesideButton { as_list: true })
+    assert app.focused() == "save/content"
+    assert app.screen()[1] == " Item 1"
+    app.wheel(2, 2, true)
+    // The wheel moved the rows.
+    assert app.screen()[1] == " Item 4"
+    assert app.state().highlighted.is_empty()
+    app.press("down")
+    assert app.state().keys == ["down"]
+    assert app.state().highlighted.is_empty()
+    app.close()
+}
+
+/// A scroll area, or a list, in one that can take the focus when `around` draws it.
+priv struct FocusableLog {
+    lines: Vec<str> = numbered_lines(20, 0)
+    items: Vec<ListboxItem> = numbered_items(12, "item", "Item")
+    disabled: bool = false
+    focusable: bool = true
+    /// Whether the app holds the offset at 0 and cancels every change.
+    refuses: bool = false
+    around: bool = false
+    as_list: bool = false
+    offsets: Vec<i64> = []
+    highlighted: Vec<str> = []
+    outer: Vec<i64> = []
+}
+
+priv fn log_or_list(mut app: FocusableLog, mut f: Frame, rect: Rect) {
+    if app.as_list {
+        let events = listbox(mut f, rect, id: "list", items: app.items, focusable: app.focusable)
+        if events.highlighted is .Some(change) { app.highlighted.push(change.value.clone()) }
+        return
+    }
+    let offset: Option<i64> = if app.refuses { .Some(0) } else { .None }
+    let events = scroll_area(mut f, rect, id: "log", lines: app.lines, offset: offset, disabled: app.disabled, focusable: app.focusable)
+    if events.offset_changed is .Some(change) {
+        app.offsets.push(change.value)
+        if app.refuses { change.cancel(mut f) }
+    }
+}
+
+priv fn focusable_log_view(mut app: FocusableLog, mut f: Frame) {
+    let rect = f.rect
+    if !app.around {
+        log_or_list(mut app, mut f, rect)
+        return
+    }
+    let lines = app.lines.clone()
+    let events = ScrollArea.root(mut f, id: "outer", lines: lines) { mut f, area =>
+        area.viewport_with(mut f, rect) { mut f, part => log_or_list(mut app, mut f, part.rect) }
+    }
+    if events.offset_changed is .Some(change) { app.outer.push(change.value) }
+}
+
+priv fn focusable_log_app(move state: FocusableLog, wheel_as_arrows: bool = false) -> TestApp<FocusableLog> {
+    test_app(state, focusable_log_view, columns: 10, rows: 3, mouse: .Motion, wheel_as_arrows: wheel_as_arrows)
+}
+
+priv fn check_wheel(move state: FocusableLog, focused: view str, offsets: Vec<i64>) {
+    let app = focusable_log_app(state)
+    app.wheel(1, 1, true)
+    assert app.focused() == focused
+    assert app.state().offsets == offsets
+    app.close()
+}
+
+test "disabled stops the wheel; not focusable does not" {
+    check_wheel(FocusableLog {}, "log/viewport", [3])
+    check_wheel(FocusableLog { focusable: false }, "", [3])
+    check_wheel(FocusableLog { disabled: true }, "", [])
+    check_wheel(FocusableLog { disabled: true, focusable: false }, "", [])
+}
+
+priv struct ReachApp {
+    items: Vec<ListboxItem> = numbered_items(12, "item", "Item")
+    tab_index: Option<i64> = .None
+    focusable: bool = true
+}
+
+priv fn reach_view(mut app: ReachApp, mut f: Frame) {
+    let rect = f.rect
+    let _ = listbox(mut f, rect, id: "items", items: app.items, tab_index: app.tab_index, focusable: app.focusable)
+}
+
+priv fn check_reach(move state: ReachApp, focused: view str, reached: bool) {
+    let app = test_app(state, reach_view, columns: 12, rows: 4)
+    assert app.focused() == focused
+    assert app.focus("items") == reached
+    app.close()
+}
+
+test "a negative tabIndex still reaches the focus; focusable false never does" {
+    check_reach(ReachApp {}, "items/content", true)
+    check_reach(ReachApp { tab_index: .Some(-1) }, "items/content", true)
+    check_reach(ReachApp { focusable: false }, "", false)
+}
+
+/// Two rows that hear clicks and the wheel, in a part that can be disabled.
+priv struct BlockedRows {
+    disabled: bool
+    heard: Vec<str> = []
+}
+
+priv fn blocked_rows_view(mut app: BlockedRows, mut f: Frame) {
+    let root = f.open_root("rows", RootProps {})
+    let content = f.open_part(root, f.rect, name: "content", focusable: true, disabled: app.disabled)
+    for y in 0..f.rect.rows {
+        let row = f.open_part(root, Rect { y, rows: 1, ..f.rect }, name: "item", press: true, wheel: true)
+        if row.hears is .Press | .Wheel {
+            app.heard.push(if row.hears is .Press { "press $y" } else { "wheel $y" })
+            f.take_event()
+        }
+        row.close(mut f)
+    }
+    content.close(mut f)
+}
+
+test "a disabled focusable part blocks clicks and wheel on its items" {
+    let app = test_app(BlockedRows { disabled: true }, blocked_rows_view, columns: 10, rows: 2, mouse: .Motion)
+    app.click(1, 0)
+    app.wheel(1, 0, true)
+    assert app.state().heard.is_empty()
+    // The same rows hear both once the part isn't disabled.
+    app.update { mut state => state.disabled = false }
+    app.click(1, 0)
+    app.wheel(1, 1, true)
+    assert app.state().heard == ["press 0", "wheel 1"]
+    app.close()
+}
+
+// The wheel as arrows
+
+test "a non-focusable scrollable still scrolls itself when the wheel is arrows" {
+    let app = focusable_log_app(FocusableLog { focusable: false }, true)
+    app.wheel(1, 1, true)
+    assert app.state().offsets == [1]
+    app.close()
+}
+
+test "a wheel as arrows goes to the non-focusable view under the pointer, not the one around it" {
+    let app = focusable_log_app(FocusableLog { focusable: false, around: true }, true)
+    app.wheel(1, 1, true)
+    assert app.state().offsets == [1]
+    assert app.state().outer.is_empty()
+    app.close()
+}
+
+test "a wheel as arrows navigates a non-focusable listbox inside a scroll area" {
+    let app = focusable_log_app(FocusableLog { focusable: false, around: true, as_list: true }, true)
+    app.wheel(1, 1, true)
+    assert app.state().highlighted == ["item-1"]
+    assert app.state().outer.is_empty()
+    app.close()
+}
+
+test "a canceled wheel-as-arrows change is reported once" {
+    let app = focusable_log_app(FocusableLog { refuses: true }, true)
+    app.wheel(1, 1, true)
+    assert app.state().offsets == [1]
+    app.close()
+}
