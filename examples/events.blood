@@ -176,10 +176,7 @@ priv fn add(mut app: App, kind: Kind, what: str, bytes: str) {
         }
     }
     app.log.push(Entry { kind, what: what.clone(), bytes: bytes.clone() })
-    if count >= MOST_ENTRIES {
-        // It just grew past one, so there's a first to drop.
-        let _ = try app.log.remove(0)
-    }
+    if count >= MOST_ENTRIES { app.log.drop_front(1) }
 }
 
 /// Every key is an event. True when it was one, and not an answer from the terminal.
