@@ -1,3 +1,4 @@
+// Ported from vercel-labs/tui packages/tui/test/range.test.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
 priv struct RangeHarness {

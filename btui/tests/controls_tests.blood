@@ -1,3 +1,4 @@
+// Ported from vercel-labs/tui packages/tui/test/controls.test.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
 priv fn fruit_items() -> Vec<ListboxItem> {

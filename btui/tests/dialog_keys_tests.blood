@@ -1,3 +1,4 @@
+// Ported from vercel-labs/tui packages/tui/test/dialog-keys.test.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
 /// A dialog, the keys it heard first, and what its app answered.

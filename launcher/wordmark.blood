@@ -1,3 +1,4 @@
+// After vercel-labs/tui packages/tui/src/cli/launcher.ts (Apache-2.0), with this project's name.
 namespace launcher
 
 /// The project's name in pixels, one character a pixel, two pixels to a cell, one above the other.

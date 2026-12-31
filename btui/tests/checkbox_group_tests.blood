@@ -1,3 +1,4 @@
+// Ported from vercel-labs/tui packages/tui/test/checkbox-group.test.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
 /// An app with one checkbox group, and what it heard.

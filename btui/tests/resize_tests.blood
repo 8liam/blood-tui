@@ -1,3 +1,4 @@
+// Ported from vercel-labs/tui packages/tui/test/resize.test.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
 const RESIZE_SCREEN: Rect = Rect { columns: 40, rows: 20 }

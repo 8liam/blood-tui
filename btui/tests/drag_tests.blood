@@ -1,3 +1,4 @@
+// Ported from vercel-labs/tui packages/tui/test/drag.test.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
 /// What the first drag's owner does when it starts.
