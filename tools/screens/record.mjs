@@ -16,6 +16,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const upstream = join(root, ".upstream")
 const APP = pathToFileURL(join(upstream, "packages/tui/src/app/app.ts")).href
 const REAL = `${APP}?real`
+const INDEX = pathToFileURL(join(upstream, "packages/tui/src/index.ts")).href
+// What an example that takes the terminal itself gets from live_terminal.mjs instead.
+const LIVE = new Map(
+  Object.entries({ "terminal/terminal.ts": "bindTerminal", "cells/renderer.ts": "createRenderer", "cells/style.ts": "createStyles" })
+    .map(([file, name]) => [pathToFileURL(join(upstream, "packages/tui/src", file)).href, name]),
+)
 
 const [first, ...others] = process.argv.slice(2)
 if (!first) {
@@ -64,7 +70,7 @@ Object.defineProperty(process.stdout, "columns", { value: script.columns })
 Object.defineProperty(process.stdout, "rows", { value: script.rows })
 process.argv = [process.argv[0], join(upstream, "examples", `${first}.ts`), ...script.args]
 
-const screens = { app: null, options: null, columns: script.columns, rows: script.rows, graphics: script.graphics, ownInput: false }
+const screens = { app: null, options: null, columns: script.columns, rows: script.rows, graphics: script.graphics, ownInput: false, resized: null }
 globalThis.recordedScreens = screens
 const SHIM = `
 export * from ${JSON.stringify(REAL)}
@@ -81,18 +87,31 @@ export function runApp(options) {
   }
   return { ...app, redraw: () => app.frame.redraw(), stop: () => process.exit(0), exit: (code) => process.exit(code) }
 }`
+const example = join(upstream, "examples", `${first}.ts`)
+const takesTerminal = readFileSync(example, "utf8").includes("bindTerminal(")
+const shims = new Map([[`${APP}?shim`, SHIM]])
+for (const [url, name] of LIVE) {
+  const live = new URL("live_terminal.mjs", import.meta.url).href
+  shims.set(`${url}?shim`, `export * from ${JSON.stringify(`${url}?real`)}\nexport { ${name} } from ${JSON.stringify(live)}`)
+}
 registerHooks({
   resolve(specifier, context, next) {
     const found = next(specifier, context)
-    // The shim itself asks for the real file by its own name.
-    return found.url === APP && !specifier.includes("?real") ? { ...found, url: `${APP}?shim` } : found
+    if (specifier.includes("?real")) {
+      // The shim itself asks for the real file by its own name. The live parts have one copy.
+      const url = found.url.replace("?real", "")
+      return LIVE.has(url) ? { ...found, url } : found
+    }
+    const live = takesTerminal && context.parentURL === INDEX && LIVE.has(found.url)
+    return found.url === APP || live ? { ...found, url: `${found.url}?shim` } : found
   },
   load(url, context, next) {
-    return url === `${APP}?shim` ? { format: "module", source: SHIM, shortCircuit: true } : next(url, context)
+    const source = shims.get(url)
+    return source ? { format: "module", source, shortCircuit: true } : next(url, context)
   },
 })
 
-await import(pathToFileURL(join(upstream, "examples", `${first}.ts`)).href)
+await import(pathToFileURL(example).href)
 const app = screens.app
 
 async function advance(ms) {
@@ -128,6 +147,7 @@ const actions = {
   resize: (columns, rows, width, height) => {
     const pixels = width ? { cellSize: { width: Number(width), height: Number(height) } } : {}
     app.resize(Number(columns), Number(rows), pixels)
+    screens.resized?.()
   },
   advance: async (ms, times = "1") => {
     for (let count = Number(times); count > 0; count--) {
