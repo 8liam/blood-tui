@@ -1,0 +1,83 @@
+// Ported from vercel-labs/tui examples/selection.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.selection
+
+priv const THREAD: [str; 5] = [
+    "09:12  Ada    Can we move the review to Thursday?",
+    "09:15  Lin    The studio is free after lunch.",
+    "09:18  Ada    Does it have a whiteboard?",
+    "09:20  Lin    Yes. I booked it for two.",
+    "09:22  Ada    Great, I'll bring the sketches.",
+]
+priv const MESSAGE: str = "Let's meet in the studio at two.\nPlease bring your notes and sketches."
+
+/// Which fields let their text be selected.
+priv struct App {
+    subject: bool = true
+    message: bool = true
+    thread: bool = true
+}
+
+/// The app's theme: its own colors for selected text.
+priv fn selection_theme() -> btui.Theme {
+    btui.Theme { selection: .{ fg: .Rgb(0xffffff), bg: .Rgb(0x2356b6) }, ..btui.default_theme() }
+}
+
+/// A field's name on the row over it.
+priv fn label(mut f: btui.Frame, field: btui.Rect, name: str, focused: bool, enabled: bool) {
+    let mark = if focused { ">" } else { " " }
+    let off = if enabled { "" } else { "   Field selection off" }
+    f.text(field.x, field.y - 1, "$mark $name$off", if focused { f.theme.primary } else { f.theme.muted })
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    let page = btui.center(f.rect, 60, 18)
+    let parts = btui.split(page, .Rows, [3, 3, 5, -1, 3])
+    let footer = parts[4]
+    f.text_in(parts[0], page.x, page.y, "Text selection", bold: true)
+    btui.Input.root(mut f, id: "subject", default_value: "Design review on Friday", selectable: app.subject) { mut f, input =>
+        label(mut f, parts[1], "Subject", input.root.focus_within, app.subject)
+        input.field(mut f, btui.Rect { rows: 1, ..parts[1] })
+    }
+    btui.Textarea.root(mut f, id: "message", default_value: MESSAGE, selectable: app.message) { mut f, area =>
+        label(mut f, parts[2], "Message", area.root.focus_within, app.message)
+        area.field(mut f, btui.Rect { rows: 3, ..parts[2] })
+    }
+    btui.ScrollArea.root(mut f, id: "thread", lines: THREAD, selectable: app.thread) { mut f, area =>
+        label(mut f, parts[3], "Thread", area.root.focus_within, app.thread)
+        area.viewport(mut f, parts[3])
+    }
+    let hint = if f.mouse {
+        "Drag or Shift+arrows   F4 copy   Esc clear or quit"
+    } else {
+        "Terminal drag   Cmd+C to copy on Mac   Esc clear or quit"
+    }
+    f.text_in(footer, page.x, footer.y + 1, hint, f.theme.primary)
+    let mode = if f.mouse { "terminal drag + Cmd+C" } else { "field drag" }
+    f.text_in(footer, page.x, footer.y + 2, "Tab focus   F2 toggle selection   F3 $mode", f.theme.muted)
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "f2") {
+        if f.has_focus("subject") { app.subject = !app.subject }
+        if f.has_focus("message") { app.message = !app.message }
+        if f.has_focus("thread") { app.thread = !app.thread }
+    } else if btui.matches_shortcut(key, "f3") {
+        f.mouse = !f.mouse
+    } else if btui.matches_shortcut(key, "f4") {
+        f.send_key("copy")
+    } else if btui.matches_shortcut(key, "escape") {
+        f.stop()
+    } else {
+        return false
+    }
+    true
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(App {}, view, mouse: .Motion, theme: selection_theme())?
+        ()
+    }
+}

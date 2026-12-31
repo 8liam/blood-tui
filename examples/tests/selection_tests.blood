@@ -1,0 +1,17 @@
+namespace examples.selection
+
+test "selection draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("selection")?
+        let app = btui.test_app(App {}, view, columns: recording.columns, rows: recording.rows, mouse: .Motion, theme: selection_theme())
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}
+
+test "selection copies what is selected with F4" {
+    let app = btui.test_app(App {}, view, columns: 70, rows: 20, mouse: .Motion)
+    app.press("shift+home")
+    app.press("f4")
+    assert app.copied()[0] == "Design review on Friday"
+    app.close()
+}

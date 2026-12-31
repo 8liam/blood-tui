@@ -1,0 +1,313 @@
+size 70 20
+> start
+|
+|     Text selection
+=5 14 - - b
+|
+|     > Subject
+=5 9 i6 - b
+|     Design review on Friday
+|
+|       Message
+=5 9 - - d
+|     Let's meet in the studio at two.
+|     Please bring your notes and sketches.
+|
+|
+|       Thread
+=5 8 - - d
+|     09:12  Ada    Can we move the review to Thursday?          ┃
+|     09:15  Lin    The studio is free after lunch.              ┃
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+|     09:20  Lin    Yes. I booked it for two.
+=64 1 - - d
+|
+|     Drag or Shift+arrows   F4 copy   Esc clear or quit
+=5 50 i6 - b
+|     Tab focus   F2 toggle selection   F3 terminal drag + Cmd+C
+=5 58 - - d
+|
+cursor 28 4
+> press shift+home
+|
+|     Text selection
+=5 14 - - b
+|
+|     > Subject
+=5 9 i6 - b
+|     Design review on Friday
+=5 23 #ffffff #2356b6
+|
+|       Message
+=5 9 - - d
+|     Let's meet in the studio at two.
+|     Please bring your notes and sketches.
+|
+|
+|       Thread
+=5 8 - - d
+|     09:12  Ada    Can we move the review to Thursday?          ┃
+|     09:15  Lin    The studio is free after lunch.              ┃
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+|     09:20  Lin    Yes. I booked it for two.
+=64 1 - - d
+|
+|     Drag or Shift+arrows   F4 copy   Esc clear or quit
+=5 50 i6 - b
+|     Tab focus   F2 toggle selection   F3 terminal drag + Cmd+C
+=5 58 - - d
+|
+cursor 5 4
+> press f4
+|
+|     Text selection
+=5 14 - - b
+|
+|     > Subject
+=5 9 i6 - b
+|     Design review on Friday
+=5 23 #ffffff #2356b6
+|
+|       Message
+=5 9 - - d
+|     Let's meet in the studio at two.
+|     Please bring your notes and sketches.
+|
+|
+|       Thread
+=5 8 - - d
+|     09:12  Ada    Can we move the review to Thursday?          ┃
+|     09:15  Lin    The studio is free after lunch.              ┃
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+|     09:20  Lin    Yes. I booked it for two.
+=64 1 - - d
+|
+|     Drag or Shift+arrows   F4 copy   Esc clear or quit
+=5 50 i6 - b
+|     Tab focus   F2 toggle selection   F3 terminal drag + Cmd+C
+=5 58 - - d
+|
+cursor 5 4
+> press f2
+|
+|     Text selection
+=5 14 - - b
+|
+|     > Subject   Field selection off
+=5 31 i6 - b
+|     Design review on Friday
+|
+|       Message
+=5 9 - - d
+|     Let's meet in the studio at two.
+|     Please bring your notes and sketches.
+|
+|
+|       Thread
+=5 8 - - d
+|     09:12  Ada    Can we move the review to Thursday?          ┃
+|     09:15  Lin    The studio is free after lunch.              ┃
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+|     09:20  Lin    Yes. I booked it for two.
+=64 1 - - d
+|
+|     Drag or Shift+arrows   F4 copy   Esc clear or quit
+=5 50 i6 - b
+|     Tab focus   F2 toggle selection   F3 terminal drag + Cmd+C
+=5 58 - - d
+|
+cursor 5 4
+> press tab ; press shift+up shift+left
+|
+|     Text selection
+=5 14 - - b
+|
+|       Subject   Field selection off
+=5 31 - - d
+|     Design review on Friday
+|
+|     > Message
+=5 9 i6 - b
+|     Let's meet in the studio at two.
+=36 2 #ffffff #2356b6
+|     Please bring your notes and sketches.
+=5 37 #ffffff #2356b6
+|
+|
+|       Thread
+=5 8 - - d
+|     09:12  Ada    Can we move the review to Thursday?          ┃
+|     09:15  Lin    The studio is free after lunch.              ┃
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+|     09:20  Lin    Yes. I booked it for two.
+=64 1 - - d
+|
+|     Drag or Shift+arrows   F4 copy   Esc clear or quit
+=5 50 i6 - b
+|     Tab focus   F2 toggle selection   F3 terminal drag + Cmd+C
+=5 58 - - d
+|
+cursor 36 7
+> press f2 ; press tab ; press shift+down shift+right
+|
+|     Text selection
+=5 14 - - b
+|
+|       Subject   Field selection off
+=5 31 - - d
+|     Design review on Friday
+|
+|       Message   Field selection off
+=5 31 - - d
+|     Let's meet in the studio at two.
+|     Please bring your notes and sketches.
+|
+|
+|     > Thread
+=5 8 i6 - b
+|     09:12  Ada    Can we move the review to Thursday?          ┃
+=5 50 #ffffff #2356b6
+|     09:15  Lin    The studio is free after lunch.              ┃
+=5 1 #ffffff #2356b6
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+|     09:20  Lin    Yes. I booked it for two.
+=64 1 - - d
+|
+|     Drag or Shift+arrows   F4 copy   Esc clear or quit
+=5 50 i6 - b
+|     Tab focus   F2 toggle selection   F3 terminal drag + Cmd+C
+=5 58 - - d
+|
+> input \u001b[<0;12;15M\u001b[<32;20;17M\u001b[<0;20;17m
+|
+|     Text selection
+=5 14 - - b
+|
+|       Subject   Field selection off
+=5 31 - - d
+|     Design review on Friday
+|
+|       Message   Field selection off
+=5 31 - - d
+|     Let's meet in the studio at two.
+|     Please bring your notes and sketches.
+|
+|
+|     > Thread
+=5 8 i6 - b
+|     09:15  Lin    The studio is free after lunch.
+=64 1 - - d
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+=11 35 #ffffff #2356b6
+|     09:20  Lin    Yes. I booked it for two.                    ┃
+=5 40 #ffffff #2356b6
+|     09:22  Ada    Great, I'll bring the sketches.              ┃
+=5 14 #ffffff #2356b6
+|
+|     Drag or Shift+arrows   F4 copy   Esc clear or quit
+=5 50 i6 - b
+|     Tab focus   F2 toggle selection   F3 terminal drag + Cmd+C
+=5 58 - - d
+|
+> click 10 5 ; input \u001b[<0;12;6M\u001b[<32;20;6M\u001b[<0;20;6m
+|
+|     Text selection
+=5 14 - - b
+|
+|       Subject   Field selection off
+=5 31 - - d
+|     Design review on Friday
+|
+|       Message   Field selection off
+=5 31 - - d
+|     Let's meet in the studio at two.
+|     Please bring your notes and sketches.
+|
+|
+|     > Thread
+=5 8 i6 - b
+|     09:15  Lin    The studio is free after lunch.
+=64 1 - - d
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+=11 35 #ffffff #2356b6
+|     09:20  Lin    Yes. I booked it for two.                    ┃
+=5 40 #ffffff #2356b6
+|     09:22  Ada    Great, I'll bring the sketches.              ┃
+=5 14 #ffffff #2356b6
+|
+|     Drag or Shift+arrows   F4 copy   Esc clear or quit
+=5 50 i6 - b
+|     Tab focus   F2 toggle selection   F3 terminal drag + Cmd+C
+=5 58 - - d
+|
+> press f2 ; press f3
+|
+|     Text selection
+=5 14 - - b
+|
+|       Subject   Field selection off
+=5 31 - - d
+|     Design review on Friday
+|
+|       Message   Field selection off
+=5 31 - - d
+|     Let's meet in the studio at two.
+|     Please bring your notes and sketches.
+|
+|
+|     > Thread   Field selection off
+=5 30 i6 - b
+|     09:15  Lin    The studio is free after lunch.
+=64 1 - - d
+|     09:18  Ada    Does it have a whiteboard?                   ┃
+|     09:20  Lin    Yes. I booked it for two.                    ┃
+|     09:22  Ada    Great, I'll bring the sketches.              ┃
+|
+|     Terminal drag   Cmd+C to copy on Mac   Esc clear or quit
+=5 56 i6 - b
+|     Tab focus   F2 toggle selection   F3 field drag
+=5 47 - - d
+|
+> resize 50 14 ; advance 100
+|Text selection
+=0 14 - - b
+|
+|  Subject   Field selection off
+=0 31 - - d
+|Design review on Friday
+|
+|  Message   Field selection off
+=0 31 - - d
+|Let's meet in the studio at two.
+|Please bring your notes and sketches.
+|
+|
+|> Thread   Field selection off
+=0 30 i6 - b
+|
+|Terminal drag   Cmd+C to copy on Mac   Esc clear o
+=0 50 i6 - b
+|Tab focus   F2 toggle selection   F3 field drag
+=0 47 - - d
+> press escape ; press escape
+|Text selection
+=0 14 - - b
+|
+|  Subject   Field selection off
+=0 31 - - d
+|Design review on Friday
+|
+|  Message   Field selection off
+=0 31 - - d
+|Let's meet in the studio at two.
+|Please bring your notes and sketches.
+|
+|
+|> Thread   Field selection off
+=0 30 i6 - b
+|
+|Terminal drag   Cmd+C to copy on Mac   Esc clear o
+=0 50 i6 - b
+|Tab focus   F2 toggle selection   F3 field drag
+=0 47 - - d
+exit 0
