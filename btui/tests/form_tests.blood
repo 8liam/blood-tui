@@ -336,3 +336,106 @@ test "drawing a form again allocates nothing" {
     assert made == 0
     app.close()
 }
+
+// What agents see of a form drawn with its own inputs
+
+priv struct VaultField {
+    name: str
+    value: str
+    label: str = ""
+    description: str = ""
+    agent: Privacy = .Open
+}
+
+priv struct VaultApp {
+    agent: Privacy = .Open
+    fields: Vec<VaultField>
+}
+
+priv fn vault_view(mut app: VaultApp, mut f: Frame) {
+    let rect = f.rect
+    let fields = [
+        FormField { name: field.name, label: .Some(field.label), default_value: field.value, description: field.description, agent: field.agent }
+        for field in app.fields
+    ]
+    let _ = Form.root(mut f, FormProps { id: "vault", agent: app.agent, fields, submits: true }) { mut f, form => form.content(mut f, rect) }
+}
+
+priv fn vault_app(fields: Vec<VaultField>, agent: Privacy = .Open) -> TestApp<VaultApp> {
+    test_app(VaultApp { agent, fields: fields.clone() }, vault_view, columns: 30, rows: 8)
+}
+
+priv fn lists(snapshot: AgentSnapshot, id: view str) -> bool {
+    for component in snapshot.components {
+        if component.component_id.starts_with(id) { return true }
+    }
+    false
+}
+
+test "a secret form redacts its fields, and a hidden form hides them" {
+    let fields: Vec<VaultField> = [VaultField { name: "user", label: "User", value: "ada" }, VaultField { name: "token", label: "Token", value: "s3cret" }]
+    let secret = vault_app(fields, .Secret)
+    for name in ["user", "token"] { assert agent_state(mut secret, "vault", name) == .Some(.Text("[redacted]")) }
+    assert agent_state(mut secret, "vault:user", "value") == .Some(.Text("[redacted]"))
+    for component in secret.snapshot().components { assert component.items.is_empty() }
+    secret.close()
+    let hidden = vault_app(fields, .Hidden)
+    assert !lists(hidden.snapshot(), "vault")
+    hidden.close()
+}
+
+test "a field's own agent setting is at least as strict as the form's" {
+    let app = vault_app([
+        VaultField { name: "shown", value: "one" },
+        VaultField { name: "secret", value: "two", agent: .Secret },
+        VaultField { name: "hidden", value: "three", agent: .Hidden },
+    ])
+    assert agent_state(mut app, "vault", "shown") == .Some(.Text("one"))
+    assert agent_state(mut app, "vault", "secret") == .Some(.Text("[redacted]"))
+    assert agent_state(mut app, "vault", "hidden") is .None
+    assert agent_state(mut app, "vault:shown", "value") == .Some(.Text("one"))
+    assert agent_state(mut app, "vault:secret", "value") == .Some(.Text("[redacted]"))
+    assert !lists(app.snapshot(), "vault:hidden")
+    app.close()
+}
+
+test "a secret field's values never reach act results or form changes" {
+    let app = vault_app([
+        VaultField { name: "shown", value: "public" },
+        VaultField { name: "secret", value: "old-secret", agent: .Secret },
+    ])
+    let result = app.act([AgentStep { component_id: "vault:secret", action: "type", args: ["X"] }])
+    assert result.error == ""
+    assert !result.to_json().contains("old-secret")
+    // The field changes, then the form it tells. Upstream's form is told first.
+    assert result.changes == [
+        AgentChange { component_id: "vault:secret", name: "value", value: .Text("[redacted]") },
+        AgentChange { component_id: "vault", name: "secret", value: .Text("[redacted]") },
+    ]
+    let shown = app.act([AgentStep { component_id: "vault:shown", action: "type", args: ["!"] }])
+    assert shown.changes == [
+        AgentChange { component_id: "vault:shown", name: "value", value: .Text("public!") },
+        AgentChange { component_id: "vault", name: "shown", value: .Text("public!") },
+    ]
+    app.close()
+}
+
+test "a hidden field emits no changes" {
+    let app = vault_app([VaultField { name: "shown", value: "public" }, VaultField { name: "hidden", value: "secret", agent: .Hidden }])
+    let result = app.act([AgentStep { action: "press", args: ["tab"] }, AgentStep { action: "type", args: ["Z"] }])
+    assert result.error == ""
+    assert app.screen()[3] == "secretZ"
+    assert result.changes.is_empty()
+    app.close()
+}
+
+test "a hidden field leaves no trace in an agent snapshot" {
+    let app = vault_app([
+        VaultField { name: "shown", label: "Shown", value: "public-text" },
+        VaultField { name: "hidden", label: "Hidden", value: "hidden-text", description: "hidden-note", agent: .Hidden },
+        VaultField { name: "after", label: "After", value: "after-text" },
+    ])
+    assert app.snapshot().screen == ["Shown", "public-text", "", "", "", "After", "after-text", ""]
+    assert app.screen() == ["Shown", "public-text", "Hidden", "hidden-text", "hidden-note", "After", "after-text", ""]
+    app.close()
+}

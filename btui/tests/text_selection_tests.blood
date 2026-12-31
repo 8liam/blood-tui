@@ -1,5 +1,5 @@
 // Ported from vercel-labs/tui packages/tui/test/text-selection.test.ts (Apache-2.0): its field
-// cases. Rewritten in Blood. The cases that need a scroll area or a form go with those components.
+// cases. Rewritten in Blood. The cases that need a scroll area go with it.
 namespace btui
 
 const COPY_KEY: str = "\u{1b}[99;9u"
@@ -253,16 +253,32 @@ test "a read-only field lets the user copy but takes no edits" {
     app.close()
 }
 
-test "an agent's copy key never writes the user's clipboard" {
-    let app = field_app(selectable_field("private"), 20, 1)
-    app.press("shift+home")
-    app.loop_.frame.as_agent = true
-    app.press("ctrl+insert")
+priv struct StoryApp {
+    canceled: i64 = 0
+}
+
+priv fn story_view(mut app: StoryApp, mut f: Frame) {
+    let rect = f.rect
+    let fields: [FormField; 2] = [
+        FormField { name: "note", read_only: true, default_value: "private", selectable: true, agent: .Secret },
+        FormField { name: "edit", selectable: true, default_value: "old" },
+    ]
+    let events = Form.root(mut f, FormProps { id: "story", fields, cancels: true }) { mut f, form => form.content(mut f, rect) }
+    if events.canceled is .Some(_) { app.canceled += 1 }
+}
+
+test "read-only form fields allow user copy but block edits and agent clipboard writes" {
+    let app = test_app(StoryApp {}, story_view, columns: 20, rows: 2)
+    assert app.focused() == "story:note/field"
+    let result = app.act([AgentStep { component_id: "story:note", action: "press", args: ["shift+home", "ctrl+insert", "cmd+c"] }])
+    assert result.error == ""
     assert app.copied().is_empty()
-    // The field still took the key.
-    assert app.state().unhandled.is_empty()
-    app.loop_.frame.as_agent = false
-    assert copy_selection(mut app) == "private"
+    assert !app.snapshot().to_json().contains("private")
+    for key in ["ctrl+insert", "X", "delete", "escape", "escape", "tab", "shift+home"] { app.press(key) }
+    assert app.state().canceled == 1
+    app.type_text("new")
+    assert app.copied() == ["private"]
+    assert app.screen() == ["private", "new"]
     app.close()
 }
 

@@ -14,20 +14,6 @@ priv fn area_with(value: view str, max_length: Option<i64> = .None) -> TestApp<F
     area_app(FieldProbe { value: .Some(value.to_owned()), max_length })
 }
 
-/// Calls an action of a component as an agent would, and gives its answer.
-priv fn act_on(mut l: Loop<FieldApp>, id: view str, action: view str, args: Vec<str>) -> Option<str> {
-    l.frame.call = .Some(AgentCall { action: action.to_owned(), args: args.clone() })
-    l.frame.answer = .None
-    l.frame.as_agent = true
-    l.frame.target_root = l.frame.ids.get_cloned(id) ?? 0
-    run_view(mut l, field_view, .Act)
-    drop_undo(mut l.frame)
-    l.frame.target_root = 0
-    l.frame.as_agent = false
-    l.frame.call = .None
-    std.mem.replace(mut l.frame.answer, .None)
-}
-
 test "text wraps after the last space that fits, and a long word anywhere" {
     let app = area_with("")
     app.type_text("hello there world")
@@ -106,9 +92,9 @@ test "it scrolls to keep the cursor in view, and an agent can set and submit it"
     assert app.screen() == ["2", "3", "4"]
     app.close()
     let agent = area_app(FieldProbe { submits: true })
-    assert act_on(mut agent.loop_, "message", "setValue", ["two\nlines"]) == .Some("")
+    assert agent_step(mut agent, "message", "setValue", ["two\nlines"]) == ""
     agent.settle()
-    assert act_on(mut agent.loop_, "message", "submit", []) == .Some("")
+    assert agent_step(mut agent, "message", "submit", []) == ""
     assert agent.state().fields[0].submitted == ["two\nlines"]
     assert agent.state().fields[0].changes[0].source == "agent"
     assert agent.screen() == ["two", "lines", ""]

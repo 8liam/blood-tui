@@ -126,3 +126,167 @@ test "only the topmost layer hears Escape" {
     assert app.state().closed == ["front", "back"]
     app.close()
 }
+
+// What an agent's policy keeps from a dialog and the layers in it
+
+/// Which layers are drawn, from the outside in.
+@derive(Copy, Eq)
+priv enum Nesting {
+    /// A dialog with two inputs.
+    One
+    /// A dialog in a dialog.
+    Dialogs
+    /// A layer without keys of its own in a dialog.
+    Drawer
+    /// A modal layer that is no dialog.
+    Sheet
+}
+
+priv struct GuardedApp {
+    nesting: Nesting = .One
+    denied: str
+    /// Whether the outer dialog's own keys take what's typed, and the one that moves the focus.
+    takes: bool = false
+    forwards: str = ""
+    keys: bool = true
+    outer: bool = true
+    inner: bool = true
+    seen: Vec<str> = []
+    first: str = ""
+    second: str = ""
+}
+
+priv fn refuse_denied(action: AgentAction, mut app: GuardedApp) -> bool { action.component_id != app.denied }
+
+/// A layer an agent can't name: it only keeps what's behind it from the keys.
+priv fn drawer(mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let root = f.open_root("drawer", id: "drawer")
+    let part = f.open_part(root, rect, name: "content", layer: .Some(LayerOptions { modal: false }))
+    body(mut f, part)
+    part.close(mut f)
+}
+
+/// A modal layer that closes on Escape. True when it asked to close.
+priv fn sheet(mut f: Frame, open: bool, body: (mut Frame, Part) -> ()) -> bool {
+    let root = f.open_root("sheet", id: "sheet")
+    if !open { return false }
+    let part = f.open_part(root, f.rect, name: "content", layer: .Some(LayerOptions { modal: true, escape: true }))
+    let closes = part.hears is .Escape
+    if closes { f.take_event() }
+    body(mut f, part)
+    part.close(mut f)
+    closes
+}
+
+priv fn guarded_field(mut f: Frame, rect: Rect, id: view str, mut value: str) {
+    if input(mut f, Rect { rows: 1, ..rect }, id: id, value: .Some(value)).changed is .Some(change) { value = change.value.clone() }
+}
+
+priv fn guarded_body(mut app: GuardedApp, mut f: Frame, part: Part) {
+    if f.first_key(part) is .Some(key) {
+        app.seen.push(key.base.clone())
+        if key.base == app.forwards { let _ = f.focus("denied") }
+        if app.takes && key.name is .Char { f.take_event() }
+    }
+    guarded_field(mut f, part.rect, "allowed", mut app.first)
+    guarded_field(mut f, Rect { y: part.rect.y + 2, ..part.rect }, "denied", mut app.second)
+}
+
+priv fn guarded_view(mut app: GuardedApp, mut f: Frame) {
+    if app.nesting is .Sheet {
+        let closes = sheet(mut f, app.outer) { mut f, part => guarded_field(mut f, part.rect, "inside", mut app.first) }
+        if closes { app.outer = false }
+        return
+    }
+    let rect = f.rect
+    let nesting = app.nesting
+    let closing = false
+    let props = DialogProps { id: "outer", open: .Some(app.outer), keys: app.keys && nesting is .One }
+    let events = Dialog.root(mut f, props) { mut f, dialog =>
+        dialog.content(mut f, rect) { mut f, part =>
+            match nesting {
+                .Dialogs => {
+                    let inner = Dialog.root(mut f, DialogProps { id: "inner", open: .Some(app.inner) }) { mut f, dialog =>
+                        dialog.content(mut f, part.rect) { mut f, inside => guarded_field(mut f, inside.rect, "inside", mut app.first) }
+                    }
+                    closing = inner.open_changed is .Some(_)
+                }
+                .Drawer => {
+                    drawer(mut f, part.rect) { mut f, inside => guarded_field(mut f, inside.rect, "inside", mut app.first) }
+                }
+                _ => { guarded_body(mut app, mut f, part) }
+            }
+        }
+    }
+    if closing { app.inner = false }
+    if events.open_changed is .Some(change) { app.outer = change.value }
+}
+
+priv fn guarded_app(move state: GuardedApp) -> TestApp<GuardedApp> {
+    test_app(state, guarded_view, columns: 26, rows: 8)
+}
+
+priv fn press_guarded(mut app: TestApp<GuardedApp>, key: view str) -> str {
+    app.act([AgentStep { action: "press", args: [key.to_owned()] }], .Some(refuse_denied)).error
+}
+
+test "an agent's policy gates a dialog's own keys as well as its parts" {
+    let app = guarded_app(GuardedApp { denied: "outer", takes: true })
+    // The input is allowed; the dialog that sees its keys first is not.
+    assert app.act([AgentStep { component_id: "allowed", action: "type", args: ["x"] }], .Some(refuse_denied)).error == ""
+    assert app.state().first == "x"
+    assert app.state().seen.is_empty()
+    // A press that names no component reaches the focused input the same way.
+    assert press_guarded(mut app, "y") == ""
+    assert app.state().first == "xy"
+    assert app.state().seen.is_empty()
+    app.close()
+}
+
+test "an agent's policy keeps a denied dialog open on Escape" {
+    let app = guarded_app(GuardedApp { denied: "outer" })
+    assert press_guarded(mut app, "escape") == ""
+    assert app.state().outer
+    assert agent_state(mut app, "outer", "open") == .Some(.Flag(true))
+    app.close()
+}
+
+test "a keys handler can't forward a key onto a part the step doesn't allow" {
+    let app = guarded_app(GuardedApp { denied: "denied", forwards: "x" })
+    // The dialog is allowed, and moves the focus to the denied input while it forwards the key.
+    let result = app.act([AgentStep { component_id: "allowed", action: "type", args: ["x"] }], .Some(refuse_denied))
+    assert app.state().second == ""
+    assert app.state().first == ""
+    // The step is refused, rather than leaving the focus on the denied part.
+    assert !result.ok
+    assert app.focused() == "allowed/field"
+    app.close()
+}
+
+test "an agent's policy keeps a denied layer's Escape from running" {
+    let app = guarded_app(GuardedApp { nesting: .Sheet, denied: "sheet" })
+    assert app.focused() == "inside/field"
+    assert press_guarded(mut app, "escape") == ""
+    assert app.state().outer
+    app.press("escape")
+    assert !app.state().outer
+    app.close()
+}
+
+test "a nested layer can't run a denied ancestor's keys for an agent" {
+    let app = guarded_app(GuardedApp { nesting: .Drawer, denied: "outer" })
+    assert app.focused() == "inside/field"
+    assert press_guarded(mut app, "escape") == ""
+    assert app.state().outer
+    app.close()
+}
+
+test "nested dialogs keep each dialog's own policy" {
+    let app = guarded_app(GuardedApp { nesting: .Dialogs, denied: "outer" })
+    assert app.focused() == "inside/field"
+    assert press_guarded(mut app, "escape") == ""
+    // The allowed inner dialog closed, and the denied outer one stayed open.
+    assert !app.state().inner
+    assert app.state().outer
+    app.close()
+}
