@@ -1,7 +1,4 @@
 // Ported from vercel-labs/tui packages/tui/test/image.test.ts (Apache-2.0). Rewritten in Blood.
-//
-// "an image's data and placement go out in one update with the frame's cells" isn't here: it runs
-// an app on a terminal, which the app loop can't do yet.
 namespace btui
 
 // Red and green over blue and nothing.
@@ -271,5 +268,27 @@ test "drawing an image again allocates nothing, with the graphics protocol or wi
     for graphics in [true, false] {
         let app = test_app(pictured(four_pixels(), 2, 2), picture_view, graphics: graphics, columns: 8, rows: 4)
         assert warm_allocs(mut app) == 0
+    }
+}
+
+test "an image's data and placement go out in one update with the frame's cells" {
+    provide { Live } {
+        let s = open_session(pictured(four_pixels(), 2, 2), streams: .Memory(MemoryTerminal { columns: 8, rows: 4 }))?
+        // The terminal the tests run in may not draw images.
+        s.l.frame.graphics = true
+        s.passthrough = false
+        s.terminal.clear_written()
+        paint(mut s, picture_view)
+        let written = std.text.from_utf8_lossy(s.terminal.written())
+        let _ = close_session(move s, picture_view)
+        let at = written.find("\u{1b}_G")?
+        let update: view str = written[at..]
+        assert written[..at].ends_with("\u{1b}[?2026h")
+        let placed = update.find("\u{1b}_Ga=p")?
+        let cells = update.find("\u{10eeee}")?
+        assert placed < cells
+        // The update is held until its last byte.
+        assert update.find("\u{1b}[?2026l")? > cells
+        assert update.ends_with("\u{1b}[?2026l")
     }
 }
