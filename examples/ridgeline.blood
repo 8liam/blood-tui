@@ -1,0 +1,274 @@
+// Ported from vercel-labs/tui examples/ridgeline.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.ridgeline
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+
+// Slices of traffic a second, and how many ridges the landscape holds.
+priv const RATE: f64 = 8.0
+priv const RIDGES: i64 = 34
+// When the slow requests first arrive, in seconds, for how long, and how often they come back.
+priv const SPIKE_AT: f64 = 1.9
+priv const SPIKE_FOR: f64 = 0.5
+priv const SPIKE_EVERY: f64 = 9.0
+// Where on the latency axis the slow requests pile up, 0 to 1.
+priv const SPIKE_U: f64 = 0.8
+/// How much of a slice is slow before the numbers turn amber.
+priv const HOT: f64 = 0.2
+
+priv const BACK: u32 = 0x0a0d12
+priv const AMBER: [f64; 3] = [255.0, 180.0, 84.0]
+/// The colors of a ridge by how far back it is.
+priv const SHADES: u64 = 14
+
+priv const TICKS: [(f64, str); 5] = [(0.02, "1ms"), (0.36, "40ms"), (0.62, "200ms"), (SPIKE_U, "1s"), (0.97, "5s")]
+
+priv struct App {
+    canvas: btui.Canvas
+    /// The highest dot drawn so far in each column: what's behind it is hidden.
+    horizon: Vec<i64> = []
+    /// White to grey, and amber to dim amber.
+    white: Vec<i64> = []
+    amber: Vec<i64> = []
+    p50: btui.Transition
+    p99: btui.Transition
+    rps: btui.Transition
+    /// The tick the numbers were last measured on.
+    measured: i64 = -1
+}
+
+priv fn new_app() -> App {
+    let app = App {
+        canvas: btui.Canvas.new(.Braille)
+        p50: btui.Transition.new(38.0, duration: 220.0)
+        p99: btui.Transition.new(182.0, duration: 260.0)
+        rps: btui.Transition.new(12400.0, duration: 220.0)
+    }
+    for step in 0..SHADES {
+        let light = 1.0 - 0.8 * (step.to_f64() / (SHADES - 1).to_f64()).pow(0.8)
+        let grey = round(235.0 * light)
+        app.white.push((grey << 16) | (grey << 8) | std.num.min(255, grey + 8))
+        let glow = std.f64.min(1.0, light + 0.15)
+        app.amber.push((round(AMBER[0] * glow) << 16) | (round(AMBER[1] * glow) << 8) | round(AMBER[2] * glow))
+    }
+    app
+}
+
+/// The nearest whole number, a half going up.
+priv fn round(value: f64) -> i64 { (value + 0.5).floor().to_i64() }
+
+/// A number from 0 to 1 that's always the same for two others. Its products keep their low 32 bits.
+@overflow(wrap)
+priv fn hash(x: i64, y: i64) -> f64 {
+    let value = x.to_u32() * 374761393 + y.to_u32() * 668265263
+    value = (value ^ (value >> 13)) * 1274126177
+    (value ^ (value >> 16)).to_f64() / 4294967296.0
+}
+
+/// How much of a slice's traffic was slow, 0 to 1, by the slice's number.
+priv fn slow(id: i64) -> f64 {
+    let since = id.to_f64() / RATE + SPIKE_EVERY / 2.0 - SPIKE_AT
+    let offset = (since - (since / SPIKE_EVERY).floor() * SPIKE_EVERY - SPIKE_EVERY / 2.0) / SPIKE_FOR
+    (-offset * offset).exp()
+}
+
+/// What a slice's histogram is drawn from: its number, and what the number gives every point of it.
+@derive(Copy)
+priv struct Slice {
+    slow: f64
+    center: f64
+    spread: f64
+    tall: f64
+    /// Where the three waves of its texture start.
+    waves: [f64; 3]
+    late: f64
+}
+
+priv fn slice_of(id: i64) -> Slice {
+    Slice {
+        slow: slow(id)
+        center: 0.36 + 0.05 * (id.to_f64() * 0.23).sin() + 0.05 * (hash(id, 1) - 0.5)
+        spread: 0.085 + 0.03 * hash(id, 2)
+        tall: 0.62 + 0.3 * hash(id, 3)
+        waves: [hash(id, 4) * 6.3, hash(id, 5) * 6.3, hash(id, 6) * 6.3]
+        late: 0.9 + 0.2 * hash(id, 7)
+    }
+}
+
+/// A slice's histogram at a point of the latency axis, 0 to 1 across: about 0 to 1 high.
+priv fn histogram(slice: Slice, u: f64) -> f64 {
+    let offset = (u - slice.center) / slice.spread
+    let body = slice.tall * (-offset * offset).exp()
+    // A long tail to the right, and the texture of real traffic, only where there is traffic.
+    let tail: f64 = if u > slice.center { 0.2 * (-(u - slice.center) * 7.0).exp() } else { 0.0 }
+    let from_middle = (u - 0.47) / 0.3
+    let cover = (-(from_middle * from_middle)).exp()
+    let noise = 0.085 * (u * 37.0 + slice.waves[0]).sin()
+        + 0.06 * (u * 71.0 + slice.waves[1]).sin()
+        + 0.04 * (u * 113.0 + slice.waves[2]).sin()
+    let late = (u - SPIKE_U) / 0.045
+    let spike = slice.slow * slice.late * (-late * late).exp()
+    std.f64.max(0.0, body + tail + noise * cover * (0.5 + body)) + spike
+}
+
+/// A whole number with a comma between each three digits.
+priv fn commas(value: f64) -> str {
+    let digits = "${round(value)}"
+    let out = ""
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+/// The numbers follow the newest slice, a few times a second.
+priv fn measure(mut app: App, time: f64, newest: i64) {
+    let tick = (time * 5.0).floor().to_i64()
+    if tick == app.measured { return }
+    app.measured = tick
+    let hot = slow(newest)
+    app.p50.to(36.0 + round(hash(tick, 11) * 6.0).to_f64() + hot * 9.0)
+    app.p99.to(176.0 + round(hash(tick, 12) * 18.0).to_f64() + hot * 790.0)
+    app.rps.to(12100.0 + round(hash(tick, 13) * 700.0).to_f64() - hot * 2600.0)
+}
+
+/// Where a ridge stands: the dots it runs between, its foot, how tall it is, and its shade.
+@derive(Copy)
+priv struct Ridge {
+    left: i64
+    right: i64
+    base: f64
+    tall: f64
+    shade: u64
+}
+
+/// Farther ridges sit higher, closer together, narrower and lower.
+priv fn ridge_at(age: f64, depth: f64, width: f64, height: f64) -> Ridge {
+    let front = height - 3.0
+    let back = height * 0.17
+    let far = (1.0 - 1.0 / (1.0 + 0.6 * depth)) / (1.0 - 1.0 / 1.6)
+    let size = 1.0 / (1.0 + 0.7 * depth)
+    let half = width * 0.485 * size
+    // A slice rises as it arrives, and sinks away at the back.
+    let arrive = std.f64.min(1.0, age / 1.2)
+    let leave = std.f64.min(1.0, (1.0 - depth) * 9.0)
+    Ridge {
+        left: (width / 2.0 - half).ceil().to_i64()
+        right: (width / 2.0 + half).floor().to_i64()
+        base: front - (front - back) * far
+        tall: height * 0.3 * size * arrive * arrive * (3.0 - 2.0 * arrive) * leave
+        shade: std.num.min(SHADES - 1, (depth * SHADES.to_f64()).floor().to_u64())
+    }
+}
+
+/// Draws a slice as a line of dots, where nothing nearer hides it.
+priv fn draw_ridge(mut app: App, ridge: Ridge, slice: Slice) {
+    let hot = slice.slow > 0.12
+    let last: Option<i64> = .None
+    let across = std.num.max(1, ridge.right - ridge.left).to_f64()
+    for x in ridge.left..=ridge.right {
+        let u = (x - ridge.left).to_f64() / across
+        let y = round(ridge.base - histogram(slice, u) * ridge.tall)
+        let at = x.to_u64()
+        let limit = if at < app.horizon.len() { app.horizon[at] } else { app.canvas.height }
+        let warm = hot && (u - SPIKE_U).abs() < 0.1
+        let color = if warm { app.amber[ridge.shade] } else { app.white[ridge.shade] }
+        // The line runs from the last column's height to this one's.
+        let from = y
+        let to = y
+        if last is .Some(before) && before >= 0 {
+            let next = before + (if y > before { 1 } else { -1 })
+            from = std.num.min(y, next)
+            to = std.num.max(y, next)
+        }
+        for dot in std.num.max(0, from)..=to {
+            if dot < limit { app.canvas.set(x.to_f64(), dot.to_f64(), color) }
+        }
+        if y < limit && at < app.horizon.len() { app.horizon[at] = y }
+        last = .Some(y)
+    }
+}
+
+priv fn draw_landscape(mut app: App, time: f64, newest: i64) {
+    let width = app.canvas.width
+    let height = app.canvas.height
+    app.horizon.clear()
+    for _ in 0..width { app.horizon.push(height) }
+    // How far the newest slice has moved back since it arrived, 0 to 1.
+    let phase = time * RATE - newest.to_f64()
+    for index in 0..=RIDGES {
+        let age = index.to_f64() + phase
+        let depth = age / RIDGES.to_f64()
+        if depth > 1.0 { return }
+        let ridge = ridge_at(age, depth, width.to_f64(), height.to_f64())
+        draw_ridge(mut app, ridge, slice_of(newest - index))
+    }
+}
+
+priv fn bright() -> btui.Style { btui.Style { fg: .Rgb(0xffffff), bg: .Rgb(BACK), bold: true } }
+priv fn dim() -> btui.Style { btui.Style { fg: .Rgb(0x7d838c), bg: .Rgb(BACK) } }
+priv fn warm() -> btui.Style { btui.Style { fg: .Rgb(0xffb454), bg: .Rgb(BACK), bold: true } }
+
+/// The numbers, spread across the top row.
+priv fn draw_numbers(mut app: App, mut f: btui.Frame, hot: bool) {
+    let columns = f.rect.columns
+    let third = std.i64.div_floor(columns - 2, 3)
+    let p50 = round(app.p50.update(mut f))
+    f.text(1, 0, "p50", dim())
+    f.text(5, 0, "$p50 ms", bright())
+    let p99 = round(app.p99.update(mut f))
+    f.text(1 + third, 0, "p99", if hot { warm() } else { dim() })
+    f.text(5 + third, 0, "$p99 ms", if hot { warm() } else { bright() })
+    let flow = "${commas(app.rps.update(mut f))} req/s"
+    f.text(columns - flow.len().to_i64() - 1, 0, flow, bright())
+}
+
+/// The latency axis, under the nearest ridge.
+priv fn draw_axis(mut f: btui.Frame, hot: bool) {
+    let columns = f.rect.columns
+    let span = columns.to_f64() * 0.97
+    let start = (columns.to_f64() - span) / 2.0
+    for index in 0..TICKS.len() {
+        let u = TICKS[index].0
+        let name = TICKS[index].1
+        let length = name.len().to_i64()
+        let x = round(start + u * span - length.to_f64() / 2.0)
+        let lit = hot && u == SPIKE_U
+        let left = std.num.max(0, std.num.min(columns - length, x))
+        f.text(left, f.rect.rows - 1, name, if lit { warm() } else { dim() })
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && quits(key) {
+        f.exit(0)
+        f.take_event()
+    }
+    if f.cells.muted { return }
+    f.animate()
+    let time = f.time / MS_PER_SECOND
+    let newest = (time * RATE).floor().to_i64()
+    measure(mut app, time, newest)
+    let hot = slow(newest) > HOT
+
+    // The app paints its own background, so it looks the same in a light terminal theme.
+    f.cells.fill(f.rect, f.styles.style(bg: .Rgb(BACK)))
+    let stage = btui.Rect { x: 0, y: 2, columns: f.rect.columns, rows: f.rect.rows - 4 }
+    app.canvas.resize(stage.columns, stage.rows)
+    draw_landscape(mut app, time, newest)
+    examples.shared.draw_braille(mut f, stage, app.canvas, BACK.to_i64())
+    draw_numbers(mut app, mut f, hot)
+    draw_axis(mut f, hot)
+}
+
+priv fn quits(key: btui.Key) -> bool {
+    btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c")
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS)?
+        ()
+    }
+}
