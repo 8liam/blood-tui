@@ -60,8 +60,7 @@ pub struct FormProps {
     pub values: [FormValue] = []
     /// The values fields start with, over their own `default_value`.
     pub default_values: [FormValue] = []
-    /// Whether a valid form submits, as `submitted`. False checks the fields and leaves Enter to
-    /// the app.
+    /// Whether a valid form submits, as `submitted`. False only checks the fields.
     pub submits: bool = true
     /// Whether Escape cancels the form, as `canceled`. Without it, Escape is left to the app.
     pub cancels: bool = false

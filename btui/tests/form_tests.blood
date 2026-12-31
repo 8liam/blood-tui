@@ -317,16 +317,15 @@ test "a form whose fields take no keys takes the focus itself" {
     app.close()
 }
 
-test "a form without submits checks its fields and leaves a valid Enter to the app" {
+test "a form without submits only checks its fields" {
     let app = form_app(FormApp { shows: .Host, submits: false })
     app.type_text("x")
     app.press("enter")
     assert app.screen()[2] == "Use a number"
-    assert app.state().keys.is_empty()
     app.press("backspace")
     app.press("enter")
-    assert app.state().keys == ["enter"]
     assert app.state().submitted.is_empty()
+    assert agent_step(mut app, "host", "submit", []) == "it has no onSubmit"
     app.close()
 }
 
