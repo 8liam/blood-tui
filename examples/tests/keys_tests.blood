@@ -1,0 +1,30 @@
+namespace examples.keys
+
+/// The app inside `btui.run`'s test screen, which stands in for the terminal it takes itself.
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) {
+        if btui.matches_shortcut(key, "ctrl+c") { f.stop() } else { take_key(mut app, key) }
+        f.take_event()
+        return
+    }
+    let look = look_of(mut f.styles)
+    f.cursor = .Some(draw(app, mut f.cells, look))
+}
+
+test "keys draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("keys")?
+        let app = btui.test_app(App {}, view, columns: recording.columns, rows: recording.rows)
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}
+
+test "keys makes one space of each run of whitespace in a paste" {
+    assert on_one_line("a \t\r\nb  c") == "a b c"
+    assert on_one_line("") == ""
+}
+
+test "keys takes the last character of the draft away" {
+    assert shortened("né") == "n"
+    assert shortened("") == ""
+}

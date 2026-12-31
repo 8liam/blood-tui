@@ -1,0 +1,168 @@
+// Ported from vercel-labs/tui examples/keys.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.keys
+
+// The terminal without `btui.run`: an app that opens it, draws its own cells with a renderer, and
+// waits for keys itself.
+
+/// The screen when `TUI_SDK_FIRST_FRAME` asks for one frame and the environment has no size.
+priv const FIRST_COLUMNS: i64 = 120
+priv const FIRST_ROWS: i64 = 40
+
+priv struct App {
+    draft: str = ""
+    keys: Vec<str> = []
+}
+
+/// The styles this app draws with.
+@derive(Copy)
+priv struct Look {
+    border: u32
+    title: u32
+    muted: u32
+    accent: u32
+}
+
+priv fn look_of(mut styles: btui.Styles) -> Look {
+    Look {
+        border: styles.style(fg: .Rgb(0x6b6b6b))
+        title: styles.style(bold: true)
+        muted: styles.style(fg: .Rgb(0x8f8f8f))
+        accent: styles.style(fg: .Rgb(0x3291ff), bold: true)
+    }
+}
+
+priv fn describe(key: btui.Key) -> str {
+    if key.name == .Paste { return "paste (${examples.shared.units_of(key.text)} characters)" }
+    let name = if key.name == .Char { key.text.clone() } else { key.name.text().to_owned() }
+    "${examples.shared.modifiers_of(key)}$name"
+}
+
+/// The text with each run of whitespace as one space.
+priv fn on_one_line(text: str) -> str {
+    let out = ""
+    let spaced = false
+    for char in std.text.chars(text) {
+        let space = std.text.is_whitespace(char)
+        if !space { out.push_scalar(char) } else if !spaced { out.push(" ") }
+        spaced = space
+    }
+    out
+}
+
+/// The text without its last character.
+priv fn shortened(text: str) -> str {
+    let last: u64 = 0
+    for (at, _) in std.text.char_indices(text) { last = at }
+    text[..last].clone()
+}
+
+priv fn take_key(mut app: App, key: btui.Key) {
+    app.keys.push(describe(key))
+    match key.name {
+        .Char => { if !key.ctrl && !key.alt { app.draft.push(key.text) } }
+        .Paste => app.draft.push(on_one_line(key.text))
+        .Backspace => { app.draft = shortened(app.draft) }
+        .Enter => { app.draft = "" }
+        _ => ()
+    }
+}
+
+/// Draws the whole screen, and returns where the cursor goes.
+priv fn draw(app: App, mut cells: btui.Cells, look: Look) -> btui.Cursor {
+    let screen = btui.Rect { columns: cells.columns, rows: cells.rows }
+    let inside = btui.draw_box(mut cells, screen, title: "tui", style: look.border, title_style: .Some(look.title))
+    let left = inside.x + 1
+    let right = inside.x + inside.columns
+    cells.write(left, inside.y, "Type anything. Every key shows below.", look.muted, right)
+    draw_recent(app, mut cells, inside)
+    let lines = btui.wrap(app.draft, std.num.max(1, inside.columns - 4))
+    let last = if lines.is_empty() { "" } else { lines[lines.len() - 1].clone() }
+    let row = inside.y + inside.rows - 1
+    cells.write(left, row, "❯", look.accent, right)
+    cells.write(left + 2, row, last, 0, right)
+    cells.write(std.num.max(left, right - 14), inside.y, "ctrl+c quits", look.muted, right)
+    btui.Cursor { x: left + 2 + btui.width_of(last), y: row }
+}
+
+/// The last keys, as many as there are rows for. With no row for any, upstream draws them all, over
+/// the border.
+priv fn draw_recent(app: App, mut cells: btui.Cells, inside: btui.Rect) {
+    let count = app.keys.len().to_i64()
+    let from = std.num.max(0, count - std.num.max(0, inside.rows - 4))
+    for index in from..count {
+        let name = btui.truncate(app.keys[index.to_u64()], inside.columns - 2)
+        cells.write(inside.x + 1, inside.y + 2 + index - from, name, 0, inside.x + inside.columns)
+    }
+}
+
+/// What the app draws on and with, outside `btui.run`.
+priv struct Screen {
+    cells: btui.Cells
+    styles: btui.Styles
+    look: Look
+    renderer: btui.Renderer
+}
+
+priv fn env(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+
+priv fn new_screen() -> Screen needs { std.sys.Env } {
+    let styles = btui.Styles.new()
+    let look = look_of(mut styles)
+    let colors = btui.color_depth_of(.{ no_color: env("NO_COLOR"), colorterm: env("COLORTERM"), term: env("TERM") })
+    Screen { cells: btui.Cells.new(0, 0), styles, look, renderer: btui.Renderer.new(colors: colors) }
+}
+
+/// Draws a frame of this size, and returns where the cursor goes.
+priv fn draw_screen(app: App, mut screen: Screen, columns: i64, rows: i64) -> btui.Cursor {
+    screen.cells.reset(columns, rows)
+    draw(app, mut screen.cells, screen.look)
+}
+
+/// A size the environment gives, or the one for when it doesn't.
+priv fn size_from(name: str, otherwise: i64) -> i64 needs { std.sys.Env } {
+    let size = std.text.parse_i64(env(name)) ?? 0
+    if size > 0 { size } else { otherwise }
+}
+
+/// Writes one frame to stdout, for a check that needs no terminal.
+priv fn first_frame() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let screen = new_screen()
+    draw_screen(App {}, mut screen, size_from("COLUMNS", FIRST_COLUMNS), size_from("LINES", FIRST_ROWS))
+    screen.renderer.render(screen.cells, screen.styles)
+    std.sys.Stdio.write_out(screen.renderer.bytes())?
+}
+
+/// Waits for keys and draws after each, until Ctrl+C, a signal or the terminal's end. Returns the
+/// exit code.
+priv fn listen(mut terminal: btui.Terminal) -> u8 needs { btui.Live } {
+    let app = App {}
+    let screen = new_screen()
+    let events = btui.TerminalEvents.new()
+    loop {
+        let size = terminal.size()
+        let cursor = draw_screen(app, mut screen, size.columns, size.rows)
+        screen.renderer.render(screen.cells, screen.styles, .Some(cursor))
+        terminal.write(screen.renderer.bytes())
+        terminal.wait(.None, mut events)
+        if events.signal is .Some(signal) { return signal.exit_code() }
+        if events.closed { return btui.SignalName.Hup.exit_code() }
+        if events.ended { return 0 }
+        if events.resized || events.resumed { screen.renderer.invalidate() }
+        for key in events.keys {
+            if btui.matches_shortcut(key, "ctrl+c") { return 0 }
+            take_key(mut app, key)
+        }
+    }
+}
+
+fn main() -> u8 needs { std.sys.Stdio } fails { btui.TerminalError, std.sys.IoError } {
+    provide { btui.Live } {
+        if !env("TUI_SDK_FIRST_FRAME").is_empty() {
+            first_frame()?
+            return 0
+        }
+        let terminal = btui.Terminal.open()?
+        defer btui.Terminal.restore(move terminal)
+        listen(mut terminal)
+    }
+}
