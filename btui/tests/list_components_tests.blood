@@ -78,6 +78,7 @@ priv struct AreaApp {
     default_offset: i64 = 0
     rect: Option<Rect> = .None
     changes: Vec<str> = []
+    unhandled: Vec<str> = []
 }
 
 priv fn area_view(mut app: AreaApp, mut f: Frame) {

@@ -1,5 +1,5 @@
-// Ported from vercel-labs/tui packages/tui/test/text-selection.test.ts (Apache-2.0): its field
-// cases. Rewritten in Blood. The cases that need a scroll area go with it.
+// Ported from vercel-labs/tui packages/tui/test/text-selection.test.ts (Apache-2.0). Rewritten
+// in Blood. The other cases about scroll areas are with their component.
 namespace btui
 
 const COPY_KEY: str = "\u{1b}[99;9u"
@@ -18,7 +18,7 @@ priv fn release_at(x: i64, y: i64 = 0) -> str {
 }
 
 /// Copies what's selected, and gives it: "" when nothing was copied.
-priv fn copy_selection(mut app: TestApp<FieldApp>) -> str {
+priv fn copy_selection<S: std.Storable>(mut app: TestApp<S>) -> str {
     let count = app.copied().len()
     app.press("ctrl+insert")
     let copied = app.copied()
@@ -303,5 +303,45 @@ test "a selection over lines joins them and holds its ends inside each one" {
     let stale = whole
     stale.drawn += 1
     assert selected_text(app.loop_.frame, stale, lines) == ""
+    app.close()
+}
+
+priv fn pane_app(columns: i64, move lines: Vec<str>) -> TestApp<AreaApp> {
+    test_app(AreaApp { lines, selectable: true }, area_view, columns: columns, rows: 2, mouse: .Motion, keys: .Some(pane_keys))
+}
+
+priv fn pane_keys(key: Key, mut app: AreaApp, mut _: Frame) -> bool {
+    app.unhandled.push(key.base.clone())
+    true
+}
+
+test "a pane never highlights a clipped character, space, or offscreen newline" {
+    let app = pane_app(3, ["abc def", "ab界"])
+    press_keys(mut app, ["shift+right", "shift+right", "shift+right", "escape", "shift+right", "ctrl+insert"])
+    assert highlighted(mut app).is_empty()
+    press_keys(mut app, ["shift+end", "shift+right", "shift+end", "ctrl+insert"])
+    assert app.copied() == [" ", " def\nab界"]
+    assert highlighted(mut app).is_empty()
+    assert highlighted(mut app, 1) == [0, 1]
+    app.resize(7, 2)
+    assert highlighted(mut app) == [3, 4, 5, 6]
+    assert highlighted(mut app, 1) == [0, 1, 2, 3]
+    app.close()
+}
+
+test "pane selection scrolls with the keyboard and tracks edits between endpoints" {
+    let app = pane_app(8, ["abc", "d", "efg", "last"])
+    press_keys(mut app, ["shift+end", "shift+down", "shift+down"])
+    assert first_letters(mut app) == ["d", "e"]
+    app.update { mut state => state.lines.push("new") }
+    app.update { mut state => state.lines[1] = "new" }
+    assert copy_selection(mut app) == "abc\nnew\nefg"
+    app.update { mut state => state.lines = ["replacement"] }
+    assert copy_selection(mut app) == ""
+    app.press("shift+right")
+    assert copy_selection(mut app) == "r"
+    app.update { mut state => state.unhandled = [] }
+    press_keys(mut app, ["ctrl+shift+up", "alt+shift+down"])
+    assert app.state().unhandled == ["up", "down"]
     app.close()
 }

@@ -182,7 +182,7 @@ priv fn fields_app(move fields: Vec<FieldProbe>, columns: i64, rows: i64, mouse:
     test_app(FieldApp { fields: move fields }, field_view, columns: columns, rows: rows, keys: .Some(field_keys), mouse: mouse)
 }
 
-priv fn press_keys(mut app: TestApp<FieldApp>, shortcuts: Vec<str>) {
+priv fn press_keys<S: std.Storable>(mut app: TestApp<S>, shortcuts: Vec<str>) {
     for shortcut in shortcuts { app.press(shortcut) }
 }
 
@@ -252,7 +252,7 @@ priv fn cursor_after(value: view str, cursor: u64, key: Key) -> u64 {
 }
 
 /// The columns of row `y` with the default theme's selection behind them.
-priv fn highlighted(mut app: TestApp<FieldApp>, y: i64 = 0) -> Vec<i64> {
+priv fn highlighted<S: std.Storable>(mut app: TestApp<S>, y: i64 = 0) -> Vec<i64> {
     let columns = app.frame().rect.columns
     [ x for x in 0..columns if app.cell(x, y).bg == .Index(8) ]
 }
