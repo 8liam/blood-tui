@@ -1,0 +1,693 @@
+// Ported from vercel-labs/tui examples/logs.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.logs
+
+// The palette: one background, greys, one accent, and red for what failed.
+priv const BG: u32 = 0x0a0a0a
+priv const RAISED: u32 = 0x141414
+priv const WHITE: u32 = 0xededed
+priv const BRIGHT: u32 = 0xd4d4d4
+priv const GREY: u32 = 0xa1a1a1
+priv const DIM: u32 = 0x6b6b6b
+priv const FAINT: u32 = 0x4a4a4a
+priv const ACCENT: u32 = 0x3291ff
+priv const RED: u32 = 0xff6166
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+
+/// An entry's level is an index of these.
+priv const LEVELS: [str; 3] = ["info", "warn", "error"]
+priv const INFO: u64 = 0
+priv const WARN: u64 = 1
+priv const ERROR: u64 = 2
+priv const REGIONS: [str; 6] = ["iad1", "iad1", "sfo1", "fra1", "iad1", "hnd1"]
+priv const OK: [(str, str, str); 10] = [
+    ("GET", "/", "Rendered from cache"),
+    ("GET", "/pricing", "Rendered from cache"),
+    ("GET", "/docs/[...slug]", "Rendered in 38ms"),
+    ("GET", "/api/search", "12 results for query"),
+    ("GET", "/api/auth/session", "Session refreshed"),
+    ("POST", "/api/cart", "Cart updated"),
+    ("GET", "/dashboard", "Streamed 4 segments"),
+    ("POST", "/api/checkout", "Order created"),
+    ("GET", "/api/projects", "Listed 18 projects"),
+    ("GET", "/changelog", "Revalidated in 91ms"),
+]
+priv const WARNS: [(str, str, str, u64); 4] = [
+    ("GET", "/api/search", "Rate limit reached", 429),
+    ("GET", "/docs/[...slug]", "Page not found", 404),
+    ("POST", "/api/cart", "Slow query: 1.4s", 200),
+    ("GET", "/api/auth/session", "Token expired", 401),
+]
+priv const ERRORS: [(str, str, str, u64); 3] = [
+    ("GET", "/api/projects", "Upstream timed out", 504),
+    ("GET", "/dashboard", "ECONNRESET db-primary", 502),
+    ("POST", "/api/webhooks", "Upstream timed out", 504),
+]
+/// The 500s: a route, what it threw, and where.
+priv const CRASHES: [(str, str, str, [str; 3]); 4] = [
+    (
+        "POST",
+        "/api/checkout",
+        "TypeError: Cannot read properties of undefined (reading 'items')",
+        [
+            "at createOrder (lib/orders.ts:42:27)",
+            "at async POST (api/checkout/route.ts:18:19)",
+            "at async handle (server/runtime.ts:211:9)",
+        ],
+    ),
+    (
+        "GET",
+        "/api/projects",
+        "Error: connect ECONNREFUSED db-primary:5432",
+        [
+            "at connect (lib/db/pool.ts:61:11)",
+            "at async list (lib/projects.ts:14:18)",
+            "at async GET (api/projects/route.ts:7:20)",
+        ],
+    ),
+    (
+        "POST",
+        "/api/webhooks",
+        "SyntaxError: Unexpected end of JSON input",
+        [
+            "at readEvent (lib/webhooks.ts:23:21)",
+            "at async POST (api/webhooks/route.ts:11:17)",
+            "at async handle (server/runtime.ts:211:9)",
+        ],
+    ),
+    (
+        "GET",
+        "/dashboard",
+        "RangeError: Invalid time value",
+        [
+            "at formatRange (lib/dates.ts:37:24)",
+            "at UsageChart (dashboard/usage.tsx:52:15)",
+            "at async render (server/render.ts:140:12)",
+        ],
+    ),
+]
+
+/// What's there at the start: most of a minute of traffic from 14:31 on, with a crash now and then.
+priv const BACKLOG: u64 = 46_800
+priv const LAST_CRASH: u64 = 46_490
+priv const CRASHED: [u64; 11] = [1912, 1913, 8450, 15_071, 21_204, 21_205, 28_730, 34_011, 40_198, 44_620, LAST_CRASH]
+priv const START_TIME: u64 = 52_281_000
+
+// The stream: about this many lines a millisecond, and when the first crashes come in. After them
+// it's one each so many lines, about a second.
+priv const RATE: f64 = 1.2
+priv const CRASH_TIMES: [f64; 5] = [650.0, 1450.0, 1800.0, 2250.0, 2900.0]
+priv const CRASH_EACH: u64 = 1100
+/// The most time one frame streams, and how often the rate is measured.
+priv const MOST_PASSED: f64 = 100.0
+priv const RATE_EACH: f64 = 250.0
+
+/// The table's columns. One without a width takes what's left.
+priv const COLUMNS: [str; 5] = ["Time", "Level", "Route", "Status", "Duration"]
+priv const TIME: u64 = 0
+priv const LEVEL: u64 = 1
+priv const ROUTE: u64 = 2
+priv const STATUS: u64 = 3
+priv const DURATION: u64 = 4
+/// The strips start two cells in, and the text two more.
+priv const EDGE: i64 = 2
+priv const LEFT: i64 = 4
+priv const TABLE_TOP: i64 = 6
+priv const DETAIL_ROWS: i64 = 9
+
+priv struct Entry {
+    /// Milliseconds into the day.
+    at: u64
+    level: u64
+    method: str
+    route: str
+    message: str
+    status: u64
+    ms: u64
+    /// The region it ran in.
+    place: str
+    request: str
+    /// The frame time it arrived at. The ones there from the start have none.
+    born: Option<f64>
+}
+
+/// The entries, and what makes the next one: the same ones on every run.
+priv struct Log {
+    entries: Vec<Entry> = []
+    /// What the filter searches: each entry as one line of text.
+    lines: Vec<str> = []
+    seed: u32 = 7
+    /// The time of the newest entry.
+    clock: u64 = START_TIME
+    crashes: u64 = 0
+}
+
+/// How the entries come in while the app runs.
+priv struct Stream {
+    /// The frame time it has come to, and the entries due that aren't added yet.
+    now: f64 = 0.0
+    due: f64 = 0.0
+    count: u64 = 0
+    /// The next of `CRASH_TIMES`.
+    crash: u64 = 0
+    /// The lines a second, measured over the last quarter of one.
+    rate: u64 = 1200
+    rate_from: f64 = 0.0
+    rate_lines: u64 = 0
+}
+
+/// The entries that match a query, oldest first.
+priv struct Matches {
+    query: str = ""
+    found: Vec<u64> = []
+    /// How many entries have been tested.
+    scanned: u64 = 0
+    /// How long finding the query's took, in milliseconds.
+    took: f64 = 0.0
+}
+
+priv struct App {
+    log: Log
+    stream: Stream = Stream {}
+    matches: Matches = Matches {}
+    query: str = ""
+    selected: u64 = LAST_CRASH
+    /// The entry the detail shows, and since when, for it to fade in.
+    shown: u64 = LAST_CRASH
+    changed_at: f64 = -1000.0
+    /// The frame time of the last key typed: the caret is solid just after one.
+    typed_at: f64 = -1000.0
+    /// "Live" breathes.
+    pulse: btui.Transition
+    /// The row the highlight is on: it eases from one to the next. The row, the entry and the query
+    /// are the last frame's.
+    slide: btui.Transition
+    slide_row: Option<i64> = .None
+    slide_entry: u64 = LAST_CRASH
+    slide_query: str = ""
+}
+
+priv fn new_app() -> App {
+    let log = Log {}
+    for index in 0..BACKLOG { log.add(CRASHED[..].any { crash => crash == index }, .None) }
+    App { log, pulse: btui.Transition.new(1.0, duration: 1100.0), slide: btui.Transition.new(0.0, duration: 160.0) }
+}
+
+// The entries
+
+@overflow(wrap)
+priv fn Log.random(mut log: Log) -> f64 {
+    log.seed = log.seed * 1664525 + 1013904223
+    log.seed.to_f64() / 4294967296.0
+}
+
+/// A whole number from 0 up to `count`, which it never is.
+priv fn Log.below(mut log: Log, count: u64) -> u64 { (log.random() * count.to_f64()).to_u64() }
+
+priv fn push_padded(mut out: str, value: u64, digits: u64) {
+    std.text.push_u64_pad_start(mut out, value, digits, std.text.Char('0'))
+}
+
+/// A time of day as `14:31:21.004`.
+priv fn clock_of(ms: u64) -> str {
+    let out = ""
+    push_padded(mut out, ms / 3_600_000 % 24, 2)
+    out.push(":")
+    push_padded(mut out, ms / 60_000 % 60, 2)
+    out.push(":")
+    push_padded(mut out, ms / 1000 % 60, 2)
+    out.push(".")
+    push_padded(mut out, ms % 1000, 3)
+    out
+}
+
+/// A whole number with a comma between each three digits.
+priv fn commas(value: u64) -> str {
+    let digits = "$value"
+    let out = ""
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+priv fn duration(ms: u64) -> str {
+    if ms < 1000 { return "${ms}ms" }
+    let out = ""
+    std.text.push_f64(mut out, ms.to_f64() / MS_PER_SECOND, 2)
+    out.push("s")
+    out
+}
+
+/// Writes a number in digits and letters, in `least` of them or more.
+priv fn push_base36(mut out: str, value: u64, least: u64) {
+    if value >= 36 || least > 1 { push_base36(mut out, value / 36, least.saturating_sub(1)) }
+    let digit = value % 36
+    out.push("0123456789abcdefghijklmnopqrstuvwxyz"[digit..digit + 1])
+}
+
+priv fn Log.request_id(mut log: Log) -> str {
+    let out = "req_"
+    push_base36(mut out, log.below(0xffffffff), 7)
+    push_base36(mut out, log.below(1296), 2)
+    out
+}
+
+/// What was asked and how it went: its level, method, route, message, status and time.
+priv fn Log.answer(mut log: Log, crash: bool) -> (u64, str, str, str, u64, u64) {
+    let roll = log.random()
+    let quick = 4 + log.below(90)
+    if crash {
+        let (method, route, message, _) = CRASHES[log.crashes % CRASHES.len()].clone()
+        log.crashes += 1
+        return (ERROR, method, route, message, 500, 180 + log.below(240))
+    }
+    if roll < 0.027 {
+        let (method, route, message, status) = ERRORS[log.below(ERRORS.len())].clone()
+        let ms = if status == 504 { 10_000 + log.below(40) } else { 900 + log.below(2000) }
+        return (ERROR, method, route, message, status, ms)
+    }
+    if roll < 0.11 {
+        let (method, route, message, status) = WARNS[log.below(WARNS.len())].clone()
+        let ms = if status == 200 { 1400 + log.below(300) } else { 6 + log.below(30) }
+        return (WARN, method, route, message, status, ms)
+    }
+    let (method, route, message) = OK[log.below(OK.len())].clone()
+    (INFO, method, route, message, if log.random() < 0.12 { 304 } else { 200 }, quick)
+}
+
+/// Adds the next entry. A crash is a 500.
+priv fn Log.add(mut log: Log, crash: bool, born: Option<f64>) {
+    log.clock += (log.random() * 2.66).to_u64()
+    let (level, method, route, message, status, ms) = log.answer(crash)
+    let request = log.request_id()
+    let place = REGIONS[log.below(REGIONS.len())].clone()
+    log.lines.push("status:$status $method $route $message level:${LEVELS[level]} ${duration(ms)} region:$place $request ${clock_of(log.clock)}")
+    log.entries.push(Entry { at: log.clock, level, method, route, message, status, ms, place, request, born })
+}
+
+/// Adds what came in since the last frame: some twenty lines.
+priv fn stream(mut app: App, time: f64) {
+    let passed = std.f64.min(MOST_PASSED, time - app.stream.now)
+    app.stream.now = time
+    app.stream.due += passed * RATE * (0.8 + 0.4 * app.log.random())
+    while app.stream.due >= 1.0 {
+        app.stream.due -= 1.0
+        let late = app.stream.crash >= CRASH_TIMES.len()
+        if late && app.stream.count % CRASH_EACH == 0 {
+            app.log.add(true, .Some(time))
+        } else {
+            let crash = !late && time >= CRASH_TIMES[app.stream.crash]
+            if crash { app.stream.crash += 1 }
+            app.log.add(crash, .Some(time))
+            app.stream.rate_lines += 1
+        }
+        app.stream.count += 1
+    }
+    let since = time - app.stream.rate_from
+    if since >= RATE_EACH {
+        let tens = app.stream.rate_lines.to_f64() * MS_PER_SECOND / since / 10.0
+        app.stream.rate = (tens + 0.5).to_u64() * 10
+        app.stream.rate_from = time
+        app.stream.rate_lines = 0
+    }
+}
+
+// The filter
+
+/// The field a query names before its colon, and the value after it.
+priv fn split_query(query: str) -> (str, str) {
+    let .Some(colon) = btui.find_match(query, ":") else { return ("", query.clone()) }
+    (query[..colon].clone(), query[colon + 1..].clone())
+}
+
+/// The part of a query that's looked for in a column: `status:500` is `500` in the status.
+priv fn needle_of(query: str, column: str) -> str {
+    if !query.contains(":") { return query.clone() }
+    let (key, value) = split_query(query)
+    if key == std.text.lower(column) { value } else { "" }
+}
+
+/// Whether an entry matches: `status:`, `level:` and `region:` test that field, the rest the line.
+priv fn Log.matches(log: Log, index: u64, query: str, field: (str, str)) -> bool {
+    let entry = log.entries[index]
+    match field.0 {
+        "status" => "${entry.status}".starts_with(field.1)
+        "level" => LEVELS[entry.level].starts_with(field.1)
+        "region" => entry.place.starts_with(field.1)
+        _ => btui.find_match(log.lines[index], query) is .Some(_)
+    }
+}
+
+/// Brings the matches up to date with the query and the entries that came in. A query that adds to
+/// the last one tests only what matched it.
+priv fn Matches.update(mut m: Matches, log: Log, query: str) {
+    let field = split_query(query)
+    if query != m.query {
+        let narrows = !m.query.is_empty() && query.starts_with(m.query)
+        let before = std.mem.replace(mut m.found, [])
+        if narrows {
+            for index in before { if log.matches(index, query, field) { m.found.push(index) } }
+        } else {
+            m.scanned = 0
+        }
+        m.query = query.clone()
+    }
+    for index in m.scanned..log.entries.len() {
+        if query.is_empty() || log.matches(index, query, field) { m.found.push(index) }
+    }
+    m.scanned = log.entries.len()
+}
+
+/// The filter runs to its end each frame; a new query's time is the one that's shown.
+priv fn filter(mut app: App, f: btui.Frame) {
+    let retyped = app.query != app.matches.query
+    let before = f.now()
+    app.matches.update(app.log, app.query)
+    if retyped { app.matches.took = f.now() - before }
+}
+
+// Drawing
+
+/// One color on the way to another, `amount` from 0 to 1.
+priv fn mix(from: u32, to: u32, amount: f64) -> u32 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let a = ((from >> shift) & 0xff).to_f64()
+        let b = ((to >> shift) & 0xff).to_f64()
+        out = out | ((a + (b - a) * amount + 0.5).to_u32() << shift)
+    }
+    out
+}
+
+/// An amount from 0 to 1 in a few steps, so a fade uses a few styles.
+priv fn stepped(amount: f64, steps: f64) -> f64 {
+    (std.num.clamp(amount, 0.0, 1.0) * steps + 0.5).floor() / steps
+}
+
+priv fn ink(fg: u32, bg: u32) -> btui.Style { .{ fg: .Rgb(fg), bg: .Rgb(bg) } }
+
+priv fn strong(fg: u32, bg: u32) -> btui.Style { .{ fg: .Rgb(fg), bg: .Rgb(bg), bold: true } }
+
+/// Gives `size` cells of a row a style, and leaves their text.
+priv fn restyle(mut f: btui.Frame, x: i64, y: i64, size: i64, style: btui.Style) {
+    if f.cells.muted { return }
+    let id = f.styles.style(style)
+    let start = y * f.cells.columns
+    for column in std.num.max(0, x)..std.num.min(x + size, f.cells.columns) { f.cells.styles[(start + column).to_u64()] = id }
+}
+
+/// Text that ends at the column `right`.
+priv fn flush(mut f: btui.Frame, right: i64, y: i64, value: view str, style: btui.Style) {
+    f.text(right - f.width(value), y, value, style)
+}
+
+/// Where the table and what's under it go.
+@derive(Copy)
+priv struct Grid {
+    width: i64
+    right: i64
+    /// A narrow terminal keeps the time to the second, the route and the status.
+    narrow: bool
+    /// Each column's width, or 0 for one that's left out.
+    widths: [i64; 5]
+    rows: i64
+    /// The first row of the selected entry: a short terminal gives its rows to the table.
+    detail: Option<i64>
+}
+
+priv fn grid_of(rect: btui.Rect) -> Grid {
+    let width = rect.columns - LEFT * 2
+    let narrow = width < 60
+    let detail = rect.rows - DETAIL_ROWS - 3
+    let detailed = rect.rows >= 26
+    Grid {
+        width
+        right: LEFT + width
+        narrow
+        // One cell between each two columns.
+        widths: if narrow { [9, 0, std.num.max(0, width - 17), 6, 0] } else { [15, 8, std.num.max(0, width - 42), 6, 9] }
+        rows: std.num.max(0, if detailed { detail } else { rect.rows + 1 } - TABLE_TOP - 3)
+        detail: if detailed { .Some(detail) } else { .None }
+    }
+}
+
+priv fn Grid.shows(grid: Grid, column: u64) -> bool { !grid.narrow || column == TIME || column == ROUTE || column == STATUS }
+
+/// The header: where the logs are from, and how fast they come.
+priv fn draw_header(mut app: App, mut f: btui.Frame, right: i64) {
+    let x = f.write(LEFT, 1, "tui-web", strong(WHITE, BG))
+    f.text(x + 2, 1, "production", ink(DIM, BG))
+    if !app.pulse.moving { app.pulse.to(if app.pulse.target == 1.0 { 0.45 } else { 1.0 }) }
+    let glow = stepped(app.pulse.update(mut f, .Some(btui.ease_in_out)), 12.0)
+    f.text(right - 4, 1, "Live", ink(mix(BG, WHITE, glow), BG))
+    flush(mut f, right - 7, 1, "${commas(app.stream.rate)} lines/s", ink(DIM, BG))
+}
+
+/// The filter, on a raised strip, with the count at its right.
+priv fn draw_filter(mut app: App, mut f: btui.Frame, grid: Grid) {
+    let y = 3
+    let lines = commas(app.log.lines.len())
+    let count = commas(app.matches.found.len())
+    let tally = if app.query.is_empty() { "$lines lines" } else { "$count of $lines" }
+    f.paint(btui.Rect { x: EDGE, y, columns: f.rect.columns - EDGE * 2, rows: 1 }, ink(GREY, RAISED))
+    draw_field(mut app, mut f, btui.Rect { x: LEFT, y, columns: grid.width - f.width(tally) - 3, rows: 1 })
+    flush(mut f, grid.right, y, tally, ink(DIM, RAISED))
+    if app.matches.query.is_empty() { return }
+    f.text(grid.right - f.width(tally), y, count, strong(WHITE, RAISED))
+    let cost = "filtered in "
+    std.text.push_f64(mut cost, app.matches.took, if app.matches.took < 1.0 { 2 } else { 1 })
+    cost.push(" ms")
+    flush(mut f, grid.right, y + 1, cost, ink(FAINT, BG))
+}
+
+/// The input draws in the terminal's own colors: here its text gets the strip's, and the caret is
+/// drawn, blinking softly.
+priv fn draw_field(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let input = btui.input(mut f, rect, id: "filter", label: "Filter", value: .Some(app.query), placeholder: "Filter logs")
+    let empty = app.query.is_empty()
+    restyle(mut f, rect.x, rect.y, rect.columns, ink(if empty { DIM } else { WHITE }, RAISED))
+    if f.cursor is .Some(caret) {
+        let since = f.time - app.typed_at
+        let blink = if since < 400.0 { 1.0 } else { 0.5 + 0.5 * ((since - 400.0) / 1100.0 * std.f64.TAU).cos() }
+        // Over the placeholder, the caret is a bar at its left: the text moves over a cell.
+        if empty { f.text(caret.x, caret.y, "▎Filter logs", ink(DIM, RAISED)) }
+        f.text(caret.x, caret.y, "▎", ink(mix(RAISED, ACCENT, stepped(0.25 + 0.75 * blink, 12.0)), RAISED))
+        f.cursor = .None
+    }
+    if input.changed is .Some(change) {
+        app.query = change.value
+        app.typed_at = f.time
+    }
+}
+
+priv fn table_row(entry: Entry, index: u64, narrow: bool) -> btui.TableRow {
+    let time = clock_of(entry.at)
+    let route = "${entry.method} ${entry.route}"
+    let cells: Vec<str> = if narrow {
+        [time[..8].clone(), route, "${entry.status}"]
+    } else {
+        [time, LEVELS[entry.level].clone(), route, "${entry.status}", duration(entry.ms)]
+    }
+    btui.TableRow { value: "$index", cells }
+}
+
+priv fn table_columns(grid: Grid) -> Vec<btui.TableColumn> {
+    let out: Vec<btui.TableColumn> = []
+    for column in 0..COLUMNS.len() {
+        if !grid.shows(column) { continue }
+        out.push(btui.TableColumn {
+            label: COLUMNS[column].clone()
+            width: if column == ROUTE { .None } else { .Some(grid.widths[column]) }
+            align: if column >= STATUS { .Right } else { .Left }
+        })
+    }
+    out
+}
+
+/// The table of `shown` entries. The arrows move its selection while the filter keeps the focus.
+priv fn draw_table(mut app: App, mut f: btui.Frame, grid: Grid, rows: [btui.TableRow]) {
+    let selected = "${app.selected}"
+    let columns = table_columns(grid)
+    let rect = btui.Rect { x: LEFT, y: TABLE_TOP, columns: grid.width, rows: grid.rows + 1 }
+    let table = btui.Table.root(mut f, id: "logs", label: "Logs", columns: columns, rows: rows, value: .Some(selected), highlighted: .Some(selected), loops: false) { mut f, table =>
+        table.content(mut f, rect)
+        if f.unhandled_key() is .Some(key) && (btui.matches_shortcut(key, "up") || btui.matches_shortcut(key, "down")) {
+            if table.navigate(mut f, key) { f.take_event() }
+        }
+    }
+    if table.highlighted is .Some(change) { app.selected = std.num.parse_u64(change.value) ?? app.selected }
+    if table.changed is .Some(change) { app.selected = std.num.parse_u64(change.value) ?? app.selected }
+}
+
+/// Where the highlight is now, in rows: it eases to a newly selected row, and goes at once with a
+/// row the list moved.
+priv fn slide_to(mut app: App, mut f: btui.Frame, row: Option<i64>) -> f64 {
+    if row is .Some(at) {
+        let picked = app.slide_row is .Some(_) && app.slide_query == app.query && app.slide_entry != app.selected
+        if picked { app.slide.to(at.to_f64()) } else { app.slide.set(at.to_f64()) }
+    }
+    app.slide_row = row
+    app.slide_entry = app.selected
+    app.slide_query = app.query.clone()
+    app.slide.update(mut f)
+}
+
+/// The table draws a row in one style. Each cell gets its own here: quiet greys, one red for a
+/// failure, the match brighter and bold, and a fade for a row that just arrived. `on` is how much of
+/// the highlight is on the row.
+priv fn color_row(mut f: btui.Frame, grid: Grid, y: i64, entry: Entry, cells: [str], query: str, on: f64) {
+    let back = mix(BG, RAISED, on)
+    let age: f64 = if entry.born is .Some(born) && !query.is_empty() { (f.time - born) / 320.0 } else { 1.0 }
+    let fade = 0.25 + 0.75 * stepped(age, 6.0)
+    let failed = entry.status >= 500
+    let status = if failed { mix(BG, RED, 0.82) } else { GREY }
+    let tones = [DIM, DIM, mix(BRIGHT, WHITE, on), status, DIM]
+    restyle(mut f, EDGE, y, f.rect.columns - EDGE * 2, ink(back, back))
+    if on > 0.0 { f.text(EDGE, y, "▎", ink(mix(BG, ACCENT, on), back)) }
+    let x = LEFT
+    let cell: u64 = 0
+    for column in 0..COLUMNS.len() {
+        if !grid.shows(column) { continue }
+        let size = grid.widths[column]
+        let value = cells[cell]
+        restyle(mut f, x, y, size, ink(mix(back, tones[column], fade), back))
+        // The method is quieter than the path.
+        if column == ROUTE { restyle(mut f, x, y, f.width(entry.method), ink(mix(back, DIM, fade), back)) }
+        let needle = needle_of(query, COLUMNS[column])
+        if btui.find_match(value, needle) is .Some(at) {
+            // Where the table put the cell's text.
+            let shift = if column >= STATUS { size - f.width(value) } else { 0 }
+            let bright = mix(back, if column == STATUS && failed { RED } else { WHITE }, fade)
+            restyle(mut f, x + shift + at.to_i64(), y, f.width(needle), strong(bright, back))
+        }
+        x += size + 1
+        cell += 1
+    }
+}
+
+/// What's under an entry's message: where a crash was thrown, or a line about the response.
+priv fn trace_of(entry: Entry) -> Vec<str> {
+    if entry.status == 500 {
+        for (_, _, message, trace) in CRASHES { if message == entry.message { return trace.to_vec() } }
+    }
+    if entry.level == ERROR {
+        return [
+            "at fetchUpstream (lib/upstream.ts:88:13)",
+            "at async ${entry.method} (${entry.route[1..]}/route.ts:9:16)",
+            "at async handle (server/runtime.ts:211:9)",
+        ]
+    }
+    ["${entry.method} ${entry.route} responded ${entry.status} in ${duration(entry.ms)}"]
+}
+
+/// The selected entry: its message in full, where it came from, and its fields.
+priv fn draw_detail(mut app: App, mut f: btui.Frame, grid: Grid, top: i64) {
+    if app.shown != app.selected {
+        app.shown = app.selected
+        app.changed_at = f.time
+    }
+    let entry = app.log.entries[app.selected]
+    let share = btui.ease_out(std.f64.min(1.0, (f.time - app.changed_at) / 180.0))
+    let fresh = 0.35 + 0.65 * stepped(share, 6.0)
+    let dim = ink(DIM, BG)
+    let bright = ink(mix(BG, BRIGHT, fresh), BG)
+    f.text(LEFT, top, "Selected", dim)
+    f.text(LEFT, top + 2, entry.message, strong(mix(BG, WHITE, fresh), BG))
+    let y = top + 3
+    for line in trace_of(entry) {
+        f.text(LEFT + 2, y, line, ink(mix(BG, GREY, fresh), BG))
+        y += 1
+    }
+    // The fields sit on the table's columns.
+    let level = LEFT + grid.widths[TIME] + 1
+    let route = level + grid.widths[LEVEL] + 1
+    for (x, label, value) in [(LEFT, "Request", entry.request.clone()), (level, "Region", entry.place.clone()), (route, "Deployment", "tui-web-7fk2q9")] {
+        f.text(x, top + 7, label, dim)
+        f.text(x, top + 8, value, bright)
+    }
+    flush(mut f, grid.right, top + 7, "Memory", dim)
+    flush(mut f, grid.right, top + 8, "${96 + entry.ms * 37 % 160} MB", bright)
+}
+
+priv fn draw_footer(mut f: btui.Frame) {
+    let y = f.rect.rows - 1
+    let x = LEFT
+    for (key, action) in [("↑↓", " select   "), ("esc", " clear   "), ("ctrl+c", " quit")] {
+        x = f.write(x, y, key, ink(DIM, BG))
+        x = f.write(x, y, action, ink(FAINT, BG))
+    }
+    if f.time > MS_PER_SECOND && f.rect.columns >= 50 {
+        flush(mut f, f.rect.columns - 1, y, "${std.f64.min(FPS, f.fps).to_i64()} fps", ink(DIM, BG))
+    }
+}
+
+/// The table shows the newest matches that fit, the newest last.
+priv fn draw_entries(mut app: App, mut f: btui.Frame, grid: Grid) {
+    let count = app.matches.found.len()
+    let window = app.matches.found[count.saturating_sub(grid.rows.to_u64())..].to_vec()
+    // A selected entry the filter leaves out hands over to the newest match.
+    let left_out = f.is_drawing() && !app.query.is_empty() && !app.log.matches(app.selected, app.query, split_query(app.query))
+    if left_out && !window.is_empty() { app.selected = window[window.len() - 1] }
+    let rows: Vec<btui.TableRow> = []
+    for index in window { rows.push(table_row(app.log.entries[index], index, grid.narrow)) }
+    draw_table(mut app, mut f, grid, rows)
+    if !f.is_drawing() { return }
+
+    let row = window.find_index { index => index == app.selected }
+    let lit = slide_to(mut app, mut f, if row is .Some(at) { .Some(at.to_i64()) } else { .None })
+    for at in 0..window.len() {
+        let on = if row is .Some(_) { stepped(1.0 - (at.to_f64() - lit).abs(), 8.0) } else { 0.0 }
+        color_row(mut f, grid, TABLE_TOP + 1 + at.to_i64(), app.log.entries[window[at]], rows[at].cells, app.query, on)
+    }
+    if window.is_empty() {
+        f.text(LEFT, TABLE_TOP + 2, "No lines match.", ink(DIM, BG))
+    } else if grid.detail is .Some(top) {
+        draw_detail(mut app, mut f, grid, top)
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.is_drawing() {
+        stream(mut app, f.time)
+        filter(mut app, f)
+    }
+    let grid = grid_of(f.rect)
+    f.paint(f.rect, ink(BG, BG))
+    if f.is_drawing() { draw_header(mut app, mut f, grid.right) }
+    draw_filter(mut app, mut f, grid)
+    draw_entries(mut app, mut f, grid)
+    draw_footer(mut f)
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+    } else if btui.matches_shortcut(key, "escape") {
+        app.query = ""
+    } else {
+        return false
+    }
+    true
+}
+
+priv fn theme() -> btui.Theme {
+    btui.Theme {
+        muted: ink(DIM, BG)
+        heading: .{ bg: .Rgb(BG) }
+        selected: .{ bg: .Rgb(RAISED) }
+        highlight: .{ bg: .Rgb(RAISED) }
+        ..btui.default_theme()
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS, theme: theme())?
+        ()
+    }
+}

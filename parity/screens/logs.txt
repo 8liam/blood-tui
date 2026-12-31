@@ -1,0 +1,2197 @@
+size 90 34
+> start
+|
+=0 90 #0a0a0a #0a0a0a
+|    tui-web  production                                           1,200 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 43 #0a0a0a #0a0a0a
+=66 13 #6b6b6b #0a0a0a
+=79 3 #0a0a0a #0a0a0a
+=82 4 #ededed #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ▎Filter logs                                                          46,800 lines
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 1 #1c334f #141414
+=5 66 #6b6b6b #141414
+=71 3 #a1a1a1 #141414
+=74 12 #6b6b6b #141414
+=86 2 #a1a1a1 #141414
+=88 2 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Time            Level    Route                                    Status  Duration
+=0 4 #0a0a0a #0a0a0a
+=4 82 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.868    info     GET /pricing                                200      64ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.868    info     GET /docs/[...slug]                         200      12ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.869    info     GET /api/search                             200      13ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.869    info     GET /                                       200       9ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.871    info     GET /api/projects                           200      36ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.872    warn     GET /docs/[...slug]                         404      32ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.873    error    GET /api/projects                           504    10.01s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #d35155 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.874    info     GET /api/search                             200      20ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.875    info     GET /                                       200      18ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.877    info     GET /dashboard                              200      26ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.877    info     GET /api/search                             200      76ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.878    info     GET /api/auth/session                       200      59ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.879    info     GET /dashboard                              200      56ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Selected
+=0 4 #0a0a0a #0a0a0a
+=4 8 #6b6b6b #0a0a0a
+=12 78 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    SyntaxError: Unexpected end of JSON input
+=0 4 #0a0a0a #0a0a0a
+=4 41 #ededed #0a0a0a b
+=45 45 #0a0a0a #0a0a0a
+|      at readEvent (lib/webhooks.ts:23:21)
+=0 6 #0a0a0a #0a0a0a
+=6 36 #a1a1a1 #0a0a0a
+=42 48 #0a0a0a #0a0a0a
+|      at async POST (api/webhooks/route.ts:11:17)
+=0 6 #0a0a0a #0a0a0a
+=6 43 #a1a1a1 #0a0a0a
+=49 41 #0a0a0a #0a0a0a
+|      at async handle (server/runtime.ts:211:9)
+=0 6 #0a0a0a #0a0a0a
+=6 41 #a1a1a1 #0a0a0a
+=47 43 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Request         Region   Deployment                                         Memory
+=0 4 #0a0a0a #0a0a0a
+=4 7 #6b6b6b #0a0a0a
+=11 9 #0a0a0a #0a0a0a
+=20 6 #6b6b6b #0a0a0a
+=26 3 #0a0a0a #0a0a0a
+=29 10 #6b6b6b #0a0a0a
+=39 41 #0a0a0a #0a0a0a
+=80 6 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    req_0ovefabox   iad1     tui-web-7fk2q9                                     150 MB
+=0 4 #0a0a0a #0a0a0a
+=4 13 #d4d4d4 #0a0a0a
+=17 3 #0a0a0a #0a0a0a
+=20 4 #d4d4d4 #0a0a0a
+=24 5 #0a0a0a #0a0a0a
+=29 14 #d4d4d4 #0a0a0a
+=43 37 #0a0a0a #0a0a0a
+=80 6 #d4d4d4 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 51 #0a0a0a #0a0a0a
+> advance 16 40 ; advance 100 5
+|
+=0 90 #0a0a0a #0a0a0a
+|    tui-web  production                                           1,160 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 43 #0a0a0a #0a0a0a
+=66 13 #6b6b6b #0a0a0a
+=79 3 #0a0a0a #0a0a0a
+=82 4 #696969 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ▎Filter logs                                                          48,145 lines
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 1 #1e3e62 #141414
+=5 66 #6b6b6b #141414
+=71 3 #a1a1a1 #141414
+=74 12 #6b6b6b #141414
+=86 2 #a1a1a1 #141414
+=88 2 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Time            Level    Route                                    Status  Duration
+=0 4 #0a0a0a #0a0a0a
+=4 82 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.009    info     GET /api/auth/session                       200      61ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.011    info     GET /changelog                              200      90ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.012    info     GET /api/search                             200      71ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.012    error    POST /api/webhooks                          504    10.01s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #d35155 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.013    info     GET /changelog                              200      34ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.014    info     GET /api/auth/session                       200      45ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.016    info     GET /api/search                             200      52ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.017    info     GET /api/search                             200      85ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.019    info     GET /dashboard                              200      38ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.019    info     GET /docs/[...slug]                         200      18ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.020    info     GET /pricing                                200      33ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.020    info     GET /                                       200      73ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.020    info     POST /api/checkout                          200      81ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Selected
+=0 4 #0a0a0a #0a0a0a
+=4 8 #6b6b6b #0a0a0a
+=12 78 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    SyntaxError: Unexpected end of JSON input
+=0 4 #0a0a0a #0a0a0a
+=4 41 #ededed #0a0a0a b
+=45 45 #0a0a0a #0a0a0a
+|      at readEvent (lib/webhooks.ts:23:21)
+=0 6 #0a0a0a #0a0a0a
+=6 36 #a1a1a1 #0a0a0a
+=42 48 #0a0a0a #0a0a0a
+|      at async POST (api/webhooks/route.ts:11:17)
+=0 6 #0a0a0a #0a0a0a
+=6 43 #a1a1a1 #0a0a0a
+=49 41 #0a0a0a #0a0a0a
+|      at async handle (server/runtime.ts:211:9)
+=0 6 #0a0a0a #0a0a0a
+=6 41 #a1a1a1 #0a0a0a
+=47 43 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Request         Region   Deployment                                         Memory
+=0 4 #0a0a0a #0a0a0a
+=4 7 #6b6b6b #0a0a0a
+=11 9 #0a0a0a #0a0a0a
+=20 6 #6b6b6b #0a0a0a
+=26 3 #0a0a0a #0a0a0a
+=29 10 #6b6b6b #0a0a0a
+=39 41 #0a0a0a #0a0a0a
+=80 6 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    req_0ovefabox   iad1     tui-web-7fk2q9                                     150 MB
+=0 4 #0a0a0a #0a0a0a
+=4 13 #d4d4d4 #0a0a0a
+=17 3 #0a0a0a #0a0a0a
+=20 4 #d4d4d4 #0a0a0a
+=24 5 #0a0a0a #0a0a0a
+=29 14 #d4d4d4 #0a0a0a
+=43 37 #0a0a0a #0a0a0a
+=80 6 #d4d4d4 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit                                             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 45 #0a0a0a #0a0a0a
+=84 5 #6b6b6b #0a0a0a
+=89 1 #0a0a0a #0a0a0a
+> type status:50 ; advance 16 2
+|
+=0 90 #0a0a0a #0a0a0a
+|    tui-web  production                                           1,160 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 43 #0a0a0a #0a0a0a
+=66 13 #6b6b6b #0a0a0a
+=79 3 #0a0a0a #0a0a0a
+=82 4 #696969 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    status:50▎                                                         1,376 of 48,181
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 9 #ededed #141414
+=13 1 #3291ff #141414
+=14 54 #ededed #141414
+=68 3 #a1a1a1 #141414
+=71 5 #ededed #141414 b
+=76 10 #6b6b6b #141414
+=86 2 #a1a1a1 #141414
+=88 2 #0a0a0a #0a0a0a
+|                                                                   filtered in 0.00 ms
+=0 67 #0a0a0a #0a0a0a
+=67 19 #4a4a4a #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Time            Level    Route                                    Status  Duration
+=0 4 #0a0a0a #0a0a0a
+=4 82 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.585    error    GET /api/projects                           504    10.01s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 2 #ff6166 #0a0a0a b
+=75 1 #d35155 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.591    error    POST /api/webhooks                          504    10.02s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 2 #ff6166 #0a0a0a b
+=75 1 #d35155 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.602    error    POST /api/webhooks                          504    10.00s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 2 #ff6166 #0a0a0a b
+=75 1 #d35155 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.627    error    GET /dashboard                              502     1.49s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 2 #ff6166 #0a0a0a b
+=75 1 #d35155 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.689    error    GET /dashboard                              502     1.23s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 2 #ff6166 #0a0a0a b
+=75 1 #d35155 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.696    error    GET /dashboard                              502     2.88s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 2 #ff6166 #0a0a0a b
+=75 1 #d35155 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.844    error    POST /api/webhooks                          504    10.02s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #3b3b3b #0a0a0a
+=33 36 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #6f2e30 #0a0a0a
+=73 2 #853638 #0a0a0a b
+=75 1 #6f2e30 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.852    error    GET /api/projects                           504    10.00s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #6f2e30 #0a0a0a
+=73 2 #853638 #0a0a0a b
+=75 1 #6f2e30 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.854    error    GET /dashboard                              502     1.39s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #6f2e30 #0a0a0a
+=73 2 #853638 #0a0a0a b
+=75 1 #6f2e30 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.886    error    GET /api/projects                           504    10.02s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #6f2e30 #0a0a0a
+=73 2 #853638 #0a0a0a b
+=75 1 #6f2e30 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.927    error    POST /api/webhooks                          504    10.01s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #2e2e2e #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #2e2e2e #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #2e2e2e #0a0a0a
+=33 36 #565656 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #552526 #0a0a0a
+=73 2 #662b2d #0a0a0a b
+=75 1 #552526 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #2e2e2e #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.008    error    GET /api/projects                           504    10.00s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #2e2e2e #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #2e2e2e #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #2e2e2e #0a0a0a
+=32 37 #565656 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #552526 #0a0a0a
+=73 2 #662b2d #0a0a0a b
+=75 1 #552526 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #2e2e2e #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:03.012    error    POST /api/webhooks                          504    10.01s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #2e2e2e #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #2e2e2e #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #2e2e2e #0a0a0a
+=33 36 #565656 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #552526 #0a0a0a
+=73 2 #662b2d #0a0a0a b
+=75 1 #552526 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #2e2e2e #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Selected
+=0 4 #0a0a0a #0a0a0a
+=4 8 #6b6b6b #0a0a0a
+=12 78 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    SyntaxError: Unexpected end of JSON input
+=0 4 #0a0a0a #0a0a0a
+=4 41 #ededed #0a0a0a b
+=45 45 #0a0a0a #0a0a0a
+|      at readEvent (lib/webhooks.ts:23:21)
+=0 6 #0a0a0a #0a0a0a
+=6 36 #a1a1a1 #0a0a0a
+=42 48 #0a0a0a #0a0a0a
+|      at async POST (api/webhooks/route.ts:11:17)
+=0 6 #0a0a0a #0a0a0a
+=6 43 #a1a1a1 #0a0a0a
+=49 41 #0a0a0a #0a0a0a
+|      at async handle (server/runtime.ts:211:9)
+=0 6 #0a0a0a #0a0a0a
+=6 41 #a1a1a1 #0a0a0a
+=47 43 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Request         Region   Deployment                                         Memory
+=0 4 #0a0a0a #0a0a0a
+=4 7 #6b6b6b #0a0a0a
+=11 9 #0a0a0a #0a0a0a
+=20 6 #6b6b6b #0a0a0a
+=26 3 #0a0a0a #0a0a0a
+=29 10 #6b6b6b #0a0a0a
+=39 41 #0a0a0a #0a0a0a
+=80 6 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    req_0ovefabox   iad1     tui-web-7fk2q9                                     150 MB
+=0 4 #0a0a0a #0a0a0a
+=4 13 #d4d4d4 #0a0a0a
+=17 3 #0a0a0a #0a0a0a
+=20 4 #d4d4d4 #0a0a0a
+=24 5 #0a0a0a #0a0a0a
+=29 14 #d4d4d4 #0a0a0a
+=43 37 #0a0a0a #0a0a0a
+=80 6 #d4d4d4 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit                                             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 45 #0a0a0a #0a0a0a
+=84 5 #6b6b6b #0a0a0a
+=89 1 #0a0a0a #0a0a0a
+> type 0 ; press up ; press up ; advance 16 ; advance 50
+|
+=0 90 #0a0a0a #0a0a0a
+|    tui-web  production                                           1,160 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 43 #0a0a0a #0a0a0a
+=66 13 #6b6b6b #0a0a0a
+=79 3 #0a0a0a #0a0a0a
+=82 4 #696969 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    status:500▎                                                           12 of 48,262
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 10 #ededed #141414
+=14 1 #3291ff #141414
+=15 56 #ededed #141414
+=71 3 #a1a1a1 #141414
+=74 2 #ededed #141414 b
+=76 10 #6b6b6b #141414
+=86 2 #a1a1a1 #141414
+=88 2 #0a0a0a #0a0a0a
+|                                                                   filtered in 0.00 ms
+=0 67 #0a0a0a #0a0a0a
+=67 19 #4a4a4a #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Time            Level    Route                                    Status  Duration
+=0 4 #0a0a0a #0a0a0a
+=4 82 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:31:22.701    error    POST /api/checkout                          500     315ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:31:22.703    error    GET /api/projects                           500     314ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:31:28.294    error    POST /api/webhooks                          500     377ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:31:34.064    error    GET /dashboard                              500     224ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:31:39.421    error    POST /api/checkout                          500     284ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:31:39.423    error    GET /api/projects                           500     365ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:31:46.042    error    POST /api/webhooks                          500     419ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:31:50.643    error    GET /dashboard                              500     191ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|  ▎ 14:31:56.073    error    POST /api/checkout                          500     180ms
+=0 2 #0a0a0a #0a0a0a
+=2 1 #3291ff #141414
+=3 1 #141414 #141414
+=4 15 #6b6b6b #141414
+=19 1 #141414 #141414
+=20 8 #6b6b6b #141414
+=28 1 #141414 #141414
+=29 4 #6b6b6b #141414
+=33 36 #ededed #141414
+=69 1 #141414 #141414
+=70 3 #d35155 #141414
+=73 3 #ff6166 #141414 b
+=76 1 #141414 #141414
+=77 9 #6b6b6b #141414
+=86 2 #141414 #141414
+=88 2 #0a0a0a #0a0a0a
+|    14:31:59.960    error    GET /api/projects                           500     419ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:01.585    error    POST /api/webhooks                          500     222ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:02.514    error    GET /dashboard                              500     253ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 3 #d35155 #0a0a0a
+=73 3 #ff6166 #0a0a0a b
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Selected
+=0 4 #0a0a0a #0a0a0a
+=4 8 #6b6b6b #0a0a0a
+=12 78 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    TypeError: Cannot read properties of undefined (reading 'items')
+=0 4 #0a0a0a #0a0a0a
+=4 64 #bcbcbc #0a0a0a b
+=68 22 #0a0a0a #0a0a0a
+|      at createOrder (lib/orders.ts:42:27)
+=0 6 #0a0a0a #0a0a0a
+=6 36 #808080 #0a0a0a
+=42 48 #0a0a0a #0a0a0a
+|      at async POST (api/checkout/route.ts:18:19)
+=0 6 #0a0a0a #0a0a0a
+=6 43 #808080 #0a0a0a
+=49 41 #0a0a0a #0a0a0a
+|      at async handle (server/runtime.ts:211:9)
+=0 6 #0a0a0a #0a0a0a
+=6 41 #808080 #0a0a0a
+=47 43 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Request         Region   Deployment                                         Memory
+=0 4 #0a0a0a #0a0a0a
+=4 7 #6b6b6b #0a0a0a
+=11 9 #0a0a0a #0a0a0a
+=20 6 #6b6b6b #0a0a0a
+=26 3 #0a0a0a #0a0a0a
+=29 10 #6b6b6b #0a0a0a
+=39 41 #0a0a0a #0a0a0a
+=80 6 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    req_0v9z3bpff   hnd1     tui-web-7fk2q9                                     196 MB
+=0 4 #0a0a0a #0a0a0a
+=4 13 #a8a8a8 #0a0a0a
+=17 3 #0a0a0a #0a0a0a
+=20 4 #a8a8a8 #0a0a0a
+=24 5 #0a0a0a #0a0a0a
+=29 14 #a8a8a8 #0a0a0a
+=43 37 #0a0a0a #0a0a0a
+=80 6 #a8a8a8 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit                                             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 45 #0a0a0a #0a0a0a
+=84 5 #6b6b6b #0a0a0a
+=89 1 #0a0a0a #0a0a0a
+> press ctrl+u ; type level:warn ; advance 90 20
+|
+=0 90 #0a0a0a #0a0a0a
+|    tui-web  production                                           1,280 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 43 #0a0a0a #0a0a0a
+=66 13 #6b6b6b #0a0a0a
+=79 3 #0a0a0a #0a0a0a
+=82 4 #8e8e8e #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    level:warn▎                                                        4,051 of 50,432
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 10 #ededed #141414
+=14 1 #265d9d #141414
+=15 53 #ededed #141414
+=68 3 #a1a1a1 #141414
+=71 5 #ededed #141414 b
+=76 10 #6b6b6b #141414
+=86 2 #a1a1a1 #141414
+=88 2 #0a0a0a #0a0a0a
+|                                                                   filtered in 0.00 ms
+=0 67 #0a0a0a #0a0a0a
+=67 19 #4a4a4a #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Time            Level    Route                                    Status  Duration
+=0 4 #0a0a0a #0a0a0a
+=4 82 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.811    warn     GET /api/search                             429       9ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.830    warn     GET /docs/[...slug]                         404      32ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.831    warn     GET /api/auth/session                       401      28ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.855    warn     POST /api/cart                              200     1.45s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #3b3b3b #0a0a0a
+=33 36 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.856    warn     POST /api/cart                              200     1.63s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #3b3b3b #0a0a0a
+=33 36 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.868    warn     GET /api/search                             429      28ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.878    warn     POST /api/cart                              200     1.41s
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #3b3b3b #0a0a0a
+=33 36 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.887    warn     GET /api/search                             429      19ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.887    warn     GET /docs/[...slug]                         404      10ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.893    warn     GET /api/search                             429      23ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.899    warn     GET /api/auth/session                       401      21ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #3b3b3b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #7c7c7c #0a0a0a b
+=24 4 #3b3b3b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #3b3b3b #0a0a0a
+=32 37 #6f6f6f #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #565656 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #3b3b3b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.968    warn     GET /api/auth/session                       401      29ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #222222 #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #434343 #0a0a0a b
+=24 4 #222222 #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #222222 #0a0a0a
+=32 37 #3d3d3d #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #303030 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #222222 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:04.995    warn     GET /api/search                             429      33ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #222222 #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 4 #434343 #0a0a0a b
+=24 4 #222222 #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #222222 #0a0a0a
+=32 37 #3d3d3d #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #303030 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #222222 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Selected
+=0 4 #0a0a0a #0a0a0a
+=4 8 #6b6b6b #0a0a0a
+=12 78 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Rate limit reached
+=0 4 #0a0a0a #0a0a0a
+=4 18 #ededed #0a0a0a b
+=22 68 #0a0a0a #0a0a0a
+|      GET /api/search responded 429 in 34ms
+=0 6 #0a0a0a #0a0a0a
+=6 37 #a1a1a1 #0a0a0a
+=43 47 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Request         Region   Deployment                                         Memory
+=0 4 #0a0a0a #0a0a0a
+=4 7 #6b6b6b #0a0a0a
+=11 9 #0a0a0a #0a0a0a
+=20 6 #6b6b6b #0a0a0a
+=26 3 #0a0a0a #0a0a0a
+=29 10 #6b6b6b #0a0a0a
+=39 41 #0a0a0a #0a0a0a
+=80 6 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    req_1qu7pw9ex   iad1     tui-web-7fk2q9                                     234 MB
+=0 4 #0a0a0a #0a0a0a
+=4 13 #d4d4d4 #0a0a0a
+=17 3 #0a0a0a #0a0a0a
+=20 4 #d4d4d4 #0a0a0a
+=24 5 #0a0a0a #0a0a0a
+=29 14 #d4d4d4 #0a0a0a
+=43 37 #0a0a0a #0a0a0a
+=80 6 #d4d4d4 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit                                             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 45 #0a0a0a #0a0a0a
+=84 5 #6b6b6b #0a0a0a
+=89 1 #0a0a0a #0a0a0a
+> press down ; resize 58 20 ; advance 700
+|
+=0 58 #0a0a0a #0a0a0a
+|    tui-web  production             190 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 13 #0a0a0a #0a0a0a
+=36 11 #6b6b6b #0a0a0a
+=47 3 #0a0a0a #0a0a0a
+=50 4 #696969 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|    level:warn▎                        4,060 of 50,564
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 10 #ededed #141414
+=14 1 #3087eb #141414
+=15 21 #ededed #141414
+=36 3 #a1a1a1 #141414
+=39 5 #ededed #141414 b
+=44 10 #6b6b6b #141414
+=54 2 #a1a1a1 #141414
+=56 2 #0a0a0a #0a0a0a
+|                                   filtered in 0.00 ms
+=0 35 #0a0a0a #0a0a0a
+=35 19 #4a4a4a #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|    Time      Route                             Status
+=0 4 #0a0a0a #0a0a0a
+=4 50 #6b6b6b #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:04  GET /api/auth/session                401
+=0 4 #0a0a0a #0a0a0a
+=4 9 #6b6b6b #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #6b6b6b #0a0a0a
+=17 30 #d4d4d4 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #a1a1a1 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:04  GET /api/auth/session                401
+=0 4 #0a0a0a #0a0a0a
+=4 9 #6b6b6b #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #6b6b6b #0a0a0a
+=17 30 #d4d4d4 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #a1a1a1 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:04  GET /api/search                      429
+=0 4 #0a0a0a #0a0a0a
+=4 9 #6b6b6b #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #6b6b6b #0a0a0a
+=17 30 #d4d4d4 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #a1a1a1 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  GET /api/search                      429
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #222222 #0a0a0a
+=17 30 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/cart                       200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #222222 #0a0a0a
+=18 29 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  GET /api/auth/session                401
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #222222 #0a0a0a
+=17 30 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  GET /api/search                      429
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #222222 #0a0a0a
+=17 30 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  GET /api/search                      429
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #222222 #0a0a0a
+=17 30 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  GET /docs/[...slug]                  404
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #222222 #0a0a0a
+=17 30 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/cart                       200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #222222 #0a0a0a
+=18 29 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  GET /api/search                      429
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 3 #222222 #0a0a0a
+=17 30 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/cart                       200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #222222 #0a0a0a
+=18 29 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 13 #0a0a0a #0a0a0a
+=52 5 #6b6b6b #0a0a0a
+=57 1 #0a0a0a #0a0a0a
+> press escape ; type checkout ; press up ; advance 16 2
+|
+=0 58 #0a0a0a #0a0a0a
+|    tui-web  production             190 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 13 #0a0a0a #0a0a0a
+=36 11 #6b6b6b #0a0a0a
+=47 3 #0a0a0a #0a0a0a
+=50 4 #696969 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|    checkout▎                          4,543 of 50,602
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 8 #ededed #141414
+=12 1 #3291ff #141414
+=13 23 #ededed #141414
+=36 3 #a1a1a1 #141414
+=39 5 #ededed #141414 b
+=44 10 #6b6b6b #141414
+=54 2 #a1a1a1 #141414
+=56 2 #0a0a0a #0a0a0a
+|                                   filtered in 0.00 ms
+=0 35 #0a0a0a #0a0a0a
+=35 19 #4a4a4a #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|    Time      Route                             Status
+=0 4 #0a0a0a #0a0a0a
+=4 50 #6b6b6b #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #2e2e2e #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #2e2e2e #0a0a0a
+=18 6 #565656 #0a0a0a
+=24 8 #5f5f5f #0a0a0a b
+=32 15 #565656 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #434343 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #2e2e2e #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #2e2e2e #0a0a0a
+=18 6 #565656 #0a0a0a
+=24 8 #5f5f5f #0a0a0a b
+=32 15 #565656 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #434343 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #2e2e2e #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #2e2e2e #0a0a0a
+=18 6 #565656 #0a0a0a
+=24 8 #5f5f5f #0a0a0a b
+=32 15 #565656 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #434343 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #2e2e2e #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #2e2e2e #0a0a0a
+=18 6 #565656 #0a0a0a
+=24 8 #5f5f5f #0a0a0a b
+=32 15 #565656 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #434343 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #2e2e2e #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #2e2e2e #0a0a0a
+=18 6 #565656 #0a0a0a
+=24 8 #5f5f5f #0a0a0a b
+=32 15 #565656 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #434343 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #2e2e2e #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #2e2e2e #0a0a0a
+=18 6 #565656 #0a0a0a
+=24 8 #5f5f5f #0a0a0a b
+=32 15 #565656 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #434343 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #2e2e2e #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #2e2e2e #0a0a0a
+=18 6 #565656 #0a0a0a
+=24 8 #5f5f5f #0a0a0a b
+=32 15 #565656 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #434343 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|  ▎ 14:32:05  POST /api/checkout                   200
+=0 2 #0a0a0a #0a0a0a
+=2 1 #3291ff #141414
+=3 1 #141414 #141414
+=4 9 #353535 #141414
+=13 1 #141414 #141414
+=14 4 #353535 #141414
+=18 6 #656565 #141414
+=24 8 #656565 #141414 b
+=32 15 #656565 #141414
+=47 1 #141414 #141414
+=48 6 #494949 #141414
+=54 2 #141414 #141414
+=56 2 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #2e2e2e #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #2e2e2e #0a0a0a
+=18 6 #565656 #0a0a0a
+=24 8 #5f5f5f #0a0a0a b
+=32 15 #565656 #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #434343 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #222222 #0a0a0a
+=18 6 #3d3d3d #0a0a0a
+=24 8 #434343 #0a0a0a b
+=32 15 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #222222 #0a0a0a
+=18 6 #3d3d3d #0a0a0a
+=24 8 #434343 #0a0a0a b
+=32 15 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    14:32:05  POST /api/checkout                   200
+=0 4 #0a0a0a #0a0a0a
+=4 9 #222222 #0a0a0a
+=13 1 #0a0a0a #0a0a0a
+=14 4 #222222 #0a0a0a
+=18 6 #3d3d3d #0a0a0a
+=24 8 #434343 #0a0a0a b
+=32 15 #3d3d3d #0a0a0a
+=47 1 #0a0a0a #0a0a0a
+=48 6 #303030 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 13 #0a0a0a #0a0a0a
+=52 5 #6b6b6b #0a0a0a
+=57 1 #0a0a0a #0a0a0a
+> type zz ; advance 500
+|
+=0 58 #0a0a0a #0a0a0a
+|    tui-web  production             310 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 13 #0a0a0a #0a0a0a
+=36 11 #6b6b6b #0a0a0a
+=47 3 #0a0a0a #0a0a0a
+=50 4 #a1a1a1 #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|    checkoutzz▎                            0 of 50,727
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 10 #ededed #141414
+=14 1 #3087eb #141414
+=15 25 #ededed #141414
+=40 3 #a1a1a1 #141414
+=43 1 #ededed #141414 b
+=44 10 #6b6b6b #141414
+=54 2 #a1a1a1 #141414
+=56 2 #0a0a0a #0a0a0a
+|                                   filtered in 0.00 ms
+=0 35 #0a0a0a #0a0a0a
+=35 19 #4a4a4a #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|    Time      Route                             Status
+=0 4 #0a0a0a #0a0a0a
+=4 50 #6b6b6b #0a0a0a
+=54 4 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|    No lines match.
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 39 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|
+=0 58 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 13 #0a0a0a #0a0a0a
+=52 5 #6b6b6b #0a0a0a
+=57 1 #0a0a0a #0a0a0a
+> press escape ; resize 90 30 ; advance 300 8
+|
+=0 90 #0a0a0a #0a0a0a
+|    tui-web  production                                             380 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 45 #0a0a0a #0a0a0a
+=68 11 #6b6b6b #0a0a0a
+=79 3 #0a0a0a #0a0a0a
+=82 4 #696969 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ▎Filter logs                                                          51,610 lines
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 1 #265d9d #141414
+=5 66 #6b6b6b #141414
+=71 3 #a1a1a1 #141414
+=74 12 #6b6b6b #141414
+=86 2 #a1a1a1 #141414
+=88 2 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Time            Level    Route                                    Status  Duration
+=0 4 #0a0a0a #0a0a0a
+=4 82 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.018    info     POST /api/checkout                          200      44ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.019    info     GET /dashboard                              200      71ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.020    info     GET /dashboard                              200      79ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.020    info     GET /docs/[...slug]                         200      50ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.020    info     POST /api/cart                              200      10ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.022    info     GET /api/search                             200      38ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.022    info     GET /dashboard                              304      26ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.023    warn     GET /docs/[...slug]                         404      24ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.025    info     GET /changelog                              200      15ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Selected
+=0 4 #0a0a0a #0a0a0a
+=4 8 #6b6b6b #0a0a0a
+=12 78 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Order created
+=0 4 #0a0a0a #0a0a0a
+=4 13 #ededed #0a0a0a b
+=17 73 #0a0a0a #0a0a0a
+|      POST /api/checkout responded 200 in 85ms
+=0 6 #0a0a0a #0a0a0a
+=6 40 #a1a1a1 #0a0a0a
+=46 44 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Request         Region   Deployment                                         Memory
+=0 4 #0a0a0a #0a0a0a
+=4 7 #6b6b6b #0a0a0a
+=11 9 #0a0a0a #0a0a0a
+=20 6 #6b6b6b #0a0a0a
+=26 3 #0a0a0a #0a0a0a
+=29 10 #6b6b6b #0a0a0a
+=39 41 #0a0a0a #0a0a0a
+=80 6 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    req_0slme8foe   sfo1     tui-web-7fk2q9                                     201 MB
+=0 4 #0a0a0a #0a0a0a
+=4 13 #d4d4d4 #0a0a0a
+=17 3 #0a0a0a #0a0a0a
+=20 4 #d4d4d4 #0a0a0a
+=24 5 #0a0a0a #0a0a0a
+=29 14 #d4d4d4 #0a0a0a
+=43 37 #0a0a0a #0a0a0a
+=80 6 #d4d4d4 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit                                             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 45 #0a0a0a #0a0a0a
+=84 5 #6b6b6b #0a0a0a
+=89 1 #0a0a0a #0a0a0a
+> press ctrl+c
+|
+=0 90 #0a0a0a #0a0a0a
+|    tui-web  production                                             380 lines/s   Live
+=0 4 #0a0a0a #0a0a0a
+=4 7 #ededed #0a0a0a b
+=11 2 #0a0a0a #0a0a0a
+=13 10 #6b6b6b #0a0a0a
+=23 45 #0a0a0a #0a0a0a
+=68 11 #6b6b6b #0a0a0a
+=79 3 #0a0a0a #0a0a0a
+=82 4 #696969 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ▎Filter logs                                                          51,610 lines
+=0 2 #0a0a0a #0a0a0a
+=2 2 #a1a1a1 #141414
+=4 1 #265d9d #141414
+=5 66 #6b6b6b #141414
+=71 3 #a1a1a1 #141414
+=74 12 #6b6b6b #141414
+=86 2 #a1a1a1 #141414
+=88 2 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Time            Level    Route                                    Status  Duration
+=0 4 #0a0a0a #0a0a0a
+=4 82 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.018    info     POST /api/checkout                          200      44ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.019    info     GET /dashboard                              200      71ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.020    info     GET /dashboard                              200      79ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.020    info     GET /docs/[...slug]                         200      50ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.020    info     POST /api/cart                              200      10ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 4 #6b6b6b #0a0a0a
+=33 36 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.022    info     GET /api/search                             200      38ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.022    info     GET /dashboard                              304      26ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.023    warn     GET /docs/[...slug]                         404      24ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    14:32:06.025    info     GET /changelog                              200      15ms
+=0 4 #0a0a0a #0a0a0a
+=4 15 #6b6b6b #0a0a0a
+=19 1 #0a0a0a #0a0a0a
+=20 8 #6b6b6b #0a0a0a
+=28 1 #0a0a0a #0a0a0a
+=29 3 #6b6b6b #0a0a0a
+=32 37 #d4d4d4 #0a0a0a
+=69 1 #0a0a0a #0a0a0a
+=70 6 #a1a1a1 #0a0a0a
+=76 1 #0a0a0a #0a0a0a
+=77 9 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Selected
+=0 4 #0a0a0a #0a0a0a
+=4 8 #6b6b6b #0a0a0a
+=12 78 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Order created
+=0 4 #0a0a0a #0a0a0a
+=4 13 #ededed #0a0a0a b
+=17 73 #0a0a0a #0a0a0a
+|      POST /api/checkout responded 200 in 85ms
+=0 6 #0a0a0a #0a0a0a
+=6 40 #a1a1a1 #0a0a0a
+=46 44 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    Request         Region   Deployment                                         Memory
+=0 4 #0a0a0a #0a0a0a
+=4 7 #6b6b6b #0a0a0a
+=11 9 #0a0a0a #0a0a0a
+=20 6 #6b6b6b #0a0a0a
+=26 3 #0a0a0a #0a0a0a
+=29 10 #6b6b6b #0a0a0a
+=39 41 #0a0a0a #0a0a0a
+=80 6 #6b6b6b #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|    req_0slme8foe   sfo1     tui-web-7fk2q9                                     201 MB
+=0 4 #0a0a0a #0a0a0a
+=4 13 #d4d4d4 #0a0a0a
+=17 3 #0a0a0a #0a0a0a
+=20 4 #d4d4d4 #0a0a0a
+=24 5 #0a0a0a #0a0a0a
+=29 14 #d4d4d4 #0a0a0a
+=43 37 #0a0a0a #0a0a0a
+=80 6 #d4d4d4 #0a0a0a
+=86 4 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|
+=0 90 #0a0a0a #0a0a0a
+|    ↑↓ select   esc clear   ctrl+c quit                                             0 fps
+=0 4 #0a0a0a #0a0a0a
+=4 2 #6b6b6b #0a0a0a
+=6 10 #4a4a4a #0a0a0a
+=16 3 #6b6b6b #0a0a0a
+=19 9 #4a4a4a #0a0a0a
+=28 6 #6b6b6b #0a0a0a
+=34 5 #4a4a4a #0a0a0a
+=39 45 #0a0a0a #0a0a0a
+=84 5 #6b6b6b #0a0a0a
+=89 1 #0a0a0a #0a0a0a
+exit 0
