@@ -65,6 +65,19 @@ test "a key reaches the focused part once and draws after" {
     app.close()
 }
 
+priv fn shrinking_view(mut app: Probe, mut f: Frame) {
+    let _ = tap(mut f, Rect { y: 1, columns: 20, rows: 1 }, "one")
+    f.text(0, 0, if app.keys.is_empty() { "a long line" } else { app.keys })
+}
+
+test "a frame after an event keeps nothing of the one before" {
+    let app = test_app(Probe {}, shrinking_view, columns: 20, rows: 2, keys: .Some(probe_keys))
+    assert app.screen()[0] == "a long line"
+    app.type_text("x")
+    assert app.screen()[0] == "x"
+    app.close()
+}
+
 test "a canceled change leaves the component as it was" {
     let app = test_app(Probe { veto: true }, probe_view, columns: 20, rows: 4)
     app.press("enter")

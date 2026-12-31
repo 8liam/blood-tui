@@ -157,6 +157,8 @@ priv fn compose<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ())
     loop (tries: u64 = 1) {
         l.frame.dirty = false
         l.unpainted = true
+        // An event pass leaves the screen muted, and a muted screen isn't cleared.
+        l.frame.cells.muted = false
         l.frame.cells.clear()
         l.frame.generation += 1
         let before = l.frame.focused
