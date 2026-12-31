@@ -51,8 +51,10 @@ priv layer TerminalBridge: std.os.TermExitBridge, std.os.TermWaitBridge needs { 
 
 /// Every service an app needs: `provide { btui.Live } { .. }`.
 ///
-/// An app's `package.blood` needs one line for it:
-/// `Dep { name: "btui", allow_ffi: true }`, with `caps: [.Env, .Process]` when it limits them.
+/// The app's `package.blood` has to say `ffi: Ffi {}`, and depend on btui with
+/// `Dep { name: "btui", source: .., allow_ffi: true, caps: [.Env, .Process] }`. If it limits its own
+/// `caps`, they have to include those two. `.Env` reads `TERM`, and `.Process` watches the signals and
+/// stops the process on a suspend.
 pub layer Live = {
     std.os.Libc, std.os.ExitCleanup, WakeSys, TerminalBridge, std.sys.SystemProcess, std.sys.Signals.Live, std.sys.SystemEnv,
 }
