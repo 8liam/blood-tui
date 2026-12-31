@@ -376,3 +376,18 @@ test "an agent sets a slider by value and by steps" {
     assert agent_step(mut app, "volume", "setValue", ["nope"]) == "not a number \"nope\""
     app.close()
 }
+
+priv fn fruit_select_view(mut changes: Vec<str>, mut f: Frame) {
+    let fruit = select(mut f, Rect { columns: 40, rows: 4 }, id: "fruit", items: fruit_items())
+    if fruit.changed is .Some(change) { changes.push(change.value.clone()) }
+}
+
+test "an agent opens and chooses in a select" {
+    let app = test_app(Vec.new<str>(), fruit_select_view, columns: 40, rows: 4)
+    assert agent_step(mut app, "fruit", "open", []) == ""
+    assert agent_step(mut app, "fruit", "select", ["banana"]) == ""
+    assert app.state().len() == 1
+    assert app.state()[0] == "banana"
+    assert agent_state(mut app, "fruit", "value") == .Some(.Text("banana"))
+    app.close()
+}

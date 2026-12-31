@@ -477,3 +477,135 @@ test "a snapshot and a result are the JSON upstream writes" {
     assert result.ends_with("\"focused\":true}],\"screen\":[\"é\"]}}")
     app.close()
 }
+
+/// Upstream's app: a search over a list of files, a secret and a hidden input, and a dialog.
+priv struct FilesApp {
+    query: str = ""
+    file: str = ""
+    confirming: bool = false
+    token: str = "secret-value"
+    sources: Vec<ChangeSource> = []
+}
+
+priv fn file_items() -> Vec<ListboxItem> {
+    [
+        ListboxItem { value: "readme", label: "README.md" },
+        ListboxItem { value: "license", label: "LICENSE" },
+        ListboxItem { value: "package", label: "package.json" },
+    ]
+}
+
+priv fn files_view(mut app: FilesApp, mut f: Frame) {
+    let rows = split(f.rect, .Rows, [1, -1, 1])
+    let search = input(mut f, rows[0], id: "search", label: "Search", value: .Some(app.query), placeholder: "Filter")
+    if search.changed is .Some(change) {
+        app.query = change.value.clone()
+        app.sources.push(change.source)
+    }
+    let shown = file_items()
+    shown.retain { item => item.label.lower().contains(app.query) }
+    let files = listbox(mut f, rows[1], id: "files", label: "Files", items: shown, value: .Some(app.file))
+    if files.changed is .Some(change) {
+        app.file = change.value.clone()
+        app.sources.push(change.source)
+    }
+    let token = input(mut f, rows[2], id: "token", agent: .Secret, value: .Some(app.token))
+    if token.changed is .Some(change) { app.token = change.value.clone() }
+    let _ = input(mut f, rows[2], id: "internal", agent: .Hidden)
+    let confirm = Dialog.root(mut f, DialogProps { id: "confirm", open: .Some(app.confirming), title: "Delete?" }) { mut f, dialog =>
+        dialog.content(mut f, Rect { x: 2, y: 1, columns: 20, rows: 3 }) { mut _f, _part => }
+    }
+    if confirm.open_changed is .Some(change) { app.confirming = change.value }
+}
+
+priv fn files_app() -> TestApp<FilesApp> {
+    test_app(FilesApp {}, files_view, columns: 30, rows: 6)
+}
+
+priv fn not_the_dialog(action: AgentAction, mut app: FilesApp) -> bool { action.component != "dialog" }
+
+test "a snapshot lists the components with their state, items and actions" {
+    let app = files_app()
+    let AgentSnapshot { components, screen } = app.snapshot()
+    // A hidden component is left out.
+    let ids: Vec<str> = []
+    for found in components { ids.push(found.component_id.clone()) }
+    assert ids == ["search", "files", "token", "confirm"]
+    let list = components[1].clone()
+    assert list.component == "listbox"
+    assert list.label == "Files"
+    assert list.state == [
+        AgentState { name: "value", value: .Text("") },
+        AgentState { name: "highlighted", value: .Text("readme") },
+        AgentState { name: "selectedValues", value: .List([]) },
+        AgentState { name: "selectionMode", value: .Text("single") },
+        AgentState { name: "disabled", value: .Flag(false) },
+    ]
+    assert list.items.len() == 3
+    assert list.items[0].value == "readme" && list.items[0].label == "README.md"
+    assert list.actions == ["select", "toggle", "highlight"]
+    assert components[0].focused
+    assert screen[1] == " README.md"
+    app.close()
+}
+
+test "a secret component's values read redacted" {
+    let app = files_app()
+    let token = app.snapshot().components[2].clone()
+    assert token.state == [
+        AgentState { name: "value", value: .Text("[redacted]") },
+        AgentState { name: "placeholder", value: .Text("[redacted]") },
+    ]
+    let result = app.act(one_step("token", "setValue", ["other"]))
+    assert result.ok
+    assert result.changes == [AgentChange { component_id: "token", name: "value", value: .Text("[redacted]") }]
+    app.close()
+}
+
+test "act runs steps through actions and keys, and its changes report the agent" {
+    let app = files_app()
+    let result = app.act([
+        AgentStep { component_id: "Search", action: "type", args: ["e"] },
+        AgentStep { component_id: "files", action: "press", args: ["down", "enter"] },
+    ])
+    assert result.ok
+    assert app.state().query == "e"
+    assert app.state().file == "license"
+    assert result.changes[result.changes.len() - 1] == AgentChange { component_id: "files", name: "value", value: .Text("license") }
+    assert app.state().sources == [ChangeSource.Agent, .Agent]
+    assert result.snapshot.components[1].component_id == "files"
+    assert result.snapshot.components[1].focused
+    app.close()
+}
+
+test "a step that can't run says why, and the steps after it don't run" {
+    let app = files_app()
+    let result = app.act([
+        AgentStep { component_id: "files", action: "select", args: ["nothing"] },
+        AgentStep { component_id: "files", action: "select", args: ["license"] },
+    ])
+    assert !result.ok
+    assert result.error == "files select: no item \"nothing\""
+    assert app.state().file == ""
+    assert app.act(one_step("files", "explode")).error.contains("listbox has no action \"explode\"; it has select, toggle, highlight, focus, press, type")
+    assert app.act(one_step("nowhere", "focus")).error == "nowhere focus: no component \"nowhere\""
+    app.close()
+}
+
+test "allow can refuse a step before it runs" {
+    let app = files_app()
+    assert app.act(one_step("confirm", "open"), .Some(not_the_dialog)).error == "confirm open: refused"
+    assert !app.state().confirming
+    app.close()
+}
+
+test "an agent opens and closes a dialog like a person does" {
+    let app = files_app()
+    assert app.act(one_step("confirm", "open")).ok
+    assert app.state().confirming
+    assert app.screen()[1] == " R╭ Delete? ─────────╮"
+    let closed = app.act(one_step("", "press", ["escape"]))
+    assert closed.changes == [AgentChange { component_id: "confirm", name: "open", value: .Flag(false) }]
+    assert !app.state().confirming
+    app.close()
+}
