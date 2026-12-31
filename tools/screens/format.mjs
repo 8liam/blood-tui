@@ -45,7 +45,7 @@ export function format(script) {
 }
 
 function color(value) {
-  if (!value || value === "default") {
+  if (value === undefined || value === "" || value === "default") {
     return "-"
   }
   return typeof value === "number" ? `i${value}` : String(value)
