@@ -1,0 +1,196 @@
+// Ported from vercel-labs/tui packages/tui/test/text.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const TEST_FAMILY: str = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}"
+priv const TEST_SECOND_NS: u64 = 1_000_000_000
+
+test "widths follow Unicode: narrow, wide, zero, and ambiguous at one unless asked" {
+    assert width_of("hello") == 5
+    assert width_of("漢字") == 4
+    assert width_of("e\u{301}") == 1
+    assert width_of("⏳") == 2
+    assert code_point_width(0x00b1) == 1
+    assert code_point_width(0x00b1, 2) == 2
+    assert width_of("\u{1b}") == 1
+}
+
+test "emoji sequences are one cluster" {
+    assert width_of(TEST_FAMILY) == 2
+    assert width_of("\u{1f44d}\u{1f3fd}") == 2
+    assert width_of("\u{1f1ef}\u{1f1f5}") == 2
+    assert width_of("❤\u{fe0f}") == 2
+    assert width_of("1\u{fe0f}\u{20e3}") == 2
+}
+
+test "wrap breaks at spaces, inside words only when it must, and always moves on" {
+    assert wrap("fix the flaky test", 10) == ["fix the", "flaky test"]
+    assert wrap("abcdefghij", 4) == ["abcd", "efgh", "ij"]
+    assert wrap("one\n\ntwo", 10) == ["one", "", "two"]
+    assert wrap("", 10).len() == 0
+    assert wrap("\n", 10) == ["", ""]
+    // A character wider than the line goes alone instead of looping.
+    assert wrap("漢漢", 1) == ["漢", "漢"]
+    let long = "x".repeat(200_000)
+    let started = std.perf.now_ns()
+    assert wrap(long, 80).len() == 2500
+    assert std.perf.now_ns() - started < TEST_SECOND_NS
+}
+
+test "truncate cuts to the width and says so" {
+    assert truncate("hello world", 8) == "hello w…"
+    assert truncate("漢字漢字", 5) == "漢字…"
+    assert truncate("short", 8) == "short"
+}
+
+test "characters past ASCII keep what follows them: marks, selectors, joiners and skin tones" {
+    assert width_of("漢字かな") == 8
+    assert width_of("╭──╮") == 4
+    assert width_of("한국어") == 6
+    assert width_of("ﾊﾝｶｸ") == 4
+    assert width_of("ñ") == 1
+    assert width_of("ä\u{301}") == 1
+    assert width_of("漢\u{301}") == 2
+    assert width_of("☺\u{fe0f}") == 2
+    assert width_of("☺\u{fe0e}") == 1
+    assert width_of("☝\u{1f3fd}") == 2
+    assert width_of("\u{2764}\u{fe0f}\u{200d}\u{1f525}") == 2
+    assert width_of("·", 2) == 2
+    assert wrap("漢字漢字", 4) == ["漢字", "漢字"]
+}
+
+test "a joined BMP pictograph is two columns wide" {
+    assert width_of("❤\u{200d}❤") == 2
+    assert width_of("☀\u{200d}☁") == 2
+    assert width_of("❤\u{200d}❤\u{fe0e}") == 1
+    assert width_of("❤\u{fe0f}\u{200d}\u{1f525}") == 2
+    assert wrap("❤\u{200d}❤x", 2) == ["❤\u{200d}❤", "x"]
+}
+
+test "truncate has nothing to show without a count of columns, and keeps what fits" {
+    for columns in [0i64, -3, std.i64.MIN] {
+        assert truncate("hello", columns) == ""
+    }
+    assert truncate("hello", std.i64.MAX) == "hello"
+    for text in ["", "hello world", "漢字", TEST_FAMILY, "e\u{301}", "❤\u{fe0f}"] {
+        // Upstream starts at twice the text's length. Its width is the least that must do.
+        let columns = std.num.max(1, width_of(text))
+        for _ in 0..=30 {
+            assert truncate(text, columns) == text
+            columns += 1
+        }
+    }
+    assert truncate("±", 3, "", 3) == "±"
+    assert truncate("±", 2, "", 3) == ""
+}
+
+priv fn full_boundary(text: view str, index: u64) -> u64 {
+    let at: u64 = 0
+    while at < text.len() {
+        let end = cluster_at(text, at).end
+        if index <= at { return at }
+        if index < end { return end }
+        at = end
+    }
+    text.len()
+}
+
+test "clusterBoundary matches a full scan and stays linear" {
+    let texts = [
+        "\u{1f1fa}\u{1f1f8}\u{1f1fa}",
+        "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}\u{200d}\u{1f466}",
+        "1\u{fe0f}\u{20e3}",
+        "©\u{200d}©",
+        "e\u{301}x",
+        "a\r\nb",
+        "\u{fffd}x",
+    ]
+    for text in texts {
+        for index in 0..=text.len() {
+            assert cluster_boundary(text, index) == full_boundary(text, index)
+        }
+    }
+    let started = std.perf.now_ns()
+    let text = ""
+    for _ in 0..40_000 {
+        text.push("a")
+        assert cluster_boundary(text, text.len()) == text.len()
+    }
+    assert std.perf.now_ns() - started < TEST_SECOND_NS
+}
+
+test "an offset inside a character, or past the end, still moves on" {
+    let text = "a漢b"
+    assert cluster_at(text, 2) == Cluster { end: 4, width: 1 }
+    assert cluster_at(text, 5) == Cluster { end: 5, width: 0 }
+    assert cluster_at(text, std.u64.MAX) == Cluster { end: 5, width: 0 }
+    assert cluster_boundary(text, 2) == 4
+    assert cluster_boundary(text, std.u64.MAX) == 5
+}
+
+test "a prefix is cut between characters, and an insertion counts from the end of its own" {
+    let text = "ab漢e\u{301}"
+    assert prefix_end(text, 1) == 1
+    assert prefix_end(text, 4) == 2
+    assert prefix_end(text, 5) == 5
+    assert prefix_end(text, 6) == 5
+    assert prefix_end(text, 99) == text.len()
+    assert insert_prefix_end(text, 2, 6) == 3
+    assert insert_prefix_end(text, 3, 4) == 0
+    assert insert_prefix_end(text, 3, 5) == 2
+    assert insert_prefix_end(text, 5, 1) == 0
+    assert whole_limit(-1) == 0
+    assert whole_limit(7) == 7
+}
+
+test "a line's end loses only ASCII spaces, and clusters say where a line may break" {
+    assert trim_trailing_spaces("ab  ") == "ab"
+    assert trim_trailing_spaces("ab\u{a0}") == "ab\u{a0}"
+    assert trim_trailing_spaces("   ") == ""
+    assert breaks_between("漢", "字")
+    assert breaks_between("a", "字")
+    assert !breaks_between("a", "b")
+    assert !breaks_between("（", "字")
+    assert !breaks_between("漢", "。")
+    assert !breaks_between("漢\u{200d}", "字")
+}
+
+test "wrap turns tabs and carriage returns into spaces, and a dropped space ends its line" {
+    assert wrap("a\tb\rc", 10) == ["a b c"]
+    assert wrap("ab ", 2) == ["ab", ""]
+    assert wrap("ab\t\tcd", 3) == ["ab", "cd"]
+    assert wrap("ab cd", std.i64.MIN) == ["a", "b", "c", "d"]
+    assert wrap("ab cd", std.i64.MAX) == ["ab cd"]
+}
+
+test "a long run of joining marks is measured, wrapped and cut in one pass" {
+    let text = "e"
+    for _ in 0..100_000 {
+        text.push("\u{301}")
+    }
+    let started = std.perf.now_ns()
+    assert width_of(text) == 1
+    assert wrap(text, 1).len() == 1
+    assert truncate_end(text, 1) == Cut { end: text.len(), ellipsis: false }
+    assert cluster_boundary(text, 3) == text.len()
+    assert std.perf.now_ns() - started < TEST_SECOND_NS
+}
+
+/// Measures, wraps and cuts `text`, and gives a number made of all the answers.
+priv fn measure_all(text: view str) -> i64 {
+    let total = width_of(text) + width_of(text, 2)
+    let lines = LineScan.new(text)
+    while lines.next(text, 7) is .Some(line) {
+        total += (line.end - line.start).to_i64()
+    }
+    total + truncate_end(text, 9).end.to_i64() + cluster_boundary(text, 5).to_i64()
+}
+
+test "measuring, wrapping by range and finding a cut allocate nothing" {
+    let text = "plain words 漢字 e\u{301} 1\u{fe0f}\u{20e3} \u{1f1ef}\u{1f1f5} and a tail that is long enough for the heap"
+    let first = measure_all(text)
+    let before = std.perf.heap_allocs()
+    let again = measure_all(text)
+    let after = std.perf.heap_allocs()
+    assert again == first
+    assert after == before
+}

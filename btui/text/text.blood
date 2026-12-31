@@ -1,0 +1,477 @@
+// Ported from vercel-labs/tui packages/tui/src/text/text.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const ZWJ: u32 = 0x200d
+priv const VS15: u32 = 0xfe0e
+priv const VS16: u32 = 0xfe0f
+priv const KEYCAP: u32 = 0x20e3
+priv const REPLACEMENT: u32 = 0xfffd
+/// The first UTF-8 byte of U+0300, the lowest code point that joins the character before it.
+priv const FIRST_JOINING_BYTE: u8 = 0xcc
+/// An ellipsis, what `truncate` ends a cut text with.
+pub const ELLIPSIS: str = "\u{2026}"
+
+/// One character as a reader sees it: where it ends, in bytes, and the columns it takes.
+@derive(Copy, Eq, Show)
+pub struct Cluster {
+    pub end: u64
+    pub width: i64
+}
+
+/// A line of wrapped text: the bytes from `start` to `end`. The spaces a wrap drops are outside it.
+/// A tab or a carriage return inside it is drawn as a space.
+@derive(Copy, Eq, Show)
+pub struct TextLine {
+    pub start: u64
+    pub end: u64
+}
+
+/// Where a walk over the lines of a text is: see `LineScan.new`.
+@derive(Copy, Eq, Show)
+pub struct LineScan {
+    priv at: u64
+    priv done: bool
+}
+
+/// How much of a text fits: the bytes kept, and whether an ellipsis follows them.
+@derive(Copy, Eq, Show)
+pub struct Cut {
+    pub end: u64
+    pub ellipsis: bool
+}
+
+@derive(Copy)
+priv struct Scalar {
+    code: u32
+    end: u64
+}
+
+@inline
+priv fn is_continuation(byte: u8) -> bool {
+    byte & 0xc0 == 0x80
+}
+
+/// The code point at `at`, which must be inside `bytes`. An offset inside a character gives
+/// U+FFFD up to the next one, so a walk always moves on and gets back in step.
+priv fn scalar_at(bytes: [u8], at: u64) -> Scalar {
+    let first = bytes[at]
+    if first < 0x80 { return Scalar { code: first.to_u32(), end: at + 1 } }
+    let end = at + 1
+    while end < bytes.len() && is_continuation(bytes[end]) {
+        end += 1
+    }
+    let size = end - at
+    let lead = first.to_u32()
+    if first < 0xc0 { return Scalar { code: REPLACEMENT, end } }
+    if first < 0xe0 && size == 2 {
+        return Scalar { code: ((lead & 0x1f) << 6) | (bytes[at + 1].to_u32() & 0x3f), end }
+    }
+    if first >= 0xe0 && first < 0xf0 && size == 3 {
+        let middle = (bytes[at + 1].to_u32() & 0x3f) << 6
+        return Scalar { code: ((lead & 0xf) << 12) | middle | (bytes[at + 2].to_u32() & 0x3f), end }
+    }
+    if first >= 0xf0 && size == 4 {
+        let upper = ((lead & 7) << 18) | ((bytes[at + 1].to_u32() & 0x3f) << 12)
+        let lower = ((bytes[at + 2].to_u32() & 0x3f) << 6) | (bytes[at + 3].to_u32() & 0x3f)
+        return Scalar { code: upper | lower, end }
+    }
+    Scalar { code: REPLACEMENT, end }
+}
+
+/// The code point at `at`, or 0 past the end.
+@inline
+priv fn peek_code(bytes: [u8], at: u64) -> u32 {
+    if at < bytes.len() { scalar_at(bytes, at).code } else { 0 }
+}
+
+/// Whether a code point is a control character, which is drawn as a symbol and never sent.
+pub fn is_control(code_point: u32) -> bool {
+    code_point < 0x20 || (code_point >= 0x7f && code_point <= 0x9f)
+}
+
+priv fn is_skin_tone(code_point: u32) -> bool {
+    code_point >= 0x1_f3fb && code_point <= 0x1_f3ff
+}
+
+priv fn is_keycap_base(code_point: u32) -> bool {
+    (code_point >= 0x30 && code_point <= 0x39) || code_point == 0x23 || code_point == 0x2a
+}
+
+/// The grapheme cluster that starts at byte `index`: where it ends, and how many columns it takes.
+/// Every cluster takes at least one byte, so a loop over them always finishes. At the end of the
+/// text there is none: the cluster is empty.
+pub fn cluster_at(text: view str, index: u64, ambiguous: i64 = 1) -> Cluster {
+    scan_cluster(text, index, ambiguous)
+}
+
+/// `cluster_at` over bytes, for loops that already have them.
+@inline
+priv fn scan_cluster(bytes: [u8], index: u64, ambiguous: i64) -> Cluster {
+    if index >= bytes.len() { return Cluster { end: bytes.len(), width: 0 } }
+    // ASCII is one column, and only a combining mark or a selector could join it: most text never
+    // reaches the full rules.
+    if bytes[index] < 0x80 && (index + 1 == bytes.len() || bytes[index + 1] < FIRST_JOINING_BYTE) {
+        return Cluster { end: index + 1, width: 1 }
+    }
+    scan_wide_cluster(bytes, index, ambiguous)
+}
+
+/// The full rules: emoji sequences, flags, keycaps, joiners and combining marks.
+priv fn scan_wide_cluster(bytes: [u8], index: u64, ambiguous: i64) -> Cluster {
+    let base = scalar_at(bytes, index)
+    let end = base.end
+    if is_control(base.code) { return Cluster { end, width: 1 } }
+    let entry = width_entry(base.code)
+    let width = entry_width(entry, ambiguous)
+    if end == bytes.len() || bytes[end] < 0x80 { return Cluster { end, width } }
+    if is_regional_indicator(base.code) {
+        let next = scalar_at(bytes, end)
+        if is_regional_indicator(next.code) { return Cluster { end: next.end, width: 2 } }
+        return Cluster { end, width }
+    }
+    let emoji = entry & WIDTH_PICTOGRAPHIC != 0
+    while end < bytes.len() {
+        let next = scalar_at(bytes, end)
+        if next.code == VS16 {
+            if emoji { width = 2 }
+        } else if next.code == VS15 {
+            if emoji { width = 1 }
+        } else if next.code == KEYCAP {
+            if is_keycap_base(base.code) { width = 2 }
+        } else if next.code == ZWJ {
+            if emoji && next.end < bytes.len() {
+                let joined = scalar_at(bytes, next.end)
+                if is_pictographic(joined.code) {
+                    // A joined emoji is one two-column glyph, even when neither part widened alone.
+                    width = 2
+                    end = joined.end
+                    continue
+                }
+            }
+        } else if is_skin_tone(next.code) {
+            if !emoji { break }
+            width = 2
+        } else if is_control(next.code) || code_point_width(next.code) != 0 {
+            break
+        }
+        end = next.end
+    }
+    Cluster { end, width }
+}
+
+/// Whether the byte before `at` ends a zero width joiner.
+priv fn follows_joiner(bytes: [u8], at: u64) -> bool {
+    at >= 3 && bytes[at - 3] == 0xe2 && bytes[at - 2] == 0x80 && bytes[at - 1] == 0x8d
+}
+
+/// Whether a cluster surely starts at byte `at`, from the characters on either side alone. An
+/// emoji can answer false where one does start: the caller looks further back.
+pub fn is_cluster_start(text: view str, at: u64) -> bool {
+    let bytes: [u8] = text
+    if at == 0 || at >= bytes.len() || bytes[at] < 0x80 { return true }
+    if is_continuation(bytes[at]) { return false }
+    let code = scalar_at(bytes, at).code
+    if code > 0xffff || code == ZWJ || code == VS15 || code == VS16 || code == KEYCAP {
+        return false
+    }
+    if follows_joiner(bytes, at) { return false }
+    is_control(code) || code_point_width(code) != 0
+}
+
+/// `index` moved to the end of the cluster it falls in, so a cursor never sits inside a character.
+pub fn cluster_boundary(text: view str, index: u64) -> u64 {
+    if index == 0 { return 0 }
+    if index >= text.len() { return text.len() }
+    if is_cluster_start(text, index) { return index }
+    let at = index - 1
+    while at > 0 && !is_cluster_start(text, at) {
+        at -= 1
+    }
+    while at < index {
+        at = cluster_at(text, at).end
+    }
+    at
+}
+
+/// `limit` as a count: a negative one is 0, so a maximum length that makes no sense still cuts
+/// cleanly.
+pub fn whole_limit(limit: i64) -> u64 {
+    if limit < 0 { 0 } else { limit.to_u64() }
+}
+
+/// The end of the longest prefix of `text`, cut at a cluster boundary, that takes at most `limit`
+/// bytes: a cluster that would cross `limit` is left out rather than halved.
+pub fn prefix_end(text: view str, limit: u64) -> u64 {
+    if limit >= text.len() { return text.len() }
+    let end: u64 = 0
+    while end < text.len() {
+        let next = cluster_at(text, end).end
+        if next > limit { break }
+        end = next
+    }
+    end
+}
+
+/// How many bytes an insertion at `start` keeps before `limit`: it counts from the end of the
+/// cluster `start` falls in, so a cluster that crosses `limit` keeps nothing rather than half.
+pub fn insert_prefix_end(text: view str, start: u64, limit: u64) -> u64 {
+    if limit < start || cluster_boundary(text, start) > limit { return 0 }
+    prefix_end(text, limit).saturating_sub(start)
+}
+
+/// Whether a line may break at this byte: a space, a tab, or a line break. A no-break space
+/// (U+00A0), a narrow no-break space (U+202F) and a word joiner (U+2060) are not.
+pub fn is_breaking_space(byte: u8) -> bool {
+    byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r'
+}
+
+/// `line` without the ASCII spaces at its end. A no-break space stays: it is part of the word it
+/// holds together, so a wrapped line keeps it.
+pub fn trim_trailing_spaces(line: view str) -> view str {
+    let bytes: [u8] = line
+    let end = bytes.len()
+    while end > 0 && bytes[end - 1] == ' ' {
+        end -= 1
+    }
+    line[0..end]
+}
+
+/// Whether `code_point` is a Chinese or Japanese character: kana, ideographs, and their blocks.
+priv fn is_cjk_letter(code_point: u32) -> bool {
+    if code_point < 0x3041 { return false }
+    code_point <= 0x309f
+        || (code_point >= 0x30a1 && code_point <= 0x30ff)
+        || (code_point >= 0x31f0 && code_point <= 0x31ff)
+        || (code_point >= 0x3400 && code_point <= 0x4dbf)
+        || (code_point >= 0x4e00 && code_point <= 0x9fff)
+        || (code_point >= 0xf900 && code_point <= 0xfaff)
+        || (code_point >= 0xff66 && code_point <= 0xff9d)
+        || (code_point >= 0x1_b000 && code_point <= 0x1_b0ff)
+        || (code_point >= 0x2_0000 && code_point <= 0x3_ffff)
+}
+
+/// Nonstarters: closing punctuation, small kana and marks that cannot start a line.
+priv fn is_closing(code_point: u32) -> bool {
+    match code_point {
+        0x21 | 0x29 | 0x2c | 0x2e | 0x2f | 0x3a | 0x3b | 0x3f | 0x5d | 0x7d => true
+        0x2019 | 0x201d | 0x2025 | 0x2026 | 0x203c | 0x2047 | 0x2048 | 0x2049 => true
+        0x3001 | 0x3002 | 0x3005 | 0x3009 | 0x300b | 0x300d | 0x300f | 0x3011 | 0x3015 => true
+        0x3017 | 0x3019 | 0x301b | 0x301c | 0x301e | 0x301f => true
+        0x3030 | 0x3031 | 0x3032 | 0x3033 | 0x3034 | 0x3035 | 0x303b | 0x303d => true
+        0x3041 | 0x3043 | 0x3045 | 0x3047 | 0x3049 | 0x3063 | 0x3083 | 0x3085 | 0x3087 => true
+        0x308e | 0x3095 | 0x3096 | 0x309b | 0x309c | 0x309d | 0x309e => true
+        0x30a0 | 0x30a1 | 0x30a3 | 0x30a5 | 0x30a7 | 0x30a9 | 0x30c3 | 0x30e3 | 0x30e5 => true
+        0x30e7 | 0x30ee | 0x30f5 | 0x30f6 | 0x30fb | 0x30fc | 0x30fd | 0x30fe => true
+        0xff01 | 0xff09 | 0xff0c | 0xff0e | 0xff1a | 0xff1b | 0xff1f | 0xff3d | 0xff5d => true
+        0xff60 | 0xff61 | 0xff63 | 0xff64 | 0xff65 => true
+        0xff67 | 0xff68 | 0xff69 | 0xff6a | 0xff6b | 0xff6c | 0xff6d | 0xff6e | 0xff6f | 0xff70 | 0xff9e | 0xff9f => true
+        _ => false
+    }
+}
+
+/// Opening brackets and quotes that cannot end a line.
+priv fn is_opening(code_point: u32) -> bool {
+    match code_point {
+        0x28 | 0x5b | 0x7b | 0x2018 | 0x201c | 0x201e => true
+        0x3008 | 0x300a | 0x300c | 0x300e | 0x3010 | 0x3014 | 0x3016 | 0x3018 | 0x301a | 0x301d => true
+        0xff08 | 0xff3b | 0xff5b | 0xff5f | 0xff62 => true
+        _ => false
+    }
+}
+
+/// Glue and word joiners: no-break spaces and word joiners, which join both sides.
+priv fn is_glue(code_point: u32) -> bool {
+    code_point == 0xa0 || code_point == 0x202f || code_point == 0x2060 || code_point == 0xfeff
+}
+
+/// Whether a line may break between two clusters, from the first and last code points of the one
+/// before and the first of the one after: beside a Chinese or Japanese character, unless that
+/// would put a nonstarter first or an opening bracket last. No-break spaces, word joiners and zero
+/// width joiners join the characters on both sides. Korean and Latin text break only at spaces.
+pub fn breaks_between_codes(first: u32, last: u32, next: u32) -> bool {
+    // No ASCII character is glue, a CJK letter, a bracket or a joiner.
+    if first < 0x80 && last < 0x80 && next < 0x80 { return false }
+    // UAX #14: LB11 and LB12 keep glue and word joiners whole, and LB8a keeps a joining emoji so.
+    if is_glue(first) || is_glue(last) || is_glue(next) || last == ZWJ || next == ZWJ {
+        return false
+    }
+    if !is_cjk_letter(first) && !is_cjk_letter(next) { return false }
+    !is_closing(next) && !is_opening(first)
+}
+
+/// The code point that ends at byte `end`, which is past `start`.
+priv fn code_before(bytes: [u8], start: u64, end: u64) -> u32 {
+    let at = end - 1
+    while at > start && is_continuation(bytes[at]) {
+        at -= 1
+    }
+    scalar_at(bytes, at).code
+}
+
+/// `breaks_between_codes` for the clusters `start..at` and the one at `at`.
+@inline
+priv fn breaks_at(bytes: [u8], start: u64, at: u64) -> bool {
+    if start < at && bytes[at - 1] < 0x80 && bytes[start] < 0x80 && bytes[at] < 0x80 { return false }
+    let first = if start < at { scalar_at(bytes, start).code } else { 0 }
+    let last = if start < at { code_before(bytes, start, at) } else { 0 }
+    breaks_between_codes(first, last, peek_code(bytes, at))
+}
+
+/// Whether a line may break between two clusters, from the clusters' text.
+pub fn breaks_between(before: view str, after: view str) -> bool {
+    let left: [u8] = before
+    let last = if left.len() > 0 { code_before(left, 0, left.len()) } else { 0 }
+    breaks_between_codes(peek_code(left, 0), last, peek_code(after, 0))
+}
+
+/// Columns `text` takes in a terminal, one line of it. Control characters count as one column, as
+/// they're drawn.
+pub fn width_of(text: view str, ambiguous: i64 = 1) -> i64 {
+    let bytes: [u8] = text
+    let width: i64 = 0
+    let index: u64 = 0
+    while index < bytes.len() {
+        if bytes[index] < 0x80 {
+            let stop = std.bytes.find_non_ascii(bytes, index, bytes.len())
+            // The last one before a character past ASCII may be joined by it.
+            let plain = if stop == bytes.len() { stop } else { stop - 1 }
+            width += (plain - index).to_i64()
+            index = plain
+            if index == bytes.len() { break }
+        }
+        let cluster = scan_cluster(bytes, index, ambiguous)
+        width += cluster.width
+        index = cluster.end
+    }
+    width
+}
+
+/// Starts a walk over the lines `text` wraps to. It allocates nothing: call `next` with the same
+/// text and columns until it gives `.None`.
+///
+/// ```blood
+/// let lines = btui.LineScan.new(text)
+/// while lines.next(text, 20) is .Some(line) {
+///     draw(text[line.start..line.end])
+/// }
+/// ```
+pub fn LineScan.new(text: view str) -> LineScan {
+    LineScan { at: 0, done: text.is_empty() }
+}
+
+/// The next line of `text`, broken as `wrap` breaks it.
+pub fn LineScan.next(
+    mut scan: LineScan,
+    text: view str,
+    columns: i64,
+    ambiguous: i64 = 1,
+) -> Option<TextLine> {
+    if scan.done { return .None }
+    let bytes: [u8] = text
+    let room = if columns < 1 { 1 } else { columns }
+    let start = scan.at
+    let used: i64 = 0
+    // Where the line may break, once it's past `start`.
+    let break_at = start
+    // Where the cluster before starts, or where it ends after a space.
+    let previous = start
+    let index = start
+    while index < bytes.len() {
+        let byte = bytes[index]
+        if byte == '\n' {
+            scan.at = index + 1
+            return .Some(trimmed_line(bytes, start, index))
+        }
+        let cluster = scan_cluster(bytes, index, ambiguous)
+        if is_breaking_space(byte) && cluster.end == index + 1 {
+            if used >= room {
+                scan.at = cluster.end
+                return .Some(trimmed_line(bytes, start, index))
+            }
+            used += 1
+            index = cluster.end
+            break_at = index
+            previous = index
+            continue
+        }
+        if used > 0 && breaks_at(bytes, previous, index) { break_at = index }
+        if used > 0 && used + cluster.width > room {
+            let end = if break_at > start { break_at } else { index }
+            scan.at = end
+            return .Some(trimmed_line(bytes, start, end))
+        }
+        previous = index
+        used += cluster.width
+        index = cluster.end
+    }
+    scan.done = true
+    .Some(trimmed_line(bytes, start, bytes.len()))
+}
+
+/// A line without the spaces at its end, whichever character they were written as.
+priv fn trimmed_line(bytes: [u8], start: u64, end: u64) -> TextLine {
+    let last = end
+    while last > start && is_breaking_space(bytes[last - 1]) {
+        last -= 1
+    }
+    TextLine { start, end: last }
+}
+
+/// `text` in lines of at most `columns`, broken at spaces and beside Chinese and Japanese
+/// characters where it can, and inside a word only when the word is longer than a line. Its own
+/// line breaks start new lines, and a tab is a space. A character wider than `columns` goes on a
+/// line by itself. Empty text has no lines; text made only of line breaks keeps its empty lines.
+pub fn wrap(text: view str, columns: i64, ambiguous: i64 = 1) -> Vec<str> {
+    let lines: Vec<str> = []
+    let scan = LineScan.new(text)
+    while scan.next(text, columns, ambiguous) is .Some(line) {
+        let part: str = text[line.start..line.end].clone()
+        lines.push(part.replace_ascii_byte('\t', ' ').replace_ascii_byte('\r', ' '))
+    }
+    lines
+}
+
+/// Where `truncate` cuts `text`, without building the result.
+pub fn truncate_end(
+    text: view str,
+    columns: i64,
+    ellipsis: view str = ELLIPSIS,
+    ambiguous: i64 = 1,
+) -> Cut {
+    if columns <= 0 { return Cut { end: 0, ellipsis: false } }
+    let bytes: [u8] = text
+    // No character takes more columns than bytes, unless ambiguous ones take three.
+    if ambiguous <= 2 && bytes.len() <= columns.to_u64() {
+        return Cut { end: bytes.len(), ellipsis: false }
+    }
+    let room = columns - width_of(ellipsis, ambiguous)
+    let used: i64 = 0
+    let index: u64 = 0
+    let kept: u64 = 0
+    let fits = true
+    while index < bytes.len() {
+        let cluster = scan_cluster(bytes, index, ambiguous)
+        used += cluster.width
+        if used > columns {
+            return if room < 0 { Cut { end: 0, ellipsis: false } } else { Cut { end: kept, ellipsis: true } }
+        }
+        index = cluster.end
+        fits = fits && used <= room
+        if fits { kept = index }
+    }
+    Cut { end: bytes.len(), ellipsis: false }
+}
+
+/// `text` cut to at most `columns`, ending in `ellipsis` when anything was cut. Without a number
+/// of columns to fit it, there's nothing to show.
+pub fn truncate(
+    text: view str,
+    columns: i64,
+    ellipsis: view str = ELLIPSIS,
+    ambiguous: i64 = 1,
+) -> str {
+    let cut = truncate_end(text, columns, ellipsis, ambiguous)
+    let out: str = text[0..cut.end].clone()
+    if cut.ellipsis { out.push(ellipsis) }
+    out
+}

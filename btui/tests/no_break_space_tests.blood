@@ -1,0 +1,20 @@
+// Ported from vercel-labs/tui packages/tui/test/no-break-space.test.ts (Apache-2.0). Rewritten in
+// Blood.
+namespace btui
+
+test "wrap keeps a no-break space in its word" {
+    assert wrap("Image\u{a0}1", 8) == ["Image\u{a0}1"]
+    assert wrap("Image\u{202f}1", 8) == ["Image\u{202f}1"]
+    assert wrap("Image\u{2060}1", 8) == ["Image\u{2060}1"]
+}
+
+test "wrap keeps a trailing no-break space" {
+    assert wrap("ab\u{a0}", 4) == ["ab\u{a0}"]
+    assert wrap("ab\u{202f}", 4) == ["ab\u{202f}"]
+    assert wrap("Hello\u{a0}", 6) == ["Hello\u{a0}"]
+}
+
+test "wrap drops the ASCII spaces at the end of a line" {
+    assert wrap("ab   cd", 3) == ["ab", " cd"]
+    assert wrap("a   b", 2) == ["a", " b"]
+}
