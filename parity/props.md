@@ -697,24 +697,24 @@ Written by `tools/parity.py`. Don't edit it.
 | AgentStep.args | missing |  |  |
 | AgentServerOptions.name | missing |  |  |
 | AgentServerOptions.allow | missing |  |  |
-| ConfirmOptions.message | missing |  |  |
-| ConfirmOptions.defaultValue | missing |  |  |
-| MultiselectOptions.message | missing |  |  |
-| MultiselectOptions.items | missing |  |  |
-| MultiselectOptions.defaultValues | missing |  |  |
-| MultiselectOptions.visible | missing |  |  |
-| MultiselectOptions.required | missing |  |  |
-| ProgressOptions.message | missing |  |  |
-| ProgressOptions.max | missing |  |  |
-| PromptOptions.theme | missing |  |  |
-| PromptOptions.output | missing |  |  |
-| PromptOptions.input | missing |  |  |
+| ConfirmOptions.message | done | `btui/prompt/confirm_prompt.blood#confirm` | the first argument |
+| ConfirmOptions.defaultValue | done | `btui.ConfirmOptions.default_value` |  |
+| MultiselectOptions.message | done | `btui/prompt/multiselect_prompt.blood#multiselect` | the first argument |
+| MultiselectOptions.items | done | `btui/prompt/multiselect_prompt.blood#multiselect` | the second argument |
+| MultiselectOptions.defaultValues | done | `btui.MultiselectOptions.default_values` |  |
+| MultiselectOptions.visible | done | `btui.MultiselectOptions.visible` |  |
+| MultiselectOptions.required | done | `btui.MultiselectOptions.required` |  |
+| ProgressOptions.message | done | `btui/prompt/live_line.blood#progress` | the first argument |
+| ProgressOptions.max | done | `btui/prompt/live_line.blood#progress` | the second argument |
+| PromptOptions.theme | done | `btui.prompt.TextOptions.theme` | each prompt's options have it, and `LineOptions` for the spinner and progress |
+| PromptOptions.output | done | `btui.prompt.TextOptions.streams` | `.Stderr` keeps stdout for data |
+| PromptOptions.input | partial | `btui.prompt.TextOptions.streams` | Keys and lines come from stdin, or from `.Memory` in a test. An app that types for itself runs the prompt's app form with `btui.start` |
 | SelectOptions.message | missing |  |  |
 | SelectOptions.items | missing |  |  |
-| SelectOptions.defaultValue | missing |  |  |
-| SelectOptions.visible | missing |  |  |
-| SpinnerOptions.message | missing |  |  |
-| TextOptions.message | missing |  |  |
-| TextOptions.placeholder | missing |  |  |
-| TextOptions.defaultValue | missing |  |  |
-| TextOptions.validate | missing |  |  |
+| SelectOptions.defaultValue | done | `btui.SelectOptions.default_value` |  |
+| SelectOptions.visible | done | `btui.SelectOptions.visible` |  |
+| SpinnerOptions.message | done | `btui/prompt/live_line.blood#spinner` | the first argument |
+| TextOptions.message | done | `btui/prompt/text_prompt.blood#text` | the first argument |
+| TextOptions.placeholder | done | `btui.TextOptions.placeholder` |  |
+| TextOptions.defaultValue | done | `btui.TextOptions.default_value` |  |
+| TextOptions.validate | done | `btui.TextOptions.validate` |  |

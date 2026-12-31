@@ -305,20 +305,20 @@ Written by `tools/parity.py`. Don't edit it.
 | btui.agent: createAgent | missing |  |  |
 | btui.agent: agentServer | missing |  |  |
 | btui.agent: AgentServerOptions | missing |  |  |
-| btui.prompt: confirm | missing |  |  |
-| btui.prompt: ConfirmOptions | missing |  |  |
-| btui.prompt: confirmPrompt | missing |  |  |
-| btui.prompt: multiselect | missing |  |  |
-| btui.prompt: MultiselectOptions | missing |  |  |
-| btui.prompt: multiselectPrompt | missing |  |  |
-| btui.prompt: progress | missing |  |  |
-| btui.prompt: ProgressOptions | missing |  |  |
-| btui.prompt: PromptOptions | missing |  |  |
+| btui.prompt: confirm | done | `btui.prompt.confirm` |  |
+| btui.prompt: ConfirmOptions | done | `btui.prompt.ConfirmOptions` |  |
+| btui.prompt: confirmPrompt | done | `btui.prompt.confirm_prompt` |  |
+| btui.prompt: multiselect | done | `btui.prompt.multiselect` |  |
+| btui.prompt: MultiselectOptions | done | `btui.prompt.MultiselectOptions` |  |
+| btui.prompt: multiselectPrompt | done | `btui.prompt.multiselect_prompt` |  |
+| btui.prompt: progress | done | `btui.prompt.progress` |  |
+| btui.prompt: ProgressOptions | done | `btui.LineOptions` | the message, and progress's max, are arguments |
+| btui.prompt: PromptOptions | done | `btui.TextOptions` | each prompt has its own struct of options |
 | btui.prompt: select | missing |  |  |
-| btui.prompt: SelectOptions | missing |  |  |
+| btui.prompt: SelectOptions | done | `btui.prompt.SelectOptions` |  |
 | btui.prompt: selectPrompt | missing |  |  |
-| btui.prompt: spinner | missing |  |  |
-| btui.prompt: SpinnerOptions | missing |  |  |
-| btui.prompt: text | missing |  |  |
-| btui.prompt: TextOptions | missing |  |  |
-| btui.prompt: textPrompt | missing |  |  |
+| btui.prompt: spinner | done | `btui.prompt.spinner` |  |
+| btui.prompt: SpinnerOptions | done | `btui.LineOptions` | the message, and progress's max, are arguments |
+| btui.prompt: text | done | `btui.prompt.text` |  |
+| btui.prompt: TextOptions | done | `btui.prompt.TextOptions` |  |
+| btui.prompt: textPrompt | done | `btui.prompt.text_prompt` |  |

@@ -96,7 +96,7 @@ Written by `tools/parity.py`. Don't edit it.
 | checkbox-group: Shift, Ctrl or Alt with Enter is the app's, not a submit | done | `btui/tests/checkbox_group_tests.blood` |  |
 | checkbox-group: a typeahead keystroke reads each checkbox item a few times, not once per candidate | done | `btui/tests/checkbox_group_tests.blood` |  |
 | checkbox-group: an in-place edit in the middle of a long checkbox group reaches the next arrow | done | `btui/tests/checkbox_group_tests.blood` |  |
-| checkbox-group: a multiselect prompt waits for one when it's required, and leaves the labels | missing |  |  |
+| checkbox-group: a multiselect prompt waits for one when it's required, and leaves the labels | done | `btui/tests/checkbox_group_tests.blood` |  |
 | checkbox-group: a disabled checkbox group's api takes no toggle, submit or navigation | done | `btui/tests/checkbox_group_tests.blood` |  |
 | checkbox-group: an agent cannot toggle or submit a disabled checkbox group | done | `btui/tests/checkbox_group_tests.blood` |  |
 | checkbox-group: an agent checks items and submits | done | `btui/tests/checkbox_group_tests.blood` |  |
@@ -724,7 +724,7 @@ Written by `tools/parity.py`. Don't edit it.
 | plain: plainOutput asks for plain output off a terminal and on a dumb one | done | `btui/tests/plain_tests.blood` |  |
 | plain: plain output follows the stream the app draws on, not stdout | done | `btui/tests/plain_tests.blood` |  |
 | plain: a stream that is a terminal still gets escapes off a non-tty stdout | done | `btui/tests/plain_tests.blood` |  |
-| plain: a prompt's plain lines go to the stream it's given | missing |  |  |
+| plain: a prompt's plain lines go to the stream it's given | done | `tools/pty_check.py#a prompt's plain lines go to the stream it's given` |  |
 | plain: a plain frame is its rows as text, without escapes, styles or trailing space | done | `btui/tests/plain_tests.blood` |  |
 | plain: a plain frame builds each of its rows once | done | `btui/tests/plain_tests.blood` |  |
 | plain: a plain frame draws a smaller one after a larger one as its own rows | done | `btui/tests/plain_tests.blood` |  |
@@ -732,21 +732,21 @@ Written by `tools/parity.py`. Don't edit it.
 | plain: a fullscreen app redirected to a file writes its last frame there | done | `tools/pty_check.py#a fullscreen app redirected to a file writes its last frame there` |  |
 | plain: an inline app off a terminal writes a line for each update | done | `btui/tests/plain_tests.blood` |  |
 | plain: a dumb terminal gets plain output even on a pty | done | `tools/pty_check.py#a dumb terminal gets plain output even on a pty` |  |
-| plain: a dumb terminal draws plain frames while reading keys raw | missing |  |  |
-| plain: a multiline paste into text from a tty can't answer the next confirm | missing |  |  |
-| plain: a pasted y can't approve a confirm when output is plain | missing |  |  |
-| plain: a typed y still approves a confirm when output is plain | missing |  |  |
+| plain: a dumb terminal draws plain frames while reading keys raw | done | `tools/pty_check.py#a dumb terminal draws plain frames while reading keys raw` |  |
+| plain: a multiline paste into text from a tty can't answer the next confirm | done | `tools/pty_check.py#a multiline paste into text from a tty can't answer the next confirm` |  |
+| plain: a pasted y can't approve a confirm when output is plain | done | `tools/pty_check.py#a pasted y can't approve a confirm when output is plain` |  |
+| plain: a typed y still approves a confirm when output is plain | done | `tools/pty_check.py#a typed y still approves a confirm when output is plain` |  |
 | plain: a terminal on a pty still gets the alternate screen and escapes | done | `tools/pty_check.py#a terminal on a pty still gets the alternate screen and escapes` |  |
-| plain: piped answers reach text, select, multiselect and confirm | missing |  |  |
-| plain: a piped multiselect answer takes whole labels that have spaces | missing |  |  |
-| plain: a piped answer may take a default, and text checks it before taking it | missing |  |  |
-| plain: an answer with control codes is drawn as pictures, never sent as commands | missing |  |  |
-| plain: C1 controls in piped text and answers are drawn as pictures on a tty output | missing |  |  |
-| plain: a dumb terminal sanitizes a spinner's ending text on a tty output | missing |  |  |
-| plain: an answered prompt lets the process exit while stdin stays open | missing |  |  |
-| plain: a select takes numeric labels and values before the index | missing |  |  |
-| plain: a closed stdin is a clear error, not a canceled prompt | missing |  |  |
-| plain: a select answer that names nothing is asked again | missing |  |  |
+| plain: piped answers reach text, select, multiselect and confirm | done | `btui/tests/prompt_tests.blood` |  |
+| plain: a piped multiselect answer takes whole labels that have spaces | done | `btui/tests/prompt_tests.blood` |  |
+| plain: a piped answer may take a default, and text checks it before taking it | done | `btui/tests/prompt_tests.blood` |  |
+| plain: an answer with control codes is drawn as pictures, never sent as commands | done | `btui/tests/prompt_tests.blood` |  |
+| plain: C1 controls in piped text and answers are drawn as pictures on a tty output | done | `btui/tests/prompt_tests.blood` |  |
+| plain: a dumb terminal sanitizes a spinner's ending text on a tty output | done | `tools/pty_check.py#a dumb terminal sanitizes a spinner's ending text on a tty output` |  |
+| plain: an answered prompt lets the process exit while stdin stays open | done | `tools/pty_check.py#an answered prompt lets the process exit while stdin stays open` |  |
+| plain: a select takes numeric labels and values before the index | done | `btui/tests/prompt_tests.blood` |  |
+| plain: a closed stdin is a clear error, not a canceled prompt | done | `tools/pty_check.py#a closed stdin is a clear error, not a canceled prompt` |  |
+| plain: a select answer that names nothing is asked again | done | `btui/tests/prompt_tests.blood` |  |
 | popup: a popup opens, closes, and toggles its controllable state | missing |  |  |
 | popup: placing uses the popup's preferred side and bounds | missing |  |  |
 | popup: a closed popup registers no layer | missing |  |  |
@@ -778,13 +778,13 @@ Written by `tools/parity.py`. Don't edit it.
 | press: a press the control did not take lets the key bubble | done | `btui/tests/press_tests.blood` |  |
 | press: a disabled control presses nothing | done | `btui/tests/press_tests.blood` |  |
 | press: a primitive can wire createPress into its keys, mouse, and api | done | `btui/tests/press_tests.blood` |  |
-| prompt: a text prompt takes a line, checks it, and leaves the answer | missing |  |  |
-| prompt: Enter on an empty text prompt takes its default; Escape cancels | missing |  |  |
+| prompt: a text prompt takes a line, checks it, and leaves the answer | done | `btui/tests/prompt_tests.blood` |  |
+| prompt: Enter on an empty text prompt takes its default; Escape cancels | done | `btui/tests/prompt_tests.blood` |  |
 | prompt: a select prompt shows its items, moves, and picks | missing |  |  |
-| prompt: a burst of keys with Enter doesn't answer a confirm; a lone Enter does | missing |  |  |
-| prompt: a confirm prompt takes y, n, or Enter, and never a y inside a paste | missing |  |  |
-| prompt: a prompt given `input` reads its keys from it, and stops listening once answered | missing |  |  |
-| prompt: a prompt given an `input` that isn't a terminal reads lines from it, not from stdin | missing |  |  |
+| prompt: a burst of keys with Enter doesn't answer a confirm; a lone Enter does | done | `btui/tests/prompt_tests.blood` |  |
+| prompt: a confirm prompt takes y, n, or Enter, and never a y inside a paste | done | `btui/tests/prompt_tests.blood` |  |
+| prompt: a prompt given `input` reads its keys from it, and stops listening once answered | done | `btui/tests/prompt_tests.blood` |  |
+| prompt: a prompt given an `input` that isn't a terminal reads lines from it, not from stdin | done | `btui/tests/prompt_tests.blood` |  |
 | range: snapping keeps the step's decimals and reaches both ends | done | `btui/tests/range_tests.blood` |  |
 | range: the arrows step, Shift steps large, Alt small, and the page keys use the large step | done | `btui/tests/range_tests.blood` |  |
 | range: a modified key that is not a step is left alone | done | `btui/tests/range_tests.blood` |  |
