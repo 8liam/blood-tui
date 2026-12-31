@@ -1,35 +1,5 @@
 namespace btui
 
-// These cases type into a small field of their own: `Form.content_with` draws whatever field its
-// body gives it.
-
-priv struct PlainFieldState {
-    value: Value<str>
-}
-
-/// One line that takes letters and Backspace at its end, and hands the rest to the form.
-priv fn plain_field(mut f: Frame, form: Form, slot: FormSlot) {
-    let field = slot.field
-    let live = !slot.disabled && (!field.read_only || field.selectable)
-    let root = f.open_root("plain", id: slot.id, label: slot.label, agent: slot.agent, disabled: slot.disabled, focusable: slot.focusable)
-    let state = f.take_state(root) { => PlainFieldState { value: Value.new("") } }
-    let part = f.open_part(root, slot.rect, name: "field", focusable: live, keys: live)
-    let key = f.event_key()
-    let edits = part.hears is .Keys && !field.read_only && (key.name is .Backspace || (key.name is .Char && !key.ctrl && !key.alt))
-    if edits {
-        let next = slot.value.to_owned()
-        if key.name is .Backspace { next = next[..next.len().saturating_sub(1)].clone() } else { next.push(key.text) }
-        if f.set_value(root, mut state.value, next, name: "value", reason: "input-change", controlled: true) { f.take_event() }
-    }
-    let changed = state.value.take_change()
-    f.put_state(root, move state)
-    if changed is .Some(change) { let _ = form.change(mut f, field.name, change) }
-    if part.hears is .Keys && !edits && form.hear_key(mut f, key) { f.take_event() }
-    f.text_in(slot.rect, slot.rect.x, slot.rect.y, slot.value)
-    f.text_in(slot.message, slot.message.x, slot.message.y, if slot.error.is_empty() { field.description } else { slot.error })
-    part.close(mut f)
-}
-
 /// Which form a test draws.
 @derive(Copy, Eq)
 priv enum FormCase {
@@ -40,6 +10,7 @@ priv enum FormCase {
     Owned
     Limited
     Mixed
+    Private
     Short
     Locked
     Unfocusable
@@ -50,6 +21,7 @@ priv struct FormApp {
     shows: FormCase
     rows: i64 = 10
     submits: bool = true
+    agent: Privacy = .Open
     /// The values the app gives, as `Owned` keeps them.
     values: Vec<FormValue> = []
     refuses: bool = false
@@ -105,6 +77,10 @@ priv fn form_view(mut app: FormApp, mut f: Frame) {
             FormField { name: "secret", label: .Some("Secret"), default_value: "two", agent: .Secret },
             FormField { name: "hidden", label: .Some("Hidden"), default_value: "three", description: "note", agent: .Hidden },
         ])
+        .Private => show_form(mut app, mut f, rect, id: "private", agent: app.agent, fields: [
+            FormField { name: "user", label: .Some("User"), default_value: "ada" },
+            FormField { name: "token", label: .Some("Token"), default_value: "s3cret" },
+        ])
         .Short => show_form(mut app, mut f, rect, id: "short", fields: [
             FormField { name: "first", label: .Some("First"), required: true },
             FormField { name: "second", label: .Some("Second"), required: true },
@@ -128,7 +104,7 @@ priv fn show_form(mut app: FormApp, mut f: Frame, rect: Rect, given: FormProps) 
     let props = FormProps { values: app.values, submits: app.submits, ..given }
     let errors: Vec<FormValue> = []
     let events = Form.root(mut f, props) { mut f, form =>
-        form.content_with(mut f, rect) { mut f, slot => plain_field(mut f, form, slot) }
+        form.content(mut f, rect)
         errors = form.errors(mut f)
     }
     app.errors = errors.clone()
@@ -223,6 +199,50 @@ test "controlled values follow the owner, and onValuesChange sees field order" {
     app.close()
 }
 
+/// An input on the first row and a textarea under it, both with `value` unless it's none.
+priv fn limited_app(value: Option<view str>, limits: (i64, i64)) -> TestApp<FieldApp> {
+    let kept: Option<str> = if value is .Some(text) { .Some(text.to_owned()) } else { .None }
+    fields_app([
+        FieldProbe { id: "input", value: kept.clone(), max_length: .Some(limits.0), rect: .Some(Rect { columns: 20, rows: 1 }) },
+        FieldProbe { id: "area", lines: true, value: kept, max_length: .Some(limits.1), rect: .Some(Rect { y: 1, columns: 20, rows: 2 }) },
+    ], 20, 4)
+}
+
+test "maxLength stops an input and a textarea at their limit" {
+    let app = limited_app(.None, (3, 4))
+    app.type_text("abcd")
+    assert app.screen()[0] == "abc"
+    app.press("tab")
+    app.type_text("abcdef")
+    assert app.screen()[1..3] == ["abcd", ""]
+    app.close()
+}
+
+test "maxLength rejects an insertion that would push existing text out" {
+    let app = limited_app(.Some("abcd"), (4, 4))
+    app.press("home")
+    app.type_text("x")
+    press_keys(mut app, ["tab", "home"])
+    assert app.focused() == "area/field"
+    app.type_text("y")
+    for field in app.state().fields {
+        assert field.value == .Some("abcd")
+        assert field.changes.is_empty()
+    }
+    app.close()
+}
+
+test "maxLength truncates only the inserted text when there is room" {
+    let app = limited_app(.Some("abcd"), (5, 5))
+    app.press("home")
+    paste_text(mut app, "XY")
+    assert app.state().fields[0].value == .Some("Xabcd")
+    press_keys(mut app, ["tab", "home"])
+    paste_text(mut app, "XY")
+    assert app.state().fields[1].value == .Some("Xabcd")
+    app.close()
+}
+
 test "maxLength cuts a set field value at a whole character, rounded down" {
     let app = form_app(FormApp { shows: .Limited })
     // The limit counts bytes: the accent takes two, and the face four.
@@ -233,10 +253,61 @@ test "maxLength cuts a set field value at a whole character, rounded down" {
     app.close()
 }
 
+test "a secret form redacts its fields, and a hidden form hides them" {
+    let secret = form_app(FormApp { shows: .Private, agent: .Secret })
+    assert agent_state(mut secret, "private", "user") == .Some(.Text("[redacted]"))
+    assert agent_state(mut secret, "private", "token") == .Some(.Text("[redacted]"))
+    // The agent server redacts every value of a secret component.
+    let marked = [ entry.component_id.clone() for entry in secret.frame().agents if entry.secret ]
+    assert marked.contains("private:user") && marked.contains("private:token")
+    secret.close()
+    let hidden = form_app(FormApp { shows: .Private, agent: .Hidden })
+    assert agent_state(mut hidden, "private", "user") is .None
+    for entry in hidden.frame().agents { assert !entry.component_id.starts_with("private") }
+    hidden.close()
+}
+
 test "a field's message stays inside Form.Content's rect" {
     let app = form_app(FormApp { shows: .Short, rows: 5 }, 20)
     app.press("enter")
     assert first_rows(mut app, 7) == ["First *", "", "Required", "Second *", "", "", ""]
+    app.close()
+}
+
+/// An input with a message under it.
+priv struct CodeApp {
+    error: str = "Too short"
+}
+
+priv fn code_view(mut app: CodeApp, mut f: Frame) {
+    let _ = Input.root(mut f, id: "code", default_value: "ab", error: app.error, description: "Six digits") { mut f, input =>
+        input.field(mut f, Rect { columns: 20, rows: 1 })
+        input.message(mut f, Rect { y: 1, columns: 20, rows: 1 })
+    }
+}
+
+test "an input's error is drawn in the destructive style, and its message replaces the description" {
+    let app = test_app(CodeApp {}, code_view, columns: 20, rows: 2)
+    assert app.screen() == ["ab", "Too short"]
+    assert app.cell(0, 0).fg == .Index(1)
+    assert app.cell(0, 0).bold
+    assert app.cell(0, 1).fg == .Index(1)
+    app.update { mut state => state.error = "" }
+    assert app.screen() == ["ab", "Six digits"]
+    assert app.cell(0, 1).dim
+    app.close()
+}
+
+test "a disabled field is drawn muted and takes no edits" {
+    let app = fields_app([
+        FieldProbe { id: "readonly", default_value: "read", read_only: true, rect: .Some(Rect { columns: 20, rows: 1 }) },
+        FieldProbe { id: "off", default_value: "off", disabled: true, rect: .Some(Rect { y: 1, columns: 20, rows: 1 }) },
+    ], 20, 3)
+    assert app.focused() == ""
+    app.type_text("x")
+    assert app.screen()[..2] == ["read", "off"]
+    assert !app.cell(0, 0).dim
+    assert app.cell(0, 1).dim
     app.close()
 }
 
