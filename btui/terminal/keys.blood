@@ -39,7 +39,6 @@ priv const PRIVATE_END: u32 = 63743
 priv const LAST_SCALAR: u32 = 0x10ffff
 priv const SURROGATE_START: u32 = 0xd800
 priv const SURROGATE_END: u32 = 0xdfff
-priv const REPLACEMENT: u32 = 0xfffd
 priv const BYTE_ORDER_MARK: u32 = 0xfeff
 /// A kitty key's typed text can't hold control codes: these and below are left out.
 priv const LAST_CONTROL: f64 = 31.0
@@ -323,11 +322,11 @@ priv fn KeyReader.scan(mut reader: KeyReader, chunk: [u8], mut out: Vec<Key>) ->
                 .Next(next) => { index = next }
                 .Hold => return index
             }
-        } else if is_control(byte) {
+        } else if is_control_byte(byte) {
             out.push(control_key(byte, false))
             index += 1
         } else {
-            let (scalar, size) = scalar_at(chunk, index)
+            let (scalar, size) = key_scalar_at(chunk, index)
             out.push(char_key(scalar, 0, .Press))
             index += size
         }
@@ -376,8 +375,8 @@ priv fn KeyReader.scan_escape(mut reader: KeyReader, chunk: [u8], index: u64, mu
             out.push(move key)
             return .Next(end + 1)
         }
-        let (scalar, size) = scalar_at(chunk, end)
-        if !alt && end == params && !is_control(chunk[end]) {
+        let (scalar, size) = key_scalar_at(chunk, end)
+        if !alt && end == params && !is_control_byte(chunk[end]) {
             // A bare introducer and an unknown final byte: the prefix was abandoned, so the
             // character is typed text rather than the sequence's swallowed end.
             out.push(char_key(scalar, 0, .Press))
@@ -389,11 +388,11 @@ priv fn KeyReader.scan_escape(mut reader: KeyReader, chunk: [u8], index: u64, mu
         out.push(named_key(.Escape, ALT_BIT, .Press))
         return .Next(at + 1)
     }
-    if is_control(symbol) {
+    if is_control_byte(symbol) {
         out.push(control_key(symbol, true))
         return .Next(at + 2)
     }
-    let (scalar, size) = scalar_at(chunk, at + 1)
+    let (scalar, size) = key_scalar_at(chunk, at + 1)
     out.push(char_key(scalar, ALT_BIT, .Press))
     .Next(at + 1 + size)
 }
@@ -402,7 +401,7 @@ priv fn starts_at(bytes: [u8], at: u64, prefix: [u8]) -> bool {
     at <= bytes.len() && bytes.len() - at >= prefix.len() && bytes[at..at + prefix.len()] == prefix
 }
 
-priv fn is_control(byte: u8) -> bool { byte < 0x20 || byte == DEL }
+priv fn is_control_byte(byte: u8) -> bool { byte < 0x20 || byte == DEL }
 
 /// How many bytes at the end of `tail` may be the start of a paste's end marker.
 priv fn paste_end_prefix(tail: [u8]) -> u64 {
@@ -438,7 +437,7 @@ priv fn utf16_len(bytes: [u8], limit: u64) -> u64 {
 }
 
 /// The character at `at` and its size. The decoder only lets whole characters through.
-priv fn scalar_at(bytes: [u8], at: u64) -> (u32, u64) {
+priv fn key_scalar_at(bytes: [u8], at: u64) -> (u32, u64) {
     if bytes[at] < 0x80 { return (bytes[at].to_u32(), 1) }
     try {
         let found = std.bytes.decode_utf8_at(bytes, at)?
@@ -889,7 +888,7 @@ priv fn LowerScan.next(mut scan: LowerScan, text: str) -> Option<u32> {
         return .Some(scalar)
     }
     if scan.at >= text.len() { return .None }
-    let (scalar, size) = scalar_at(text, scan.at)
+    let (scalar, size) = key_scalar_at(text, scan.at)
     scan.at += size
     if scalar == CAPITAL_I_DOT {
         scan.pending = COMBINING_DOT
