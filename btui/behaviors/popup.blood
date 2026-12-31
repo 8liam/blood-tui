@@ -1,0 +1,102 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/popup.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How a `Popup` works in this frame.
+@derive(Copy)
+pub struct PopupOptions {
+    /// Whether it's open, controlled.
+    pub open: Option<bool> = .None
+    /// Whether it blocks keys, clicks, and the focus behind it.
+    pub modal: bool = true
+    /// Whether Escape closes it.
+    pub dismissible: bool = true
+    /// Whether a press outside it closes it.
+    pub close_on_outside_press: bool = false
+    /// Whether it hears each key before its parts and before Escape, such as for a search field.
+    pub keys_first: bool = false
+    /// The part or component to focus when it opens.
+    pub initial_focus: view str = ""
+    /// The part or component to focus when it closes.
+    pub final_focus: view str = ""
+    /// Whether the part focused before gets the focus back.
+    pub restore_focus: bool = true
+    /// Where it prefers to sit beside its anchor.
+    pub placement: PositionOptions = .{}
+}
+
+/// An open layer over the view: its open state, Escape and outside-press dismissal, focus, and
+/// placement in cells. Keep it in a component's state; the component draws the popup and supplies
+/// its anchor and size. Changes wait in `open`, as in any `Value`, and are named `open`.
+pub struct Popup {
+    pub open: Value<bool>
+}
+
+pub fn Popup.new(open: bool = false) -> Popup {
+    Popup { open: Value.new(open) }
+}
+
+pub fn Popup.is_open(p: Popup, options: PopupOptions) -> bool {
+    options.open ?? p.open.stored
+}
+
+/// Opens it. `by_key` says the key being delivered caused it. False when its owner canceled the
+/// change.
+pub fn Popup.open_up(mut p: Popup, mut f: Frame, root: Root, options: PopupOptions, reason: view str = "imperative", by_key: bool = false) -> bool {
+    set_popup(mut p, mut f, root, true, options, reason, by_key)
+}
+
+/// Closes it, as `open_up` opens it.
+pub fn Popup.close(mut p: Popup, mut f: Frame, root: Root, options: PopupOptions, reason: view str = "imperative", by_key: bool = false) -> bool {
+    set_popup(mut p, mut f, root, false, options, reason, by_key)
+}
+
+priv fn set_popup(mut p: Popup, mut f: Frame, root: Root, open: bool, options: PopupOptions, reason: view str, by_key: bool) -> bool {
+    f.set_value(root, mut p.open, open, name: "open", reason: reason, by_key: by_key, controlled: options.open is .Some(_))
+}
+
+/// Opens it when it's closed, and closes it when it's open.
+pub fn Popup.toggle(mut p: Popup, mut f: Frame, root: Root, options: PopupOptions, reason: view str = "imperative", by_key: bool = false) -> bool {
+    let open = !p.is_open(options)
+    set_popup(mut p, mut f, root, open, options, reason, by_key)
+}
+
+/// The rect for a popup of `columns` by `rows` beside `anchor` inside `bounds`.
+pub fn PopupOptions.place(options: PopupOptions, anchor: Rect, columns: i64, rows: i64, bounds: Rect) -> PositionedRect {
+    position_rect(anchor, columns, rows, bounds, options.placement)
+}
+
+priv fn popup_dismiss(p: Popup, options: PopupOptions) -> Dismiss {
+    Dismiss {
+        open: p.is_open(options)
+        dismissible: options.dismissible
+        close_on_outside_press: .Some(options.close_on_outside_press)
+        keys_first: options.keys_first
+    }
+}
+
+/// The `layer` for the part that draws it, or none while it's closed. `also` is more cells that
+/// count as on it: its trigger's.
+pub fn Popup.layer(p: Popup, options: PopupOptions, also: Option<Rect> = .None) -> Option<LayerOptions> {
+    if !p.is_open(options) { return .None }
+    .Some(LayerOptions {
+        modal: options.modal
+        initial_focus: options.initial_focus
+        final_focus: options.final_focus
+        restore_focus: options.restore_focus
+        also
+        keys_first: options.keys_first
+        escape: true
+        // It hears the press even when it stays open, to say it refused.
+        outside_press: true
+    })
+}
+
+/// Closes it on the Escape or outside press its part hears in this run of the view, and says what
+/// the event asked for: `.Refused` when the options keep it open.
+pub fn Popup.hear(mut p: Popup, mut f: Frame, part: Part, options: PopupOptions) -> Dismissal {
+    let asked = popup_dismiss(p, options).heard(f, part)
+    if asked is .Close(reason) {
+        if p.close(mut f, part.root, options, reason.text(), true) { f.take_event() }
+    }
+    asked
+}

@@ -1,0 +1,215 @@
+// Ported from vercel-labs/tui packages/tui/test/popup.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+test "a popup opens, closes, and toggles its controllable state" {
+    let app = test_app<i64>(0, blank_view, rows: 5)
+    let root = app.loop_.frame.open_root("popup", RootProps {})
+    let popup = Popup.new()
+    let options = PopupOptions {}
+    let heard: Vec<str> = []
+    assert !popup.is_open(options)
+    assert popup.open_up(mut app.loop_.frame, root, options, "trigger-press", true)
+    if popup.open.take_change() is .Some(change) { heard.push("${change.value}:${change.reason}") }
+    assert popup.is_open(options)
+    assert popup.toggle(mut app.loop_.frame, root, options, "trigger-press")
+    if popup.open.take_change() is .Some(change) { heard.push("${change.value}:${change.reason}") }
+    assert !popup.is_open(options)
+    assert popup.toggle(mut app.loop_.frame, root, options, "trigger-press")
+    if popup.open.take_change() is .Some(change) { heard.push("${change.value}:${change.reason}") }
+    assert heard == ["true:trigger-press", "false:trigger-press", "true:trigger-press"]
+    app.close()
+}
+
+test "placing uses the popup's preferred side and bounds" {
+    let options = PopupOptions { placement: PositionOptions { side: .Top, padding: 1 } }
+    let placed = options.place(Rect { x: 4, y: 5, columns: 6, rows: 1 }, 8, 2, Rect { x: 0, y: 0, columns: 30, rows: 12 })
+    assert placed.rect == Rect { x: 4, y: 3, columns: 8, rows: 2 }
+    assert placed.side is .Top
+}
+
+test "a closed popup registers no layer" {
+    assert Popup.new().layer(PopupOptions {}) is .None
+}
+
+test "a registered popup carries dismissal and focus settings" {
+    let popup = Popup.new(true)
+    let options = PopupOptions { initial_focus: "inside", final_focus: "outside" }
+    let layer = popup.layer(options) ?? LayerOptions { modal: false, restore_focus: false }
+    assert layer.modal
+    assert layer.initial_focus == "inside"
+    assert layer.final_focus == "outside"
+    assert layer.restore_focus
+    assert layer.escape
+    assert popup_dismiss(popup, options).escape(key_of("escape")) == .Close(.EscapeKey)
+}
+
+/// A button behind the popup or in it, on a row of its own.
+priv struct PopupButton {
+    id: str
+    y: i64
+}
+
+priv fn popup_button(id: view str, y: i64) -> PopupButton { PopupButton { id: id.to_owned(), y } }
+
+/// An app with buttons behind a popup and in it, and everything the cases change about it.
+priv struct PopupApp {
+    open: bool = true
+    modal: bool = true
+    dismissible: bool = true
+    outside_press: bool = false
+    /// Whether the popup takes Enter and Escape before its parts.
+    consumes: bool = false
+    keys_first: bool = false
+    initial: str = ""
+    last: str = ""
+    restore: bool = true
+    behind: Vec<PopupButton> = []
+    inside: Vec<PopupButton> = []
+    rect: Rect = Rect { x: 0, y: 0, columns: 8, rows: 2 }
+    presses: i64 = 0
+}
+
+priv struct PopupHolder {
+    popup: Popup
+}
+
+priv fn popup_view(mut app: PopupApp, mut f: Frame) {
+    let presses: i64 = 0
+    for item in app.behind {
+        if button(mut f, Rect { x: 0, y: item.y, columns: 10, rows: 1 }, id: item.id, label: item.id).pressed { presses += 1 }
+    }
+    let options = PopupOptions {
+        open: .Some(app.open)
+        modal: app.modal
+        dismissible: app.dismissible
+        close_on_outside_press: app.outside_press
+        keys_first: app.keys_first
+        initial_focus: app.initial
+        final_focus: app.last
+        restore_focus: app.restore
+    }
+    let root = f.open_root("popup", RootProps {})
+    let state = f.take_state(root) { => PopupHolder { popup: Popup.new() } }
+    let layer = state.popup.layer(options)
+    if layer is .Some(_) {
+        let part = f.open_part(root, app.rect, name: "content", layer: layer)
+        let _ = state.popup.hear(mut f, part, options)
+        if f.first_key(part) is .Some(key) && app.consumes && key.name is .Escape | .Enter { f.take_event() }
+        for item in app.inside {
+            if button(mut f, Rect { x: part.rect.x, y: part.rect.y + item.y, columns: 8, rows: 1 }, id: item.id, label: item.id).pressed { presses += 1 }
+        }
+        part.close(mut f)
+    }
+    let changed = state.popup.open.take_change()
+    f.put_state(root, move state)
+    app.presses += presses
+    if changed is .Some(change) { app.open = change.value }
+}
+
+priv fn popup_app(move state: PopupApp) -> TestApp<PopupApp> {
+    test_app(state, popup_view, columns: 20, rows: 6, mouse: .Clicks)
+}
+
+test "a non-modal popup leaves the background keys and clicks working" {
+    let app = popup_app(PopupApp { modal: false, outside_press: true, presses: 1, behind: [popup_button("outside", 5)], inside: [popup_button("inside", 0)] })
+    assert app.focused() == "outside/content"
+    app.press("enter")
+    // The background takes keys while the popup is open.
+    assert app.state().presses == 2
+    app.click(0, 5)
+    // An outside press closes it.
+    assert !app.state().open
+    app.click(0, 5)
+    // The next press reaches the background.
+    assert app.state().presses == 3
+    app.close()
+}
+
+test "keysFirst sees every key before the popup's parts and Escape" {
+    let app = popup_app(PopupApp { keys_first: true, consumes: true, inside: [popup_button("inside", 0)] })
+    app.press("enter")
+    assert app.state().presses == 0
+    app.press("escape")
+    assert app.state().open
+    app.update() { mut state => state.consumes = false }
+    app.press("enter")
+    // The button takes Enter once the popup leaves it.
+    assert app.state().presses == 1
+    app.press("escape")
+    assert !app.state().open
+    app.close()
+}
+
+test "changing modal() after the slot is created updates the layer" {
+    let app = popup_app(PopupApp { behind: [popup_button("outside", 5)], inside: [popup_button("inside", 0)] })
+    assert app.focused() == "inside/content"
+    // A modal popup keeps the focus inside.
+    assert !app.focus("outside")
+    app.update() { mut state => state.modal = false }
+    assert app.focus("outside")
+    app.press("enter")
+    assert app.state().presses == 1
+    app.close()
+}
+
+test "changing initialFocus() before opening uses the new target" {
+    let app = popup_app(PopupApp { open: false, initial: "first", behind: [popup_button("outside", 5)], inside: [popup_button("first", 0), popup_button("second", 1)] })
+    assert app.focused() == "outside/content"
+    app.update() { mut state =>
+        state.initial = "second"
+        state.open = true
+    }
+    assert app.focused() == "second/content"
+    app.close()
+}
+
+test "changing finalFocus() before closing uses the new target" {
+    let app = popup_app(PopupApp { last: "first", behind: [popup_button("first", 4), popup_button("second", 5)], inside: [popup_button("inside", 0)] })
+    app.update() { mut state => state.last = "second" }
+    app.press("escape")
+    assert app.focused() == "second/content"
+    app.close()
+}
+
+test "changing restoreFocus() before closing follows it" {
+    let app = popup_app(PopupApp { open: false, behind: [popup_button("a", 4), popup_button("b", 5)], inside: [popup_button("inside", 0)] })
+    assert app.focus("b")
+    app.update() { mut state => state.open = true }
+    app.update() { mut state => state.restore = false }
+    app.press("escape")
+    // The focus does not return to B.
+    assert app.focused() == "a/content"
+    app.close()
+}
+
+test "changing dismissible() before Escape follows it" {
+    let app = popup_app(PopupApp { dismissible: false, inside: [popup_button("inside", 0)] })
+    app.press("escape")
+    assert app.state().open
+    app.update() { mut state => state.dismissible = true }
+    app.press("escape")
+    assert !app.state().open
+    app.close()
+}
+
+test "changing closeOnOutsidePress() follows it" {
+    let app = popup_app(PopupApp { inside: [popup_button("inside", 0)] })
+    app.click(15, 4)
+    assert app.state().open
+    app.update() { mut state => state.outside_press = true }
+    app.click(15, 4)
+    assert !app.state().open
+    app.close()
+}
+
+test "Escape and an outside press close an app's popup and restore focus" {
+    let app = popup_app(PopupApp { outside_press: true, initial: "inside", last: "outside", behind: [popup_button("outside", 5)], inside: [popup_button("inside", 0)] })
+    assert app.focused() == "inside/content"
+    app.press("escape")
+    assert !app.state().open
+    assert app.focused() == "outside/content"
+    app.update() { mut state => state.open = true }
+    app.click(15, 5)
+    assert !app.state().open
+    app.close()
+}
