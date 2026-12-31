@@ -1,0 +1,430 @@
+// Ported from vercel-labs/tui examples/radar.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.radar
+
+// A weather radar over a coast: a storm with an eye and spiral bands of rain comes ashore, the
+// radar's beam goes round and brightens the rain it passes, lightning lights the whole map, and
+// the wind's barbs turn about the eye as it moves.
+priv const SEA: u32 = 0x0e151c
+/// The sea near the shore.
+priv const SHALLOWS: u32 = 0x16212b
+priv const LAND: u32 = 0x28313b
+priv const HILL: u32 = 0x353f4a
+priv const COAST: u32 = 0x6b7885
+priv const GRID_LINE: u32 = 0x44515e
+priv const RING_LINE: u32 = 0x5b6976
+priv const WHITE: u32 = 0xffffff
+priv const DIM: u32 = 0x8493a1
+priv const BARB: u32 = 0xb7c4d0
+priv const FLASH: u32 = 0xe4eeff
+priv const BEAM: u32 = 0xcfe6ff
+priv const PANEL: u32 = 0x0a0f14
+priv const PANEL_COVER: f64 = 0.78
+/// Rain from light to heavy: blues, then yellow, orange, red and a hot core. Each color starts at
+/// the amount of rain beside it.
+priv const RAMP: [u32; 7] = [0x1d4a9c, 0x2b78e0, 0x6cc0ff, 0xf5e14e, 0xff9c2c, 0xea382b, 0xfff0dc]
+priv const STEPS: [f64; 7] = [0.13, 0.26, 0.4, 0.54, 0.67, 0.8, 0.93]
+/// The color of the heaviest rain's rate: `RAMP`'s orange, and its core while lightning lights it.
+priv const RATE: u32 = 0xff9c2c
+priv const RATE_LIT: u32 = 0xfff0dc
+
+/// The radar's turn, in seconds. Where the storm's eye starts, as shares of the picture, how it
+/// moves at first, in pixels a second, and how long it takes to come round to where it started.
+priv const TURN: f64 = 2.6
+priv const EYE_X: f64 = 0.35
+priv const EYE_Y: f64 = 0.62
+priv const DRIFT_X: f64 = 5.2
+priv const DRIFT_Y: f64 = -3.4
+priv const LOOP: f64 = 80.0
+/// How fast the storm turns, in radians a second.
+priv const SPIN: f64 = 0.75
+priv const ROUND: f64 = std.f64.PI * 2.0
+
+/// When lightning strikes in each ten seconds, and where on the eye's wall, as an angle and a
+/// distance.
+@derive(Copy)
+priv struct Strike {
+    at: f64
+    angle: f64
+    out: f64
+}
+priv const STRIKES_EVERY: f64 = 10.0
+/// How long a strike shows, in seconds.
+priv const STRIKE_LIFE: f64 = 0.5
+priv const STRIKES: [Strike; 13] = [
+    Strike { at: 0.55, angle: 0.4, out: 13.0 },
+    Strike { at: 0.7, angle: 0.5, out: 14.0 },
+    Strike { at: 1.75, angle: 3.6, out: 12.0 },
+    Strike { at: 2.6, angle: 5.4, out: 22.0 },
+    Strike { at: 2.72, angle: 5.3, out: 21.0 },
+    Strike { at: 3.5, angle: 1.9, out: 13.0 },
+    Strike { at: 4.6, angle: 4.4, out: 15.0 },
+    Strike { at: 4.75, angle: 4.5, out: 16.0 },
+    Strike { at: 5.7, angle: 0.9, out: 20.0 },
+    Strike { at: 6.9, angle: 2.8, out: 13.0 },
+    Strike { at: 7.05, angle: 2.9, out: 14.0 },
+    Strike { at: 8.2, angle: 5.9, out: 12.0 },
+    Strike { at: 9.4, angle: 3.9, out: 18.0 },
+]
+
+/// Ragged noise the rain is broken up by: a square of this side that repeats.
+priv const RAG: i64 = 128
+
+/// How far apart the map's lines and the radar's rings are, in pixels.
+priv const GRID: i64 = 30
+
+priv struct App {
+    picture: examples.shared.Picture
+    /// The map: each pixel's ground color, and its angle and distance from the radar.
+    ground: Vec<u32> = []
+    bearing: Vec<f32> = []
+    range: Vec<f32> = []
+    station_x: f64 = 0.0
+    station_y: f64 = 0.0
+    rag: Vec<f32>
+}
+
+/// The storm as it is in one frame.
+@derive(Copy)
+priv struct Storm {
+    now: f64
+    eye_x: f64
+    eye_y: f64
+    /// Which way it's going, in radians.
+    calm: f64
+    beam: f64
+    /// How bright the sky is from lightning.
+    flash: f64
+    /// How far the ragged noise has moved.
+    drift_x: f64
+    drift_y: f64
+    /// How far the radar sees, in pixels.
+    reach: f64
+}
+
+/// A number from 0 to 1 for a cell; `wrap` makes them repeat every that many cells.
+priv fn cell_noise(x: i64, y: i64, wrap: i64) -> f64 {
+    if wrap == 0 { return examples.shared.chance(x, y) }
+    examples.shared.chance((x % wrap + wrap) % wrap, (y % wrap + wrap) % wrap)
+}
+
+/// Smooth noise, 0 to 1; `wrap` makes it repeat every that many cells.
+priv fn noise(x: f64, y: f64, wrap: i64 = 0) -> f64 {
+    let x0 = x.floor().to_i64()
+    let y0 = y.floor().to_i64()
+    let fx = x - x.floor()
+    let fy = y - y.floor()
+    let sx = fx * fx * (3.0 - 2.0 * fx)
+    let sy = fy * fy * (3.0 - 2.0 * fy)
+    let top_left = cell_noise(x0, y0, wrap)
+    let bottom_left = cell_noise(x0, y0 + 1, wrap)
+    let top = top_left + (cell_noise(x0 + 1, y0, wrap) - top_left) * sx
+    let bottom = bottom_left + (cell_noise(x0 + 1, y0 + 1, wrap) - bottom_left) * sx
+    top + (bottom - top) * sy
+}
+
+priv fn new_app() -> App {
+    let rag: Vec<f32> = []
+    for y in 0..RAG {
+        for x in 0..RAG {
+            let wide = noise(x.to_f64() / 8.0, y.to_f64() / 8.0, 16)
+            let fine = noise(x.to_f64() / 3.2, y.to_f64() / 3.2, 40)
+            rag.push((wide * 0.6 + fine * 0.4).to_f32())
+        }
+    }
+    App { picture: examples.shared.Picture.new(), rag }
+}
+
+/// The ragged noise at a point, which repeats.
+priv fn ragged_at(app: App, x: f64, y: f64) -> f64 {
+    let row = y.to_i64() & (RAG - 1)
+    app.rag[(row * RAG + (x.to_i64() & (RAG - 1))).to_u64()].to_f64()
+}
+
+/// How high the ground is at a pixel: above zero is land.
+priv fn height(x: f64, y: f64) -> f64 {
+    let rough = noise(x / 34.0 + 3.0, y / 34.0 + 7.0) * 0.6
+        + noise(x / 13.0 + 11.0, y / 13.0 + 5.0) * 0.28
+        + noise(x / 5.0 + 2.0, y / 5.0 + 9.0) * 0.12
+    // The shore runs from the top, a little left of the middle, down to the right, with a bay.
+    let shore = x - 84.0 - (y - 90.0) * 0.22 + (y / 21.0).sin() * 9.0
+    shore / 46.0 + (rough - 0.5) * 1.5
+}
+
+/// The map's color at a pixel, before the lines drawn on it.
+priv fn ground_at(x: f64, y: f64) -> u32 {
+    let here = height(x, y)
+    if here <= 0.0 {
+        // The sea is a little lighter near the shore.
+        return examples.shared.mix(SEA, SHALLOWS, std.f64.max(0.0, 1.0 + here * 4.0))
+    }
+    let coast = height(x - 1.0, y) <= 0.0 || height(x + 1.0, y) <= 0.0
+        || height(x, y - 1.0) <= 0.0 || height(x, y + 1.0) <= 0.0
+    if coast { return COAST }
+    examples.shared.mix(LAND, HILL, std.f64.min(1.0, here * 1.4))
+}
+
+/// Draws the map for a new size, and places the radar on it.
+priv fn survey(mut app: App) {
+    let width = app.picture.width
+    // The radar stands on the shore, right of the middle.
+    app.station_x = examples.shared.round(width.to_f64() * 0.6)
+    app.station_y = examples.shared.round(app.picture.height.to_f64() * 0.52)
+    app.ground.clear()
+    app.bearing.clear()
+    app.range.clear()
+    for y in 0..app.picture.height {
+        for x in 0..width {
+            let color = ground_at(x.to_f64(), y.to_f64())
+            let dx = x.to_f64() + 0.5 - app.station_x
+            let dy = y.to_f64() + 0.5 - app.station_y
+            let far = std.f64.hypot(dx, dy)
+            // The map's own lines: a grid, and rings every thirty pixels from the radar.
+            if color != COAST {
+                if x % GRID == GRID / 2 || y % GRID == GRID / 2 { color = examples.shared.mix(color, GRID_LINE, 0.22) }
+                if ((far + 15.0) % 30.0 - 15.0).abs() < 0.55 { color = examples.shared.mix(color, RING_LINE, 0.4) }
+            }
+            app.ground.push(color)
+            app.bearing.push(std.f64.atan2(dy, dx).to_f32())
+            app.range.push(far.to_f32())
+        }
+    }
+}
+
+/// A short stroke from a point back along an angle, `length` pixels of it.
+priv fn stroke(mut app: App, x: f64, y: f64, angle: f64, length: f64, cover: f64) {
+    let step: f64 = 0.0
+    while step <= length {
+        app.picture.plot(x - angle.cos() * step, y - angle.sin() * step, BARB, cover)
+        step += 0.5
+    }
+}
+
+/// A wind barb: a shaft pointing where the wind goes, with feathers at its tail.
+priv fn barb(mut app: App, x: f64, y: f64, angle: f64, feathers: i64, cover: f64) {
+    let cos = angle.cos()
+    let sin = angle.sin()
+    let step: f64 = -4.0
+    while step <= 4.0 {
+        app.picture.plot(x + cos * step, y + sin * step, BARB, cover)
+        step += 0.5
+    }
+    // The head: two short strokes back from the tip.
+    stroke(mut app, x + cos * 4.0, y + sin * 4.0, angle - 0.6, 2.5, cover)
+    stroke(mut app, x + cos * 4.0, y + sin * 4.0, angle + 0.6, 2.5, cover)
+    for feather in 0..feathers {
+        let at = -4.0 + feather.to_f64() * 2.0
+        stroke(mut app, x + cos * at, y + sin * at, angle + 1.1, 3.0, cover)
+    }
+}
+
+/// How far the eye is from where it started, across and down: it goes round a long loop.
+priv fn drift(time: f64) -> (f64, f64) {
+    let turn = (time / LOOP) * std.f64.PI * 2.0
+    let along = (turn.sin() * LOOP) / ROUND
+    let aside = ((1.0 - turn.cos()) * LOOP) / ROUND / 2.0
+    (DRIFT_X * along - DRIFT_Y * aside, DRIFT_Y * along + DRIFT_X * aside)
+}
+
+priv fn storm_at(app: App, now: f64) -> Storm {
+    let width = app.picture.width.to_f64()
+    let tall = app.picture.height.to_f64()
+    let (x, y) = drift(now)
+    let (next_x, next_y) = drift(now + 0.5)
+    let flash: f64 = 0.0
+    for strike in STRIKES {
+        if now >= strike.at {
+            flash = std.f64.max(flash, (-((now - strike.at) % STRIKES_EVERY) * 13.0).exp())
+        }
+    }
+    Storm {
+        now
+        eye_x: width * EYE_X + x
+        eye_y: tall * EYE_Y + y
+        calm: std.f64.atan2(next_y - y, next_x - x)
+        beam: ((now / TURN) * std.f64.PI * 2.0 + 2.2) % ROUND
+        flash
+        drift_x: now * 9.0
+        drift_y: now * 4.0
+        reach: std.f64.min(width, tall) * 0.62
+    }
+}
+
+/// The storm's rain at a pixel: an eye, a wall round it, and bands that wind outward and turn.
+priv fn storm_rain(app: App, storm: Storm, x: f64, y: f64) -> f64 {
+    let dx = x + 0.5 - storm.eye_x
+    let dy = y + 0.5 - storm.eye_y
+    let far = std.f64.hypot(dx, dy)
+    if far >= 96.0 { return 0.0 }
+    let angle = std.f64.atan2(dy, dx)
+    let wall = (-((far - 12.0) / 5.5).pow(2.0)).exp()
+    let band = 0.5 + 0.5 * (2.0 * (angle + storm.now * SPIN) - (far + 4.0).ln() * 5.2).cos()
+    let reach = std.f64.max(0.0, 1.0 - far / 92.0).pow(0.8) * std.f64.min(1.0, far / 9.0)
+    let ragged = ragged_at(app, x + storm.drift_x, y + storm.drift_y)
+    let rain = std.f64.max(wall * (0.7 + ragged * 0.34), band.pow(1.5) * reach * (0.45 + ragged * 1.05))
+    // The eye itself is clear.
+    rain * examples.shared.unit((far - 3.5) / 3.5)
+}
+
+/// A second, smaller shower ahead of the storm, over the land.
+priv fn shower_rain(app: App, storm: Storm, x: f64, y: f64) -> f64 {
+    let ax = x - (app.picture.width.to_f64() * 0.86 + storm.now * 2.0)
+    let ay = y - (app.picture.height.to_f64() * 0.24 - storm.now * 1.5)
+    let ahead = (-(ax * ax + ay * ay) / 260.0).exp()
+    if ahead <= 0.05 { return 0.0 }
+    ahead * (0.3 + ragged_at(app, x * 2.0 + storm.drift_x, y * 2.0 + storm.drift_y) * 0.75)
+}
+
+/// The step of `RAMP` an amount of rain is drawn in.
+priv fn ramp_step(rain: f64) -> u64 {
+    let step: u64 = 0
+    while step < STEPS.len() - 1 && rain > STEPS[step + 1] { step += 1 }
+    step
+}
+
+/// Paints the map, the rain over it and the beam. Returns the heaviest rain the radar sees.
+priv fn draw_weather(mut app: App, storm: Storm) -> f64 {
+    let peak: f64 = 0.0
+    for y in 0..app.picture.height {
+        for x in 0..app.picture.width {
+            let at = (y * app.picture.width + x).to_u64()
+            let color = app.ground[at]
+            // The radar sees no further than its last ring.
+            let seen = examples.shared.unit((storm.reach - app.range[at].to_f64()) / 6.0)
+            let px = x.to_f64()
+            let py = y.to_f64()
+            let rain = std.f64.max(storm_rain(app, storm, px, py), shower_rain(app, storm, px, py)) * seen
+            // What the beam passed most lately is brightest.
+            let since = (storm.beam - app.bearing[at].to_f64()) / ROUND
+            since -= since.floor()
+            if rain > STEPS[0] {
+                let step = ramp_step(rain)
+                let glow = 0.58 + 0.42 * (1.0 - since).pow(2.2)
+                let cover = (if step == 0 { 0.62 } else { 0.9 }) * glow + storm.flash * 0.1
+                color = examples.shared.mix(color, RAMP[step], cover)
+                peak = std.f64.max(peak, rain)
+            }
+            // The beam: a bright edge with a short tail behind it.
+            if seen > 0.0 && since < 0.05 {
+                color = examples.shared.mix(color, BEAM, (1.0 - since / 0.05).pow(2.0) * 0.34 * seen)
+            }
+            if storm.flash > 0.02 { color = examples.shared.mix(color, FLASH, storm.flash * 0.3) }
+            app.picture.put(x, y, color)
+        }
+    }
+    peak
+}
+
+/// The wind, on a grid: round the eye and a little inward, bending as the eye moves.
+priv fn draw_wind(mut app: App, storm: Storm) {
+    let gy: f64 = 26.0
+    while gy < (app.picture.height - 20).to_f64() {
+        let gx: f64 = 14.0
+        while gx < (app.picture.width - 6).to_f64() {
+            draw_wind_at(mut app, storm, gx, gy)
+            gx += 24.0
+        }
+        gy += 24.0
+    }
+}
+
+priv fn draw_wind_at(mut app: App, storm: Storm, x: f64, y: f64) {
+    let dx = x - storm.eye_x
+    let dy = y - storm.eye_y
+    let far = std.f64.hypot(dx, dy)
+    if far < 9.0 { return }
+    let sway = (storm.now * 2.4 + x * 0.13 + y * 0.07).sin() * 0.14
+    let round = std.f64.atan2(dy, dx) - std.f64.PI / 2.0 - 0.35
+    let pull = std.f64.max(0.0, 1.0 - far / 150.0)
+    // Far from the storm the wind blows the way the storm goes.
+    let angle = std.f64.atan2(
+        round.sin() * pull + storm.calm.sin() * (1.0 - pull),
+        round.cos() * pull + storm.calm.cos() * (1.0 - pull),
+    ) + sway
+    let speed: i64 = if far < 30.0 { 3 } else if far < 62.0 { 2 } else { 1 }
+    barb(mut app, x, y, angle, speed, 0.55 + storm.flash * 0.4)
+}
+
+/// Lightning: a jagged stroke where it struck, a ring spreading from it.
+priv fn draw_strike(mut app: App, strike: Strike, now: f64) {
+    if now < strike.at { return }
+    let age = (now - strike.at) % STRIKES_EVERY
+    if age > STRIKE_LIFE { return }
+    let struck = now - age
+    let (drift_x, drift_y) = drift(struck)
+    let angle = strike.angle + struck * SPIN
+    let x = app.picture.width.to_f64() * EYE_X + drift_x + angle.cos() * strike.out
+    let y = app.picture.height.to_f64() * EYE_Y + drift_y + angle.sin() * strike.out
+    let lit = (-age * 9.0).exp()
+    app.picture.disc(x, y, 5.0, WHITE, lit * 0.55)
+    draw_bolt(mut app, x - 3.0, y - 9.0, lit)
+    let ring = 5.0 + age * 46.0
+    for step in 0i64..72 {
+        let a = (step.to_f64() / 72.0) * std.f64.PI * 2.0
+        app.picture.plot(x + a.cos() * ring, y + a.sin() * ring, WHITE, std.f64.max(0.0, 0.6 - age * 1.5))
+    }
+}
+
+priv fn draw_bolt(mut app: App, x: f64, y: f64, lit: f64) {
+    let px = x
+    let py = y
+    for step in 0i64..14 {
+        px += if step == 4 || step == 5 { 1.6 } else if step == 9 { -1.4 } else { 0.35 }
+        py += if step == 4 || step == 9 { 0.0 } else { 1.2 }
+        app.picture.plot(px, py, WHITE, std.f64.min(1.0, lit * 1.6))
+        app.picture.plot(px + 1.0, py, WHITE, std.f64.min(1.0, lit * 1.2))
+    }
+}
+
+priv fn two(value: i64) -> str { if value < 10 { "0$value" } else { "$value" } }
+
+/// The time on the map: 21:42:07 when it opens.
+priv fn clock_at(now: f64) -> str {
+    let seconds = 7 + now.floor().to_i64()
+    let minutes = 42 + seconds / 60
+    let hours = (21 + minutes / 60) % 24
+    "${two(hours)}:${two(minutes % 60)}:${two(seconds % 60)}"
+}
+
+/// A header and a footer over the map: its name and the time, the heaviest rain and the scale.
+priv fn draw_panels(mut app: App, storm: Storm, peak: f64) {
+    let width = app.picture.width.to_f64()
+    let bar = examples.shared.FONT_HEIGHT.to_f64()
+    app.picture.box(0.0, 0.0, width, bar + 3.0, PANEL, PANEL_COVER)
+    let after = app.picture.label(3.0, 1.0, "harbor", WHITE)
+    let _ = app.picture.label(after + 4.0, 1.0, "radar", DIM)
+    let clock = clock_at(storm.now)
+    let _ = app.picture.label(width - examples.shared.measure(clock).to_f64() - 3.0, 1.0, clock, DIM)
+    let base = app.picture.height.to_f64() - bar - 3.0
+    app.picture.box(0.0, base - 1.0, width, bar + 4.0, PANEL, PANEL_COVER)
+    let rate = examples.shared.round(38.0 + std.f64.min(1.3, peak) * 34.0 + (storm.now * 3.0).sin() * 2.0).to_i64()
+    let end = app.picture.label(3.0, base, "$rate", if storm.flash > 0.3 { RATE_LIT } else { RATE })
+    let _ = app.picture.label(end + 3.0, base, "mm/h", DIM)
+    // The scale: a block a step, light rain to heavy, clear of the frame rate in the corner.
+    let block: f64 = 9.0
+    let left = width - RAMP.len().to_f64() * block - 3.0 - examples.shared.measure("60 fps").to_f64() - 6.0
+    for index in 0..RAMP.len() {
+        app.picture.box(left + index.to_f64() * block, base + 3.0, block - 1.0, 7.0, RAMP[index])
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
+    if f.cells.muted { return }
+    if app.picture.resize(f) { survey(mut app) }
+    let storm = storm_at(app, f.time / 1000.0)
+    let peak = draw_weather(mut app, storm)
+    draw_wind(mut app, storm)
+    // The radar itself.
+    app.picture.disc(app.station_x, app.station_y, 2.6, 0x0b1117)
+    app.picture.disc(app.station_x, app.station_y, 1.6, WHITE)
+    for strike in STRIKES { draw_strike(mut app, strike, storm.now) }
+    draw_panels(mut app, storm, peak)
+    app.picture.present(mut f)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0)?
+        ()
+    }
+}
