@@ -61,3 +61,25 @@ test "typeahead and Space are the list's unless set false" {
     assert app.state().keys.is_empty()
     app.close()
 }
+
+priv fn keys_table(mut app: ListKeysApp, mut f: Frame) {
+    let rect = f.rect
+    let rows = [TableRow { value: "alpha", cells: ["Alpha"] }, TableRow { value: "bravo", cells: ["Bravo"] }]
+    let events = table(mut f, rect, columns: [TableColumn { label: "Name" }], rows: rows, typeahead: false, space_selects: false)
+    if events.highlighted is .Some(change) { app.heard.push(change.value.clone()) }
+    if events.changed is .Some(change) { app.heard.push("picked ${change.value}") }
+}
+
+test "a table leaves typed letters and Space to the app" {
+    let app = list_keys_app(ListKeysApp {}, keys_table)
+    app.press("b")
+    assert app.state().keys == ["b"]
+    assert app.state().heard.is_empty()
+    app.press("space")
+    assert app.state().keys == ["b", "space"]
+    assert app.state().heard.is_empty()
+    app.press("down")
+    app.press("enter")
+    assert app.state().heard == ["bravo", "bravo", "picked bravo"]
+    app.close()
+}

@@ -1,0 +1,219 @@
+// Ported from vercel-labs/tui packages/tui/test/table.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv struct RunsApp {
+    columns: Vec<TableColumn> = run_columns()
+    rows: Vec<TableRow> = run_rows()
+    selection_mode: SelectionMode = .Single
+    picked: Vec<str> = []
+    seen: Vec<str> = []
+    changes: Vec<Vec<str>> = []
+}
+
+priv fn run_columns() -> Vec<TableColumn> {
+    [TableColumn { label: "Name" }, TableColumn { label: "Status", width: .Some(8) }, TableColumn { label: "Took", width: .Some(5), align: .Right }]
+}
+
+priv fn name_column() -> Vec<TableColumn> { [TableColumn { label: "Name" }] }
+
+priv fn run_rows() -> Vec<TableRow> {
+    [
+        TableRow { value: "a", cells: ["lint", "passed", "3s"] },
+        TableRow { value: "b", cells: ["test-unit-and-integration", "failed", "41s"] },
+        TableRow { value: "c", cells: ["build", "running", ""] },
+    ]
+}
+
+/// Rows with one cell each, from their values and the text of the cell.
+priv fn named_rows(names: Vec<(str, str)>) -> Vec<TableRow> {
+    let rows: Vec<TableRow> = []
+    for name in names { rows.push(TableRow { value: name.0.clone(), cells: [name.1.clone()] }) }
+    rows
+}
+
+priv fn letter_rows() -> Vec<TableRow> {
+    named_rows([("a", "alpha"), ("b", "bravo"), ("c", "charlie"), ("d", "delta")])
+}
+
+priv fn many_rows(count: i64) -> Vec<TableRow> {
+    let rows: Vec<TableRow> = []
+    for i in 0..count { rows.push(TableRow { value: "row-$i", cells: ["Row $i"] }) }
+    rows
+}
+
+priv fn runs_view(mut app: RunsApp, mut f: Frame) {
+    let rect = f.rect
+    let events = table(mut f, rect, id: "runs", columns: app.columns, rows: app.rows, selection_mode: app.selection_mode)
+    if events.highlighted is .Some(change) { app.seen.push(change.value.clone()) }
+    if events.changed is .Some(change) { app.picked.push(change.value.clone()) }
+    if events.selected_values_changed is .Some(change) { app.changes.push(change.value.clone()) }
+}
+
+priv fn named_app(move rows: Vec<TableRow>) -> TestApp<RunsApp> {
+    test_app(RunsApp { columns: name_column(), rows }, runs_view, columns: 16, rows: 4)
+}
+
+priv fn several_app() -> TestApp<RunsApp> {
+    test_app(RunsApp { selection_mode: .Multiple }, runs_view, columns: 30, rows: 4)
+}
+
+test "a table lays its columns out in its width, scrolls, and picks a row" {
+    let app = test_app(RunsApp {}, runs_view, columns: 26, rows: 3)
+    assert app.screen() == ["Name        Status    Took", "lint        passed      3s", "test-unit-… failed     41s"]
+    app.press("end")
+    assert app.screen()[1] == "test-unit-… failed     41s"
+    assert app.screen()[2] == "build       running"
+    app.press("enter")
+    app.press("home")
+    app.press("t")
+    app.press("space")
+    assert app.state().picked == ["c", "b"]
+    app.close()
+}
+
+test "an agent picks a row by its value" {
+    let app = test_app(RunsApp {}, runs_view, columns: 30, rows: 4)
+    assert agent_step(mut app, "runs", "select", ["b"]) == ""
+    assert agent_state(mut app, "runs", "value") == .Some(AgentValue.Text("b"))
+    assert app.loop_.frame.agents[0].description.items[1].label == "test-unit-and-integration · failed · 41s"
+    assert agent_step(mut app, "runs", "select", ["z"]) == "no row \"z\""
+    app.close()
+}
+
+test "a table fits its cells at the frame's ambiguous character width" {
+    let columns = [TableColumn { label: "Name" }, TableColumn { label: "Value", align: .Right }]
+    let rows = [TableRow { value: "a", cells: ["ΩΩ", "4528"] }, TableRow { value: "b", cells: ["ΩΩΩΩΩΩ", "4528"] }]
+    let app = test_app(RunsApp { columns: columns.to_vec(), rows: rows.to_vec() }, runs_view, columns: 11, rows: 3)
+    // Ambiguous characters one column wide: every cell fits its column.
+    assert app.screen() == ["Name  Value", "ΩΩ     4528", "ΩΩΩΩ…  4528"]
+    // Two columns wide, the cells still fit: the padding is measured as the cells draw it.
+    app.loop_.frame.cells.ambiguous_width = 2
+    app.redraw()
+    assert app.screen() == ["Name  Value", "ΩΩ   4528", "Ω…   4528"]
+    app.close()
+}
+
+/// Longest a key may take on a large table.
+const QUICK_KEY_NS: u64 = 400_000_000
+
+test "typeahead reads each row's label once, so a miss on a large table stays quick" {
+    let app = named_app(many_rows(20000))
+    app.settle()
+    let started = std.perf.now_ns()
+    app.press("z")
+    assert std.perf.now_ns() - started < QUICK_KEY_NS
+    assert app.state().seen.is_empty()
+    app.close()
+}
+
+test "Shift with a typed letter moves the highlight without extending the selection" {
+    let app = several_app()
+    app.press("enter")
+    assert app.state().changes == [["a"]]
+    app.press("shift+b")
+    assert app.state().changes == [["a"]]
+    assert app.state().seen.len() > 0
+    app.close()
+}
+
+test "rows added or removed in place are reached by the keys" {
+    let app = test_app(RunsApp { columns: name_column(), rows: named_rows([("a", "Alpha"), ("b", "Bravo")]) }, runs_view, columns: 20, rows: 3)
+    app.update { mut state => state.rows.push(TableRow { value: "c", cells: ["Charlie"] }) }
+    app.press("end")
+    assert last_of(app.state().seen) == "c"
+    app.update { mut state =>
+        state.rows.swap(1, 2)
+        let _ = state.rows.try_pop()
+    }
+    app.press("home")
+    app.press("end")
+    assert last_of(app.state().seen) == "c"
+    app.update { mut state =>
+        let _ = state.rows.try_pop()
+    }
+    app.press("home")
+    app.press("end")
+    assert last_of(app.state().seen) == "a"
+    app.close()
+}
+
+test "Shift with Ctrl+N extends the selection, because it is still a navigation key" {
+    let app = several_app()
+    app.press("enter")
+    assert app.state().changes == [["a"]]
+    app.press("ctrl+shift+n")
+    assert app.state().changes == [["a"], ["a", "b"]]
+    app.press("ctrl+shift+p")
+    assert app.state().changes == [["a"], ["a", "b"], ["a"]]
+    app.close()
+}
+
+test "typeahead matches a row's first cell, and its value when it has none" {
+    for (key, found) in [("l", "run-a"), ("d", "deploy-me")] {
+        let rows = [TableRow { value: "run-a", cells: ["lint"] }, TableRow { value: "deploy-me" }, TableRow { value: "run-c", cells: ["build"] }]
+        let app = named_app(rows.to_vec())
+        app.press(key)
+        assert last_of(app.state().seen) == found
+        app.close()
+    }
+}
+
+test "typeahead tells duplicate row values apart by their first cell" {
+    for key in ["b", "a"] {
+        let app = named_app(named_rows([("start", "Start"), ("x", "Alpha"), ("x", "Bravo")]))
+        app.press(key)
+        assert app.state().seen == ["x"]
+        app.close()
+    }
+}
+
+test "a table finds the highlight again after its rows move in place" {
+    let app = named_app(letter_rows())
+    app.press("down")
+    app.press("down")
+    assert last_of(app.state().seen) == "c"
+    app.update { mut state => state.rows.swap(1, 2) }
+    assert app.screen() == ["Name", "alpha", "charlie", "bravo"]
+    assert app.cell(1, 2).inverse
+    app.press("down")
+    assert last_of(app.state().seen) == "b"
+    app.close()
+}
+
+test "a table's selection reads rows changed in place" {
+    let app = test_app(RunsApp { columns: name_column(), rows: letter_rows(), selection_mode: .Multiple }, runs_view, columns: 16, rows: 4)
+    app.press("down")
+    app.press("space")
+    assert app.state().changes == [["b"]]
+    app.update { mut state => state.rows[2] = TableRow { value: "renamed", cells: ["renamed"] } }
+    app.settle()
+    app.press("shift+down")
+    assert app.state().changes[1] == ["b", "renamed"]
+    app.close()
+}
+
+test "a large table moves from its last row without walking it" {
+    let app = named_app(many_rows(10000))
+    app.press("end")
+    assert last_of(app.state().seen) == "row-9999"
+    assert app.screen() == ["Name", "Row 9997", "Row 9998", "Row 9999"]
+    assert app.cell(1, 3).inverse
+    app.press("up")
+    assert last_of(app.state().seen) == "row-9998"
+    app.press("down")
+    assert last_of(app.state().seen) == "row-9999"
+    app.press("down")
+    assert last_of(app.state().seen) == "row-0"
+    assert app.screen() == ["Name", "Row 0", "Row 1", "Row 2"]
+    app.close()
+}
+
+// Upstream counts the cells read. Every row matches the letter here, so the search stops at the
+// first one after the highlight.
+test "a large table's typeahead reads only the labels it searches" {
+    let app = named_app(many_rows(10000))
+    app.press("r")
+    assert app.state().seen == ["row-1"]
+    assert app.cell(1, 2).inverse
+    app.close()
+}
