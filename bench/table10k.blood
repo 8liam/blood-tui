@@ -1,0 +1,33 @@
+// Ported from vercel-labs/tui benchmarks/programs/table10k.ts (Apache-2.0). Rewritten in Blood.
+namespace bench.table10k
+
+const ROWS: u64 = 10000
+
+struct App {
+    rows: Vec<btui.TableRow> = []
+    picked: str = ""
+}
+
+fn view(mut app: App, mut f: btui.Frame) {
+    let (body, footer) = btui.rows2(f.rect, -1, 1)
+    let columns: [btui.TableColumn] = [
+        .{ label: "Step" },
+        .{ label: "Status", width: .Some(8) },
+        .{ label: "Took", width: .Some(8), align: .Right },
+    ]
+    let table = btui.table(mut f, body, id: "runs", label: "Runs", columns: columns, rows: app.rows)
+    if table.changed is .Some(change) { app.picked = change.value }
+    f.text(0, footer.y, if app.picked.is_empty() { "10,000 rows" } else { "Opened ${app.picked}" }, f.theme.muted)
+}
+
+fn main() fails { btui.TerminalError } {
+    let app = App {}
+    for index in 0..ROWS {
+        let status = if index % 2 != 0 { "passed" } else { "failed" }
+        app.rows.push(.{ value: "$index", cells: ["run $index", status, "${index % 997}ms"] })
+    }
+    provide { btui.Live } {
+        btui.run(app, view)?
+        ()
+    }
+}

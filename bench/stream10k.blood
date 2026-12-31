@@ -1,0 +1,37 @@
+// Ported from vercel-labs/tui benchmarks/programs/stream10k.ts (Apache-2.0). Rewritten in Blood.
+namespace bench.stream10k
+
+const FIRST: u64 = 10000
+const MOST: u64 = 20000
+const DROPPED: u64 = 1000
+
+struct App {
+    lines: Vec<str> = []
+    next: u64 = FIRST
+}
+
+/// Takes the first `count` lines out, and moves the rest up.
+priv fn drop_first(mut lines: Vec<str>, count: u64) {
+    for at in count..lines.len() { lines.swap(at - count, at) }
+    lines.truncate(lines.len() - count)
+}
+
+fn view(mut app: App, mut f: btui.Frame) {
+    if f.is_drawing() && f.generation > 1 {
+        app.lines.push("line ${app.next} ready")
+        app.next += 1
+        if app.lines.len() > MOST { drop_first(mut app.lines, DROPPED) }
+    }
+    let (body, footer) = btui.rows2(f.rect, -1, 1)
+    btui.scroll_area(mut f, body, id: "log", label: "Log", lines: app.lines, stick_to_end: true)
+    f.text(0, footer.y, "${app.lines.len()} lines")
+}
+
+fn main() fails { btui.TerminalError } {
+    let app = App {}
+    for index in 0..FIRST { app.lines.push("line $index ready") }
+    provide { btui.Live } {
+        btui.run(app, view, fps: 60.0)?
+        ()
+    }
+}
