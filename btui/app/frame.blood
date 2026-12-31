@@ -325,6 +325,8 @@ pub struct Frame {
     priv stop_with: Option<u8> = .None
     priv exiting: bool = false
     priv copied: Vec<str> = []
+    /// Whether there is a scrollback to print into: a full-screen app has none.
+    priv scrolls: bool = true
     priv printed: Vec<Cells> = []
     priv wanted_rows: Option<i64> = .None
     /// Keys the app presses itself, for after the draw.
@@ -580,7 +582,7 @@ pub fn Frame.is_held(f: Frame, base: view str) -> bool {
 /// app's styles, theme, glyphs and spacing. They go to the terminal's scrollback with the next
 /// frame. A full-screen app has no scrollback and leaves them out.
 pub fn Frame.print(mut f: Frame, count: i64, view: (mut Frame) -> ()) {
-    if f.run is .Describe { return }
+    if f.run is .Describe || !f.scrolls { return }
     let cells = printed_cells(mut f, count, view)
     f.printed.push(cells)
     f.dirty = true

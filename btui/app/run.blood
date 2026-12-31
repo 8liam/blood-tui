@@ -113,6 +113,7 @@ priv fn open_session<S: std.Storable>(move state: S, options: AppOptions) -> Ses
     let rows = if inline { std.num.clamp(wanted_rows, 1, size.rows) } else { size.rows }
     let l = new_loop(move state, options, size.columns, rows, depth)
     l.live = true
+    l.frame.scrolls = inline
     // Unicode placeholders need every color, which carries an image's id. Through a multiplexer
     // they reach the terminal only in passthrough escapes.
     let passthrough = !plain && options.graphics_passthrough
@@ -213,7 +214,6 @@ priv fn Session.apply_requests<S>(mut s: Session<S>) needs { Live } {
     s.l.frame.copied.clear()
     if s.l.frame.printed.is_empty() { return }
     let printed = std.mem.replace(mut s.l.frame.printed, [])
-    if !s.inline { return }
     for cells in move printed {
         if s.plain {
             // Plain output has no frame of cells: the rows go out as the lines a command writes.
