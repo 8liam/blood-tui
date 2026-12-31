@@ -66,6 +66,8 @@ Read `docs/DECISIONS.md` first. This page is for whoever ports a part of upstrea
 - `f.text(x, y, text, style)` returns nothing. `f.write_in(clip, x, y, text, style)` returns the
   column after the text. Glyphs come from `f.glyphs_of(root)`, never from literals.
 - `Theme.found` is upstream's `match` role, a keyword in Blood.
+- A view that steps a simulation, or draws a lot, hears its keys first and returns when
+  `!f.is_drawing()`. `f.delta` is 0 in a run that only hears an event.
 - The app's own keys are `if f.unhandled_key() is .Some(key) { .. f.take_event() }`, at the end of the
   view. The window's focus is `f.window_focus()`.
 - In tests, `test_app(state, view, columns:, rows:)` is `createTestApp`. Close it at the end.

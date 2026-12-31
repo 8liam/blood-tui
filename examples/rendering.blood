@@ -328,7 +328,7 @@ priv fn draw_panel(app: App, mut f: btui.Frame, rect: btui.Rect) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     let (main, side) = if f.rect.columns >= 100 {
         btui.columns2(f.rect, -1, 34, 1)
     } else {

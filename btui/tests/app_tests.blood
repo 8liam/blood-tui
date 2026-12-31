@@ -167,3 +167,24 @@ test "a view hears the keys no part took" {
     assert app.stopped() == .Some(0)
     app.close()
 }
+
+priv struct Stepping { ran: f64 = 0.0, drawn: i64 = 0 }
+
+priv fn stepping_view(mut app: Stepping, mut f: Frame) {
+    app.ran += f.delta
+    if f.unhandled_key() is .Some(_) { f.take_event() }
+    if !f.is_drawing() { return }
+    app.drawn += 1
+}
+
+test "a view that hears a key moves nothing and knows it doesn't draw" {
+    let app = test_app(Stepping {}, stepping_view, columns: 4, rows: 1, fps: 60.0)
+    app.advance(16.0)
+    app.press("x")
+    app.press("y")
+    app.advance(16.0)
+    assert app.state().ran == 32.0
+    // The first frame, two for the clock, and one after each key.
+    assert app.state().drawn == 5
+    app.close()
+}

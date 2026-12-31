@@ -284,7 +284,7 @@ priv fn draw_nodes(app: App, mut f: btui.Frame, alpha: f64) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     app.width = (f.rect.columns * 2).to_f64()
     app.height = (f.rect.rows * 4).to_f64()
     for _ in 0..app.fixed.due(mut f) { tick(mut app, app.fixed.seconds()) }

@@ -559,7 +559,7 @@ priv fn view(mut app: App, mut f: btui.Frame) {
         f.exit(0)
         f.take_event()
     }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     let (stage, footer) = btui.rows2(f.rect, -1, 1)
     if stage.columns < 1 || stage.rows < 1 { return }
     let width = stage.columns.to_f64()

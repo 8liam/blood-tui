@@ -334,7 +334,7 @@ priv fn shade(app: App, x: f64, y: f64) -> u32 {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     let (header, stage, footer) = btui.rows3(f.rect, 1, -1, 1)
     resize(mut app, Size { width: stage.columns, height: stage.rows * 2 })
     app.top = stage.y

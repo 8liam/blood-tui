@@ -151,7 +151,7 @@ priv fn draw_inset(mut f: btui.Frame, padded: btui.Rect) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     follow_plan(mut app, f.time)
     let (header, middle, footer) = btui.rows3(f.rect, 1, -1, 1)
     draw_region(mut f, header, HEADER, "header", ["split(frame.rect, \"rows\", [1, -1, 1])"])

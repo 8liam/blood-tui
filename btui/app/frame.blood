@@ -294,7 +294,8 @@ pub struct Frame {
     pub cursor: Option<Cursor> = .None
     /// Milliseconds from the app's start to this frame: what an animation is drawn at.
     pub time: f64 = 0.0
-    /// Milliseconds since the frame before, 0 for the first: how far a game moves things.
+    /// Milliseconds since the frame before, 0 for the first and while the view hears an event: how
+    /// far a game moves things.
     pub delta: f64 = 0.0
     /// The frames the terminal got in the last second, measured. Always 0 in a test app.
     pub fps: f64 = 0.0
@@ -749,6 +750,19 @@ pub fn Frame.focus_lost(mut f: Frame, id: view str) -> Option<FocusDetails> {
     focus_told(mut f, node, id)
 }
 
+/// Whether this run of the view draws a frame. The view also runs, without drawing, to hear a key,
+/// a click or a change of focus, and an app that steps a simulation or draws a lot can take the
+/// event it wants first and return early then.
+///
+/// ```
+/// if f.unhandled_key() is .Some(key) && take_key(mut app, key) { f.take_event() }
+/// if !f.is_drawing() { return }
+/// step(mut app)
+/// ```
+pub fn Frame.is_drawing(f: Frame) -> bool {
+    f.run is .Draw
+}
+
 /// A key no part took, for the app's own shortcuts. Call `f.take_event()` when it was one. The
 /// `keys` option does the same in a function of its own, which can't use services.
 ///
@@ -806,5 +820,7 @@ priv fn begin_run(mut f: Frame, run: Run) {
         f.keys_listened = false
     } else {
         f.cells.muted = true
+        // An event's run isn't a frame: what moves by `delta` stays where it is.
+        f.delta = 0.0
     }
 }

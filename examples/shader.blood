@@ -169,7 +169,7 @@ priv fn picture_of(stage: btui.Rect, time: f64) -> Picture {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     let (stage, footer) = btui.rows2(f.rect, -1, 1)
     let picture = picture_of(stage, f.time / MS_PER_SECOND)
     match app.scene {

@@ -263,7 +263,7 @@ priv fn draw_numbers(mut numbers: Numbers, mut f: btui.Frame, inside: btui.Rect,
 priv fn view(mut app: App, mut f: btui.Frame) {
     if app.order.is_empty() { fill_list(mut app, f.rect.rows) }
     if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     play_demo(mut app, mut f)
     let (header, body, footer) = btui.rows3(f.rect, 2, -1, 1)
     f.text(2, header.y, "◆ projects", f.theme.primary)

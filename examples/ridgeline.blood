@@ -245,7 +245,7 @@ priv fn view(mut app: App, mut f: btui.Frame) {
         f.exit(0)
         f.take_event()
     }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     f.animate()
     let time = f.time / MS_PER_SECOND
     let newest = (time * RATE).floor().to_i64()

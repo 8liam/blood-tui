@@ -180,7 +180,7 @@ priv fn draw_fitted(mut app: App, mut f: btui.Frame, body: btui.Rect, footer: bt
 }
 
 priv fn view(mut app: App, mut f: btui.Frame) {
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     let (body, footer) = btui.rows2(f.rect, -1, 1)
     if f.cell_size is .Some(cell) && body.columns > 0 && body.rows > 0 {
         draw_fitted(mut app, mut f, body, footer, cell)

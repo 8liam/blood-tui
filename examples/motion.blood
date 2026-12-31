@@ -133,7 +133,7 @@ priv fn draw_rate(app: App, mut f: btui.Frame, footer: btui.Rect) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     let (stage, footer) = btui.rows2(f.rect, -1, 2)
     let (left, right) = btui.columns2(stage, -1, -1, 1)
     draw_game(mut app, mut f, left)
