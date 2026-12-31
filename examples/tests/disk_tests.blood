@@ -1,0 +1,81 @@
+namespace examples.disk
+
+/// The app, and the folders of its disk read ahead: a test's view can't read files.
+priv struct Offline {
+    app: App
+    folders: Map<str, Vec<Item>>
+}
+
+priv fn offline_view(mut state: Offline, mut f: btui.Frame) {
+    // A copy, since the closure can't borrow the state whose app changes.
+    let folders = state.folders.clone()
+    show(mut state.app, mut f, { path => folders.get_cloned(path) ?? [] }, { => false })
+}
+
+/// Reads a folder and every one in it.
+priv fn read_ahead(path: str, mut folders: Map<str, Vec<Item>>) needs { std.sys.Fs } {
+    let items = list_folder(path)
+    for item in items {
+        if item.kind == .Folder { read_ahead(std.path.join(path, item.name), mut folders) }
+    }
+    folders.insert(path.clone(), items)
+}
+
+test "disk draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("disk")?
+        std.test.with_temp_dir("disk") { home =>
+            recording.make_files(home)?
+            let folders: Map<str, Vec<Item>> = []
+            let start = std.path.join(home, "work")
+            read_ahead(start, mut folders)
+            let state = Offline { app: new_app(start, home, list_folder), folders }
+            let app = btui.test_app(
+                state,
+                offline_view,
+                columns: recording.columns,
+                rows: recording.rows,
+                theme: theme(),
+                mouse: .Motion,
+            )
+            assert examples.support.replay(mut app, recording)? == ""
+        }?
+    }
+}
+
+/// A folder of 40 folders with a file of 100 bytes in each.
+priv fn many_folders(home: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for index in 0..40 {
+        let folder = std.path.join(home, "folder-$index")
+        std.sys.Fs.create_dir(folder)?
+        std.sys.Fs.write(std.path.join(folder, "file"), Vec.filled(100, 0u8))?
+    }
+}
+
+test "disk stops a step of the scan when it's late, and goes on in the next" {
+    provide { std.sys.Host } {
+        std.test.with_temp_dir("disk") { home =>
+            many_folders(home)?
+            let app = new_app(home, "", list_folder)
+            assert app.entries[ROOT].size == 0
+            pump(mut app, list_folder, { => true })
+            assert app.entries[ROOT].size == 100
+            assert is_scanning(app)
+            for _ in 1..40 { pump(mut app, list_folder, { => true }) }
+            assert !is_scanning(app)
+            assert app.entries[ROOT].size == 4000
+            assert app.entries[ROOT].files == 40
+        }?
+    }
+}
+
+test "disk shows a folder it can't read as empty" {
+    provide { std.sys.Host } {
+        assert list_folder("/no/such/folder").is_empty()
+    }
+}
+
+test "disk writes sizes as upstream does" {
+    let sizes: [(i64, str); 6] = [(0, "0 B"), (999, "999 B"), (1000, "1.0 KB"), (10_239, "10.0 KB"), (1_023_999, "1000 KB"), (1_234_567_890, "1.1 GB")]
+    for (bytes, text) in sizes { assert size_of(bytes) == text }
+}

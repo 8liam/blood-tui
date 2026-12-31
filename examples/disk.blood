@@ -1,0 +1,660 @@
+// Ported from vercel-labs/tui examples/disk.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.disk
+
+// Where a folder's bytes are: a tree with each entry's size beside a map whose tiles are as large
+// as their share. Folders are read a few at a time between frames, so keys stay quick.
+
+/// The most files a directory lists on their own. The rest are counted as one row.
+priv const LISTED: u64 = 24
+/// How long one step of the scan may take before the screen is drawn again, in nanoseconds.
+priv const STEP_NS: u64 = 6_000_000
+/// The size and the share of its directory, drawn after a row's name.
+priv const FIGURES: i64 = 17
+/// How far inside the map's own tiles others are drawn.
+priv const DEEPEST: i64 = 3
+/// The folder the scan starts in is the first entry.
+priv const ROOT: u64 = 0
+
+priv const ACCENT: btui.Color = .Rgb(0x58a6ff)
+priv const WHITE: btui.Color = .Rgb(0xffffff)
+priv const CHOSEN: btui.Color = .Rgb(0x1f6feb)
+priv const GROUND: btui.Color = .Rgb(0x0d1117)
+priv const RAISED: btui.Style = .{ bg: .Rgb(0x161b22), fg: .Rgb(0xc9d1d9) }
+priv const RAISED_MUTED: btui.Style = .{ bg: .Rgb(0x161b22), fg: .Rgb(0x8b949e) }
+priv const FOLDERS: [u32; 4] = [0x22344a, 0x2a3f58, 0x1d2c40, 0x314a66]
+priv const DOCUMENTS: [u32; 4] = [0x262c34, 0x2d343d, 0x21262d, 0x343c46]
+
+@derive(Copy, Eq)
+priv enum ItemKind {
+    Folder
+    File
+}
+
+/// What a folder holds, as the disk says it.
+priv struct Item {
+    name: str
+    kind: ItemKind
+    size: i64 = 0
+}
+
+/// A directory, a file, or a directory's smaller files counted together.
+priv struct Entry {
+    path: str
+    label: str
+    children: Vec<u64> = []
+    parent: Option<u64> = .None
+    directory: bool = false
+    size: i64 = 0
+    files: i64 = 0
+    /// The order its children are in: 0 when sizes changed since they were sorted.
+    sorted: u64 = 0
+}
+
+/// A tile of the map: an entry and the cells it covers.
+@derive(Copy)
+priv struct Tile {
+    entry: u64
+    rect: btui.Rect
+    /// How many tiles it's inside: 0 for the map's own.
+    depth: i64
+    /// Whether its entries are drawn inside it.
+    open: bool = false
+}
+
+priv struct App {
+    /// The folder it shows, and the home folder that's written as `~`.
+    start: str
+    home: str
+    entries: Vec<Entry> = []
+    by_path: Map<str, u64> = []
+    /// The directories found, in the order they're read, and how many of them were.
+    found: Vec<u64> = []
+    done: u64 = 0
+    /// The time of the frame that last read some. None until a new scan is on the screen.
+    scanned: Option<f64> = .None
+    expanded: Vec<str> = []
+    highlighted: str = ""
+    /// Whether the highlight was moved by hand: until then it stays on the first row.
+    moved: bool = false
+    by_size: bool = true
+    /// Counts up when the order changes, so every directory sorts again.
+    order: u64 = 1
+    tiles: Vec<Tile> = []
+}
+
+priv fn theme() -> btui.Theme {
+    btui.Theme {
+        primary: .{ fg: ACCENT, bold: true }
+        selected: .{ bold: true }
+        highlight: .{ bg: CHOSEN, fg: WHITE }
+        heading: .{ bold: true }
+        ..btui.default_theme()
+    }
+}
+
+/// Ctrl keys, so a name that starts with one of their letters doesn't take it as typeahead.
+priv fn keymap() -> btui.Keymap<()> {
+    btui.Keymap.new([
+        btui.KeyBinding { keys: ["ctrl+s"], action: "sort", description: "sort" },
+        btui.KeyBinding { keys: ["ctrl+r"], action: "scan", description: "scan again" },
+        btui.KeyBinding { keys: ["ctrl+q"], action: "quit", description: "quit" },
+    ])
+}
+
+priv fn hint(key: str, description: str) -> btui.KeyHelp {
+    btui.KeyHelp { action: "", keys: [key.clone()], description: description.clone() }
+}
+
+priv fn add_entry(mut app: App, move entry: Entry) -> u64 {
+    let id = app.entries.len()
+    app.by_path.insert(entry.path.clone(), id)
+    if entry.parent is .Some(parent) { app.entries[parent].children.push(id) }
+    if entry.directory { app.found.push(id) }
+    app.entries.push(entry)
+    id
+}
+
+/// Adds bytes and files to an entry and every directory around it.
+priv fn grow(mut app: App, id: u64, size: i64, files: i64) {
+    let at: Option<u64> = .Some(id)
+    while at is .Some(entry) {
+        app.entries[entry].size += size
+        app.entries[entry].files += files
+        app.entries[entry].sorted = 0
+        at = app.entries[entry].parent
+    }
+}
+
+priv fn larger_first(left_size: i64, left: str, right_size: i64, right: str) -> std.Ordering {
+    right_size.cmp(left_size).then(left.cmp(right))
+}
+
+/// Adds what a directory holds: its directories wait their turn, and its files are sized now.
+priv fn read(mut app: App, directory: u64, items: Vec<Item>) {
+    let folder = app.entries[directory].path.clone()
+    let files: Vec<Item> = []
+    let size: i64 = 0
+    for item in items {
+        if item.kind == .File {
+            size += item.size
+            files.push(item.clone())
+            continue
+        }
+        let path = std.path.join(folder, item.name)
+        let _ = add_entry(mut app, Entry { path, label: item.name.clone(), parent: .Some(directory), directory: true })
+    }
+    files.sort_by({ left, right => larger_first(left.size, left.name, right.size, right.name) })
+    let listed = if files.len() > LISTED + 1 { LISTED } else { files.len() }
+    for index in 0..listed {
+        let file = files[index].clone()
+        let path = std.path.join(folder, file.name)
+        let _ = add_entry(mut app, Entry { path, label: file.name, parent: .Some(directory), size: file.size, files: 1 })
+    }
+    if listed < files.len() { add_rest(mut app, directory, files[listed..]) }
+    grow(mut app, directory, size, files.len().to_i64())
+}
+
+/// Adds the files too small to be listed as one entry.
+priv fn add_rest(mut app: App, directory: u64, files: [Item]) {
+    let size: i64 = 0
+    for file in files { size += file.size }
+    let count = files.len().to_i64()
+    let path = std.path.join(app.entries[directory].path, "…")
+    let label = "${examples.shared.commas(count)} smaller files"
+    let _ = add_entry(mut app, Entry { path, label, parent: .Some(directory), size, files: count })
+}
+
+/// Puts a directory's children in the order asked for, when they aren't.
+priv fn arrange(mut app: App, id: u64) {
+    if app.entries[id].sorted == app.order { return }
+    app.entries[id].sorted = app.order
+    let children = std.mem.replace(mut app.entries[id].children, [])
+    if app.by_size {
+        children.sort_by({ a, b =>
+            larger_first(app.entries[a].size, app.entries[a].label, app.entries[b].size, app.entries[b].label)
+        })
+    } else {
+        children.sort_by({ a, b =>
+            app.entries[b].directory.cmp(app.entries[a].directory).then(app.entries[a].label.cmp(app.entries[b].label))
+        })
+    }
+    app.entries[id].children = children
+}
+
+/// A directory's rows in the tree, with those of the directories open in it.
+priv fn rows_of(mut app: App, id: u64) -> Vec<btui.TreeItem> {
+    arrange(mut app, id)
+    let rows: Vec<btui.TreeItem> = []
+    for at in 0..app.entries[id].children.len() {
+        let child = app.entries[id].children[at]
+        let value = app.entries[child].path.clone()
+        let children = if app.expanded.contains(value) { rows_of(mut app, child) } else { closed_rows(app, child) }
+        rows.push(btui.TreeItem { value, label: app.entries[child].label.clone(), children })
+    }
+    rows
+}
+
+/// A closed directory needs only one row: the tree marks it as one that opens.
+priv fn closed_rows(app: App, id: u64) -> Vec<btui.TreeItem> {
+    if app.entries[id].children.is_empty() { return [] }
+    [btui.TreeItem { value: app.entries[app.entries[id].children[0]].path.clone() }]
+}
+
+priv fn highlight_first(mut app: App) {
+    arrange(mut app, ROOT)
+    let children = app.entries[ROOT].children
+    app.highlighted = if children.is_empty() { "" } else { app.entries[children[0]].path.clone() }
+}
+
+/// Starts over from the first folder, which is read now.
+priv fn scan(mut app: App, list: (str) -> Vec<Item>) {
+    app.entries.clear()
+    app.by_path.clear()
+    app.found.clear()
+    app.expanded.clear()
+    app.moved = false
+    app.scanned = .None
+    let _ = add_entry(mut app, Entry { path: app.start.clone(), label: app.start.clone(), directory: true })
+    let items = list(app.start)
+    read(mut app, ROOT, items)
+    app.done = 1
+    highlight_first(mut app)
+}
+
+priv fn is_scanning(app: App) -> bool { app.done < app.found.len() }
+
+/// Reads directories, nearest the top first, until `late` says the step took long enough.
+priv fn pump(mut app: App, list: (str) -> Vec<Item>, late: () -> bool) {
+    while is_scanning(app) {
+        let next = app.found[app.done]
+        app.done += 1
+        let items = list(app.entries[next].path)
+        read(mut app, next, items)
+        if late() { break }
+    }
+    if !app.moved { highlight_first(mut app) }
+}
+
+priv fn size_of(bytes: i64) -> str {
+    let units = ["B", "KB", "MB", "GB", "TB"]
+    let value = bytes.to_f64()
+    let unit: u64 = 0
+    while value >= 1000.0 && unit < units.len() - 1 {
+        value /= 1024.0
+        unit += 1
+    }
+    let digits: u64 = if unit > 0 && value < 10.0 { 1 } else { 0 }
+    "${std.text.fmt_f64_fixed(value, digits)} ${units[unit]}"
+}
+
+priv fn figures_of(entry: Entry) -> str {
+    "${size_of(entry.size)} · ${examples.shared.commas(entry.files)} files"
+}
+
+/// A path with the home directory written as `~`.
+priv fn short_path(app: App, path: str) -> str {
+    if app.home.is_empty() || !path.starts_with(app.home) { return path.clone() }
+    "~${path[app.home.len()..]}"
+}
+
+/// The end of a path that's wider than `room`, after an ellipsis.
+priv fn path_end(f: btui.Frame, path: str, room: i64) -> str {
+    if f.width(path) <= room { return path.clone() }
+    let skip = std.num.max(0, examples.shared.units_of(path) - (room - 1))
+    let out = "…"
+    for char in path.chars() {
+        if skip > 0 { skip -= 1 } else { out.push_scalar(char) }
+    }
+    out
+}
+
+/// The part of the map that no tile covers yet. A cell is twice as tall as it is wide, so a row
+/// counts as two.
+@derive(Copy)
+priv struct Space {
+    x: f64
+    y: f64
+    width: f64
+    height: f64
+}
+
+priv fn space_of(area: btui.Rect) -> Space {
+    Space {
+        x: area.x.to_f64()
+        y: (area.y * 2).to_f64()
+        width: area.columns.to_f64()
+        height: (area.rows * 2).to_f64()
+    }
+}
+
+/// Lays entries out as rectangles whose areas follow their sizes, kept as square as they can be.
+priv fn squarify(app: App, list: [u64], total: i64, area: btui.Rect, depth: i64, mut out: Vec<Tile>) {
+    let space = space_of(area)
+    if total <= 0 || space.width <= 0.0 || space.height <= 0.0 { return }
+    let scale = space.width * space.height / total.to_f64()
+    let from: u64 = 0
+    while from < list.len() && space.width > 0.0 && space.height > 0.0 {
+        // An entry with no bytes draws nothing, and must not stop the ones after it.
+        if app.entries[list[from]].size <= 0 {
+            from += 1
+            continue
+        }
+        let (to, sum) = strip_from(app, list, from, scale, std.num.min(space.width, space.height))
+        if to == from { break }
+        lay_strip(app, list[from..to], sum, scale, mut space, depth, mut out)
+        from = to
+    }
+}
+
+/// Where the strip that starts at `from` ends, and its area: it takes entries while its tiles get
+/// no further from square.
+priv fn strip_from(app: App, list: [u64], from: u64, scale: f64, short: f64) -> (u64, f64) {
+    let largest = app.entries[list[from]].size.to_f64() * scale
+    let sum = 0.0
+    let worst = std.f64.INFINITY
+    let to = from
+    while to < list.len() {
+        let next = app.entries[list[to]].size.to_f64() * scale
+        if next <= 0.0 { break }
+        let strip = sum + next
+        let thick = strip / short
+        let ratio = std.num.max(thick / (next / thick), largest / thick / thick)
+        if to > from && ratio > worst { break }
+        worst = std.num.max(ratio, 1.0 / ratio)
+        sum = strip
+        to += 1
+    }
+    (to, sum)
+}
+
+/// Turns a strip into tiles along the shorter side of the space, and takes it off the space.
+priv fn lay_strip(app: App, strip: [u64], sum: f64, scale: f64, mut space: Space, depth: i64, mut out: Vec<Tile>) {
+    let wide = space.width >= space.height
+    let thick = sum / std.num.min(space.width, space.height)
+    let along = 0.0
+    for entry in strip {
+        let length = app.entries[entry].size.to_f64() * scale / thick
+        let covered = if wide {
+            Space { x: space.x, y: space.y + along, width: thick, height: length }
+        } else {
+            Space { x: space.x + along, y: space.y, width: length, height: thick }
+        }
+        let rect = cells_of(covered)
+        if rect.columns > 0 && rect.rows > 0 { out.push(Tile { entry, rect, depth }) }
+        along += length
+    }
+    if wide {
+        space.x += thick
+        space.width -= thick
+    } else {
+        space.y += thick
+        space.height -= thick
+    }
+}
+
+/// The whole cells a part of the map covers.
+priv fn cells_of(part: Space) -> btui.Rect {
+    let x = examples.shared.rounded(part.x)
+    let y = examples.shared.rounded(part.y / 2.0)
+    btui.Rect {
+        x
+        y
+        columns: examples.shared.rounded(part.x + part.width) - x
+        rows: examples.shared.rounded((part.y + part.height) / 2.0) - y
+    }
+}
+
+/// Lays a directory's entries out inside its tile, and theirs inside them, while there's room.
+priv fn nest(mut app: App, at: u64, mut out: Vec<Tile>) {
+    let tile = out[at]
+    let head: i64 = if tile.depth == 0 { 2 } else { 1 }
+    let small = tile.rect.columns < 10 || tile.rect.rows < head + 2
+    if !app.entries[tile.entry].directory || tile.depth >= DEEPEST || small { return }
+    arrange(mut app, tile.entry)
+    let inner = btui.Rect {
+        x: tile.rect.x + 1
+        y: tile.rect.y + head
+        columns: tile.rect.columns - 1
+        rows: tile.rect.rows - head
+    }
+    let from = out.len()
+    let entry = app.entries[tile.entry]
+    squarify(app, entry.children, entry.size, inner, tile.depth + 1, mut out)
+    let to = out.len()
+    out[at].open = to > from
+    for index in from..to { nest(mut app, index, mut out) }
+}
+
+priv fn holds(rect: btui.Rect, x: i64, y: i64) -> bool {
+    x >= rect.x && x < rect.x + rect.columns && y >= rect.y && y < rect.y + rect.rows
+}
+
+/// The innermost tile a cell is in.
+priv fn tile_at(tiles: Vec<Tile>, x: i64, y: i64) -> Option<u64> {
+    let hit: Option<u64> = .None
+    for index in 0..tiles.len() {
+        if holds(tiles[index].rect, x, y) { hit = .Some(index) }
+    }
+    hit
+}
+
+priv fn draw_tile(app: App, mut f: btui.Frame, tile: Tile, shade: u64, pointed: bool) {
+    let entry = app.entries[tile.entry]
+    let rect = tile.rect
+    let picked = entry.path == app.highlighted
+    let tone = (shade + tile.depth.to_u64()) % FOLDERS.len()
+    let bg: btui.Color = if picked { CHOSEN } else { .Rgb(if entry.directory { FOLDERS[tone] } else { DOCUMENTS[tone] }) }
+    let edge = btui.Style { bg, fg: GROUND }
+    f.paint(rect, edge)
+    // A thin line on its left and top edges sets it apart from its neighbors.
+    for row in 0..rect.rows { f.text_in(rect, rect.x, rect.y + row, "▏", edge) }
+    let lined = tile.depth == 0 && rect.rows >= 3
+    if lined {
+        for column in 0..rect.columns { f.text_in(rect, rect.x + column, rect.y, "▔", edge) }
+    }
+    let room = rect.columns - 2
+    if room < 3 { return }
+    let y = rect.y + (if lined { 1 } else { 0 })
+    let fg: btui.Color = if picked { WHITE } else { .Rgb(if tile.depth > 0 { 0x8b949e } else { 0xc9d1d9 }) }
+    let name = btui.truncate(entry.label, room)
+    let style = btui.Style { bg, fg, bold: picked || pointed, underline: pointed && !picked }
+    f.text_in(rect, rect.x + 1, y, name, style)
+    if tile.depth == 0 { draw_tile_size(mut f, tile, y, f.width(name), size_of(entry.size), .{ bg, fg, dim: !picked }) }
+}
+
+/// A tile's size: under its name, or after it when there's something under the name.
+priv fn draw_tile_size(mut f: btui.Frame, tile: Tile, y: i64, name: i64, size: str, style: btui.Style) {
+    let rect = tile.rect
+    let end = rect.x + rect.columns - 1
+    if !tile.open && rect.y + rect.rows - y >= 2 {
+        f.text_in(rect, rect.x + 1, y + 1, btui.truncate(size, rect.columns - 2), style)
+    } else if end - f.width(size) > rect.x + 1 + name {
+        f.text_in(rect, end - f.width(size), y, size, style)
+    }
+}
+
+/// The directory the map shows: the one the highlight is in.
+priv fn scope_of(app: App) -> u64 {
+    let .Some(at) = app.by_path.get_cloned(app.highlighted) else { return ROOT }
+    app.entries[at].parent ?? ROOT
+}
+
+/// The map: the directory the highlight is in, each of its entries a tile as large as its share.
+priv fn draw_map(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    f.paint(rect, RAISED)
+    let (title, area) = btui.rows2(btui.inset(rect, 1, 2), 1, -1, 1)
+    let scope = scope_of(app)
+    arrange(mut app, scope)
+    let tiles: Vec<Tile> = []
+    squarify(app, app.entries[scope].children, app.entries[scope].size, area, 0, mut tiles)
+    for index in 0..tiles.len() { nest(mut app, index, mut tiles) }
+    let pointed = tile_at(tiles, f.pointer_x, f.pointer_y)
+    for index in 0..tiles.len() { draw_tile(app, mut f, tiles[index], index, pointed == .Some(index)) }
+    if tiles.is_empty() { f.text_in(area, area.x, area.y, "Nothing here takes any space.", RAISED_MUTED) }
+    // The title names what the pointer is over, or the directory the map shows.
+    let named = if pointed is .Some(index) { tiles[index].entry } else { scope }
+    draw_map_title(app, mut f, title, app.entries[named])
+    app.tiles = tiles
+}
+
+priv fn draw_map_title(app: App, mut f: btui.Frame, title: btui.Rect, named: Entry) {
+    let figures = figures_of(named)
+    let room = title.columns - f.width(figures) - 2
+    if room > 0 {
+        let path = path_end(f, short_path(app, named.path), room)
+        f.text_in(title, title.x, title.y, path, .{ bold: true, ..RAISED })
+    }
+    let x = title.x + title.columns - f.width(figures)
+    f.text_in(title, x, title.y, btui.truncate(figures, title.columns), RAISED_MUTED)
+}
+
+/// The tree, with each row's size and its share of the directory it's in.
+priv fn draw_tree(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let items = rows_of(mut app, ROOT)
+    let figures = if rect.columns >= FIGURES + 16 { FIGURES } else { 0 }
+    let (names, sizes) = btui.columns2(rect, -1, figures)
+    // Enter opens and closes a directory. Nothing stays chosen.
+    let events = btui.Tree.root(
+        mut f,
+        id: "files",
+        label: "Files",
+        items: items,
+        expanded: .Some(app.expanded),
+        highlighted: .Some(app.highlighted),
+        value: .Some(""),
+        auto_focus: true,
+    ) { mut f, tree =>
+        tree.content(mut f, names)
+        if figures > 0 { draw_sizes(app, mut f, tree, sizes) }
+    }
+    if events.expanded_changed is .Some(change) { app.expanded = change.value.clone() }
+    if events.highlighted is .Some(change) {
+        app.highlighted = change.value.clone()
+        app.moved = true
+    }
+    if events.changed is .Some(change) { toggle(mut app, change.value) }
+}
+
+priv fn toggle(mut app: App, path: str) {
+    let .Some(id) = app.by_path.get_cloned(path) else { return }
+    if !app.entries[id].directory { return }
+    if app.expanded.contains(path) { app.expanded.retain { open => open != path } } else { app.expanded.push(path.clone()) }
+}
+
+priv fn draw_sizes(app: App, mut f: btui.Frame, tree: btui.Tree, sizes: btui.Rect) {
+    let rows = tree.rows(mut f)
+    let offset = tree.settle(mut f, sizes.rows)
+    for row in 0..std.num.min(sizes.rows, rows.len().to_i64() - offset) {
+        let .Some(id) = app.by_path.get_cloned(rows[(offset + row).to_u64()].value) else { continue }
+        draw_size(app, mut f, btui.Rect { y: sizes.y + row, rows: 1, ..sizes }, app.entries[id])
+    }
+}
+
+priv fn draw_size(app: App, mut f: btui.Frame, rect: btui.Rect, entry: Entry) {
+    let on = entry.path == app.highlighted
+    let style = if on { f.theme.highlight } else { f.theme.muted }
+    let size = size_of(entry.size)
+    f.paint(rect, if on { style } else { .{} })
+    f.text_in(rect, rect.x + 9 - f.width(size), rect.y, size, style)
+    let whole = if entry.parent is .Some(parent) { app.entries[parent].size } else { 0 }
+    let share = if whole > 0 { entry.size.to_f64() / whole.to_f64() } else { 0.0 }
+    let meter = btui.Rect { x: rect.x + 10, y: rect.y, columns: 6, rows: 1 }
+    let filled = if on { style } else { btui.Style { fg: ACCENT } }
+    btui.draw_meter(mut f, meter, share, style: .Some(filled), track: .Some(style))
+}
+
+/// Draws the screen, after a step of the scan when there's more to read. `list` reads a directory,
+/// and `late` says when a step took long enough.
+priv fn show(mut app: App, mut f: btui.Frame, list: (str) -> Vec<Item>, late: () -> bool) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key, list) { f.take_event() }
+    if is_scanning(app) && f.is_drawing() { follow_scan(mut app, mut f, list, late) }
+    draw(mut app, mut f)
+}
+
+/// Reads some more, but not before the frame that shows where the scan starts.
+priv fn follow_scan(mut app: App, mut f: btui.Frame, list: (str) -> Vec<Item>, late: () -> bool) {
+    let shown = if app.scanned is .Some(at) { f.time > at } else { false }
+    app.scanned = .Some(f.time)
+    if shown { pump(mut app, list, late) }
+    if is_scanning(app) { f.redraw_after(0.0) }
+}
+
+priv fn draw(mut app: App, mut f: btui.Frame) {
+    let wide = f.rect.columns > 90
+    let page = if wide { btui.inset(f.rect, 1, 2) } else { btui.inset(f.rect, 0, 1) }
+    let (header, body, footer) = btui.rows3(page, 1, -1, 1, if wide { 1 } else { 0 })
+    let mapped = body.columns >= 72
+    if mapped {
+        let parts = btui.split_sizes(body, .Columns, [.{ percent: 42.0, min: 36, max: .Some(64) }, .{ grow: 1.0 }], 2)
+        draw_tree(mut app, mut f, parts[0])
+        draw_map(mut app, mut f, parts[1])
+    } else {
+        draw_tree(mut app, mut f, body)
+        app.tiles.clear()
+    }
+    draw_header(app, mut f, header)
+    let _ = btui.draw_help(mut f, footer, help_of(app, mapped))
+}
+
+priv fn draw_header(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let title = f.write_in(rect, rect.x, rect.y, "Disk", f.theme.heading)
+    let scanning = is_scanning(app)
+    let total = figures_of(app.entries[ROOT])
+    let state = if scanning { "$total · scanning" } else { total }
+    let room = rect.columns - f.width(state) - (title - rect.x) - 4
+    if room > 4 { f.text(title + 2, rect.y, btui.truncate(short_path(app, app.start), room), f.theme.muted) }
+    let style = if scanning { f.theme.primary } else { f.theme.muted }
+    f.text_in(rect, rect.x + rect.columns - f.width(state), rect.y, state, style)
+}
+
+priv fn help_of(app: App, mapped: bool) -> Vec<btui.KeyHelp> {
+    let actions = keymap().help(())
+    if !mapped { return actions }
+    let out = [hint("↑↓", "move"), hint("→", "open"), hint("←", "close")]
+    for action in move actions { out.push(action) }
+    out.push(hint(if app.by_size { "largest first" } else { "by name" }, ""))
+    out
+}
+
+/// Moves the highlight to an entry, opening the directories around it.
+priv fn reveal(mut app: App, id: u64) {
+    let at = app.entries[id].parent
+    while at is .Some(parent) && parent != ROOT {
+        let path = app.entries[parent].path.clone()
+        if !app.expanded.contains(path) { app.expanded.push(path) }
+        at = app.entries[parent].parent
+    }
+    app.highlighted = app.entries[id].path.clone()
+    app.moved = true
+}
+
+priv fn take_mouse(mut app: App, mut f: btui.Frame, mouse: btui.Mouse) -> bool {
+    // The map names the tile under the pointer.
+    if mouse.action == .Move { f.redraw() }
+    if mouse.action != .Press || mouse.button != .Left { return false }
+    let .Some(hit) = tile_at(app.tiles, mouse.x, mouse.y) else { return false }
+    reveal(mut app, app.tiles[hit].entry)
+    true
+}
+
+/// Does what a key asks that the tree didn't take. True when it did something.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key, list: (str) -> Vec<Item>) -> bool {
+    if key.mouse is .Some(mouse) { return take_mouse(mut app, mut f, mouse) }
+    let .Some(action) = keymap().handle(key, ()) else { return false }
+    match action {
+        "sort" => {
+            app.by_size = !app.by_size
+            app.order += 1
+        }
+        "scan" => scan(mut app, list)
+        _ => f.stop()
+    }
+    true
+}
+
+/// What a directory holds. One that can't be read holds nothing.
+priv fn list_folder(path: str) -> Vec<Item> needs { std.sys.Fs } {
+    let items: Vec<Item> = []
+    for found in std.sys.Fs.list(path) ?? [] {
+        match found.kind {
+            .Dir => items.push(Item { name: found.name.clone(), kind: .Folder })
+            .File => items.push(Item { name: found.name.clone(), kind: .File, size: file_size(std.path.join(path, found.name)) })
+            _ => {}
+        }
+    }
+    items
+}
+
+priv fn file_size(path: str) -> i64 needs { std.sys.Fs } {
+    try { std.sys.Fs.stat(path)?.len.to_i64() } catch { std.sys.IoError => 0 }
+}
+
+/// The app on a folder, whose first level is read.
+priv fn new_app(start: str, home: str, list: (str) -> Vec<Item>) -> App {
+    let app = App { start: start.clone(), home: home.clone() }
+    scan(mut app, list)
+    app
+}
+
+/// The folder the command line names, or the current one.
+priv fn start_folder() -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let here = std.sys.Fs.resolve(".")?
+    let args = std.os.args()
+    if args.is_empty() { here } else { std.path.normalize(std.path.join(here, args[0])) }
+}
+
+fn main() fails { btui.TerminalError, std.sys.IoError } {
+    provide { btui.Live, std.sys.SystemFs } {
+        let app = new_app(start_folder()?, std.sys.Env.var("HOME") ?? "", list_folder)
+        btui.run(
+            app,
+            { mut app, mut f =>
+                let started = std.perf.now_ns()
+                show(mut app, mut f, list_folder, { => std.perf.now_ns() - started >= STEP_NS })
+            },
+            theme: theme(),
+            mouse: .Motion,
+        )?
+        ()
+    }
+}
