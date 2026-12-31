@@ -1,0 +1,204 @@
+// Ported from vercel-labs/tui packages/tui/test/custom-body-pointer.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What the components in these tests report, and what a controlled one is given back.
+priv struct BodyClicks {
+    items: Vec<ListboxItem> = letter_items()
+    value: str = ""
+    level: f64 = 10.0
+    open: bool = true
+    checked: Vec<str> = []
+    expanded: Vec<Vec<str>> = []
+}
+
+priv fn letter_items() -> Vec<ListboxItem> {
+    let items = look_choices()
+    items.push(ListboxItem { value: "c", label: "C" })
+    items
+}
+
+/// Draws the items' labels as plain text, one a row from `first`.
+priv fn write_labels(mut f: Frame, items: [ListboxItem], first: i64 = 0) {
+    for i in 0..items.len() { f.text(0, first + i.to_i64(), items[i].label) }
+}
+
+/// Table rows `row-0`, `row-1`..., with the cell `Row 0`.
+priv fn body_rows(count: i64) -> Vec<TableRow> {
+    let rows: Vec<TableRow> = []
+    for i in 0..count { rows.push(TableRow { value: "row-$i", cells: ["Row $i"] }) }
+    rows
+}
+
+test "a text-only Slider body still takes a drag" {
+    let app = test_app(BodyClicks {}, { mut app, mut f =>
+        let rect = f.rect
+        let label = "Volume ${app.level}"
+        let moved = Slider.root(mut f, value: .Some(app.level)) { mut f, slider =>
+            slider.content_with(mut f, rect) { mut f, _part => f.text(0, 0, label) }
+        }
+        if moved.changed is .Some(change) { app.level = change.value }
+    }, columns: 40, rows: 1, mouse: .Motion)
+    app.click(30, 0)
+    let clicked = app.state().level
+    assert clicked != 10.0
+    app.input(mouse_report(LEFT_BUTTON, 30, 0, "M"))
+    app.input(mouse_report(DRAG_REPORT, 5, 0, "M"))
+    assert app.state().level < clicked
+    app.close()
+}
+
+test "a text-only Select body still chooses a row by position" {
+    let app = test_app(BodyClicks { value: "a" }, { mut app, mut f =>
+        let rect = f.rect
+        let chosen = Select.root(mut f, items: app.items, value: .Some(app.value), open: .Some(app.open)) { mut f, select =>
+            select.content_with(mut f, rect) { mut f, _part =>
+                f.text(0, 0, "Value: ${app.value}")
+                write_labels(mut f, app.items, 1)
+            }
+        }
+        if chosen.changed is .Some(change) { app.value = change.value.clone() }
+        if chosen.open_changed is .Some(change) { app.open = change.value }
+    }, columns: 20, rows: 4, mouse: .Motion)
+    app.click(1, 3)
+    assert app.state().value == "c"
+    assert !app.state().open
+    app.close()
+}
+
+test "a text-only Listbox body still picks a row by position" {
+    let app = test_app(BodyClicks {}, { mut app, mut f =>
+        let rect = f.rect
+        let list = Listbox.root(mut f, items: app.items) { mut f, list =>
+            list.content_with(mut f, rect) { mut f, _part => write_labels(mut f, app.items) }
+        }
+        if list.changed is .Some(change) { app.value = change.value.clone() }
+    }, columns: 10, rows: 3, mouse: .Motion)
+    app.click(1, 1)
+    assert app.state().value == "b"
+    app.close()
+}
+
+test "a text-only CheckboxGroup body still toggles a row by position" {
+    let app = test_app(BodyClicks {}, { mut app, mut f =>
+        let rect = f.rect
+        let group = CheckboxGroup.root(mut f, items: app.items) { mut f, group =>
+            group.content_with(mut f, rect) { mut f, _part => write_labels(mut f, app.items) }
+        }
+        if group.changed is .Some(change) { app.checked = change.value.clone() }
+    }, columns: 10, rows: 3, mouse: .Motion)
+    app.click(1, 1)
+    assert app.state().checked == ["b"]
+    app.close()
+}
+
+test "a text-only RadioGroup body still chooses a row by position" {
+    let app = test_app(BodyClicks {}, { mut app, mut f =>
+        let rect = f.rect
+        let group = RadioGroup.root(mut f, items: app.items) { mut f, group =>
+            group.content_with(mut f, rect) { mut f, _part => write_labels(mut f, app.items) }
+        }
+        if group.changed is .Some(change) { app.value = change.value.clone() }
+    }, columns: 10, rows: 3, mouse: .Motion)
+    app.click(1, 2)
+    assert app.state().value == "c"
+    app.close()
+}
+
+test "a text-only Tabs body still opens a tab by its column" {
+    let app = test_app(BodyClicks { value: "a" }, { mut app, mut f =>
+        let rect = f.rect
+        let opened = Tabs.root(mut f, items: app.items, value: .Some(app.value)) { mut f, tabs =>
+            tabs.list_with(mut f, rect) { mut f, _part => f.text(0, 0, "A  B  C") }
+        }
+        if opened.changed is .Some(change) { app.value = change.value.clone() }
+    }, columns: 20, rows: 1, mouse: .Motion)
+    app.click(5, 0)
+    assert app.state().value == "b"
+    app.close()
+}
+
+priv fn text_table_view(mut app: BodyClicks, mut f: Frame) {
+    let rect = f.rect
+    let rows = body_rows(10)
+    let table = Table.root(mut f, columns: [TableColumn { label: "Name" }], rows: rows) { mut f, table =>
+        table.content_with(mut f, rect) { mut f, _part =>
+            f.text(0, 0, "Name")
+            for i in 0..3i64 { f.text(0, 1 + i, "Row $i") }
+        }
+    }
+    if table.changed is .Some(change) { app.value = change.value.clone() }
+}
+
+test "a text-only Table body still picks a row by position" {
+    let app = test_app(BodyClicks {}, text_table_view, columns: 10, rows: 4, mouse: .Motion)
+    app.click(1, 2)
+    assert app.state().value == "row-1"
+    app.close()
+}
+
+test "a text-only Tree body still selects a row and toggles a branch" {
+    let app = test_app(BodyClicks {}, { mut app, mut f =>
+        let rect = f.rect
+        let nodes = [TreeItem { value: "p", label: "Parent", children: [TreeItem { value: "c", label: "Child" }] }]
+        let tree = Tree.root(mut f, items: nodes, default_expanded: ["p"]) { mut f, tree =>
+            tree.content_with(mut f, rect) { mut f, _part =>
+                f.text(0, 0, "Parent")
+                f.text(2, 1, "Child")
+            }
+        }
+        if tree.changed is .Some(change) { app.value = change.value.clone() }
+        if tree.expanded_changed is .Some(change) { app.expanded.push(change.value.clone()) }
+    }, columns: 20, rows: 2, mouse: .Motion)
+    app.click(5, 1)
+    assert app.state().value == "c"
+    app.click(0, 0)
+    assert app.state().expanded == [[]]
+    app.close()
+}
+
+test "a body that draws its own items keeps the precise hit areas" {
+    let app = test_app(BodyClicks {}, { mut app, mut f =>
+        let rect = f.rect
+        let list = Listbox.root(mut f, items: app.items) { mut f, list =>
+            list.content_with(mut f, rect) { mut f, _part => list.item(mut f, look_row(0, 1, 10), app.items[0]) }
+        }
+        if list.changed is .Some(change) { app.value = change.value.clone() }
+    }, columns: 10, rows: 2, mouse: .Motion)
+    // The second row was not drawn, so its click does nothing.
+    app.click(1, 1)
+    assert app.state().value == ""
+    app.click(1, 0)
+    assert app.state().value == "a"
+    app.close()
+}
+
+test "a text-only Table body ignores clicks on its header, even when scrolled" {
+    let app = test_app(BodyClicks {}, text_table_view, columns: 10, rows: 4, mouse: .Motion)
+    app.wheel(1, 2, true)
+    // A header click never picks the row above the viewport.
+    app.click(1, 0)
+    assert app.state().value == ""
+    // The view did scroll: a click under the header picks the row that is there now.
+    app.click(1, 1)
+    assert app.state().value == "row-3"
+    app.close()
+}
+
+test "an Item-drawing Table body also ignores clicks on its header" {
+    let app = test_app(BodyClicks {}, { mut app, mut f =>
+        let rect = f.rect
+        let rows = body_rows(10)
+        let table = Table.root(mut f, columns: [TableColumn { label: "Name" }], rows: rows) { mut f, table =>
+            table.content_with(mut f, rect) { mut f, _part =>
+                f.text(0, 0, "Name")
+                for i in 0..3u64 { table.item(mut f, look_row(1 + i.to_i64(), 1, 10), rows[i]) }
+            }
+        }
+        if table.changed is .Some(change) { app.value = change.value.clone() }
+    }, columns: 10, rows: 4, mouse: .Motion)
+    app.click(1, 0)
+    assert app.state().value == ""
+    app.click(1, 1)
+    assert app.state().value == "row-0"
+    app.close()
+}

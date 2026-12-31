@@ -1,0 +1,358 @@
+// Ported from vercel-labs/tui packages/tui/test/parts.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// Each body below lays its items out its own way: two rows apart, or side by side. A click lands on
+// the item drawn there, and the item's style is the one the component would draw.
+
+priv struct OwnBody {
+    items: Vec<ListboxItem> = greek_items()
+    picked: Vec<str> = []
+    checked: Vec<Vec<str>> = []
+    levels: Vec<f64> = []
+}
+
+priv fn greek_items() -> Vec<ListboxItem> {
+    [ListboxItem { value: "a", label: "Alpha" }, ListboxItem { value: "b", label: "Beta" }]
+}
+
+priv fn greek_rows() -> Vec<TableRow> {
+    [TableRow { value: "a", cells: ["Alpha"] }, TableRow { value: "b", cells: ["Beta"] }]
+}
+
+priv fn OwnBody.hear(mut app: OwnBody, changed: Option<Change<str>>) {
+    if changed is .Some(change) { app.picked.push(change.value.clone()) }
+}
+
+test "a checkbox group's items take clicks where a body puts them" {
+    let theme = Theme { selected: .{ fg: .Index(2) }, highlight: .{ inverse: true }, ..default_theme() }
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rect = f.rect
+        let group = CheckboxGroup.root(mut f, id: "checks", items: app.items) { mut f, group =>
+            group.content_with(mut f, rect) { mut f, _content =>
+                for i in 0..app.items.len() {
+                    let item = app.items[i]
+                    group.item_with(mut f, look_row(i.to_i64() * 2, 1, 20), item) { mut f, part =>
+                        let mark = if group.checked(mut f, item.value) { "yes" } else { "no" }
+                        f.text(0, part.rect.y, "${item.label}: $mark", part.style)
+                    }
+                }
+            }
+        }
+        if group.changed is .Some(change) { app.checked.push(change.value.clone()) }
+    }, columns: 20, rows: 4, mouse: .Motion, theme: theme)
+    assert app.screen() == ["Alpha: no", "", "Beta: no", ""]
+    app.click(3, 2)
+    assert app.state().checked == [["b"]]
+    assert app.screen() == ["Alpha: no", "", "Beta: yes", ""]
+    // The checked item has the selected role, and the highlight now the keys are on it.
+    assert app.cell(0, 2).fg == .Index(2)
+    assert app.cell(0, 2).inverse
+    // Between the items is no item.
+    app.click(3, 1)
+    assert app.state().checked == [["b"]]
+    app.close()
+}
+
+test "a radio group's items take clicks where a body puts them" {
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rect = f.rect
+        let group = RadioGroup.root(mut f, id: "radio", items: app.items) { mut f, group =>
+            group.content_with(mut f, rect) { mut f, _content =>
+                for i in 0..app.items.len() {
+                    let item = app.items[i]
+                    group.item_with(mut f, Rect { x: i.to_i64() * 10, columns: 10, rows: 1 }, item) { mut f, part =>
+                        f.text(part.rect.x, 0, "<${item.label}>", part.style)
+                    }
+                }
+            }
+        }
+        app.hear(group.changed)
+    }, columns: 20, rows: 1, mouse: .Motion)
+    assert app.screen() == ["<Alpha>   <Beta>"]
+    app.click(12, 0)
+    assert app.state().picked == ["b"]
+    // The chosen item has the selected role.
+    assert app.cell(10, 0).bold
+    app.close()
+}
+
+test "tabs take clicks where a body puts them" {
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rect = f.rect
+        let opened = Tabs.root(mut f, id: "tabs", items: app.items) { mut f, tabs =>
+            tabs.list_with(mut f, rect) { mut f, _list =>
+                for i in 0..app.items.len() {
+                    let item = app.items[i]
+                    tabs.item_with(mut f, look_row(i.to_i64(), 1, 20), item) { mut f, part =>
+                        let mark = if tabs.value(mut f) == item.value { ">" } else { " " }
+                        f.text(0, part.rect.y, "$mark ${item.label}", part.style)
+                    }
+                }
+            }
+        }
+        app.hear(opened.changed)
+    }, columns: 20, rows: 2, mouse: .Motion)
+    assert app.screen() == ["> Alpha", "  Beta"]
+    app.click(4, 1)
+    assert app.state().picked == ["b"]
+    assert app.screen() == ["  Alpha", "> Beta"]
+    app.close()
+}
+
+test "a table's rows take clicks where a body puts them" {
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rect = f.rect
+        let rows = greek_rows()
+        let table = Table.root(mut f, id: "table", columns: [TableColumn { label: "Name" }], rows: rows) { mut f, table =>
+            table.content_with(mut f, rect) { mut f, _content =>
+                for i in 0..rows.len() {
+                    table.item_with(mut f, look_row(i.to_i64() * 2, 2, 20), rows[i]) { mut f, part =>
+                        f.text(0, part.rect.y, rows[i].cells[0], part.style)
+                        f.text(2, part.rect.y + 1, "two rows tall", f.theme.muted)
+                    }
+                }
+            }
+        }
+        app.hear(table.changed)
+    }, columns: 20, rows: 4, mouse: .Motion)
+    app.click(5, 3)
+    assert app.state().picked == ["b"]
+    // The chosen row has the selected role.
+    assert app.cell(0, 2).bold
+    app.close()
+}
+
+test "a table row draws its cells when a body gives it none of its own" {
+    let app = test_app(0i64, { mut _app, mut f =>
+        let rect = f.rect
+        let rows = greek_rows()
+        let _ = Table.root(mut f, id: "table", columns: [TableColumn { label: "Name" }], rows: rows) { mut f, table =>
+            table.content_with(mut f, rect) { mut f, _content => table.item(mut f, look_row(1, 1, 10), rows[1]) }
+        }
+    }, columns: 10, rows: 2)
+    assert app.screen() == ["", "Beta"]
+    app.close()
+}
+
+test "a select's items take clicks where a body puts them" {
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rect = f.rect
+        let chosen = Select.root(mut f, id: "select", items: app.items, default_open: true) { mut f, select =>
+            select.content_with(mut f, rect) { mut f, _content =>
+                let value = select.value(mut f)
+                f.text(0, 0, "Now: ${if value.is_empty() { "none" } else { value }}")
+                for i in 0..app.items.len() {
+                    let item = app.items[i]
+                    select.item_with(mut f, Rect { x: i.to_i64() * 10, y: 2, columns: 10, rows: 1 }, item) { mut f, part =>
+                        f.text(part.rect.x, 2, item.label, part.style)
+                    }
+                }
+            }
+        }
+        app.hear(chosen.changed)
+    }, columns: 20, rows: 3, mouse: .Motion)
+    assert app.screen() == ["Now: none", "", "Alpha     Beta"]
+    app.click(11, 2)
+    assert app.state().picked == ["b"]
+    assert app.screen()[0] == "Now: b"
+    app.close()
+}
+
+test "a disabled select's items draw with the disabled role" {
+    let theme = Theme { disabled: .{ fg: .Index(5) }, ..default_theme() }
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rect = f.rect
+        let _ = Select.root(mut f, id: "select", items: app.items, disabled: true) { mut f, select =>
+            select.content_with(mut f, rect) { mut f, _content => select.item(mut f, look_row(2, 1, 10), app.items[0]) }
+        }
+    }, columns: 20, rows: 3, theme: theme)
+    assert app.cell(0, 2).fg == .Index(5)
+    assert app.cell(1, 2).fg == .Index(5)
+    app.close()
+}
+
+test "a slider's track takes clicks and drags where a body puts it" {
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rect = f.rect
+        let moved = Slider.root(mut f, id: "slider", default_value: .Some(0.0)) { mut f, slider =>
+            slider.content_with(mut f, rect) { mut f, _content =>
+                let level = slider.value(mut f)
+                f.text(0, 0, "Volume ${number_text(level)}%")
+                slider.track(mut f, Rect { x: 4, y: 1, columns: 11, rows: 1 })
+            }
+        }
+        if moved.changed is .Some(change) { app.levels.push(change.value) }
+    }, columns: 20, rows: 2, mouse: .Motion)
+    assert app.screen() == ["Volume 0%", "    ●──────────"]
+    app.click(9, 1)
+    assert app.state().levels == [50.0]
+    assert app.screen() == ["Volume 50%", "    ━━━━━●─────"]
+    // Beside the track is not the track, and the keys still move it.
+    app.click(2, 1)
+    assert app.state().levels == [50.0]
+    app.press("right")
+    assert app.state().levels == [50.0, 51.0]
+    // A drag from the track goes on past its end.
+    app.input(mouse_report(LEFT_BUTTON, 9, 1, "M"))
+    app.input(mouse_report(DRAG_REPORT, 19, 0, "M"))
+    assert app.state().levels[app.state().levels.len() - 1] == 100.0
+    app.close()
+}
+
+priv fn own_tracks_view(mut disabled: bool, mut f: Frame) {
+    let off = disabled
+    for (row, id) in [(0i64, "first"), (1, "second")] {
+        let line = look_row(row, 1, 12)
+        let _ = Slider.root(mut f, id: id, default_value: .Some(50.0), disabled: off) { mut f, slider =>
+            slider.content_with(mut f, line) { mut f, _content =>
+                slider.track_with(mut f, Rect { columns: 6, ..line }) { mut f, track =>
+                    f.text(track.rect.x, track.rect.y, "======", track.style)
+                }
+            }
+        }
+    }
+}
+
+test "a body's track gets the style the slider would draw its knob in" {
+    let marked = Theme { primary: .{ fg: .Index(4) }, highlight: .{ bg: .Index(3) }, disabled: .{ fg: .Index(5) }, ..default_theme() }
+    let app = test_app(false, own_tracks_view, columns: 12, rows: 2, theme: marked)
+    assert app.screen() == ["======", "======"]
+    // The first slider has the focus: primary under the highlight. The second is primary alone.
+    assert app.cell(0, 0).fg == .Index(4)
+    assert app.cell(0, 0).bg == .Index(3)
+    assert app.cell(0, 1).fg == .Index(4)
+    assert app.cell(0, 1).bg == .Default
+    app.close()
+    let off = test_app(true, own_tracks_view, columns: 12, rows: 2, theme: marked)
+    assert off.cell(0, 0).fg == .Index(5)
+    assert off.cell(0, 0).bg == .Default
+    off.close()
+}
+
+test "a slider and a tab list in a rect with no rows draw nothing and take no clicks" {
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        f.text(0, 0, "above the slider")
+        f.text(0, 2, "above the tabs")
+        let moved = slider(mut f, look_row(0, 0, 20), id: "slider", default_value: .Some(0.0))
+        if moved.changed is .Some(change) { app.levels.push(change.value) }
+        let opened = tabs(mut f, look_row(2, 0, 20), id: "tabs", items: app.items)
+        app.hear(opened.changed)
+    }, columns: 20, rows: 3, mouse: .Motion)
+    assert app.screen() == ["above the slider", "", "above the tabs"]
+    app.click(10, 0)
+    app.click(8, 2)
+    assert app.state().levels.is_empty()
+    assert app.state().picked.is_empty()
+    app.close()
+}
+
+test "a disabled component's items take no clicks" {
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rows = greek_rows()
+        let checks = checkbox_group(mut f, look_row(0, 2, 20), id: "checks", items: app.items, disabled: true)
+        if checks.changed is .Some(change) { app.checked.push(change.value.clone()) }
+        let radio = radio_group(mut f, look_row(2, 2, 20), id: "radio", items: app.items, disabled: true)
+        app.hear(radio.changed)
+        let opened = tabs(mut f, look_row(4, 1, 20), id: "tabs", items: app.items, disabled: true)
+        app.hear(opened.changed)
+        let table = table(mut f, look_row(5, 3, 20), id: "table", columns: [TableColumn { label: "Name" }], rows: rows, disabled: true)
+        app.hear(table.changed)
+    }, columns: 20, rows: 8, mouse: .Motion)
+    for y in [1i64, 3, 4, 7] { app.click(9, y) }
+    assert app.state().checked.is_empty()
+    assert app.state().picked.is_empty()
+    app.close()
+}
+
+// A list of its own: each item is drawn where its body puts it, and a disabled one takes nothing.
+
+@derive(Copy)
+priv struct ChoiceList {
+    root: Root
+}
+
+/// Starts a choice list with its one part that takes the focus.
+priv fn choice_list(mut f: Frame, id: view str, rect: Rect, body: (mut Frame, ChoiceList) -> ()) {
+    let root = f.open_root("choice-list", id: id)
+    let part = f.open_part(root, rect, name: "content", focusable: true)
+    body(mut f, ChoiceList { root })
+    part.close(mut f)
+}
+
+/// Draws an item and says whether it was pressed.
+priv fn ChoiceList.item(list: ChoiceList, mut f: Frame, rect: Rect, label: view str, disabled: bool) -> bool {
+    let part = f.open_part(list.root, rect, name: "item", press: true, disabled: disabled)
+    let pressed = part.hears is .Press
+    if pressed { f.take_event() }
+    f.text_in(rect, rect.x, rect.y, label, part.style)
+    part.close(mut f)
+    pressed
+}
+
+test "a disabled item takes no clicks or press, and the component can skip it" {
+    let app = test_app(OwnBody {}, { mut app, mut f =>
+        let rect = f.rect
+        choice_list(mut f, "choices", rect) { mut f, list =>
+            if list.item(mut f, look_row(0, 1, 12), "Alpha", true) { app.picked.push("a") }
+            if list.item(mut f, look_row(1, 1, 12), "Beta", false) { app.picked.push("b") }
+        }
+    }, columns: 12, rows: 2, mouse: .Motion)
+    assert app.screen() == ["Alpha", "Beta"]
+    app.click(2, 0)
+    assert app.state().picked.is_empty()
+    app.click(2, 1)
+    assert app.state().picked == ["b"]
+    app.close()
+}
+
+const UNNAMED: i64 = 120
+/// The id that is looked up, and room to spare.
+const MOST_ALLOCS_EACH: u64 = 3
+/// Too long for a string to hold without an allocation, so each id tried is counted as one.
+const LONG_NAME: str = "a-choice-list-whose-name-is-too-long-to-be-kept-inside-the-string-itself"
+
+test "unnamed components of one kind probe their id once each per frame" {
+    let app = test_app(0i64, { mut _app, mut f =>
+        for i in 0..UNNAMED { choice_list(mut f, "", look_row(i % 2, 1, 12)) { mut _f, _list => } }
+        for _ in 0..UNNAMED { let _ = f.open_root(LONG_NAME, RootProps {}) }
+    }, columns: 12, rows: 2)
+    let made = frame_allocs(mut app)
+    assert made >= UNNAMED.to_u64() - 1
+    assert made <= UNNAMED.to_u64() * MOST_ALLOCS_EACH
+    // Every one keeps the id it had, so no frame adds more.
+    let ids = app.frame().nodes.len()
+    app.redraw()
+    app.settle()
+    assert app.frame().nodes.len() == ids
+    assert app.focused() == "choice-list/content"
+    app.close()
+}
+
+test "an explicit suffix keeps its place among unnamed components" {
+    let app = test_app(0i64, { mut _app, mut f =>
+        choice_list(mut f, "", look_row(0, 1, 12)) { mut _f, _list => }
+        choice_list(mut f, "choice-list#2", look_row(1, 1, 12)) { mut _f, _list => }
+        choice_list(mut f, "", look_row(2, 1, 12)) { mut _f, _list => }
+    }, columns: 12, rows: 3)
+    assert app.focused() == "choice-list/content"
+    app.press("tab")
+    assert app.focused() == "choice-list#2/content"
+    app.press("tab")
+    // The free suffix after it is the next one.
+    assert app.focused() == "choice-list#3/content"
+    app.close()
+}
+
+test "CommitDetails names a settled change, with no way to cancel it" {
+    let app = test_app(0i64, blank_view, columns: 4, rows: 1, mouse: .Motion)
+    app.click(1, 0)
+    // What a part settles while it hears a release: `Commit` has the change's details and no `cancel`.
+    let settled = app.frame().commit(50.0f64, "pointer-release")
+    assert settled.value == 50.0
+    assert settled.reason == "pointer-release"
+    assert settled.source is .Mouse
+    let step = app.frame().commit(51.0f64, "keyboard-step", false)
+    assert step.source is .Programmatic
+    assert step.key is .None
+    app.close()
+}

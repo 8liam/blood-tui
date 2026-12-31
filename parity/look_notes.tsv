@@ -1,0 +1,2 @@
+# Notes on the tests of the look, the parts and the test app, in the form of notes.tsv.
+test	parts	a disabled item takes no clicks or press, and the component can skip it	partial	a disabled item takes no clicks or press, and the component can skip it	The clicks are the same. Nothing looks an item up by its value afterwards: a component is a set of functions over its own props, so it knows which items it disabled, and no `isDisabled` or `press` can be asked
