@@ -1,0 +1,165 @@
+// Ported from vercel-labs/tui examples/motion.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.motion
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+priv const COLORS: [i64; 6] = [0xff5f5f, 0xffaf00, 0x5fd75f, 0x5fafff, 0xaf87ff, 0xff87d7]
+priv const WHITE: i64 = 0xffffff
+/// The player's speed, in pixels a second, and its size in pixels.
+priv const SPEED: f64 = 40.0
+priv const PLAYER: f64 = 3.0
+/// How far from the middle of a ball a wall is when it bounces.
+priv const BOUNCE: f64 = 2.0
+/// The frame time at the top of the history, in milliseconds.
+priv const SLOWEST: f64 = 50.0
+
+/// A ball: where it is, as a share of the picture, and its speed in pixels a second.
+@derive(Copy)
+priv struct Ball {
+    x: f64
+    y: f64
+    across: f64
+    down: f64
+}
+
+priv struct App {
+    blocks: btui.Canvas
+    chart: btui.Chart
+    /// Two waves, a value for each column of dots, filled each frame.
+    sine: Vec<f64> = []
+    cosine: Vec<f64> = []
+    balls: [Ball; 3]
+    /// How long the last frames took.
+    deltas: Vec<f64> = []
+    /// The player, in pixels, moved by the arrow keys or WASD while they're held.
+    player_x: f64 = 10.0
+    player_y: f64 = 10.0
+}
+
+priv fn new_app() -> App {
+    App {
+        blocks: btui.Canvas.new()
+        chart: btui.Chart.new()
+        balls: [
+            Ball { x: 0.2, y: 0.3, across: 31.0, down: 23.0 },
+            Ball { x: 0.7, y: 0.6, across: -27.0, down: 37.0 },
+            Ball { x: 0.5, y: 0.1, across: 19.0, down: -29.0 },
+        ]
+    }
+}
+
+/// Moves one way along the picture and bounces at its ends: the new share, and the new speed.
+priv fn bounce(share: f64, speed: f64, size: f64, seconds: f64) -> (f64, f64) {
+    let at = share * size + speed * seconds
+    let next = speed
+    if at < BOUNCE || at > size - BOUNCE {
+        next = -speed
+        at = std.f64.max(BOUNCE, std.f64.min(size - BOUNCE, at))
+    }
+    (if size > 0.0 { at / size } else { 0.0 }, next)
+}
+
+priv fn move_balls(mut app: App, seconds: f64) {
+    let width = app.blocks.width.to_f64()
+    let height = app.blocks.height.to_f64()
+    for ball in mut app.balls {
+        let (x, across) = bounce(ball.x, ball.across, width, seconds)
+        let (y, down) = bounce(ball.y, ball.down, height, seconds)
+        ball = Ball { x, y, across, down }
+    }
+}
+
+/// Which way held keys push: 1, -1, or 0 for neither or both.
+priv fn push_of(ahead: bool, back: bool) -> f64 {
+    if ahead == back { 0.0 } else if ahead { 1.0 } else { -1.0 }
+}
+
+priv fn move_player(mut app: App, f: btui.Frame) {
+    let step = SPEED * f.delta / MS_PER_SECOND
+    let across = push_of(f.is_held("right") || f.is_held("d"), f.is_held("left") || f.is_held("a"))
+    let down = push_of(f.is_held("down") || f.is_held("s"), f.is_held("up") || f.is_held("w"))
+    let right = app.blocks.width.to_f64() - PLAYER
+    let bottom = app.blocks.height.to_f64() - PLAYER
+    app.player_x = std.f64.max(0.0, std.f64.min(right, app.player_x + across * step))
+    app.player_y = std.f64.max(0.0, std.f64.min(bottom, app.player_y + down * step))
+}
+
+priv fn draw_game(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    app.blocks.resize(rect.columns, rect.rows)
+    move_balls(mut app, f.delta / MS_PER_SECOND)
+    let width = app.blocks.width.to_f64()
+    let height = app.blocks.height.to_f64()
+    for index in 0..app.balls.len() {
+        let ball = app.balls[index]
+        app.blocks.circle(ball.x * width, ball.y * height, 3.0, COLORS[index % COLORS.len()])
+    }
+    move_player(mut app, f)
+    app.blocks.rect(app.player_x, app.player_y, PLAYER, PLAYER, WHITE)
+    btui.draw_canvas(mut f, rect, app.blocks)
+}
+
+priv fn draw_waves(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    app.sine.clear()
+    app.cosine.clear()
+    for at in 0..rect.columns * 2 {
+        let x = at.to_f64()
+        app.sine.push((x / 9.0 + f.time / 400.0).sin())
+        app.cosine.push((x / 13.0 - f.time / 700.0).cos() * 0.6)
+    }
+    let series = [
+        btui.ChartSeries { values: app.sine, style: .Some(btui.Style { fg: .Rgb(0x5fafff) }) },
+        btui.ChartSeries { values: app.cosine, style: .Some(btui.Style { fg: .Rgb(0xff87d7) }) },
+    ]
+    app.chart.draw(mut f, rect, series: series, min: .Some(-1.0), max: .Some(1.0))
+}
+
+/// Keeps how long this frame took, dropping the oldest when the history is as wide as the screen.
+priv fn keep_delta(mut app: App, delta: f64, columns: i64) {
+    app.deltas.push(delta)
+    if app.deltas.len().to_i64() > columns { let _ = app.deltas.remove(0) ?? 0.0 }
+}
+
+priv fn draw_rate(app: App, mut f: btui.Frame, footer: btui.Rect) {
+    // The rate counts the frames of the last second: until a second has passed, it would read low.
+    let measured: f64 = if f.time > MS_PER_SECOND { std.f64.min(FPS, f.fps) } else { 0.0 }
+    let label = if measured > 0.0 { "${measured.to_i64()} fps" } else { "– fps" }
+    f.text(0, footer.y, label, f.theme.muted)
+    let x = f.width(label) + 1
+    let columns = std.num.max(0, footer.columns - x)
+    btui.draw_meter(mut f, btui.Rect { x, y: footer.y, columns, rows: 1 }, measured / FPS)
+    let history = btui.Rect { x: footer.x, y: footer.y + 1, columns: footer.columns, rows: 1 }
+    btui.draw_sparkline(mut f, history, app.deltas, max: .Some(SLOWEST))
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    let (stage, footer) = btui.rows2(f.rect, -1, 2)
+    let (left, right) = btui.columns2(stage, -1, -1, 1)
+    draw_game(mut app, mut f, left)
+    draw_waves(mut app, mut f, right)
+    keep_delta(mut app, f.delta, f.rect.columns)
+    draw_rate(app, mut f, footer)
+}
+
+/// The app's keys and clicks. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    // A click on the left moves the player there: a cell is a pixel across and two down.
+    if key.mouse is .Some(mouse) && mouse.action is .Press && mouse.x < app.blocks.width {
+        app.player_x = (mouse.x - 1).to_f64()
+        app.player_y = (mouse.y * 2 - 1).to_f64()
+        return true
+    }
+    if btui.matches_shortcut(key, "q") {
+        // Not taken: that would draw a last frame, and add it to the history.
+        f.exit(0)
+    }
+    false
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS, held_keys: true, mouse: .Motion)?
+        ()
+    }
+}
