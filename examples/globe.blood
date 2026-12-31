@@ -1,0 +1,289 @@
+// Ported from vercel-labs/tui examples/globe.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.globe
+
+// The earth in braille dots, turning: land from a coarse map, and requests arcing between cities.
+
+// Land, in bands of 10° from the north pole: a band, and the longitudes a stretch of it runs between.
+priv const LAND: [(u64, f64, f64); 44] = [
+    (1, -120.0, -70.0), (1, -55.0, -20.0), (1, 60.0, 110.0),
+    (2, -165.0, -60.0), (2, -50.0, -25.0), (2, 5.0, 180.0),
+    (3, -130.0, -60.0), (3, -10.0, 0.0), (3, 5.0, 160.0),
+    (4, -125.0, -65.0), (4, -5.0, 140.0),
+    (5, -120.0, -78.0), (5, -8.0, 140.0),
+    (6, -110.0, -98.0), (6, -15.0, 55.0), (6, 65.0, 120.0),
+    (7, -100.0, -85.0), (7, -15.0, 45.0), (7, 75.0, 85.0), (7, 95.0, 108.0), (7, 120.0, 125.0),
+    (8, -78.0, -50.0), (8, -10.0, 45.0), (8, 95.0, 120.0),
+    (9, -80.0, -35.0), (9, 12.0, 40.0), (9, 100.0, 150.0),
+    (10, -78.0, -38.0), (10, 12.0, 40.0), (10, 45.0, 50.0), (10, 125.0, 145.0),
+    (11, -70.0, -45.0), (11, 15.0, 35.0), (11, 114.0, 153.0),
+    (12, -72.0, -55.0), (12, 18.0, 28.0), (12, 116.0, 150.0), (12, 172.0, 177.0),
+    (13, -74.0, -66.0), (13, 168.0, 172.0),
+    (14, -72.0, -67.0),
+    (15, 50.0, 150.0),
+    (16, -180.0, 180.0),
+    (17, -180.0, 180.0),
+]
+priv const BANDS: u64 = 18
+priv const BAND_DEGREES: f64 = 10.0
+
+priv struct City {
+    name: str
+    latitude: f64
+    longitude: f64
+}
+
+priv const CITIES: [City; 9] = [
+    City { name: "San Francisco", latitude: 37.8, longitude: -122.4 },
+    City { name: "New York", latitude: 40.7, longitude: -74.0 },
+    City { name: "São Paulo", latitude: -23.5, longitude: -46.6 },
+    City { name: "London", latitude: 51.5, longitude: -0.1 },
+    City { name: "Cape Town", latitude: -33.9, longitude: 18.4 },
+    City { name: "Mumbai", latitude: 19.1, longitude: 72.9 },
+    City { name: "Singapore", latitude: 1.4, longitude: 103.8 },
+    City { name: "Tokyo", latitude: 35.7, longitude: 139.7 },
+    City { name: "Sydney", latitude: -33.9, longitude: 151.2 },
+]
+// Requests, as the two cities each runs between.
+priv const ROUTES: [(u64, u64); 13] = [
+    (0, 1), (1, 3), (3, 5), (5, 6), (6, 7), (7, 0), (1, 2), (2, 4), (4, 3), (6, 8), (8, 7), (0, 8), (3, 7),
+]
+
+priv const FPS: f64 = 30.0
+priv const RADIANS: f64 = std.f64.PI / 180.0
+priv const TILT: f64 = 0.38
+/// How fast it turns by itself, and with an arrow key held, in radians a millisecond.
+priv const SPEED: f64 = 0.00025
+priv const HELD_SPEED: f64 = 0.002
+priv const SPACE: std.text.Char = ' '
+priv const WHITE: i64 = 0xffffff
+priv const SEA: i64 = 0x33466b
+priv const EDGE: i64 = 0x3a4f7a
+
+@derive(Copy)
+priv struct Vec3 {
+    x: f64
+    y: f64
+    z: f64
+}
+
+/// Where a point landed: across, down, and how far it faces the viewer.
+@derive(Copy)
+priv struct Spot {
+    x: f64
+    y: f64
+    facing: f64
+}
+
+priv struct App {
+    canvas: btui.Canvas
+    /// The stretches of land in each band, as the longitudes they run between.
+    land: Vec<Vec<(f64, f64)>>
+    turn: f64 = 0.0
+    speed: f64 = SPEED
+    center_x: f64 = 0.0
+    center_y: f64 = 0.0
+    radius: f64 = 0.0
+}
+
+priv fn new_app() -> App {
+    let land: Vec<Vec<(f64, f64)>> = []
+    for _ in 0..BANDS { land.push([]) }
+    for (band, from, to) in LAND { land[band].push((from, to)) }
+    App { canvas: btui.Canvas.new(.Braille), land }
+}
+
+priv fn is_land(app: App, latitude: f64, longitude: f64) -> bool {
+    let last = (BANDS - 1).to_f64()
+    let band = ((90.0 - latitude) / BAND_DEGREES).floor().clamp(0.0, last).to_u64()
+    for (from, to) in app.land[band] {
+        if longitude >= from && longitude <= to { return true }
+    }
+    false
+}
+
+/// Turns a point of the unit sphere with the globe, tips it, and puts it on the canvas.
+priv fn project(app: App, point: Vec3, height: f64) -> Spot {
+    let (sin, cos) = app.turn.sin_cos()
+    let across = (point.x * cos + point.z * sin) * height
+    let depth = (-point.x * sin + point.z * cos) * height
+    let up = point.y * height
+    Spot {
+        x: app.center_x + across * app.radius
+        y: app.center_y - (up * TILT.cos() - depth * TILT.sin()) * app.radius
+        facing: up * TILT.sin() + depth * TILT.cos()
+    }
+}
+
+/// A place on the unit sphere.
+priv fn on_sphere(latitude: f64, longitude: f64) -> Vec3 {
+    let level = (latitude * RADIANS).cos()
+    Vec3 {
+        x: level * (longitude * RADIANS).sin()
+        y: (latitude * RADIANS).sin()
+        z: level * (longitude * RADIANS).cos()
+    }
+}
+
+priv fn place(app: App, latitude: f64, longitude: f64) -> Spot {
+    project(app, on_sphere(latitude, longitude), 1.0)
+}
+
+/// The nearest whole number, a half going up.
+priv fn round(value: f64) -> f64 { (value + 0.5).floor() }
+
+priv fn shade(red: f64, green: f64, blue: f64, light: f64) -> i64 {
+    let share = 0.45 + 0.55 * light.clamp(0.0, 1.0)
+    (round(red * share).to_i64() << 16) | (round(green * share).to_i64() << 8) | round(blue * share).to_i64()
+}
+
+/// How far behind its head a request's tail still shows, as a share of the arc.
+priv const TAIL: f64 = 0.45
+
+/// A request on its way: a stretch of the arc between two cities, lifted off the ground.
+priv fn arc(mut app: App, from: City, to: City, progress: f64) {
+    let a = on_sphere(from.latitude, from.longitude)
+    let b = on_sphere(to.latitude, to.longitude)
+    let angle = (a.x * b.x + a.y * b.y + a.z * b.z).clamp(-1.0, 1.0).acos()
+    let sine = angle.sin()
+    if sine < 0.001 { return }
+    let steps = std.num.max(8, round(angle * app.radius * 0.6).to_i64())
+    for step in 0..=steps {
+        let along = step.to_f64() / steps.to_f64()
+        // The tail fades in behind the head, and nothing is drawn ahead of it.
+        let behind = progress - along
+        if behind < 0.0 || behind > TAIL { continue }
+        let near = ((1.0 - along) * angle).sin() / sine
+        let far = (along * angle).sin() / sine
+        let point = Vec3 { x: near * a.x + far * b.x, y: near * a.y + far * b.y, z: near * a.z + far * b.z }
+        let at = project(app, point, 1.0 + 0.22 * (std.f64.PI * along).sin())
+        if at.facing > 0.0 {
+            let color = if behind < 0.05 { WHITE } else { shade(140.0, 175.0, 255.0, 1.0 - behind * 1.6) }
+            app.canvas.set(at.x, at.y, color)
+        }
+    }
+}
+
+priv fn turn_globe(mut app: App, f: btui.Frame, stage: btui.Rect) {
+    app.canvas.resize(stage.columns, stage.rows)
+    app.turn += app.speed * f.delta
+    if f.is_held("left") { app.turn -= HELD_SPEED * f.delta }
+    if f.is_held("right") { app.turn += HELD_SPEED * f.delta }
+    let width = app.canvas.width.to_f64()
+    let height = app.canvas.height.to_f64()
+    app.center_x = width / 2.0
+    app.center_y = height / 2.0
+    app.radius = std.f64.min(width, height) / 2.0 - 3.0
+}
+
+/// The sea, as a few dim dots, and its edge.
+priv fn draw_sea(mut app: App) {
+    let latitude: f64 = -80.0
+    while latitude <= 80.0 {
+        let longitude: f64 = -180.0
+        while longitude < 180.0 {
+            let at = place(app, latitude, longitude)
+            if at.facing > 0.0 && !is_land(app, latitude, longitude) { app.canvas.set(at.x, at.y, SEA) }
+            longitude += 10.0
+        }
+        latitude += 10.0
+    }
+    let angle: f64 = 0.0
+    while angle < 360.0 {
+        let x = app.center_x + (angle * RADIANS).cos() * app.radius
+        let y = app.center_y + (angle * RADIANS).sin() * app.radius
+        app.canvas.set(x, y, EDGE)
+        angle += 1.5
+    }
+}
+
+/// The land: a dot every few degrees, closer together where the map is wider.
+priv fn draw_land(mut app: App) {
+    // A globe with no size has no grain: upstream's is negative there, which gives the smallest.
+    let grain = std.f64.max(1.4, 105.0 / app.radius)
+    let latitude: f64 = -88.0
+    while latitude <= 88.0 {
+        let step = std.f64.min(30.0, grain / std.f64.max(0.05, (latitude * RADIANS).cos()))
+        let longitude: f64 = -180.0
+        while longitude < 180.0 {
+            if is_land(app, latitude, longitude) {
+                let at = place(app, latitude, longitude)
+                if at.facing > 0.0 { app.canvas.set(at.x, at.y, shade(110.0, 235.0, 185.0, at.facing)) }
+            }
+            longitude += step
+        }
+        latitude += grain
+    }
+}
+
+/// Each city that faces the viewer: a ring that pulses, and its name beside it.
+priv fn draw_cities(app: App, mut f: btui.Frame, stage: btui.Rect) {
+    for index in 0..CITIES.len() {
+        let city = CITIES[index]
+        let at = place(app, city.latitude, city.longitude)
+        if at.facing <= 0.15 { continue }
+        let column = stage.x + (at.x / 2.0).floor().to_i64()
+        let row = stage.y + (at.y / 4.0).floor().to_i64()
+        let pulse = (f.time / 400.0 + index.to_f64()).floor().to_i64() % 3
+        f.text_in(stage, column, row, if pulse == 0 { "◉" } else { "●" }, fg: .Rgb(0xffffff), bold: true)
+        if app.radius > 40.0 && at.facing > 0.45 { f.text_in(stage, column + 2, row, city.name, f.theme.muted) }
+    }
+}
+
+/// What each city is serving, for a globe with room to spare beside it.
+priv fn draw_requests(mut f: btui.Frame, stage: btui.Rect) {
+    let x = stage.columns - 36
+    f.text(x, stage.y + 1, "Requests / s", f.theme.muted)
+    for index in 0..CITIES.len() {
+        let place = index.to_f64()
+        let y = stage.y + 3 + index.to_i64() * 2
+        if y >= stage.y + stage.rows { return }
+        let share = 0.55 + 0.4 * (f.time / (1900.0 + place * 310.0) + place * 1.7).sin()
+        f.text_in(stage, x, y, CITIES[index].name)
+        let bar = btui.Rect { x: x + 15, y, columns: 12, rows: 1 }
+        btui.draw_meter(mut f, bar, share, style: .Some(btui.Style { fg: .Rgb(0x6eebb9) }))
+        let served = ""
+        std.text.push_pad_start(mut served, "${round(140.0 + share * 1100.0).to_i64()}", 5, SPACE)
+        f.text_in(stage, x + 29, y, served, f.theme.muted)
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    let (header, stage, footer) = btui.rows3(f.rect, 1, -1, 1)
+    turn_globe(mut app, f, stage)
+    draw_sea(mut app)
+    draw_land(mut app)
+    for route in 0..ROUTES.len() {
+        let (from, to) = ROUTES[route]
+        let started = f.time / 2600.0 + (route * 2).to_f64() * 0.37
+        arc(mut app, CITIES[from], CITIES[to], started % 1.0 * 1.45)
+    }
+    btui.draw_canvas(mut f, stage, app.canvas)
+    draw_cities(app, mut f, stage)
+    if stage.columns >= 120 { draw_requests(mut f, stage) }
+
+    f.text(2, header.y, "◆ edge", fg: .Rgb(0x5fd7aa), bold: true)
+    f.text(10, header.y, "requests between regions", f.theme.muted)
+    f.text(2, footer.y, "←→ turn · space pauses · q quits", f.theme.muted)
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "space") {
+        app.speed = if app.speed > 0.0 { 0.0 } else { SPEED }
+        return true
+    }
+    if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+        return true
+    }
+    false
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS, held_keys: true)?
+        ()
+    }
+}
