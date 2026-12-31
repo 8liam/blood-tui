@@ -67,10 +67,10 @@ pub struct AgentAction {
 
 /// While an agent's step runs, which components its keys may reach.
 priv struct Gate<S> {
-    allow: Option<fn(AgentAction, mut S) -> bool>
+    policy: Policy<S>
     action: str
     args: Vec<str>
-    /// What was decided for each component: it's asked once a step.
+    /// What was decided for each component, with 0 for keys that reach none: it's asked once a step.
     decided: Vec<(u32, bool)> = []
 }
 
@@ -100,6 +100,9 @@ priv struct Loop<S> {
     /// The part last told it has the focus.
     heard: u32 = 0
     gate: Option<Gate<S>> = .None
+    transaction: FocusTransaction = .{}
+    /// The frame `frame.agents` describes, or 0.
+    described: u64 = 0
 }
 
 // A view that never settles on what has the focus is drawn as it is after this many tries.
@@ -290,17 +293,28 @@ priv fn settle_focus<S>(mut l: Loop<S>, before: u32) -> bool {
     !moved
 }
 
-/// Tells the view the focus moved, once, when the view asks about it.
+/// Tells the view the focus moved, once, when the view asks about it. While an agent's step runs,
+/// it's told at the end.
 priv fn tell_focus<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ()) {
+    if l.transaction.open {
+        record_focus(mut l)
+        return
+    }
     let next = if focusable_by_id(l.frame, l.frame.focused) is .Some(item) { item.id } else { 0 }
     let last = l.heard
     if next == last { return }
     l.heard = next
-    l.frame.told_reason = if next == 0 { .Removed } else { l.frame.focus_reason }
+    let reason: FocusReason = if next == 0 { .Removed } else { l.frame.focus_reason }
     l.frame.focus_reason = .Auto
-    if !l.frame.focus_listened { return }
-    l.frame.gained = next
-    l.frame.lost = last
+    tell_move(mut l, view, next, last, reason)
+}
+
+/// Runs the view so that it hears which part gained the focus and which lost it, 0 for neither.
+priv fn tell_move<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), gained: u32, lost: u32, reason: FocusReason) {
+    if !l.frame.focus_listened || (gained == 0 && lost == 0) { return }
+    l.frame.told_reason = reason
+    l.frame.gained = gained
+    l.frame.lost = lost
     l.frame.focus_heard = false
     let cursor = l.frame.cursor
     run_view(mut l, view, .Focus)
@@ -320,11 +334,11 @@ priv fn put_back(mut f: Frame) {
     }
 }
 
-/// Runs the view so that one part hears something. True when the part took it. A change the app
-/// cancels puts the component back and delivers the event again with that change refused, so what
-/// else the event does still happens; the app hears no change twice.
-priv fn deliver<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), hear: Hear, target: u32, root: u32) -> bool {
-    if target == 0 && !(hear is .App) { return false }
+/// Runs the view so that one component hears something: a part of it an event, or the component an
+/// agent's call. A change the app cancels puts the component back and delivers the same again with
+/// that change refused, so what else it does still happens; the app hears no change twice.
+priv fn run_for<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), run: Run, target: u32, root: u32) {
+    let hear = l.frame.hear
     let cursor = l.frame.cursor
     let focused = l.frame.focused
     let reason = l.frame.focus_reason
@@ -340,7 +354,8 @@ priv fn deliver<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (),
         l.frame.target = target
         l.frame.target_root = root
         l.frame.took = false
-        run_view(mut l, view, .Hear)
+        l.frame.answer = .None
+        run_view(mut l, view, run)
         l.frame.hear = .Nothing
         if l.frame.canceled.is_empty() || tries >= MOST_DELIVERIES { break }
         put_back(mut l.frame)
@@ -358,6 +373,13 @@ priv fn deliver<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (),
     l.frame.heard.clear()
     l.frame.target_root = 0
     l.frame.cursor = cursor
+}
+
+/// Runs the view so that one part hears something. True when the part took it.
+priv fn deliver<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), hear: Hear, target: u32, root: u32) -> bool {
+    if target == 0 && !(hear is .App) { return false }
+    l.frame.hear = hear
+    run_for(mut l, view, .Hear, target, root)
     let took = l.frame.took
     l.frame.took = false
     if took { l.frame.dirty = true }
@@ -387,12 +409,18 @@ priv fn end_capture<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) ->
 
 /// Whether an agent's step may reach a component. The user's own keys always do.
 priv fn allowed<S: std.Storable>(mut l: Loop<S>, root: u32) -> bool {
-    if root == 0 { return true }
+    root == 0 || may_take(mut l, root)
+}
+
+/// What an agent's policy says of a component, asked once a step, or of keys that reach none. A
+/// component agents don't see is named with an empty `component`: the policy must allow it by its
+/// id.
+priv fn may_take<S: std.Storable>(mut l: Loop<S>, root: u32) -> bool {
     let .Some(gate) = l.gate else { return true }
+    if gate.policy is .Everything { return true }
     for known in gate.decided {
         if known.0 == root { return known.1 }
     }
-    let .Some(allow) = gate.allow else { return true }
     let action = AgentAction {
         component_id: l.frame.nodes[root.to_u64()].id.clone()
         component: ""
@@ -400,15 +428,21 @@ priv fn allowed<S: std.Storable>(mut l: Loop<S>, root: u32) -> bool {
         action: gate.action.clone()
         args: gate.args.clone()
     }
-    for entry in l.frame.agents {
-        if entry.component_id == action.component_id {
-            action.component = entry.component.clone()
-            action.label = entry.label.clone()
-        }
+    if named(l.frame.agents, action.component_id) is .One(at) && l.frame.agents[at].component_id == action.component_id {
+        action.component = l.frame.agents[at].component.clone()
+        action.label = l.frame.agents[at].label.clone()
     }
-    let answer = allow(action, mut l.state)
+    let answer = ask_policy(gate.policy, action, mut l.state)
     remember(mut l.gate, root, answer)
     answer
+}
+
+priv fn ask_policy<S: std.Storable>(policy: Policy<S>, action: AgentAction, mut state: S) -> bool {
+    match policy {
+        .Everything => true
+        .Plain(allow) => allow(action)
+        .WithState(allow) => allow(action, mut state)
+    }
 }
 
 priv fn remember<S: std.Storable>(mut gate: Option<Gate<S>>, root: u32, answer: bool) {

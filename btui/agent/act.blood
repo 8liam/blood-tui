@@ -1,0 +1,180 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/agent.ts (Apache-2.0). Rewritten in Blood.
+// What an agent does to an app, through the same loop as the user's keys.
+namespace btui
+
+priv const REFUSED: str = "refused"
+/// What every component takes besides its own actions, as an error lists it.
+priv const BUILT_IN: str = "focus, press, type"
+
+/// Draws what changed, and lists the components for a policy that is asked about them.
+priv fn settle_step<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ()) {
+    if l.frame.dirty { draw(mut l, view) }
+    let .Some(gate) = l.gate else { return }
+    if !(gate.policy is .Everything) { list_agents(mut l, view) }
+}
+
+/// Lists the components of the last frame, once for each frame.
+priv fn list_agents<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ()) {
+    if l.frame.dirty { draw(mut l, view) }
+    if l.described == l.frame.generation { return }
+    l.described = l.frame.generation
+    let cursor = l.frame.cursor
+    l.frame.agents.clear()
+    run_view(mut l, view, .Describe)
+    // What a view asks for in this run is left out, and what it asks for after it isn't.
+    l.frame.run = .Draw
+    l.frame.cursor = cursor
+}
+
+/// The app as an agent sees it now.
+priv fn agent_snapshot<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ()) -> AgentSnapshot {
+    list_agents(mut l, view)
+    let focused = l.frame.nodes[root_of(l.frame, l.frame.focused).to_u64()].id.clone()
+    let components: Vec<AgentComponent> = []
+    for entry in l.frame.agents { components.push(component_of(entry, focused)) }
+    AgentSnapshot { components, screen: screen_for_agent(l.frame) }
+}
+
+/// Runs an agent's steps in order, up to the first that fails.
+priv fn agent_act<S: std.Storable>(
+    mut l: Loop<S>,
+    view: (mut S, mut Frame) -> (),
+    steps: [AgentStep],
+    policy: Policy<S>,
+) -> AgentResult {
+    let changes: Vec<AgentChange> = []
+    let error = ""
+    for step in steps {
+        l.frame.agent_changes.clear()
+        l.frame.agent_secrets.clear()
+        l.frame.as_agent = true
+        let failed = run_step(mut l, view, step, policy)
+        l.frame.as_agent = false
+        take_changes(mut l, view, mut changes)
+        if !failed.is_empty() {
+            let at: view str = if step.component_id.is_empty() { "keys" } else { step.component_id }
+            error = "$at ${step.action}: $failed"
+            break
+        }
+    }
+    AgentResult { ok: error.is_empty(), error, changes, snapshot: agent_snapshot(mut l, view) }
+}
+
+/// Adds what a step changed, with the value left out when its component is secret now or was when
+/// it changed.
+priv fn take_changes<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), mut changes: Vec<AgentChange>) {
+    let made = std.mem.replace(mut l.frame.agent_changes, [])
+    let secrets = std.mem.replace(mut l.frame.agent_secrets, [])
+    if made.is_empty() { return }
+    list_agents(mut l, view)
+    for i in 0..made.len() {
+        let secret = secrets[i]
+        for entry in l.frame.agents {
+            if entry.component_id == made[i].component_id && entry.secret { secret = true }
+        }
+        changes.push(AgentChange {
+            component_id: made[i].component_id.clone()
+            name: made[i].name.clone()
+            value: if secret { .Text(REDACTED) } else { made[i].value.clone() }
+        })
+    }
+}
+
+/// Runs one step, and says why it didn't: "" when it did.
+priv fn run_step<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), step: AgentStep, policy: Policy<S>) -> str {
+    list_agents(mut l, view)
+    let action = AgentAction { component_id: "", component: "", label: "", action: step.action.clone(), args: step.args.clone() }
+    let entry: Option<u64> = .None
+    if !step.component_id.is_empty() {
+        match named(l.frame.agents, step.component_id) {
+            .Nothing => { return "no component \"${step.component_id}\"" }
+            .Ambiguous => { return "ambiguous \"${step.component_id}\"" }
+            .One(at) => { entry = .Some(at) }
+        }
+    }
+    if entry is .Some(at) {
+        action.component_id = l.frame.agents[at].component_id.clone()
+        action.component = l.frame.agents[at].component.clone()
+        action.label = l.frame.agents[at].label.clone()
+    }
+    if !ask_policy(policy, action, mut l.state) { return REFUSED }
+    let root = l.frame.ids.get_cloned(action.component_id) ?? 0
+    let gate = Gate { policy, action: step.action.clone(), args: step.args.clone() }
+    // The step's own component is allowed already.
+    if root != 0 { gate.decided.push((root, true)) }
+    l.gate = .Some(move gate)
+    begin_transaction(mut l)
+    let error = run_held(mut l, view, step, root, entry)
+    let kept = end_transaction(mut l, view)
+    l.gate = .None
+    if kept { error } else { REFUSED }
+}
+
+/// Runs a step whose focus moves the view hears of only once the policy allowed them.
+priv fn run_held<S: std.Storable>(
+    mut l: Loop<S>,
+    view: (mut S, mut Frame) -> (),
+    step: AgentStep,
+    root: u32,
+    entry: Option<u64>,
+) -> str {
+    let types = step.action == "press" || step.action == "type"
+    let .Some(at) = entry else {
+        return if types { deliver_keys(mut l, view, step) } else { "\"${step.action}\" needs a ref" }
+    }
+    if types || step.action == "focus" {
+        // A component's own part: another component's id that is also a part's never shadows it.
+        let target = first_of(l.frame, root)
+        if !focus_on(mut l.frame, target, .Programmatic) { return "${l.frame.agents[at].component_id} takes no keys" }
+        settle_step(mut l, view)
+        return if types { deliver_keys(mut l, view, step) } else { "" }
+    }
+    let known = l.frame.agents[at]
+    if !known.description.actions.contains(step.action) {
+        let actions = ""
+        for name in known.description.actions { actions.push("$name, ") }
+        return "${known.component} has no action \"${step.action}\"; it has $actions$BUILT_IN"
+    }
+    call_action(mut l, view, step, root)
+}
+
+/// Asks a component to run one of its own actions.
+priv fn call_action<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), step: AgentStep, root: u32) -> str {
+    l.frame.call = .Some(AgentCall { action: step.action.clone(), args: step.args.clone() })
+    run_for(mut l, view, .Act, 0, root)
+    l.frame.call = .None
+    let answer = std.mem.replace(mut l.frame.answer, .None)
+    // The app can change its state in what the action returned.
+    l.frame.dirty = true
+    settle_step(mut l, view)
+    answer ?? "it didn't answer"
+}
+
+/// Delivers a step's keys one at a time, asking the policy about the component that takes each.
+priv fn deliver_keys<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), step: AgentStep) -> str {
+    if step.action == "type" {
+        for arg in step.args {
+            for char in arg.chars() {
+                let typed = ""
+                typed.push_char(char)
+                if !deliver_key(mut l, view, typed_key(typed)) { return REFUSED }
+            }
+        }
+        return ""
+    }
+    for shortcut in step.args {
+        let key = key_of(shortcut)
+        if key.name is .Focus | .Blur { return "not a key an agent can press: \"$shortcut\"" }
+        if !deliver_key(mut l, view, key) { return REFUSED }
+    }
+    ""
+}
+
+/// False when the policy keeps the key from the component that would take it.
+priv fn deliver_key<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), key: Key) -> bool {
+    let root = root_of(l.frame, l.frame.focused)
+    if !may_take(mut l, root) { return false }
+    let _ = feed_key(mut l, view, key)
+    settle_step(mut l, view)
+    true
+}

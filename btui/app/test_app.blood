@@ -397,6 +397,39 @@ pub fn TestApp.resize<S: std.Storable>(mut app: TestApp<S>, columns: i64, rows: 
     app.settle()
 }
 
+/// The app as an agent sees it: its components with their state, items and actions, and the screen
+/// as text. Components drawn with `agent: .Hidden` aren't listed, and the values of ones with
+/// `agent: .Secret` read `"[redacted]"`.
+pub fn TestApp.snapshot<S: std.Storable>(mut app: TestApp<S>) -> AgentSnapshot {
+    app.settle()
+    let view = app.view
+    agent_snapshot(mut app.loop_) { mut state, mut f => view(mut state, mut f) }
+}
+
+/// Runs an agent's steps in order, through each component's own actions or its keys, up to the first
+/// that fails. Every change has the source `agent`. `allow` can refuse a step before it runs, and
+/// keeps its keys and the focus from every other component it refuses.
+///
+/// ```
+/// let result = app.act([AgentStep { component_id: "search", action: "type", args: ["read"] }])
+/// assert result.ok
+/// ```
+pub fn TestApp.act<S: std.Storable>(
+    mut app: TestApp<S>,
+    steps: [AgentStep],
+    allow: Option<fn(AgentAction, mut S) -> bool> = .None,
+) -> AgentResult {
+    app.settle()
+    let view = app.view
+    let policy: Policy<S> = match allow {
+        .Some(asked) => .WithState(asked)
+        .None => .Everything
+    }
+    let result = agent_act(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, steps, policy)
+    app.settle()
+    result
+}
+
 /// Gives back what the app's components keep. A program with one test app doesn't need it.
 pub fn TestApp.close<S>(mut app: TestApp<S>) {
     close_frame(mut app.loop_.frame)

@@ -1,0 +1,203 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/serve.ts (Apache-2.0). Rewritten in Blood.
+// Agents' answers as JSON, in the form `JSON.stringify` gives upstream's: the same keys, in the same
+// order, with `ref` for a component's id and `key` for a change's name.
+namespace btui
+
+/// Writes a number as JavaScript does. What isn't a number is `null`.
+priv fn push_number(mut out: std.bytes.Bytes, value: f64) {
+    out.push_str(if value.is_finite() { number_text(value) } else { "null" })
+}
+
+priv fn push_flag(mut out: std.bytes.Bytes, value: bool) {
+    out.push_str(if value { "true" } else { "false" })
+}
+
+priv fn push_texts(mut out: std.bytes.Bytes, items: [str]) {
+    out.push_str("[")
+    for i in 0..items.len() {
+        if i > 0 { out.push_str(",") }
+        std.json.push_str(mut out, items[i])
+    }
+    out.push_str("]")
+}
+
+priv fn push_agent_value(mut out: std.bytes.Bytes, value: AgentValue) {
+    match value {
+        .Text(text) => { std.json.push_str(mut out, text) }
+        .Number(number) => { push_number(mut out, number) }
+        .Flag(flag) => { push_flag(mut out, flag) }
+        .List(items) => { push_texts(mut out, items) }
+    }
+}
+
+/// Writes `"name":` and a string.
+priv fn push_text_field(mut out: std.bytes.Bytes, name: view str, value: view str) {
+    out.push_str("\"$name\":")
+    std.json.push_str(mut out, value)
+}
+
+priv fn push_component(mut out: std.bytes.Bytes, component: AgentComponent) {
+    out.push_str("{")
+    push_text_field(mut out, "ref", component.component_id)
+    out.push_str(",")
+    push_text_field(mut out, "component", component.component)
+    out.push_str(",")
+    push_text_field(mut out, "label", component.label)
+    out.push_str(",\"state\":{")
+    for i in 0..component.state.len() {
+        if i > 0 { out.push_str(",") }
+        std.json.push_str(mut out, component.state[i].name)
+        out.push_str(":")
+        push_agent_value(mut out, component.state[i].value)
+    }
+    out.push_str("},\"items\":[")
+    for i in 0..component.items.len() {
+        out.push_str(if i > 0 { ",{" } else { "{" })
+        push_text_field(mut out, "value", component.items[i].value)
+        out.push_str(",")
+        push_text_field(mut out, "label", component.items[i].label)
+        out.push_str("}")
+    }
+    out.push_str("],\"actions\":")
+    push_texts(mut out, component.actions)
+    out.push_str(",\"focused\":")
+    push_flag(mut out, component.focused)
+    out.push_str("}")
+}
+
+priv fn push_snapshot(mut out: std.bytes.Bytes, snapshot: AgentSnapshot) {
+    out.push_str("{\"components\":[")
+    for i in 0..snapshot.components.len() {
+        if i > 0 { out.push_str(",") }
+        push_component(mut out, snapshot.components[i])
+    }
+    out.push_str("],\"screen\":")
+    push_texts(mut out, snapshot.screen)
+    out.push_str("}")
+}
+
+/// The snapshot as JSON, as the `snapshot` tool answers.
+pub fn AgentSnapshot.to_json(snapshot: AgentSnapshot) -> str {
+    let out = std.bytes.Bytes.new()
+    push_snapshot(mut out, snapshot)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// The result as JSON, as the `act` tool answers.
+pub fn AgentResult.to_json(result: AgentResult) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"ok\":")
+    push_flag(mut out, result.ok)
+    out.push_str(",")
+    push_text_field(mut out, "error", result.error)
+    out.push_str(",\"changes\":[")
+    for i in 0..result.changes.len() {
+        let change = result.changes[i]
+        out.push_str(if i > 0 { ",{" } else { "{" })
+        push_text_field(mut out, "ref", change.component_id)
+        out.push_str(",")
+        push_text_field(mut out, "key", change.name)
+        out.push_str(",\"value\":")
+        push_agent_value(mut out, change.value)
+        out.push_str("}")
+    }
+    out.push_str("],\"snapshot\":")
+    push_snapshot(mut out, result.snapshot)
+    out.push_str("}")
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+// Requests
+
+/// How deep a request may nest. `JSON.parse` has no such limit; what's deeper is not a request.
+priv const MOST_NESTED: u64 = 128
+
+priv fn parse_request(line: view str) -> Option<std.json.Doc> from { line } {
+    (try std.json.Doc.parse_with(line, std.json.ParseOptions { max_depth: MOST_NESTED })).ok()
+}
+
+/// A key's value in an object. The last one counts when a key comes twice, as `JSON.parse` has it.
+priv fn field_of(node: std.json.DocNode, key: view str) -> Option<std.json.DocNode> from { node } {
+    let found: Option<std.json.DocNode> = .None
+    if !node.is_object() { return found }
+    let fields = node.fields()
+    while fields.next(node) is .Some(field) {
+        if field.key_eq(key) { found = .Some(field.value) }
+    }
+    found
+}
+
+/// A string under a key, or "" when it's anything else.
+priv fn text_field(node: std.json.DocNode, key: view str) -> str {
+    let .Some(value) = field_of(node, key) else { return "" }
+    value.as_str() ?? ""
+}
+
+/// Writes a parsed value as `JSON.stringify` does.
+priv fn push_node(mut out: std.bytes.Bytes, node: std.json.DocNode) {
+    match node.kind() {
+        .Null => { out.push_str("null") }
+        .Bool => { push_flag(mut out, node.as_bool() ?? false) }
+        .Number => { push_number(mut out, node.as_f64() ?? std.f64.INFINITY) }
+        .Str => { std.json.push_str(mut out, node.as_str() ?? "") }
+        .Array => {
+            out.push_str("[")
+            let items = node.elems()
+            let first = true
+            while items.next(node) is .Some(item) {
+                if !first { out.push_str(",") }
+                first = false
+                push_node(mut out, item)
+            }
+            out.push_str("]")
+        }
+        .Object => { push_object(mut out, node) }
+    }
+}
+
+/// Writes an object with each key once: where it first was, with its last value.
+priv fn push_object(mut out: std.bytes.Bytes, node: std.json.DocNode) {
+    let order: Vec<str> = []
+    let values: Map<str, str> = []
+    let fields = node.fields()
+    while fields.next(node) is .Some(field) {
+        let key = field.key_str()
+        if values.get_view(key) is .None { order.push(key.clone()) }
+        values.insert(key, node_json(field.value))
+    }
+    out.push_str("{")
+    for i in 0..order.len() {
+        if i > 0 { out.push_str(",") }
+        std.json.push_str(mut out, order[i])
+        out.push_str(":")
+        out.push_str(values.get_view(order[i]) ?? "null")
+    }
+    out.push_str("}")
+}
+
+priv fn node_json(node: std.json.DocNode) -> str {
+    let out = std.bytes.Bytes.new()
+    push_node(mut out, node)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// A step as a request holds it, read with checks and never as what it claims to be: whatever isn't
+/// a string where one belongs is "", and an argument of another type is its JSON.
+priv fn agent_step_of(node: std.json.DocNode) -> AgentStep {
+    let step = AgentStep { component_id: text_field(node, "ref"), action: text_field(node, "action") }
+    let .Some(args) = field_of(node, "args") else { return step }
+    if !args.is_array() { return step }
+    let items = args.elems()
+    while items.next(args) is .Some(arg) { step.args.push(arg.as_str() ?? node_json(arg)) }
+    step
+}
+
+priv fn steps_of(request: std.json.DocNode) -> Vec<AgentStep> {
+    let steps: Vec<AgentStep> = []
+    let .Some(input) = field_of(request, "input") else { return steps }
+    let .Some(list) = field_of(input, "steps") else { return steps }
+    if !list.is_array() { return steps }
+    let items = list.elems()
+    while items.next(list) is .Some(step) { steps.push(agent_step_of(step)) }
+    steps
+}

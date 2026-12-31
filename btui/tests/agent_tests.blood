@@ -1,0 +1,479 @@
+// Ported from vercel-labs/tui packages/tui/test/agent.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// An input an agent types into, and what its owner does on hearing from it.
+priv struct StepField {
+    id: str
+    label: str = ""
+    agent: Privacy = .Open
+    value: str = ""
+    /// Where the focus goes once the input got it, and once its value isn't empty.
+    on_focus: str = ""
+    on_change: str = ""
+    /// Writes "focused" as its value when it gets the focus.
+    marks: bool = false
+    gained: i64 = 0
+    lost: i64 = 0
+    /// Drawn inside the dialog.
+    inside: bool = false
+}
+
+priv struct ActedApp {
+    fields: Vec<StepField>
+    /// The component the policy refuses, and every one it was asked about.
+    denied: str = ""
+    asked: Vec<str> = []
+    /// The part from which the focus moves to the denied component while drawing.
+    redirect: str = ""
+    dialog: Option<bool> = .None
+    events: Vec<str> = []
+}
+
+priv fn step_field(mut f: Frame, mut field: StepField, mut events: Vec<str>, rect: Rect) {
+    let made = input(mut f, rect, id: field.id, label: field.label, agent: field.agent, value: .Some(field.value))
+    if made.changed is .Some(change) {
+        field.value = change.value.clone()
+        if !field.value.is_empty() && !field.on_change.is_empty() { let _ = f.focus(field.on_change) }
+    }
+    if f.focus_lost(field.id) is .Some(told) {
+        field.lost += 1
+        events.push("blur ${told.reason}")
+    }
+    if f.focus_gained(field.id) is .Some(told) {
+        field.gained += 1
+        events.push("focus ${told.reason}")
+        if field.marks { field.value = "focused" }
+        if !field.on_focus.is_empty() { let _ = f.focus(field.on_focus) }
+    }
+}
+
+priv fn acted_view(mut app: ActedApp, mut f: Frame) {
+    let row = Rect { rows: 1, ..f.rect }
+    for i in 0..app.fields.len() {
+        if !app.fields[i].inside { step_field(mut f, mut app.fields[i], mut app.events, Rect { y: i.to_i64(), ..row }) }
+    }
+    if !app.redirect.is_empty() && f.focused_id() == app.redirect { let _ = f.focus(app.denied) }
+    if app.dialog is .Some(open) {
+        let front = Rect { y: 1, rows: f.rect.rows - 1, ..f.rect }
+        let heard = Dialog.root(mut f, DialogProps { id: "dialog", open: .Some(open) }) { mut f, dialog =>
+            dialog.content(mut f, front) { mut f, part =>
+                for i in 0..app.fields.len() {
+                    if app.fields[i].inside { step_field(mut f, mut app.fields[i], mut app.events, part.rect) }
+                }
+            }
+        }
+        if heard.open_changed is .Some(change) { app.dialog = .Some(change.value) }
+    }
+}
+
+priv fn allow_all_but_denied(action: AgentAction, mut app: ActedApp) -> bool {
+    app.asked.push(action.component_id.clone())
+    action.component_id != app.denied
+}
+
+priv fn acted_app(fields: Vec<StepField>, denied: str = "", rows: i64 = 4) -> TestApp<ActedApp> {
+    test_app(ActedApp { fields: fields.clone(), denied: denied.clone() }, acted_view, columns: 24, rows: rows)
+}
+
+priv fn one_step(id: view str, action: view str, args: Vec<str> = []) -> Vec<AgentStep> {
+    [AgentStep { component_id: id.to_owned(), action: action.to_owned(), args: args.clone() }]
+}
+
+priv fn guarded(mut app: TestApp<ActedApp>, steps: Vec<AgentStep>) -> AgentResult {
+    app.act(steps, .Some(allow_all_but_denied))
+}
+
+priv fn values_of(app: TestApp<ActedApp>) -> Vec<str> {
+    let out: Vec<str> = []
+    for field in app.state().fields { out.push(field.value.clone()) }
+    out
+}
+
+priv struct Private {
+    id: str
+    agent: Privacy
+    text: str
+    rect: Rect
+}
+
+priv fn private_view(mut items: Vec<Private>, mut f: Frame) {
+    f.text(8, 0, "漢x")
+    f.text(8, 1, "漢x")
+    for item in items {
+        let _ = input(mut f, item.rect, id: item.id, agent: item.agent, default_value: item.text)
+    }
+}
+
+priv fn private_app(items: Vec<Private>, columns: i64, rows: i64) -> TestApp<Vec<Private>> {
+    test_app(items.clone(), private_view, columns: columns, rows: rows)
+}
+
+test "a snapshot masks secret text and blanks hidden text, while the screen keeps it" {
+    let app = private_app([
+        Private { id: "public", agent: .Open, text: "public", rect: Rect { columns: 8, rows: 1 } },
+        Private { id: "secret", agent: .Secret, text: "s3cret", rect: Rect { y: 1, columns: 8, rows: 1 } },
+        Private { id: "hidden", agent: .Hidden, text: "gone", rect: Rect { y: 2, columns: 6, rows: 1 } },
+    ], 20, 4)
+    let seen = app.snapshot()
+    assert seen.screen == ["public  漢x", "########漢x", "", ""]
+    let json = seen.to_json()
+    assert !json.contains("s3cret")
+    assert !json.contains("gone")
+    assert app.screen() == ["public  漢x", "s3cret  漢x", "gone", ""]
+    app.close()
+}
+
+test "a private part that starts off the screen or runs past it hides only what's on it" {
+    let app = private_app([
+        Private { id: "above", agent: .Secret, text: "s3cret", rect: Rect { x: -1, y: -1, columns: 4, rows: 2 } },
+        Private { id: "wide", agent: .Hidden, text: "gone", rect: Rect { x: 3, y: 2, columns: 100, rows: 100 } },
+    ], 12, 4)
+    assert app.snapshot().screen == ["###     漢x", "        漢x", "", ""]
+    app.close()
+}
+
+test "a private cell beside a wide character masks or blanks the whole character" {
+    let app = private_app([
+        Private { id: "hidden", agent: .Hidden, text: "", rect: Rect { x: 9, y: 0, columns: 1, rows: 1 } },
+        Private { id: "secret", agent: .Secret, text: "", rect: Rect { x: 9, y: 1, columns: 1, rows: 1 } },
+    ], 12, 2)
+    // The second cell of the character is the private one.
+    assert app.snapshot().screen == ["          x", "        ##x"]
+    app.close()
+}
+
+test "the tools are snapshot and act" {
+    let tools = agent_tools()
+    assert tools.len() == 2
+    assert tools[0].name == "snapshot"
+    assert tools[1].name == "act"
+}
+
+test "a component ref that matches another component's part id never delegates to it" {
+    let app = acted_app([
+        // The denied component's part id is "safe/field".
+        StepField { id: "safe", label: "Denied" },
+        // Its id is the denied component's part id.
+        StepField { id: "safe/field", label: "Allowed" },
+    ], "safe")
+    let result = guarded(mut app, one_step("safe/field", "type", ["ok"]))
+    assert result.error == ""
+    assert values_of(app) == ["", "ok"]
+    assert app.focused() == "safe/field/field"
+    app.close()
+}
+
+test "an agent rejects a name that matches two components" {
+    let app = acted_app([StepField { id: "one", label: "Field" }, StepField { id: "two", label: "Field" }])
+    let result = app.act(one_step("Field", "type", ["x"]))
+    assert !result.ok
+    assert result.error == "Field type: ambiguous \"Field\""
+    assert values_of(app) == ["", ""]
+    app.close()
+}
+
+test "type checks the receiving component before each character" {
+    let app = acted_app([StepField { id: "allowed", label: "Allowed", on_change: "denied" }, StepField { id: "denied" }], "denied")
+    let result = guarded(mut app, one_step("allowed", "type", ["ab"]))
+    assert !result.ok
+    assert result.error == "allowed type: refused"
+    assert values_of(app) == ["a", ""]
+    app.close()
+}
+
+test "press checks the receiving component before each shortcut" {
+    let app = acted_app([StepField { id: "allowed" }, StepField { id: "denied" }], "denied")
+    let result = guarded(mut app, one_step("allowed", "press", ["tab", "x"]))
+    assert !result.ok
+    assert result.error == "allowed press: refused"
+    assert values_of(app) == ["", ""]
+    assert app.focused() == "allowed/field"
+    app.close()
+}
+
+test "a hidden component that takes the keys is denied unless the policy allows it" {
+    let app = acted_app([
+        StepField { id: "start" },
+        StepField { id: "allowed", on_focus: "denied" },
+        StepField { id: "denied", agent: .Hidden },
+    ], "denied")
+    let result = guarded(mut app, one_step("allowed", "type", ["x"]))
+    assert !result.ok
+    assert result.error == "allowed type: refused"
+    assert values_of(app) == ["", "x", ""]
+    assert app.state().asked == ["allowed", "start", "denied"]
+    app.close()
+}
+
+/// A focus step whose component sends the focus on to a denied one that writes when it gets it.
+priv fn redirected(on_focus: bool, agent: Privacy) {
+    let app = acted_app([
+        StepField { id: "start" },
+        StepField { id: "allowed", on_focus: if on_focus { "denied" } else { "" } },
+        StepField { id: "denied", agent, marks: true },
+    ], "denied")
+    if !on_focus { app.update { mut state => state.redirect = "allowed/field" } }
+    assert app.focused() == "start/field"
+    let result = guarded(mut app, one_step("allowed", "focus"))
+    assert !result.ok
+    assert result.error == "allowed focus: refused"
+    assert app.state().fields[2].gained == 0
+    assert app.state().fields[2].value == ""
+    assert app.focused() == "start/field"
+    app.close()
+}
+
+test "a focus step refuses when its onFocus redirects to a denied component" { redirected(true, .Hidden) }
+
+test "a focus step refuses an app.focus redirect to a visible component" { redirected(true, .Open) }
+
+test "a focus step refuses an app.focus redirect to a hidden component" { redirected(true, .Hidden) }
+
+test "a focus step refuses a draw-time frame.focus redirect (visible)" { redirected(false, .Open) }
+
+test "a focus step refuses a draw-time frame.focus redirect (hidden)" { redirected(false, .Hidden) }
+
+test "a focus step refuses a draw-time app.focus redirect (visible)" { redirected(false, .Open) }
+
+test "a focus step refuses a draw-time app.focus redirect (hidden)" { redirected(false, .Hidden) }
+
+test "a step with no ref checks the receiver before each key" {
+    let app = acted_app([StepField { id: "allowed", on_change: "denied" }, StepField { id: "denied" }], "denied")
+    let result = guarded(mut app, one_step("", "type", ["ab"]))
+    assert !result.ok
+    assert result.error == "keys type: refused"
+    assert values_of(app) == ["a", ""]
+    assert app.state().asked == ["", "allowed", "denied"]
+    app.close()
+}
+
+test "a focus step follows a two-hop redirect and refuses the denied end" {
+    let app = acted_app([
+        StepField { id: "start" },
+        StepField { id: "allowed", on_focus: "middle" },
+        StepField { id: "middle", on_focus: "denied" },
+        StepField { id: "denied" },
+    ], "denied")
+    let result = guarded(mut app, one_step("allowed", "focus"))
+    assert !result.ok
+    assert result.error == "allowed focus: refused"
+    assert app.state().fields[2].gained == 1
+    assert app.state().fields[3].gained == 0
+    assert app.focused() == "start/field"
+    app.close()
+}
+
+test "a focus step follows exactly eight redirect callbacks" {
+    let fields: Vec<StepField> = [StepField { id: "start" }]
+    for i in 0..10 {
+        fields.push(StepField { id: "a$i", on_focus: if i < 9 { "a${i + 1}" } else { "denied" } })
+    }
+    fields.push(StepField { id: "denied" })
+    let app = acted_app(fields, "denied", 12)
+    let result = guarded(mut app, one_step("a0", "focus"))
+    assert !result.ok
+    assert result.error == "a0 focus: refused"
+    let counts: Vec<i64> = []
+    for field in app.state().fields { counts.push(field.gained) }
+    // Eight redirects run: a0 through a7. a8 and the denied end are never told. The start was told
+    // when the app began.
+    assert counts == [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]
+    assert app.focused() == "start/field"
+    app.close()
+}
+
+/// A type step into an input that moves the focus on as it's typed into.
+priv fn advanced(by_ref: bool, agent: Privacy) {
+    let app = acted_app([StepField { id: "allowed", on_change: "denied" }, StepField { id: "denied", agent, marks: true }], "denied")
+    let result = guarded(mut app, one_step(if by_ref { "allowed" } else { "" }, "type", ["ab"]))
+    assert !result.ok
+    assert result.error == (if by_ref { "allowed type: refused" } else { "keys type: refused" })
+    assert values_of(app) == ["a", ""]
+    assert app.state().fields[1].gained == 0
+    assert app.focused() == "allowed/field"
+    app.close()
+}
+
+test "a ref'd type step refuses auto-advance via frame.focus (visible)" { advanced(true, .Open) }
+
+test "a ref'd type step refuses auto-advance via frame.focus (hidden)" { advanced(true, .Hidden) }
+
+test "a ref'd type step refuses auto-advance via app.focus (visible)" { advanced(true, .Open) }
+
+test "a ref'd type step refuses auto-advance via app.focus (hidden)" { advanced(true, .Hidden) }
+
+test "a no-ref type step refuses auto-advance via frame.focus (visible)" { advanced(false, .Open) }
+
+test "a no-ref type step refuses auto-advance via frame.focus (hidden)" { advanced(false, .Hidden) }
+
+test "a no-ref type step refuses auto-advance via app.focus (visible)" { advanced(false, .Open) }
+
+test "a no-ref type step refuses auto-advance via app.focus (hidden)" { advanced(false, .Hidden) }
+
+test "restoring a pre-focused part does not fire its onFocus again" {
+    let app = acted_app([
+        StepField { id: "denied1" },
+        StepField { id: "allowed", on_focus: "denied2" },
+        StepField { id: "denied2", agent: .Hidden },
+    ], "denied2")
+    assert app.focused() == "denied1/field"
+    assert app.state().fields[0].gained == 1
+    let result = guarded(mut app, one_step("allowed", "focus"))
+    assert !result.ok
+    assert result.error == "allowed focus: refused"
+    assert app.state().fields[0].gained == 1
+    assert app.state().fields[2].gained == 0
+    assert app.focused() == "denied1/field"
+    app.close()
+}
+
+priv fn tabbed(agent: Privacy) {
+    let app = acted_app([StepField { id: "allowed" }, StepField { id: "denied", agent, marks: true }], "denied")
+    let result = guarded(mut app, one_step("allowed", "press", ["tab"]))
+    assert !result.ok
+    assert result.error == "allowed press: refused"
+    assert app.state().fields[1].gained == 0
+    assert app.state().fields[1].value == ""
+    assert app.focused() == "allowed/field"
+    app.close()
+}
+
+test "Tab pressed by an agent does not fire the denied component's onFocus (visible)" { tabbed(.Open) }
+
+test "Tab pressed by an agent does not fire the denied component's onFocus (hidden)" { tabbed(.Hidden) }
+
+priv fn opened(agent: Privacy) {
+    let app = acted_app([StepField { id: "bg" }, StepField { id: "child", agent, marks: true, inside: true }], "child")
+    app.update { mut state => state.dialog = .Some(false) }
+    let result = guarded(mut app, one_step("dialog", "open"))
+    assert !result.ok
+    assert result.error == "dialog open: refused"
+    assert app.state().fields[1].gained == 0
+    assert app.state().fields[1].value == ""
+    assert app.state().dialog == .Some(true)
+    app.close()
+}
+
+test "a refused dialog open does not fire the denied child's onFocus (visible)" { opened(.Open) }
+
+test "a refused dialog open does not fire the denied child's onFocus (hidden)" { opened(.Hidden) }
+
+test "an allowed action runs when an unrelated denied component keeps focus" {
+    let app = acted_app([StepField { id: "denied" }, StepField { id: "allowed" }], "denied")
+    assert app.focused() == "denied/field"
+    let result = guarded(mut app, one_step("allowed", "setValue", ["x"]))
+    assert result.error == ""
+    assert values_of(app) == ["", "x"]
+    assert app.focused() == "denied/field"
+    app.close()
+}
+
+test "eight allowed focus moves in one press step do not exhaust a redirect chain" {
+    let fields: Vec<StepField> = [StepField { id: "start" }]
+    for i in 0..8 { fields.push(StepField { id: "field$i" }) }
+    let app = acted_app(fields, "nothing", 9)
+    let result = guarded(mut app, one_step("field0", "press", ["tab", "tab", "tab", "tab", "tab", "tab", "tab", "tab"]))
+    assert result.error == ""
+    assert app.focused() == "start/field"
+    app.close()
+}
+
+test "moving focus off a denied component does not deliver its onBlur" {
+    let app = acted_app([StepField { id: "denied" }, StepField { id: "allowed" }], "denied")
+    assert app.focused() == "denied/field"
+    let result = guarded(mut app, one_step("allowed", "focus"))
+    assert result.error == ""
+    assert app.state().fields[0].lost == 0
+    assert app.state().fields[1].gained == 1
+    assert app.focused() == "allowed/field"
+    app.close()
+}
+
+test "focus callbacks keep the reason a Tab caused" {
+    let app = acted_app([StepField { id: "first" }, StepField { id: "second" }])
+    app.update { mut state => state.events.clear() }
+    let result = app.act(one_step("first", "press", ["tab"]))
+    assert result.error == ""
+    assert app.state().events == ["blur tab", "focus tab"]
+    app.close()
+}
+
+test "dialog restoration keeps the restore reason" {
+    let app = acted_app([StepField { id: "bg" }, StepField { id: "child", inside: true }])
+    app.update { mut state => {
+        state.dialog = .Some(false)
+        state.events.clear()
+    } }
+    assert app.act(one_step("dialog", "open")).ok
+    assert app.state().events == ["blur auto", "focus auto"]
+    app.update { mut state => state.events.clear() }
+    assert app.act(one_step("dialog", "close")).ok
+    assert app.state().fields[0].gained == 2
+    assert app.state().events[app.state().events.len() - 1] == "focus restore"
+    app.close()
+}
+
+priv struct TokenApp {
+    show: bool = true
+    /// Whether a change hides the field.
+    hides: bool = false
+    agent: Privacy = .Open
+    token: str = ""
+}
+
+priv fn token_view(mut app: TokenApp, mut f: Frame) {
+    if !app.show {
+        f.text(0, 0, "hidden")
+        return
+    }
+    let rect = Rect { rows: 1, ..f.rect }
+    if input(mut f, rect, id: "token", label: "Token", agent: app.agent, value: .Some(app.token)).changed is .Some(change) {
+        app.token = change.value.clone()
+        app.show = !app.hides
+    }
+}
+
+test "act redacts a secret change when its component hides in the change" {
+    let app = test_app(TokenApp { hides: true, agent: .Secret }, token_view, columns: 20, rows: 2)
+    let result = app.act(one_step("token", "setValue", ["hunter2"]))
+    assert result.error == ""
+    assert result.changes == [AgentChange { component_id: "token", name: "value", value: .Text("[redacted]") }]
+    assert result.snapshot.screen[0] == "hidden"
+    app.close()
+}
+
+test "act still reports a visible component's change in plain text" {
+    let app = test_app(TokenApp {}, token_view, columns: 20, rows: 2)
+    let result = app.act(one_step("token", "setValue", ["plain"]))
+    assert result.changes == [AgentChange { component_id: "token", name: "value", value: .Text("plain") }]
+    app.close()
+}
+
+test "a step that can't run answers as upstream does" {
+    let app = acted_app([StepField { id: "one" }])
+    let cases: Vec<(AgentStep, str)> = [
+        (AgentStep { component_id: "one", action: "explode" }, "one explode: input has no action \"explode\"; it has setValue, submit, focus, press, type"),
+        (AgentStep { component_id: "nowhere", action: "focus" }, "nowhere focus: no component \"nowhere\""),
+        (AgentStep { action: "open" }, "keys open: \"open\" needs a ref"),
+        (AgentStep { component_id: "one", action: "press", args: ["ctrl+blur"] }, "one press: not a key an agent can press: \"ctrl+blur\""),
+        (AgentStep { component_id: "one", action: "submit" }, "one submit: it has no onSubmit"),
+    ]
+    for item in cases {
+        let result = app.act([item.0.clone(), AgentStep { component_id: "one", action: "setValue", args: ["late"] }])
+        assert !result.ok
+        assert result.error == item.1
+        // The steps after it don't run.
+        assert values_of(app) == [""]
+    }
+    app.close()
+}
+
+test "a snapshot and a result are the JSON upstream writes" {
+    let app = test_app(TokenApp { token: "a\"\u{1}" }, token_view, columns: 8, rows: 1)
+    let snapshot = "{\"components\":[{\"ref\":\"token\",\"component\":\"input\",\"label\":\"Token\",\"state\":{\"value\":\"a\\\"\\u0001\",\"placeholder\":\"\"},\"items\":[],\"actions\":[\"setValue\",\"submit\"],\"focused\":true}],"
+    assert app.snapshot().to_json().starts_with(snapshot)
+    let result = app.act(one_step("Token", "setValue", ["é"])).to_json()
+    assert result.starts_with("{\"ok\":true,\"error\":\"\",\"changes\":[{\"ref\":\"token\",\"key\":\"value\",\"value\":\"é\"}],\"snapshot\":{\"components\":[{")
+    assert result.ends_with("\"focused\":true}],\"screen\":[\"é\"]}}")
+    app.close()
+}

@@ -1,39 +1,16 @@
 namespace btui
 
-// Agents' steps, until the agent server is ported: one step runs the action on one component.
-
 /// Runs one agent action and gives what it answered: "" when it ran.
 priv fn agent_step<S: std.Storable>(mut app: TestApp<S>, id: view str, action: view str, move args: Vec<str>) -> str {
-    let view = app.view
-    let root = intern(mut app.loop_.frame, id)
-    app.loop_.frame.told.clear()
-    app.loop_.frame.heard.clear()
-    app.loop_.frame.refused.clear()
-    app.loop_.frame.canceled.clear()
-    app.loop_.frame.call = .Some(AgentCall { action: action.to_owned(), args })
-    app.loop_.frame.answer = .None
-    app.loop_.frame.target_root = root
-    app.loop_.frame.as_agent = true
-    run_view(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, .Act)
-    app.loop_.frame.as_agent = false
-    app.loop_.frame.target_root = 0
-    app.loop_.frame.call = .None
-    if app.loop_.frame.canceled.is_empty() { drop_undo(mut app.loop_.frame) } else { put_back(mut app.loop_.frame) }
-    app.loop_.frame.dirty = true
-    app.settle()
-    std.mem.replace(mut app.loop_.frame.answer, .None) ?? "no answer"
+    let failed = app.act([AgentStep { component_id: id.to_owned(), action: action.to_owned(), args }]).error
+    failed.strip_prefix("$id $action: ") ?? failed
 }
 
 /// What a component tells agents about one part of its state.
 priv fn agent_state<S: std.Storable>(mut app: TestApp<S>, id: view str, name: view str) -> Option<AgentValue> {
-    let view = app.view
-    app.loop_.frame.agents.clear()
-    run_view(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, .Describe)
-    app.loop_.frame.dirty = true
-    app.settle()
-    for entry in app.loop_.frame.agents {
-        if entry.component_id == id {
-            for item in entry.description.state {
+    for component in app.snapshot().components {
+        if component.component_id == id {
+            for item in component.state {
                 if item.name == name { return .Some(item.value.clone()) }
             }
         }

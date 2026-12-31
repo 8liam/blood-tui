@@ -1,0 +1,126 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/focus-transaction.ts (Apache-2.0). Rewritten in Blood.
+// Holds back what the view hears about the focus while an agent's step runs, until the policy has
+// allowed every component the focus came to.
+namespace btui
+
+/// How many moves in a row may each be caused by hearing of the one before.
+const FOCUS_HOPS: u64 = 8
+
+/// A part that got the focus while a step ran, or 0 when nothing had it.
+@derive(Copy)
+priv struct FocusEvent {
+    part: u32
+    root: u32
+    reason: FocusReason
+    /// How many moves led to it, each made on hearing of the last.
+    chain: u64 = 0
+}
+
+/// The focus as it was when a step began, and where it went since.
+priv struct FocusTransaction {
+    open: bool = false
+    /// Off while the focus is put back.
+    recording: bool = false
+    focused: u32 = 0
+    heard: u32 = 0
+    layers: Vec<Layer> = []
+    saved: Vec<SavedFocus> = []
+    queue: Vec<FocusEvent> = []
+    last: u32 = 0
+}
+
+/// The component of a part that's drawn and takes keys, or 0.
+priv fn root_of(f: Frame, part: u32) -> u32 {
+    if focusable_by_id(f, part) is .Some(item) { item.root } else { 0 }
+}
+
+/// The part with the focus, when it's drawn and takes keys.
+priv fn focused_now(f: Frame) -> u32 {
+    if focusable_by_id(f, f.focused) is .Some(item) { item.id } else { 0 }
+}
+
+priv fn begin_transaction<S>(mut l: Loop<S>) {
+    l.transaction = FocusTransaction {
+        open: true
+        recording: true
+        focused: l.frame.focused
+        heard: l.heard
+        layers: l.open_layers.clone()
+        saved: l.saved_focus.clone()
+        last: l.frame.focused
+    }
+}
+
+/// Keeps where the focus went, instead of telling the view.
+priv fn record_focus<S>(mut l: Loop<S>) {
+    if !l.transaction.recording || l.frame.focused == l.transaction.last { return }
+    l.transaction.last = l.frame.focused
+    let part = focused_now(l.frame)
+    l.transaction.queue.push(FocusEvent { part, root: root_of(l.frame, part), reason: l.frame.focus_reason })
+}
+
+/// Puts the focus and the open layers back as they were, without the view hearing of any of it.
+priv fn roll_back<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ()) {
+    l.transaction.recording = false
+    l.open_layers = l.transaction.layers.clone()
+    l.saved_focus = l.transaction.saved.clone()
+    l.frame.focused = l.transaction.focused
+    l.frame.dirty = true
+    draw(mut l, view)
+    close_transaction(mut l, focused_now(l.frame))
+}
+
+priv fn close_transaction<S>(mut l: Loop<S>, heard: u32) {
+    l.heard = heard
+    l.frame.focus_reason = .Auto
+    l.transaction = .{}
+}
+
+/// Tells the view the moves of a step, in order, when the policy allows every component that got
+/// the focus. False when it doesn't, or when hearing of a move causes another one too many times:
+/// the focus is then back where it was.
+priv fn end_transaction<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ()) -> bool {
+    settle_step(mut l, view)
+    for i in 0..l.transaction.queue.len() {
+        if !allowed(mut l, l.transaction.queue[i].root) {
+            roll_back(mut l, view)
+            return false
+        }
+    }
+    let heard = if focusable_by_id(l.frame, l.transaction.heard) is .Some(item) { item.id } else { 0 }
+    let heard_root = root_of(l.frame, heard)
+    let index: u64 = 0
+    while index < l.transaction.queue.len() {
+        let event = l.transaction.queue[index]
+        index += 1
+        let queued = l.transaction.queue.len()
+        if !allowed(mut l, event.root) {
+            roll_back(mut l, view)
+            return false
+        }
+        if event.part != heard {
+            // A component the policy keeps out doesn't hear that it lost the focus either.
+            let lost = if allowed(mut l, heard_root) { heard } else { 0 }
+            tell_move(mut l, view, event.part, lost, event.reason)
+            heard = event.part
+            heard_root = event.root
+        }
+        settle_step(mut l, view)
+        if !lengthen_chain(mut l.transaction.queue, queued, event.chain + 1) {
+            roll_back(mut l, view)
+            return false
+        }
+    }
+    close_transaction(mut l, heard)
+    true
+}
+
+/// Marks the moves from `start` on as caused by the one before them. False when there were too many
+/// in a row.
+priv fn lengthen_chain(mut queue: Vec<FocusEvent>, start: u64, chain: u64) -> bool {
+    for i in start..queue.len() {
+        queue[i].chain = std.num.max(queue[i].chain, chain)
+        if queue[i].chain >= FOCUS_HOPS { return false }
+    }
+    true
+}

@@ -67,13 +67,11 @@ test "Tab still moves the focus inside the dialog when its keys leave Tab alone"
 
 test "an agent presses a key into an open dialog the same way, and its actions still run" {
     let app = ask_app(AskApp { takes: "enter" })
-    app.loop_.frame.as_agent = true
-    app.press("enter")
-    app.loop_.frame.as_agent = false
+    assert app.act([AgentStep { action: "press", args: ["enter"] }]).error == ""
     assert app.state().seen == ["enter"]
-    app.loop_.frame.agent_changes.clear()
-    assert agent_step(mut app, "confirm", "close", []) == ""
-    assert app.frame().agent_changes == [AgentChange { component_id: "confirm", name: "open", value: .Flag(false) }]
+    let closed = app.act([AgentStep { component_id: "confirm", action: "close" }])
+    assert closed.error == ""
+    assert closed.changes == [AgentChange { component_id: "confirm", name: "open", value: .Flag(false) }]
     assert agent_state(mut app, "confirm", "open") == .Some(.Flag(false))
     app.close()
 }

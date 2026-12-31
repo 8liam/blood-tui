@@ -1,0 +1,190 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/agent.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// One component as an agent sees it.
+@derive(Eq)
+pub struct AgentComponent {
+    /// What a step names: its id. Stable while it's drawn every frame.
+    pub component_id: str
+    /// The component, like `"listbox"`.
+    pub component: str
+    /// Its label, or "".
+    pub label: str
+    /// Its values, like `value` and `open`, and more it reports, like `placeholder`.
+    pub state: Vec<AgentState>
+    /// The items it takes, like a listbox's.
+    pub items: Vec<AgentItem>
+    /// The actions a step can run on it, besides `focus`, `press` and `type`.
+    pub actions: Vec<str>
+    /// Whether it has the keys.
+    pub focused: bool
+}
+
+/// The app as an agent sees it: its components, and the screen as text.
+@derive(Eq)
+pub struct AgentSnapshot {
+    pub components: Vec<AgentComponent>
+    /// The screen, line by line, without trailing spaces: the cells under a secret part read as
+    /// `#`, and the cells under a hidden part read as spaces.
+    pub screen: Vec<str>
+}
+
+/// One step for `act`: a component's id or label, and an action with its arguments. Every component
+/// takes `focus`, `press` with shortcuts like `"enter"`, and `type` with text. A step that names no
+/// component presses or types into whatever has the keys.
+@derive(Eq, Show)
+pub struct AgentStep {
+    pub component_id: str = ""
+    pub action: str
+    pub args: Vec<str> = []
+}
+
+/// What `act` did: whether every step ran, the changes they made, and the app after.
+@derive(Eq)
+pub struct AgentResult {
+    pub ok: bool
+    /// Why the step that failed didn't run, or "". Steps after it don't run.
+    pub error: str
+    /// The changes the steps made, as the components' owners heard them.
+    pub changes: Vec<AgentChange>
+    pub snapshot: AgentSnapshot
+}
+
+/// A tool for a model: its name, what it does, and the JSON schema of its input.
+@derive(Eq, Show)
+pub struct AgentTool {
+    pub name: str
+    pub description: str
+    pub input_schema: str
+}
+
+const SNAPSHOT_TOOL: str = "snapshot"
+const ACT_TOOL: str = "act"
+const SNAPSHOT_SCHEMA: str = "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}"
+const STEP_SCHEMA: str = "{\"type\":\"object\",\"properties\":{\"ref\":{\"type\":\"string\"},\"action\":{\"type\":\"string\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"ref\",\"action\",\"args\"],\"additionalProperties\":false}"
+const ACT_SCHEMA: str = "{\"type\":\"object\",\"properties\":{\"steps\":{\"type\":\"array\",\"items\":$STEP_SCHEMA}},\"required\":[\"steps\"],\"additionalProperties\":false}"
+
+const SNAPSHOT_SAYS: str = "Lists the terminal app's components with their state, items and actions, and the screen as text."
+const ACT_SAYS: str = "Runs steps in order, each on a component by its ref or label: one of its actions, or focus, press (shortcuts like enter, down, ctrl+k) or type (text). A step with no ref presses or types into whatever has the keys. Stops at the first step that fails, and returns the changes and a new snapshot."
+
+/// `snapshot` and `act` as tools for a model. Run a call with the test app's method of the same
+/// name; `yourapp mcp` serves them for a running app.
+pub fn agent_tools() -> Vec<AgentTool> {
+    [
+        AgentTool { name: SNAPSHOT_TOOL, description: SNAPSHOT_SAYS, input_schema: SNAPSHOT_SCHEMA },
+        AgentTool { name: ACT_TOOL, description: ACT_SAYS, input_schema: ACT_SCHEMA },
+    ]
+}
+
+const MASK: str = "#"
+const REDACTED: str = "[redacted]"
+
+/// What decides an agent's steps.
+@derive(Copy)
+priv enum Policy<S> {
+    /// Every step runs.
+    Everything
+    /// What a running app gives: its options hold no type of state.
+    Plain(fn(AgentAction) -> bool)
+    WithState(fn(AgentAction, mut S) -> bool)
+}
+
+/// How much of a cell an agent sees.
+priv const CELL_OPEN: u8 = 0
+priv const CELL_SECRET: u8 = 1
+priv const CELL_HIDDEN: u8 = 2
+
+/// How private each cell of the screen is: the most any part over it asks for.
+priv fn private_cells(f: Frame) -> Vec<u8> {
+    let columns = f.cells.columns
+    let rows = f.cells.rows
+    let levels = Vec.zeroed_u8((columns * rows).to_u64())
+    for part in f.private_rects {
+        let level = if part.privacy is .Hidden { CELL_HIDDEN } else { CELL_SECRET }
+        let left = std.num.clamp(part.rect.x, 0, columns)
+        let right = std.num.clamp(part.rect.x.saturating_add(part.rect.columns), left, columns)
+        let top = std.num.clamp(part.rect.y, 0, rows)
+        // A part of no rows can still draw the one it starts on.
+        let bottom = std.num.clamp(part.rect.y.saturating_add(std.num.max(1, part.rect.rows)), top, rows)
+        for y in top..bottom {
+            for x in left..right {
+                let at = (y * columns + x).to_u64()
+                levels[at] = std.num.max(levels[at], level)
+            }
+        }
+    }
+    levels
+}
+
+/// The most private of the cells a character takes: any private cell under it covers it whole.
+priv fn level_over(levels: Vec<u8>, at: u64, end: u64) -> u8 {
+    let level = CELL_OPEN
+    for cell in at..end { level = std.num.max(level, levels[cell]) }
+    level
+}
+
+/// The screen as text, with the cells under a secret part masked and the cells under a hidden part
+/// blanked. The app's own screen keeps what it draws.
+priv fn screen_for_agent(f: Frame) -> Vec<str> {
+    if f.private_rects.is_empty() { return screen_lines(f.cells) }
+    let levels = private_cells(f)
+    let columns = f.cells.columns.to_u64()
+    let lines: Vec<str> = []
+    for y in 0..f.cells.rows.to_u64() {
+        let line = ""
+        let row_end = (y + 1) * columns
+        for at in y * columns..row_end {
+            let width = f.cells.widths[at].to_u64()
+            if width == 0 { continue }
+            let level = level_over(levels, at, std.num.min(at + width, row_end))
+            if level == CELL_OPEN {
+                f.cells.push_cell_text(mut line, at)
+            } else {
+                line.push((if level == CELL_HIDDEN { " " } else { MASK }).repeat(width))
+            }
+        }
+        lines.push(trim_end(line))
+    }
+    lines
+}
+
+/// A component's state with every value left out.
+priv fn redacted(state: Vec<AgentState>) -> Vec<AgentState> {
+    let out: Vec<AgentState> = []
+    for item in state { out.push(state_text(item.name, REDACTED)) }
+    out
+}
+
+priv fn component_of(entry: AgentEntry, focused: view str) -> AgentComponent {
+    AgentComponent {
+        component_id: entry.component_id.clone()
+        component: entry.component.clone()
+        label: entry.label.clone()
+        state: if entry.secret { redacted(entry.description.state) } else { entry.description.state.clone() }
+        items: if entry.secret { [] } else { entry.description.items.clone() }
+        actions: entry.description.actions.clone()
+        focused: entry.component_id == focused
+    }
+}
+
+/// What a step's name finds.
+@derive(Copy, Eq, Show)
+priv enum Named {
+    Nothing
+    /// A ref and a label, or two labels, name different components.
+    Ambiguous
+    /// The component, by its place in the list.
+    One(u64)
+}
+
+/// The component a step names, by its id or its label.
+priv fn named(entries: Vec<AgentEntry>, name: view str) -> Named {
+    let exact: Named = .Nothing
+    let labeled: Named = .Nothing
+    for i in 0..entries.len() {
+        if entries[i].component_id == name { exact = if exact is .Nothing { .One(i) } else { .Ambiguous } }
+        if entries[i].label == name { labeled = if labeled is .Nothing { .One(i) } else { .Ambiguous } }
+    }
+    if exact is .Nothing { return labeled }
+    if labeled is .Nothing || labeled == exact { exact } else { .Ambiguous }
+}
