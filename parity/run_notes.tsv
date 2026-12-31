@@ -1,0 +1,43 @@
+# Notes from tools/pty_check.py's cases and the app loop's tests, in the form of notes.tsv.
+test	native-startup	native startup builds a drag and a resize	na		It checks that scriptc compiles two behaviors into a native executable; every Blood program is one
+test	plain	a fullscreen app redirected to a file writes its last frame there	done	tools/pty_check.py#a fullscreen app redirected to a file writes its last frame there	
+test	plain	a dumb terminal gets plain output even on a pty	done	tools/pty_check.py#a dumb terminal gets plain output even on a pty	
+test	plain	a terminal on a pty still gets the alternate screen and escapes	done	tools/pty_check.py#a terminal on a pty still gets the alternate screen and escapes	
+test	signals	SIGHUP puts the fullscreen terminal back and exits 129	done	tools/pty_check.py#SIGHUP puts the fullscreen terminal back and exits 129	
+test	signals	SIGHUP puts the inline terminal back and exits 129	done	tools/pty_check.py#SIGHUP puts the inline terminal back and exits 129	
+test	signals	SIGINT puts the fullscreen terminal back and exits 130	done	tools/pty_check.py#SIGINT puts the fullscreen terminal back and exits 130	
+test	signals	SIGINT puts the inline terminal back and exits 130	done	tools/pty_check.py#SIGINT puts the inline terminal back and exits 130	
+test	signals	SIGQUIT puts the fullscreen terminal back and exits 131	done	tools/pty_check.py#SIGQUIT puts the fullscreen terminal back and exits 131	
+test	signals	SIGQUIT puts the inline terminal back and exits 131	done	tools/pty_check.py#SIGQUIT puts the inline terminal back and exits 131	
+test	signals	SIGTERM puts the fullscreen terminal back and exits 143	done	tools/pty_check.py#SIGTERM puts the fullscreen terminal back and exits 143	
+test	signals	SIGTERM puts the inline terminal back and exits 143	done	tools/pty_check.py#SIGTERM puts the inline terminal back and exits 143	
+test	signals	a sync cleanup runs on SIGHUP after the fullscreen terminal is back	done	tools/pty_check.py#a sync cleanup runs on SIGHUP after the fullscreen terminal is back	
+test	signals	an async cleanup runs on SIGHUP after the fullscreen terminal is back	done	tools/pty_check.py#an async cleanup runs on SIGHUP after the fullscreen terminal is back	
+test	signals	a sync cleanup runs on SIGHUP after the inline terminal is back	done	tools/pty_check.py#a sync cleanup runs on SIGHUP after the inline terminal is back	
+test	signals	an async cleanup runs on SIGHUP after the inline terminal is back	done	tools/pty_check.py#an async cleanup runs on SIGHUP after the inline terminal is back	
+test	signals	a sync cleanup runs on SIGTERM after the fullscreen terminal is back	done	tools/pty_check.py#a sync cleanup runs on SIGTERM after the fullscreen terminal is back	
+test	signals	an async cleanup runs on SIGTERM after the fullscreen terminal is back	done	tools/pty_check.py#an async cleanup runs on SIGTERM after the fullscreen terminal is back	
+test	signals	a sync cleanup runs on SIGTERM after the inline terminal is back	done	tools/pty_check.py#a sync cleanup runs on SIGTERM after the inline terminal is back	
+test	signals	an async cleanup runs on SIGTERM after the inline terminal is back	done	tools/pty_check.py#an async cleanup runs on SIGTERM after the inline terminal is back	
+test	signals	an async cleanup stops a running loop before the terminal is restored	done	tools/pty_check.py#an async cleanup stops a running loop before the terminal is restored	
+test	signals	a cleanup still runs on a signal after a suspend and resume	done	tools/pty_check.py#a cleanup still runs on a signal after a suspend and resume	
+test	signals	a cleanup that throws still exits with the signal's code, after the terminal is back	na		There is no cleanup callback: run_until_done returns once the terminal is back, and the caller handles its own failures and exits with the code it was given
+test	signals	keyboard Ctrl+C puts the fullscreen terminal back and exits 130	done	tools/pty_check.py#keyboard Ctrl+C puts the fullscreen terminal back and exits 130	
+test	signals	an uncaught exception puts the fullscreen terminal back and exits 1	partial	tools/pty_check.py#an uncaught exception puts the fullscreen terminal back and exits 1	The terminal is put back and the error is shown, but a trap in a view exits 101, Blood's own code; a view can't fail, and only a failure that main doesn't handle exits 1
+test	signals	process.exit puts the fullscreen terminal back and keeps its code	done	tools/pty_check.py#process.exit puts the fullscreen terminal back and keeps its code	
+test	signals	keyboard Ctrl+C puts the inline terminal back and exits 130	done	tools/pty_check.py#keyboard Ctrl+C puts the inline terminal back and exits 130	
+test	signals	an uncaught exception puts the inline terminal back and exits 1	partial	tools/pty_check.py#an uncaught exception puts the inline terminal back and exits 1	The terminal is put back and the error is shown, but a trap in a view exits 101, Blood's own code; a view can't fail, and only a failure that main doesn't handle exits 1
+test	signals	process.exit puts the inline terminal back and keeps its code	done	tools/pty_check.py#process.exit puts the inline terminal back and keeps its code	
+test	signals	Ctrl+Z suspends a fullscreen app and SIGCONT takes the terminal again	done	tools/pty_check.py#Ctrl+Z suspends a fullscreen app and SIGCONT takes the terminal again	
+test	signals	SIGTSTP suspends a fullscreen app and SIGCONT takes the terminal again	done	tools/pty_check.py#SIGTSTP suspends a fullscreen app and SIGCONT takes the terminal again	
+test	signals	Ctrl+Z suspends a inline app and SIGCONT takes the terminal again	done	tools/pty_check.py#Ctrl+Z suspends a inline app and SIGCONT takes the terminal again	
+test	signals	SIGTSTP suspends a inline app and SIGCONT takes the terminal again	done	tools/pty_check.py#SIGTSTP suspends a inline app and SIGCONT takes the terminal again	
+test	signals	Ctrl+Z draws the fullscreen app again when the process can't be stopped	done	tools/pty_check.py#Ctrl+Z draws the fullscreen app again when the process can't be stopped	
+test	signals	Ctrl+Z draws the inline app again when the process can't be stopped	done	tools/pty_check.py#Ctrl+Z draws the inline app again when the process can't be stopped	
+test	signals	one key is handled once after three suspend/resume cycles in an fullscreen app	done	tools/pty_check.py#one key is handled once after three suspend/resume cycles in an fullscreen app	
+test	signals	one key is handled once after three suspend/resume cycles in an inline app	done	tools/pty_check.py#one key is handled once after three suspend/resume cycles in an inline app	
+test	signals	a custom stream without off handles one key once after three cycles in an fullscreen app	na		An app draws on stdout or stderr, not on a stream object, and one wait reads every key: there are no listeners to remove or to add twice
+test	signals	a custom stream without off handles one key once after three cycles in an inline app	na		An app draws on stdout or stderr, not on a stream object, and one wait reads every key: there are no listeners to remove or to add twice
+test	signals	a resize while suspended is replayed when the fullscreen app resumes	done	tools/pty_check.py#a resize while suspended is replayed when the fullscreen app resumes	
+test	signals	a resize while suspended is replayed when the inline app resumes	done	tools/pty_check.py#a resize while suspended is replayed when the inline app resumes	
+prop	AppOptions.onSignal	na		run_until_done returns the signal once the terminal is back, and its caller cleans up. The two second limit on an async cleanup has no equivalent: no callback runs, and a second signal ends a cleanup that hangs
