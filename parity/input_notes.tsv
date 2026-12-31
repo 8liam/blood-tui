@@ -1,0 +1,3 @@
+test	text-marks	a field at a fractional cell draws its marks on the row it was drawn on	na		A rect's cells are whole numbers, so a field can't start inside one
+test	text-marks	a mark whose range is not a number draws nothing	na		A mark's offsets are whole numbers that can't be NaN or negative
+test	text-marks	a field whose height truncates to its own row still draws its marks	na		A rect's height is a whole number of rows, so nothing truncates
