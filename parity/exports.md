@@ -173,8 +173,8 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: DismissOptions | missing |  |  |
 | btui: DismissReason | missing |  |  |
 | btui: createDrag | missing |  |  |
-| btui: DragOptions | missing |  |  |
-| btui: DragSample | missing |  |  |
+| btui: DragOptions | done | `btui.DragOptions` |  |
+| btui: DragSample | done | `btui.DragSample` |  |
 | btui: createFocusTrap | missing |  |  |
 | btui: FocusTrapConfig | missing |  |  |
 | btui: FocusTrapLayerOptions | missing |  |  |
@@ -209,18 +209,18 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: Side | missing |  |  |
 | btui: createPress | done | `btui.Press` |  |
 | btui: PressOptions | missing |  |  |
-| btui: cellOfValue | missing |  |  |
+| btui: cellOfValue | done | `btui.cell_of_value` |  |
 | btui: createRange | missing |  |  |
-| btui: fractionOfValue | missing |  |  |
-| btui: rangeKey | missing |  |  |
-| btui: snapToStep | missing |  |  |
-| btui: stepValue | missing |  |  |
+| btui: fractionOfValue | done | `btui.fraction_of_value` |  |
+| btui: rangeKey | done | `btui.range_key` |  |
+| btui: snapToStep | done | `btui.snap_to_step` |  |
+| btui: stepValue | done | `btui.step_value` |  |
 | btui: valueAtCellValue | missing |  |  |
-| btui: RangeOptions | missing |  |  |
-| btui: RangeOrientation | missing |  |  |
+| btui: RangeOptions | done | `btui.RangeOptions` |  |
+| btui: RangeOrientation | done | `btui.RangeOrientation` |  |
 | btui: createResize | missing |  |  |
-| btui: ResizeEdge | missing |  |  |
-| btui: ResizeOptions | missing |  |  |
+| btui: ResizeEdge | done | `btui.ResizeEdge` |  |
+| btui: ResizeOptions | done | `btui.ResizeOptions` |  |
 | btui: anchoredOffset | missing |  |  |
 | btui: createScroll | missing |  |  |
 | btui: ScrollAnchor | missing |  |  |
@@ -252,13 +252,13 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: TreeCollectionOptions | missing |  |  |
 | btui: Dialog | done | `btui.Dialog` |  |
 | btui: DialogProps | done | `btui.DialogProps` |  |
-| btui: Form | missing |  |  |
-| btui: FormField | missing |  |  |
-| btui: FormProps | missing |  |  |
+| btui: Form | done | `btui.Form` |  |
+| btui: FormField | done | `btui.FormField` |  |
+| btui: FormProps | done | `btui.FormProps` |  |
 | btui: Input | done | `btui.Input` |  |
 | btui: InputProps | done | `btui.InputProps` |  |
 | btui: Listbox | missing |  |  |
-| btui: ListboxItem | missing |  |  |
+| btui: ListboxItem | done | `btui.ListboxItem` |  |
 | btui: ListboxProps | missing |  |  |
 | btui: ScrollArea | missing |  |  |
 | btui: ScrollAreaProps | missing |  |  |
@@ -271,10 +271,10 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: MarkdownOptions | done | `btui.MarkdownOptions` |  |
 | btui: MarkdownTableOptions | missing |  |  |
 | btui: Span | done | `btui.Span` |  |
-| btui: CheckboxGroup | missing |  |  |
-| btui: CheckboxGroupProps | missing |  |  |
-| btui: Tabs | missing |  |  |
-| btui: TabsProps | missing |  |  |
+| btui: CheckboxGroup | done | `btui.CheckboxGroup` |  |
+| btui: CheckboxGroupProps | done | `btui.CheckboxGroupProps` |  |
+| btui: Tabs | done | `btui.Tabs` |  |
+| btui: TabsProps | done | `btui.TabsProps` |  |
 | btui: Table | missing |  |  |
 | btui: TableColumn | missing |  |  |
 | btui: TableProps | missing |  |  |
@@ -286,14 +286,14 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: TreeRow | missing |  |  |
 | btui: Button | done | `btui.Button` |  |
 | btui: ButtonProps | done | `btui.ButtonProps` |  |
-| btui: RadioGroup | missing |  |  |
-| btui: RadioGroupProps | missing |  |  |
+| btui: RadioGroup | done | `btui.RadioGroup` |  |
+| btui: RadioGroupProps | done | `btui.RadioGroupProps` |  |
 | btui: Select | missing |  |  |
 | btui: SelectProps | missing |  |  |
-| btui: Slider | missing |  |  |
-| btui: SliderProps | missing |  |  |
-| btui: Switch | missing |  |  |
-| btui: SwitchProps | missing |  |  |
+| btui: Slider | done | `btui.Slider` |  |
+| btui: SliderProps | done | `btui.SliderProps` |  |
+| btui: Switch | done | `btui.Switch` |  |
+| btui: SwitchProps | done | `btui.SwitchProps` |  |
 | btui.agent: AgentAction | done | `btui.agent.AgentAction` |  |
 | btui.agent: AgentApp | missing |  |  |
 | btui.agent: AgentChange | done | `btui.agent.AgentChange` |  |

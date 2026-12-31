@@ -356,20 +356,20 @@ Written by `tools/parity.py`. Don't edit it.
 | DismissOptions.closeOnOutsidePress | missing |  |  |
 | DismissOptions.onDismissAttempt | missing |  |  |
 | DismissOptions.keysFirst | missing |  |  |
-| DragOptions.threshold | missing |  |  |
-| DragOptions.cancelOnEscape | missing |  |  |
-| DragOptions.button | missing |  |  |
+| DragOptions.threshold | done | `btui.DragOptions.threshold` |  |
+| DragOptions.cancelOnEscape | done | `btui.DragOptions.cancel_on_escape` |  |
+| DragOptions.button | done | `btui.DragOptions.button` |  |
 | DragOptions.onStart | missing |  |  |
 | DragOptions.onMove | missing |  |  |
 | DragOptions.onEnd | missing |  |  |
-| DragSample.x | missing |  |  |
-| DragSample.y | missing |  |  |
-| DragSample.startX | missing |  |  |
-| DragSample.startY | missing |  |  |
-| DragSample.dx | missing |  |  |
-| DragSample.dy | missing |  |  |
-| DragSample.stepX | missing |  |  |
-| DragSample.stepY | missing |  |  |
+| DragSample.x | done | `btui.DragSample.x` |  |
+| DragSample.y | done | `btui.DragSample.y` |  |
+| DragSample.startX | done | `btui.DragSample.start_x` |  |
+| DragSample.startY | done | `btui.DragSample.start_y` |  |
+| DragSample.dx | done | `btui.DragSample.dx` |  |
+| DragSample.dy | done | `btui.DragSample.dy` |  |
+| DragSample.stepX | done | `btui.DragSample.step_x` |  |
+| DragSample.stepY | done | `btui.DragSample.step_y` |  |
 | DragSample.key | missing |  |  |
 | FocusTrapConfig.modal | missing |  |  |
 | FocusTrapConfig.initialFocus | missing |  |  |
@@ -466,25 +466,25 @@ Written by `tools/parity.py`. Don't edit it.
 | PressOptions.disabled | missing |  |  |
 | PressOptions.onPress | missing |  |  |
 | PressOptions.space | missing |  |  |
-| RangeOptions.min | missing |  |  |
-| RangeOptions.max | missing |  |  |
-| RangeOptions.step | missing |  |  |
-| RangeOptions.largeStep | missing |  |  |
-| RangeOptions.smallStep | missing |  |  |
-| RangeOptions.minStepsBetween | missing |  |  |
-| RangeOptions.orientation | missing |  |  |
-| RangeOptions.disabled | missing |  |  |
+| RangeOptions.min | done | `btui.RangeOptions.min` |  |
+| RangeOptions.max | done | `btui.RangeOptions.max` |  |
+| RangeOptions.step | done | `btui.RangeOptions.step` |  |
+| RangeOptions.largeStep | done | `btui.RangeOptions.large_step` |  |
+| RangeOptions.smallStep | done | `btui.RangeOptions.small_step` |  |
+| RangeOptions.minStepsBetween | done | `btui.RangeOptions.min_steps_between` |  |
+| RangeOptions.orientation | done | `btui.RangeOptions.orientation` |  |
+| RangeOptions.disabled | done | `btui.RangeOptions.disabled` |  |
 | RangeOptions.values | missing |  |  |
 | RangeOptions.set | missing |  |  |
 | RangeOptions.onCommit | missing |  |  |
-| ResizeOptions.rect | missing |  |  |
-| ResizeOptions.edge | missing |  |  |
-| ResizeOptions.bounds | missing |  |  |
-| ResizeOptions.min | missing |  |  |
-| ResizeOptions.max | missing |  |  |
-| ResizeOptions.step | missing |  |  |
-| ResizeOptions.largeStep | missing |  |  |
-| ResizeOptions.cancelOnEscape | missing |  |  |
+| ResizeOptions.rect | done | `btui.ResizeOptions.rect` |  |
+| ResizeOptions.edge | done | `btui.ResizeOptions.edge` |  |
+| ResizeOptions.bounds | done | `btui.ResizeOptions.bounds` |  |
+| ResizeOptions.min | done | `btui.ResizeOptions.min` |  |
+| ResizeOptions.max | done | `btui.ResizeOptions.max` |  |
+| ResizeOptions.step | done | `btui.ResizeOptions.step` |  |
+| ResizeOptions.largeStep | done | `btui.ResizeOptions.large_step` |  |
+| ResizeOptions.cancelOnEscape | done | `btui.ResizeOptions.cancel_on_escape` |  |
 | ResizeOptions.onChange | missing |  |  |
 | ResizeOptions.onCommit | missing |  |  |
 | ScrollOptions.total | missing |  |  |
@@ -536,24 +536,24 @@ Written by `tools/parity.py`. Don't edit it.
 | DialogProps.title | done | `btui.DialogProps.title` |  |
 | DialogProps.keys | done | `btui.DialogProps.keys` |  |
 | DialogProps.dismissible | done | `btui.DialogProps.dismissible` |  |
-| FormField.name | missing |  |  |
-| FormField.label | missing |  |  |
+| FormField.name | done | `btui.FormField.name` |  |
+| FormField.label | done | `btui.FormField.label` |  |
 | FormField.type | missing |  |  |
-| FormField.defaultValue | missing |  |  |
-| FormField.placeholder | missing |  |  |
-| FormField.description | missing |  |  |
-| FormField.required | missing |  |  |
-| FormField.readOnly | missing |  |  |
-| FormField.selectable | missing |  |  |
-| FormField.disabled | missing |  |  |
-| FormField.maxLength | missing |  |  |
-| FormField.rows | missing |  |  |
-| FormField.agent | missing |  |  |
-| FormField.validate | missing |  |  |
-| FormProps.disabled | missing |  |  |
-| FormProps.fields | missing |  |  |
-| FormProps.values | missing |  |  |
-| FormProps.defaultValues | missing |  |  |
+| FormField.defaultValue | done | `btui.FormField.default_value` |  |
+| FormField.placeholder | done | `btui.FormField.placeholder` |  |
+| FormField.description | done | `btui.FormField.description` |  |
+| FormField.required | done | `btui.FormField.required` |  |
+| FormField.readOnly | done | `btui.FormField.read_only` |  |
+| FormField.selectable | done | `btui.FormField.selectable` |  |
+| FormField.disabled | done | `btui.FormField.disabled` |  |
+| FormField.maxLength | done | `btui.FormField.max_length` |  |
+| FormField.rows | done | `btui.FormField.rows` |  |
+| FormField.agent | done | `btui.FormField.agent` |  |
+| FormField.validate | done | `btui.FormField.validate` |  |
+| FormProps.disabled | done | `btui.FormProps.disabled` |  |
+| FormProps.fields | done | `btui.FormProps.fields` |  |
+| FormProps.values | done | `btui.FormProps.values` |  |
+| FormProps.defaultValues | done | `btui.FormProps.default_values` |  |
 | FormProps.onValuesChange | missing |  |  |
 | FormProps.onSubmit | missing |  |  |
 | FormProps.onCancel | missing |  |  |
@@ -573,8 +573,8 @@ Written by `tools/parity.py`. Don't edit it.
 | InputProps.suggestion | done | `btui.InputProps.suggestion` |  |
 | InputProps.history | done | `btui.InputProps.history` |  |
 | InputProps.onKey | missing |  |  |
-| ListboxItem.value | missing |  |  |
-| ListboxItem.label | missing |  |  |
+| ListboxItem.value | done | `btui.ListboxItem.value` |  |
+| ListboxItem.label | done | `btui.ListboxItem.label` |  |
 | ListboxProps.items | missing |  |  |
 | ListboxProps.value | missing |  |  |
 | ListboxProps.defaultValue | missing |  |  |
@@ -610,18 +610,18 @@ Written by `tools/parity.py`. Don't edit it.
 | MarkdownTableOptions.border | missing |  |  |
 | Span.text | done | `btui.Span.text` |  |
 | Span.style | done | `btui.Span.style` |  |
-| CheckboxGroupProps.items | missing |  |  |
-| CheckboxGroupProps.value | missing |  |  |
-| CheckboxGroupProps.defaultValue | missing |  |  |
+| CheckboxGroupProps.items | done | `btui.CheckboxGroupProps.items` |  |
+| CheckboxGroupProps.value | done | `btui.CheckboxGroupProps.value` |  |
+| CheckboxGroupProps.defaultValue | done | `btui.CheckboxGroupProps.default_value` |  |
 | CheckboxGroupProps.onValueChange | missing |  |  |
-| CheckboxGroupProps.highlighted | missing |  |  |
-| CheckboxGroupProps.defaultHighlighted | missing |  |  |
+| CheckboxGroupProps.highlighted | done | `btui.CheckboxGroupProps.highlighted` |  |
+| CheckboxGroupProps.defaultHighlighted | done | `btui.CheckboxGroupProps.default_highlighted` |  |
 | CheckboxGroupProps.onHighlight | missing |  |  |
 | CheckboxGroupProps.loop | missing |  |  |
 | CheckboxGroupProps.onSubmit | missing |  |  |
-| TabsProps.items | missing |  |  |
-| TabsProps.value | missing |  |  |
-| TabsProps.defaultValue | missing |  |  |
+| TabsProps.items | done | `btui.TabsProps.items` |  |
+| TabsProps.value | done | `btui.TabsProps.value` |  |
+| TabsProps.defaultValue | done | `btui.TabsProps.default_value` |  |
 | TabsProps.onValueChange | missing |  |  |
 | TabsProps.loop | missing |  |  |
 | TableColumn.label | missing |  |  |
@@ -670,15 +670,15 @@ Written by `tools/parity.py`. Don't edit it.
 | TreeRow.disabled | missing |  |  |
 | ButtonProps.disabled | done | `btui.ButtonProps.disabled` |  |
 | ButtonProps.onPress | missing |  |  |
-| RadioGroupProps.items | missing |  |  |
-| RadioGroupProps.value | missing |  |  |
-| RadioGroupProps.defaultValue | missing |  |  |
+| RadioGroupProps.items | done | `btui.RadioGroupProps.items` |  |
+| RadioGroupProps.value | done | `btui.RadioGroupProps.value` |  |
+| RadioGroupProps.defaultValue | done | `btui.RadioGroupProps.default_value` |  |
 | RadioGroupProps.onValueChange | missing |  |  |
-| RadioGroupProps.highlighted | missing |  |  |
-| RadioGroupProps.defaultHighlighted | missing |  |  |
+| RadioGroupProps.highlighted | done | `btui.RadioGroupProps.highlighted` |  |
+| RadioGroupProps.defaultHighlighted | done | `btui.RadioGroupProps.default_highlighted` |  |
 | RadioGroupProps.onHighlight | missing |  |  |
 | RadioGroupProps.loop | missing |  |  |
-| RadioGroupProps.disabled | missing |  |  |
+| RadioGroupProps.disabled | done | `btui.RadioGroupProps.disabled` |  |
 | SelectProps.items | missing |  |  |
 | SelectProps.value | missing |  |  |
 | SelectProps.defaultValue | missing |  |  |
@@ -692,19 +692,19 @@ Written by `tools/parity.py`. Don't edit it.
 | SelectProps.placeholder | missing |  |  |
 | SelectProps.loop | missing |  |  |
 | SelectProps.disabled | missing |  |  |
-| SliderProps.value | missing |  |  |
-| SliderProps.defaultValue | missing |  |  |
+| SliderProps.value | done | `btui.SliderProps.value` |  |
+| SliderProps.defaultValue | done | `btui.SliderProps.default_value` |  |
 | SliderProps.onValueChange | missing |  |  |
-| SliderProps.min | missing |  |  |
-| SliderProps.max | missing |  |  |
-| SliderProps.step | missing |  |  |
-| SliderProps.format | missing |  |  |
-| SliderProps.showValue | missing |  |  |
-| SliderProps.disabled | missing |  |  |
-| SwitchProps.checked | missing |  |  |
-| SwitchProps.defaultChecked | missing |  |  |
+| SliderProps.min | done | `btui.SliderProps.min` |  |
+| SliderProps.max | done | `btui.SliderProps.max` |  |
+| SliderProps.step | done | `btui.SliderProps.step` |  |
+| SliderProps.format | done | `btui.SliderProps.format` |  |
+| SliderProps.showValue | done | `btui.SliderProps.show_value` |  |
+| SliderProps.disabled | done | `btui.SliderProps.disabled` |  |
+| SwitchProps.checked | done | `btui.SwitchProps.checked` |  |
+| SwitchProps.defaultChecked | done | `btui.SwitchProps.default_checked` |  |
 | SwitchProps.onCheckedChange | missing |  |  |
-| SwitchProps.disabled | missing |  |  |
+| SwitchProps.disabled | done | `btui.SwitchProps.disabled` |  |
 | AgentAction.ref | missing |  |  |
 | AgentAction.component | done | `btui.AgentAction.component` |  |
 | AgentAction.label | done | `btui.AgentAction.label` |  |

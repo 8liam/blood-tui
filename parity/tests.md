@@ -89,17 +89,17 @@ Written by `tools/parity.py`. Don't edit it.
 | cells: a lone surrogate is drawn as the replacement character, in a cell or a cluster | done | `btui/tests/cells_tests.blood` |  |
 | cells: a fill mends the wide characters it cuts at either edge | done | `btui/tests/cells_tests.blood` |  |
 | cells: a dither threshold, a color and a link are held to what they can be | done | `btui/tests/cells_tests.blood` |  |
-| checkbox-group: Space checks and unchecks; the values keep the items' order; Enter submits | missing |  |  |
-| checkbox-group: Ctrl+A checks every item, and again unchecks them all | missing |  |  |
-| checkbox-group: a click checks or unchecks that item and leaves the other checks as they are | missing |  |  |
-| checkbox-group: Enter submits a checkbox group that has no items | missing |  |  |
-| checkbox-group: Shift, Ctrl or Alt with Enter is the app's, not a submit | missing |  |  |
-| checkbox-group: a typeahead keystroke reads each checkbox item a few times, not once per candidate | missing |  |  |
-| checkbox-group: an in-place edit in the middle of a long checkbox group reaches the next arrow | missing |  |  |
+| checkbox-group: Space checks and unchecks; the values keep the items' order; Enter submits | done | `btui/tests/checkbox_group_tests.blood` |  |
+| checkbox-group: Ctrl+A checks every item, and again unchecks them all | done | `btui/tests/checkbox_group_tests.blood` |  |
+| checkbox-group: a click checks or unchecks that item and leaves the other checks as they are | done | `btui/tests/checkbox_group_tests.blood` |  |
+| checkbox-group: Enter submits a checkbox group that has no items | done | `btui/tests/checkbox_group_tests.blood` |  |
+| checkbox-group: Shift, Ctrl or Alt with Enter is the app's, not a submit | done | `btui/tests/checkbox_group_tests.blood` |  |
+| checkbox-group: a typeahead keystroke reads each checkbox item a few times, not once per candidate | done | `btui/tests/checkbox_group_tests.blood` |  |
+| checkbox-group: an in-place edit in the middle of a long checkbox group reaches the next arrow | done | `btui/tests/checkbox_group_tests.blood` |  |
 | checkbox-group: a multiselect prompt waits for one when it's required, and leaves the labels | missing |  |  |
-| checkbox-group: a disabled checkbox group's api takes no toggle, submit or navigation | missing |  |  |
-| checkbox-group: an agent cannot toggle or submit a disabled checkbox group | missing |  |  |
-| checkbox-group: an agent checks items and submits | missing |  |  |
+| checkbox-group: a disabled checkbox group's api takes no toggle, submit or navigation | done | `btui/tests/checkbox_group_tests.blood` |  |
+| checkbox-group: an agent cannot toggle or submit a disabled checkbox group | done | `btui/tests/checkbox_group_tests.blood` |  |
+| checkbox-group: an agent checks items and submits | done | `btui/tests/checkbox_group_tests.blood` |  |
 | cjk-line-breaks: wrap breaks a run of Chinese text beside its characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: markdown breaks a paragraph beside Chinese characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: a textarea wraps its rows beside Chinese characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
@@ -252,27 +252,27 @@ Written by `tools/parity.py`. Don't edit it.
 | compose: a wheel report the app handles draws before the next one in the read | missing |  |  |
 | compose: a wheel after keyboard movement starts from the view the keys scrolled to | missing |  |  |
 | compose: async redraws and timers still draw after a batch | missing |  |  |
-| controls: a button presses with Enter, Space and a click, and only while it has the focus | missing |  |  |
-| controls: a button's api presses its activation | missing |  |  |
-| controls: a disabled button is skipped by Tab, draws muted, and takes no keys or clicks | missing |  |  |
-| controls: a radio group moves with the arrows and chooses as it moves | missing |  |  |
-| controls: a radio group reads loop from the current props | missing |  |  |
-| controls: in-place radio item changes reach navigation after a redraw | missing |  |  |
-| controls: an in-place edit in the middle of a long radio group reaches the next arrow | missing |  |  |
-| controls: a typeahead keystroke reads each radio item a few times, not once per candidate | missing |  |  |
-| controls: a controlled radio group reports a change but keeps the owner's value | missing |  |  |
-| controls: a radio group clicks a row, and a disabled one is skipped | missing |  |  |
-| controls: an agent chooses a radio item and reads its state | missing |  |  |
-| controls: a switch toggles with Space, Enter and a click, and stays controlled when told | missing |  |  |
-| controls: a canceled switch key bubbles to the app | missing |  |  |
-| controls: a disabled switch draws muted and ignores keys | missing |  |  |
-| controls: an agent toggles and sets a switch | missing |  |  |
-| controls: a slider steps, jumps to either end, and clamps | missing |  |  |
-| controls: a slider sets its value from a click on the track, and a controlled one stays | missing |  |  |
-| controls: a slider with a positive min starts at min | missing |  |  |
-| controls: a slider reaches max when the range is not divisible by step | missing |  |  |
-| controls: a disabled slider draws muted and takes no keys | missing |  |  |
-| controls: an agent sets a slider by value and by steps | missing |  |  |
+| controls: a button presses with Enter, Space and a click, and only while it has the focus | done | `btui/tests/controls_tests.blood` |  |
+| controls: a button's api presses its activation | done | `btui/tests/controls_tests.blood` |  |
+| controls: a disabled button is skipped by Tab, draws muted, and takes no keys or clicks | done | `btui/tests/controls_tests.blood` |  |
+| controls: a radio group moves with the arrows and chooses as it moves | done | `btui/tests/controls_tests.blood` |  |
+| controls: a radio group reads loop from the current props | done | `btui/tests/controls_tests.blood` |  |
+| controls: in-place radio item changes reach navigation after a redraw | done | `btui/tests/controls_tests.blood` |  |
+| controls: an in-place edit in the middle of a long radio group reaches the next arrow | done | `btui/tests/controls_tests.blood` |  |
+| controls: a typeahead keystroke reads each radio item a few times, not once per candidate | done | `btui/tests/controls_tests.blood` |  |
+| controls: a controlled radio group reports a change but keeps the owner's value | done | `btui/tests/controls_tests.blood` |  |
+| controls: a radio group clicks a row, and a disabled one is skipped | done | `btui/tests/controls_tests.blood` |  |
+| controls: an agent chooses a radio item and reads its state | done | `btui/tests/controls_tests.blood` |  |
+| controls: a switch toggles with Space, Enter and a click, and stays controlled when told | done | `btui/tests/controls_tests.blood` |  |
+| controls: a canceled switch key bubbles to the app | done | `btui/tests/controls_tests.blood` |  |
+| controls: a disabled switch draws muted and ignores keys | done | `btui/tests/controls_tests.blood` |  |
+| controls: an agent toggles and sets a switch | done | `btui/tests/controls_tests.blood` |  |
+| controls: a slider steps, jumps to either end, and clamps | done | `btui/tests/controls_tests.blood` |  |
+| controls: a slider sets its value from a click on the track, and a controlled one stays | done | `btui/tests/controls_tests.blood` |  |
+| controls: a slider with a positive min starts at min | done | `btui/tests/controls_tests.blood` |  |
+| controls: a slider reaches max when the range is not divisible by step | done | `btui/tests/controls_tests.blood` |  |
+| controls: a disabled slider draws muted and takes no keys | done | `btui/tests/controls_tests.blood` |  |
+| controls: an agent sets a slider by value and by steps | done | `btui/tests/controls_tests.blood` |  |
 | controls: a select opens below its field, moves, chooses and closes | missing |  |  |
 | controls: Escape closes a select without choosing, and a click chooses a row | missing |  |  |
 | controls: an open select reads a middle value changed in place on the next arrow | missing |  |  |
@@ -301,14 +301,14 @@ Written by `tools/parity.py`. Don't edit it.
 | deadlines: the deadlines are configurable for tests | done | `btui/tests/deadlines_tests.blood` |  |
 | deadlines: a split mouse report arrives as one wheel key through the app | done | `btui/tests/deadlines_tests.blood` |  |
 | dialog-keys: a dialog sees every key before its parts, and leaves unhandled keys to them | missing |  |  |
-| dialog-keys: Escape closes a dialog its keys left alone, and not one they handled | missing |  |  |
-| dialog-keys: Tab still moves the focus inside the dialog when its keys leave Tab alone | missing |  |  |
-| dialog-keys: an agent presses a key into an open dialog the same way, and its actions still run | missing |  |  |
+| dialog-keys: Escape closes a dialog its keys left alone, and not one they handled | done | `btui/tests/dialog_keys_tests.blood` |  |
+| dialog-keys: Tab still moves the focus inside the dialog when its keys leave Tab alone | done | `btui/tests/dialog_keys_tests.blood` |  |
+| dialog-keys: an agent presses a key into an open dialog the same way, and its actions still run | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: only the topmost open dialog's keys see a key | missing |  |  |
 | dialog-keys: an agent's policy gates a dialog's own keys as well as its parts | missing |  |  |
 | dialog-keys: an agent's policy keeps a denied dialog open on Escape | missing |  |  |
 | dialog-keys: a keys handler can't forward a key onto a part the step doesn't allow | missing |  |  |
-| dialog-keys: only the topmost layer hears Escape | missing |  |  |
+| dialog-keys: only the topmost layer hears Escape | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: an agent's policy keeps a denied layer's Escape from running | missing |  |  |
 | dialog-keys: a nested layer can't run a denied ancestor's keys for an agent | missing |  |  |
 | dialog-keys: nested dialogs keep each dialog's own policy | missing |  |  |
@@ -318,22 +318,22 @@ Written by `tools/parity.py`. Don't edit it.
 | dismiss: a closed layer registers nothing | missing |  |  |
 | dismiss: an outside press reports a refusal only when it was asked to stay open | missing |  |  |
 | dismiss: an app routes Escape and outside presses to the top layer | missing |  |  |
-| drag: a press starts a drag and a release ends it | missing |  |  |
-| drag: a threshold delays the start and the moves until it is passed | missing |  |  |
-| drag: a refused start ends the drag canceled | missing |  |  |
-| drag: Escape cancels through pointer capture, and cancel ends an active drag | missing |  |  |
-| drag: a second capture cancels the one it replaces, once | missing |  |  |
-| drag: a cancel that captures again keeps that capture and stops the chain | missing |  |  |
-| drag: a capture ends on its button's release and the frame takes the next one | missing |  |  |
-| drag: a second drag cancels the first, which can start again after the second ends | missing |  |  |
-| drag: a refused start leaves the capture it took during onStart alone | missing |  |  |
-| drag: a press that loses the pointer to a capture started by the cancel gives way | missing |  |  |
-| drag: a drag released by the frame does not release its successor | missing |  |  |
-| drag: a drag restarted from its own onCancel or onStart keeps the capture it starts | missing |  |  |
-| drag: a non-left press, a wheel, or a second press is not a drag | missing |  |  |
-| drag: a release from another button leaves a left drag active until left is released | missing |  |  |
-| drag: a drag starts again on the same frame after it releases | missing |  |  |
-| drag: a primitive can wire createDrag into a part's mouse handler | missing |  |  |
+| drag: a press starts a drag and a release ends it | done | `btui/tests/drag_tests.blood` |  |
+| drag: a threshold delays the start and the moves until it is passed | done | `btui/tests/drag_tests.blood` |  |
+| drag: a refused start ends the drag canceled | done | `btui/tests/drag_tests.blood` |  |
+| drag: Escape cancels through pointer capture, and cancel ends an active drag | done | `btui/tests/drag_tests.blood` |  |
+| drag: a second capture cancels the one it replaces, once | done | `btui/tests/drag_tests.blood` |  |
+| drag: a cancel that captures again keeps that capture and stops the chain | done | `btui/tests/drag_tests.blood` |  |
+| drag: a capture ends on its button's release and the frame takes the next one | done | `btui/tests/drag_tests.blood` |  |
+| drag: a second drag cancels the first, which can start again after the second ends | done | `btui/tests/drag_tests.blood` |  |
+| drag: a refused start leaves the capture it took during onStart alone | done | `btui/tests/drag_tests.blood` |  |
+| drag: a press that loses the pointer to a capture started by the cancel gives way | done | `btui/tests/drag_tests.blood` |  |
+| drag: a drag released by the frame does not release its successor | done | `btui/tests/drag_tests.blood` |  |
+| drag: a drag restarted from its own onCancel or onStart keeps the capture it starts | done | `btui/tests/drag_tests.blood` |  |
+| drag: a non-left press, a wheel, or a second press is not a drag | done | `btui/tests/drag_tests.blood` |  |
+| drag: a release from another button leaves a left drag active until left is released | done | `btui/tests/drag_tests.blood` |  |
+| drag: a drag starts again on the same frame after it releases | done | `btui/tests/drag_tests.blood` |  |
+| drag: a primitive can wire createDrag into a part's mouse handler | done | `btui/tests/drag_tests.blood` |  |
 | draw: a blocks canvas packs two pixels into each cell, and leaves empty cells as they were | done | `btui/tests/draw_tests.blood` |  |
 | draw: a solid canvas cell stays visible when colors are off | done | `btui/tests/draw_tests.blood` |  |
 | draw: a braille canvas packs 2 by 4 dots into each cell | done | `btui/tests/draw_tests.blood` |  |
@@ -366,10 +366,10 @@ Written by `tools/parity.py`. Don't edit it.
 | filter: a table of many rows moves by key without searching them all | missing |  |  |
 | filter: drawMatches keeps its highlights on the text after a left clip | done | `btui/tests/filter_tests.blood` |  |
 | filter: drawMatches leaves a wide match that straddles the left clip unstyled | done | `btui/tests/filter_tests.blood` |  |
-| focus-trap: a focus trap defaults to a modal trap that restores focus | missing |  |  |
-| focus-trap: a focus trap reads its targets and rules each time | missing |  |  |
-| focus-trap: a config object reads its options again on every access | missing |  |  |
-| focus-trap: a trap moves focus to its target on open and back on close | missing |  |  |
+| focus-trap: a focus trap defaults to a modal trap that restores focus | done | `btui/tests/focus_trap_tests.blood` |  |
+| focus-trap: a focus trap reads its targets and rules each time | done | `btui/tests/focus_trap_tests.blood` |  |
+| focus-trap: a config object reads its options again on every access | done | `btui/tests/focus_trap_tests.blood` |  |
+| focus-trap: a trap moves focus to its target on open and back on close | done | `btui/tests/focus_trap_tests.blood` |  |
 | focus: an app focuses a root by id, reads the focused part, and hears each change once | missing |  |  |
 | focus: Tab and Shift+Tab follow tabIndex, then draw order, and skip disabled parts | missing |  |  |
 | focus: a negative tabIndex stays out of Tab order but focus still reaches it | missing |  |  |
@@ -393,26 +393,26 @@ Written by `tools/parity.py`. Don't edit it.
 | focusable: a wheel as arrows goes to the non-focusable view under the pointer, not the one around it | missing |  |  |
 | focusable: a wheel as arrows navigates a non-focusable listbox inside a scroll area | missing |  |  |
 | focusable: a canceled wheel-as-arrows change is reported once | missing |  |  |
-| form: a form submits only when its required field is valid, and focuses the error | missing |  |  |
-| form: disabled and readonly fields are skipped by Tab, and their values still render | missing |  |  |
-| form: the first invalid field takes the focus, and a field's error clears once it is valid | missing |  |  |
-| form: a custom validator's message shows until the value passes | missing |  |  |
-| form: controlled values follow the owner, and onValuesChange sees field order | missing |  |  |
+| form: a form submits only when its required field is valid, and focuses the error | done | `btui/tests/form_tests.blood` |  |
+| form: disabled and readonly fields are skipped by Tab, and their values still render | done | `btui/tests/form_tests.blood` |  |
+| form: the first invalid field takes the focus, and a field's error clears once it is valid | done | `btui/tests/form_tests.blood` |  |
+| form: a custom validator's message shows until the value passes | done | `btui/tests/form_tests.blood` |  |
+| form: controlled values follow the owner, and onValuesChange sees field order | done | `btui/tests/form_tests.blood` |  |
 | form: maxLength stops an input and a textarea at their limit | missing |  |  |
 | form: maxLength rejects an insertion that would push existing text out | missing |  |  |
 | form: maxLength truncates only the inserted text when there is room | missing |  |  |
-| form: maxLength cuts a set field value at a whole character, rounded down | missing |  |  |
+| form: maxLength cuts a set field value at a whole character, rounded down | done | `btui/tests/form_tests.blood` |  |
 | form: a secret form redacts its fields, and a hidden form hides them | missing |  |  |
 | form: a field's own agent setting is at least as strict as the form's | missing |  |  |
 | form: a secret field's values never reach act results or form changes | missing |  |  |
 | form: a hidden field emits no changes | missing |  |  |
 | form: a hidden field leaves no trace in an agent snapshot | missing |  |  |
-| form: a field's message stays inside Form.Content's rect | missing |  |  |
+| form: a field's message stays inside Form.Content's rect | done | `btui/tests/form_tests.blood` |  |
 | form: an input's error is drawn in the destructive style, and its message replaces the description | missing |  |  |
 | form: a disabled field is drawn muted and takes no edits | missing |  |  |
-| form: a disabled form takes no focus, edits, or submits | missing |  |  |
-| form: an agent reads a form's values and can submit it | missing |  |  |
-| form: a form with focusable: false takes no focus, typing or submissions | missing |  |  |
+| form: a disabled form takes no focus, edits, or submits | done | `btui/tests/form_tests.blood` |  |
+| form: an agent reads a form's values and can submit it | done | `btui/tests/form_tests.blood` |  |
+| form: a form with focusable: false takes no focus, typing or submissions | done | `btui/tests/form_tests.blood` |  |
 | frame: percent, min and max keep a sidebar in range while the content fills the rest | done | `btui/tests/frame_tests.blood` |  |
 | frame: percentages and cells never exceed the rect and rounding sums exactly | done | `btui/tests/frame_tests.blood` |  |
 | frame: gaps are taken out before the parts are measured | done | `btui/tests/frame_tests.blood` |  |
@@ -772,12 +772,12 @@ Written by `tools/parity.py`. Don't edit it.
 | position: an anchor inside the padding does not let a large popup cross the far padding | missing |  |  |
 | position: shrink and shift off keep the requested side and gap when the popup is oversized | missing |  |  |
 | position: a point anchor has no size of its own | missing |  |  |
-| press: Enter, Space, and a left click press a control | missing |  |  |
-| press: modified presses, other keys, and other mouse actions do not press | missing |  |  |
-| press: space can be left to the app | missing |  |  |
-| press: a press the control did not take lets the key bubble | missing |  |  |
-| press: a disabled control presses nothing | missing |  |  |
-| press: a primitive can wire createPress into its keys, mouse, and api | missing |  |  |
+| press: Enter, Space, and a left click press a control | done | `btui/tests/press_tests.blood` |  |
+| press: modified presses, other keys, and other mouse actions do not press | done | `btui/tests/press_tests.blood` |  |
+| press: space can be left to the app | done | `btui/tests/press_tests.blood` |  |
+| press: a press the control did not take lets the key bubble | done | `btui/tests/press_tests.blood` |  |
+| press: a disabled control presses nothing | done | `btui/tests/press_tests.blood` |  |
+| press: a primitive can wire createPress into its keys, mouse, and api | done | `btui/tests/press_tests.blood` |  |
 | prompt: a text prompt takes a line, checks it, and leaves the answer | missing |  |  |
 | prompt: Enter on an empty text prompt takes its default; Escape cancels | missing |  |  |
 | prompt: a select prompt shows its items, moves, and picks | missing |  |  |
@@ -785,40 +785,40 @@ Written by `tools/parity.py`. Don't edit it.
 | prompt: a confirm prompt takes y, n, or Enter, and never a y inside a paste | missing |  |  |
 | prompt: a prompt given `input` reads its keys from it, and stops listening once answered | missing |  |  |
 | prompt: a prompt given an `input` that isn't a terminal reads lines from it, not from stdin | missing |  |  |
-| range: snapping keeps the step's decimals and reaches both ends | missing |  |  |
-| range: the arrows step, Shift steps large, Alt small, and the page keys use the large step | missing |  |  |
-| range: a modified key that is not a step is left alone | missing |  |  |
-| range: values are clamped and sorted, and the nearest thumb is found | missing |  |  |
-| range: thumbs stacked on one value take the direction of travel | missing |  |  |
-| range: three thumbs stacked on one value split the same way | missing |  |  |
-| range: a fractional step and a fractional origin stay on the same grid | missing |  |  |
-| range: a negative fractional origin keeps its precision | missing |  |  |
-| range: the maximum is reachable when it is off the step grid | missing |  |  |
-| range: an endpoint-only interval still offers the off-grid maximum | missing |  |  |
-| range: a neighbor limit that falls between grid points still keeps the gap | missing |  |  |
-| range: a neighbor just past a grid point stops on the next grid point in both directions | missing |  |  |
-| range: a gap next to an off-grid neighbor stops on the grid in both directions | missing |  |  |
-| range: a gap on fractional thirds holds without drifting a step | missing |  |  |
-| range: a gap on fractional sevenths holds without drifting a step | missing |  |  |
-| range: a vertical range puts the maximum at the top in both directions | missing |  |  |
-| range: a thumb clamps between its neighbors and their minimum gap | missing |  |  |
-| range: cell coordinates map both ways on a horizontal and a vertical track | missing |  |  |
-| range: commit fires once for a run of changes, and not when the value came back | missing |  |  |
-| range: a disabled range takes no keys or thumb changes | missing |  |  |
-| range: the pure cell helpers agree with the range's methods | missing |  |  |
-| range: a vertical pure cell reads the maximum at the top | missing |  |  |
-| range: a step that is not finite or above zero falls back to one | missing |  |  |
-| range: a bound that is not finite falls back and keeps the range in order | missing |  |  |
-| range: a thumb that is not a number lands on a finite end | missing |  |  |
-| range: a span as wide as a double keeps its middle and its ends | missing |  |  |
-| range: a step as wide as the span snaps on the grid, not on the overflow | missing |  |  |
-| range: a step too small to divide the span keeps the value itself | missing |  |  |
-| range: a gap keeps its size at every scale and next to an off-grid end | missing |  |  |
-| range: a grid point past the double range falls back to the finite endpoint | missing |  |  |
-| range: a gap narrower than the rounding precision still holds | missing |  |  |
-| range: a gap that lands on a grid point does not move a thumb on its own | missing |  |  |
-| range: an extreme range keeps every thumb finite, sorted and inside the bounds | missing |  |  |
-| range: a key moves a value on its step grid, and leaves Ctrl and Alt alone | missing |  |  |
+| range: snapping keeps the step's decimals and reaches both ends | done | `btui/tests/range_tests.blood` |  |
+| range: the arrows step, Shift steps large, Alt small, and the page keys use the large step | done | `btui/tests/range_tests.blood` |  |
+| range: a modified key that is not a step is left alone | done | `btui/tests/range_tests.blood` |  |
+| range: values are clamped and sorted, and the nearest thumb is found | done | `btui/tests/range_tests.blood` |  |
+| range: thumbs stacked on one value take the direction of travel | done | `btui/tests/range_tests.blood` |  |
+| range: three thumbs stacked on one value split the same way | done | `btui/tests/range_tests.blood` |  |
+| range: a fractional step and a fractional origin stay on the same grid | done | `btui/tests/range_tests.blood` |  |
+| range: a negative fractional origin keeps its precision | done | `btui/tests/range_tests.blood` |  |
+| range: the maximum is reachable when it is off the step grid | done | `btui/tests/range_tests.blood` |  |
+| range: an endpoint-only interval still offers the off-grid maximum | done | `btui/tests/range_tests.blood` |  |
+| range: a neighbor limit that falls between grid points still keeps the gap | done | `btui/tests/range_tests.blood` |  |
+| range: a neighbor just past a grid point stops on the next grid point in both directions | done | `btui/tests/range_tests.blood` |  |
+| range: a gap next to an off-grid neighbor stops on the grid in both directions | done | `btui/tests/range_tests.blood` |  |
+| range: a gap on fractional thirds holds without drifting a step | done | `btui/tests/range_tests.blood` |  |
+| range: a gap on fractional sevenths holds without drifting a step | done | `btui/tests/range_tests.blood` |  |
+| range: a vertical range puts the maximum at the top in both directions | done | `btui/tests/range_tests.blood` |  |
+| range: a thumb clamps between its neighbors and their minimum gap | done | `btui/tests/range_tests.blood` |  |
+| range: cell coordinates map both ways on a horizontal and a vertical track | done | `btui/tests/range_tests.blood` |  |
+| range: commit fires once for a run of changes, and not when the value came back | done | `btui/tests/range_tests.blood` |  |
+| range: a disabled range takes no keys or thumb changes | done | `btui/tests/range_tests.blood` |  |
+| range: the pure cell helpers agree with the range's methods | done | `btui/tests/range_tests.blood` |  |
+| range: a vertical pure cell reads the maximum at the top | done | `btui/tests/range_tests.blood` |  |
+| range: a step that is not finite or above zero falls back to one | done | `btui/tests/range_tests.blood` |  |
+| range: a bound that is not finite falls back and keeps the range in order | done | `btui/tests/range_tests.blood` |  |
+| range: a thumb that is not a number lands on a finite end | done | `btui/tests/range_tests.blood` |  |
+| range: a span as wide as a double keeps its middle and its ends | done | `btui/tests/range_tests.blood` |  |
+| range: a step as wide as the span snaps on the grid, not on the overflow | done | `btui/tests/range_tests.blood` |  |
+| range: a step too small to divide the span keeps the value itself | done | `btui/tests/range_tests.blood` |  |
+| range: a gap keeps its size at every scale and next to an off-grid end | done | `btui/tests/range_tests.blood` |  |
+| range: a grid point past the double range falls back to the finite endpoint | done | `btui/tests/range_tests.blood` |  |
+| range: a gap narrower than the rounding precision still holds | done | `btui/tests/range_tests.blood` |  |
+| range: a gap that lands on a grid point does not move a thumb on its own | done | `btui/tests/range_tests.blood` |  |
+| range: an extreme range keeps every thumb finite, sorted and inside the bounds | done | `btui/tests/range_tests.blood` |  |
+| range: a key moves a value on its step grid, and leaves Ctrl and Alt alone | done | `btui/tests/range_tests.blood` |  |
 | renderer: the first frame draws everything; the next only what changed | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: the cursor's shape is written when it changes, and given back on leave | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: the shape's bytes are intact after the frame that follows them | done | `btui/tests/renderer_tests.blood` |  |
@@ -843,18 +843,18 @@ Written by `tools/parity.py`. Don't edit it.
 | renderer: randomized frames leave the screen the cells describe, at every color depth | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: a style table that fills leaves the caches of styles asking again | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: a style table that fills starts over, and the next frame is drawn whole | done | `btui/tests/renderer_tests.blood` |  |
-| resize: the east edge grows and shrinks with the arrows and Shift | missing |  |  |
-| resize: Alt with a key is left to the app, as the lists and grids leave it | missing |  |  |
-| resize: Ctrl with a key is left to the app, so a pane keeps Ctrl+Left and Ctrl+End | missing |  |  |
-| resize: Home and End go to the minimum and maximum, and other axes are left alone | missing |  |  |
-| resize: the west and north edges keep their opposite edge in place | missing |  |  |
-| resize: dividers resize their one axis | missing |  |  |
-| resize: a drag resizes, commits on release, and clamps to the min and max | missing |  |  |
-| resize: Home and End reach the limits on west and north edges | missing |  |  |
-| resize: an omitted bounds uses the frame rectangle | missing |  |  |
-| resize: a change that onChange cancels is not kept as the draft | missing |  |  |
-| resize: a canceled drag restores the rect without a commit | missing |  |  |
-| resize: bounds keep a growing edge inside the frame | missing |  |  |
+| resize: the east edge grows and shrinks with the arrows and Shift | done | `btui/tests/resize_tests.blood` |  |
+| resize: Alt with a key is left to the app, as the lists and grids leave it | done | `btui/tests/resize_tests.blood` |  |
+| resize: Ctrl with a key is left to the app, so a pane keeps Ctrl+Left and Ctrl+End | done | `btui/tests/resize_tests.blood` |  |
+| resize: Home and End go to the minimum and maximum, and other axes are left alone | done | `btui/tests/resize_tests.blood` |  |
+| resize: the west and north edges keep their opposite edge in place | done | `btui/tests/resize_tests.blood` |  |
+| resize: dividers resize their one axis | done | `btui/tests/resize_tests.blood` |  |
+| resize: a drag resizes, commits on release, and clamps to the min and max | done | `btui/tests/resize_tests.blood` |  |
+| resize: Home and End reach the limits on west and north edges | done | `btui/tests/resize_tests.blood` |  |
+| resize: an omitted bounds uses the frame rectangle | done | `btui/tests/resize_tests.blood` |  |
+| resize: a change that onChange cancels is not kept as the draft | done | `btui/tests/resize_tests.blood` |  |
+| resize: a canceled drag restores the rect without a commit | done | `btui/tests/resize_tests.blood` |  |
+| resize: bounds keep a growing edge inside the frame | done | `btui/tests/resize_tests.blood` |  |
 | scroll: a view settles its offset and clamps it to the content | missing |  |  |
 | scroll: stickToEnd follows new rows while the view is at the end | missing |  |  |
 | scroll: scrolling away from the end reports the row stickToEnd drew | missing |  |  |
@@ -949,11 +949,11 @@ Written by `tools/parity.py`. Don't edit it.
 | signals: a custom stream without off handles one key once after three cycles in an inline app | not applicable |  | An app draws on stdout or stderr, not on a stream object, and one wait reads every key: there are no listeners to remove or to add twice |
 | signals: a resize while suspended is replayed when the fullscreen app resumes | done | `tools/pty_check.py#a resize while suspended is replayed when the fullscreen app resumes` |  |
 | signals: a resize while suspended is replayed when the inline app resumes | done | `tools/pty_check.py#a resize while suspended is replayed when the inline app resumes` |  |
-| slider-fit: a slider cuts its value to the room its label leaves | missing |  |  |
-| slider-fit: a slider value wider than its rect shows its own digits, not the tail | missing |  |  |
-| slider-fit: a slider whose value exactly fills the room keeps the gap | missing |  |  |
-| slider-fit: a slider fits a wide value by its columns, not its length | missing |  |  |
-| slider-fit: a slider hiding its value gives the whole rect to the track | missing |  |  |
+| slider-fit: a slider cuts its value to the room its label leaves | done | `btui/tests/slider_fit_tests.blood` |  |
+| slider-fit: a slider value wider than its rect shows its own digits, not the tail | done | `btui/tests/slider_fit_tests.blood` |  |
+| slider-fit: a slider whose value exactly fills the room keeps the gap | done | `btui/tests/slider_fit_tests.blood` |  |
+| slider-fit: a slider fits a wide value by its columns, not its length | done | `btui/tests/slider_fit_tests.blood` |  |
+| slider-fit: a slider hiding its value gives the whole rect to the track | done | `btui/tests/slider_fit_tests.blood` |  |
 | spacing: components keep their spacing when they're given none | missing |  |  |
 | spacing: an app's spacing moves every component's parts | missing |  |  |
 | spacing: an instance's spacing goes over the app's, and no spacing at all draws tight | missing |  |  |
@@ -1001,14 +1001,14 @@ Written by `tools/parity.py`. Don't edit it.
 | table: a table's selection reads rows changed in place | missing |  |  |
 | table: a large table moves from its last row without walking it | missing |  |  |
 | table: a large table's typeahead reads only the labels it searches | missing |  |  |
-| tabs: tabs open with Left, Right, Home and End, and the view draws the open one | missing |  |  |
-| tabs: Page Up and Page Down are left to the app | missing |  |  |
-| tabs: in-place item changes reach keyboard navigation after a redraw | missing |  |  |
-| tabs: an in-place edit in the middle of a long tab row reaches the next arrow | missing |  |  |
-| tabs: a tab row keeps its hint as tabs move, and when its owner refuses the keys | missing |  |  |
-| tabs: tabs wrap by default | missing |  |  |
-| tabs: a click past the tabs that fit does not open an undrawn tab | missing |  |  |
-| tabs: an agent opens a tab | missing |  |  |
+| tabs: tabs open with Left, Right, Home and End, and the view draws the open one | done | `btui/tests/tabs_tests.blood` |  |
+| tabs: Page Up and Page Down are left to the app | done | `btui/tests/tabs_tests.blood` |  |
+| tabs: in-place item changes reach keyboard navigation after a redraw | done | `btui/tests/tabs_tests.blood` |  |
+| tabs: an in-place edit in the middle of a long tab row reaches the next arrow | done | `btui/tests/tabs_tests.blood` |  |
+| tabs: a tab row keeps its hint as tabs move, and when its owner refuses the keys | done | `btui/tests/tabs_tests.blood` |  |
+| tabs: tabs wrap by default | done | `btui/tests/tabs_tests.blood` |  |
+| tabs: a click past the tabs that fit does not open an undrawn tab | done | `btui/tests/tabs_tests.blood` |  |
+| tabs: an agent opens a tab | done | `btui/tests/tabs_tests.blood` |  |
 | terminal: an app draws on the stream it's given, such as stderr | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a lone Esc reaches the app when its deadline passes | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a read that completes the sequence cancels the lone Esc deadline | done | `btui/tests/terminal_tests.blood` |  |
