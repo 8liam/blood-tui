@@ -337,6 +337,10 @@ pub struct Frame {
     priv wanted_rows: Option<i64> = .None
     /// Keys the app presses itself, for after the draw.
     priv sent: Vec<Key> = []
+    /// What the app sends itself as the terminal would, one read each, for after the draw.
+    priv sent_input: Vec<std.bytes.Bytes> = []
+    /// The bytes of the read being handled, until the view takes them.
+    priv received: std.bytes.Bytes = std.bytes.Bytes.new()
     priv wakes: Option<Waker> = .None
     priv waits_for_wake: bool = false
     /// Whether the terminal says where a paste starts and ends.
@@ -560,6 +564,32 @@ pub fn Frame.send_text(mut f: Frame, text: view str) {
         typed.push_char(char)
         f.sent.push(typed_key(typed))
     }
+}
+
+/// Hands the app bytes as if the terminal had sent them, in one read, once this frame is drawn: a
+/// click, a paste, or a key as a terminal writes it. For an app that drives itself, as a demo does.
+pub fn Frame.send_input(mut f: Frame, bytes: [u8]) {
+    if f.run is .Describe { return }
+    let read = std.bytes.Bytes.new()
+    read.push_bytes(bytes)
+    f.sent_input.push(move read)
+}
+
+/// The bytes the terminal sent for the key being delivered, once: the whole read goes to the first
+/// key that asks, and the others in it get none. A key made by `send_key` has none either, nor one
+/// that only waiting gave, like a lone Escape. For an app that shows what a terminal sends.
+///
+/// ```
+/// if f.unhandled_key() is .Some(key) { app.log.push(Entry { key, bytes: f.take_input() }) }
+/// ```
+pub fn Frame.take_input(mut f: Frame) -> std.bytes.Bytes {
+    std.mem.replace(mut f.received, std.bytes.Bytes.new())
+}
+
+/// The read whose keys come next.
+priv fn keep_read(mut f: Frame, bytes: [u8]) {
+    f.received.clear()
+    f.received.push_bytes(bytes)
 }
 
 /// What ends the app's wait from another thread, so the view runs again and sees what that thread

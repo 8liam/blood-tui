@@ -161,3 +161,47 @@ test "graphics escapes are wrapped one by one for tmux" {
     push_passthrough(mut out, b"\x1b_Ga=1\x1b\\\x1b_Gb\x1b\\")
     assert out.view_of() == b"\x1bPtmux;\x1b\x1b_Ga=1\x1b\x1b\\\x1b\\\x1bPtmux;\x1b\x1b_Gb\x1b\x1b\\\x1b\\"
 }
+
+priv struct ReadLog {
+    log: Vec<str> = []
+    sends: str = ""
+}
+
+/// Notes each key with the bytes it came from, and sends what it's told to once.
+priv fn read_log_view(mut app: ReadLog, mut f: Frame) {
+    if f.unhandled_key() is .Some(key) {
+        app.log.push("${key.name.text()} ${key.text} ${std.enc.hex_str(f.take_input().view_of())}")
+        f.take_event()
+        return
+    }
+    if app.sends.is_empty() { return }
+    f.send_input(app.sends)
+    app.sends = ""
+}
+
+test "take_input gives a read's bytes to its first key, and none to one that waiting gave" {
+    let app = test_app(ReadLog {}, read_log_view, columns: 20, rows: 4)
+    app.input("ab")
+    app.input("\u{1b}[A")
+    app.press("x")
+    app.input("\u{1b}")
+    app.advance(300.0)
+    assert std.text.join(app.state().log, "; ") == "char a 6162; char b ; up  1b5b41; char x ; escape  "
+    app.close()
+}
+
+test "send_input is read as if the terminal had sent it" {
+    let paste = "\u{1b}[200~hi\u{1b}[201~"
+    let expected = "paste hi ${std.enc.hex_str(paste)}"
+    let app = test_app(ReadLog { sends: paste.clone() }, read_log_view, columns: 20, rows: 4)
+    app.settle()
+    assert std.text.join(app.state().log, "; ") == expected
+    app.close()
+    provide { Live } {
+        let s = open_session(ReadLog { sends: paste }, streams: .Memory(SCREEN))?
+        paint(mut s, read_log_view)
+        let _ = send_read(mut s, read_log_view, "a")
+        assert std.text.join(s.l.state.log, "; ") == "char a 61; $expected"
+        let _ = close_session(move s, read_log_view)
+    }
+}

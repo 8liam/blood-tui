@@ -628,6 +628,11 @@ priv fn Terminal.wait_memory(mut terminal: Terminal, limit: Option<u64>, mut eve
     }
 }
 
+/// Reads bytes the terminal didn't send as if it had.
+priv fn receive_sent(mut terminal: Terminal, bytes: [u8], mut events: TerminalEvents) {
+    terminal.core.read(bytes, terminal.now_ns(), mut events)
+}
+
 /// Types into a memory terminal: one read for a later wait.
 pub fn Terminal.send(mut terminal: Terminal, bytes: [u8]) {
     let read = std.bytes.Bytes.new()

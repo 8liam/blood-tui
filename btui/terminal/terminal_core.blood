@@ -75,6 +75,9 @@ pub fn SignalName.exit_code(name: SignalName) -> u8 {
 pub struct TerminalEvents {
     /// The keys, pastes and replies one read gave, without the terminal's answers about its size.
     pub keys: Vec<Key>
+    /// The bytes of the read that gave the keys. None for a key that only waiting gave, like a lone
+    /// Escape.
+    pub input: std.bytes.Bytes
     /// The terminal changed size: `Terminal.size` has the new one.
     pub resized: bool
     /// The terminal was taken back after a suspend: draw everything again.
@@ -95,6 +98,7 @@ pub struct TerminalEvents {
 pub fn TerminalEvents.new() -> TerminalEvents {
     TerminalEvents {
         keys: Vec.new<Key>()
+        input: std.bytes.Bytes.new()
         resized: false
         resumed: false
         woken: false
@@ -108,6 +112,7 @@ pub fn TerminalEvents.new() -> TerminalEvents {
 /// Forgets what the last wait brought, and keeps the room it used.
 pub fn TerminalEvents.clear(mut events: TerminalEvents) {
     events.keys.clear()
+    events.input.clear()
     events.resized = false
     events.resumed = false
     events.woken = false
@@ -349,6 +354,8 @@ pub fn TerminalCore.read(mut core: TerminalCore, bytes: [u8], now_ns: u64, mut e
     if !core.bound { return }
     let first = events.keys.len()
     core.reader.read(bytes, mut events.keys)
+    events.input.clear()
+    events.input.push_bytes(bytes)
     core.take_reports(first, mut events)
     core.schedule(now_ns)
 }
@@ -360,6 +367,7 @@ pub fn TerminalCore.expire(mut core: TerminalCore, now_ns: u64, mut events: Term
     core.flush_at = .None
     let first = events.keys.len()
     core.reader.flush(mut events.keys)
+    events.input.clear()
     core.take_reports(first, mut events)
 }
 

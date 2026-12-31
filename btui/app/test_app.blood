@@ -170,12 +170,15 @@ pub fn TestApp.settle<S: std.Storable>(mut app: TestApp<S>) {
     collect(mut app)
 }
 
-/// Presses the keys the view asked for with `send_key`, up to a view that never stops asking.
+/// Presses the keys the view asked for with `send_key`, and reads what it sent with `send_input`,
+/// up to a view that never stops asking.
 priv fn TestApp.feed_sent<S: std.Storable>(mut app: TestApp<S>) {
     for _ in 0..MOST_SENT {
-        if app.loop_.frame.sent.is_empty() { return }
+        if app.loop_.frame.sent.is_empty() && app.loop_.frame.sent_input.is_empty() { return }
         let sent = std.mem.replace(mut app.loop_.frame.sent, [])
+        let sent_input = std.mem.replace(mut app.loop_.frame.sent_input, [])
         for key in sent { app.feed(key) }
+        for read in sent_input { app.receive(read.view_of()) }
     }
 }
 
@@ -188,12 +191,19 @@ pub fn TestApp.redraw<S>(mut app: TestApp<S>) {
 
 /// Sends what the terminal would: `"\r"`, `"\u{1b}[B"`, a bracketed paste.
 pub fn TestApp.input<S: std.Storable>(mut app: TestApp<S>, data: view str) {
+    app.receive(data)
+    app.settle()
+}
+
+/// Reads one read's bytes and hands on its keys.
+priv fn TestApp.receive<S: std.Storable>(mut app: TestApp<S>, bytes: [u8]) {
     app.batch.clear()
-    app.reader.read(data, mut app.batch)
+    app.reader.read(bytes, mut app.batch)
+    keep_read(mut app.loop_.frame, bytes)
     feed_batch(mut app)
+    app.loop_.frame.received.clear()
     let delay = app.reader.flush_delay()
     app.flush_at = if delay > 0 { app.loop_.now + delay.to_f64() } else { 0.0 }
-    app.settle()
 }
 
 /// Presses one key by its shortcut: `"down"`, `"enter"`, `"space"`, `"ctrl+k"`, `"x"`.

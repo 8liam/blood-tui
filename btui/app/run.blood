@@ -285,7 +285,7 @@ priv fn Session.fit<S>(mut s: Session<S>) {
 /// The milliseconds until something is due without the terminal: a frame that's late already gives
 /// 0, and nothing planned gives none.
 priv fn session_sleep<S>(s: Session<S>, now: f64) -> Option<f64> {
-    if s.l.frame.dirty || !s.l.frame.sent.is_empty() || s.l.frame.wanted_rows is .Some(_) { return .Some(0.0) }
+    if s.l.frame.dirty || !s.l.frame.sent.is_empty() || !s.l.frame.sent_input.is_empty() || s.l.frame.wanted_rows is .Some(_) { return .Some(0.0) }
     let at: Option<f64> = if s.interval > 0.0 { .Some(s.due) } else { s.animate_at }
     if s.l.frame.wake_at is .Some(wake) {
         at = .Some(match at {
@@ -351,26 +351,43 @@ priv fn take_events<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame)
     if !session_over(s) { paint(mut s, view) }
 }
 
-/// Hands on the keys the terminal sent, then the ones the app presses itself.
+/// Hands on the keys the terminal sent, then the ones the app presses itself and the input it sends
+/// itself.
 priv fn Session.feed<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> ()) needs { Live } {
     let suspends = false
-    let interrupts = false
-    let keys = std.mem.replace(mut s.events.keys, [])
     let sent = std.mem.replace(mut s.l.frame.sent, [])
-    for batch in [keys, sent] {
-        feed_keys(mut s.l, view, batch) { mut l, key =>
-            if key.ctrl && !key.alt && !key.shift {
-                if key.text == "c" || key.base == "c" {
-                    interrupts = true
-                    // The app is over: the rest of the read goes nowhere.
-                    l.frame.stop_with = .Some(INTERRUPTED)
-                }
-                if key.text == "z" || key.base == "z" { suspends = true }
+    let sent_input = std.mem.replace(mut s.l.frame.sent_input, [])
+    s.feed_read(view, mut suspends)
+    s.l.frame.received.clear()
+    s.feed_batch(view, sent, mut suspends)
+    for read in sent_input {
+        receive_sent(mut s.terminal, read.view_of(), mut s.events)
+        s.feed_read(view, mut suspends)
+    }
+    s.l.frame.received.clear()
+    if suspends && !s.interrupted { s.terminal.suspend() }
+}
+
+/// Hands on the keys of one read, with its bytes.
+priv fn Session.feed_read<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (), mut suspends: bool) needs { Live } {
+    let keys = std.mem.replace(mut s.events.keys, [])
+    keep_read(mut s.l.frame, s.events.input.view_of())
+    s.feed_batch(view, keys, mut suspends)
+}
+
+priv fn Session.feed_batch<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (), keys: [Key], mut suspends: bool) needs { Live } {
+    let interrupts = false
+    feed_keys(mut s.l, view, keys) { mut l, key =>
+        if key.ctrl && !key.alt && !key.shift {
+            if key.text == "c" || key.base == "c" {
+                interrupts = true
+                // The app is over: the rest of the read goes nowhere.
+                l.frame.stop_with = .Some(INTERRUPTED)
             }
+            if key.text == "z" || key.base == "z" { suspends = true }
         }
     }
     if interrupts { s.interrupted = true }
-    if suspends && !interrupts { s.terminal.suspend() }
 }
 
 /// Marks the frame out of date when a timer is due. A late frame doesn't make the next come
