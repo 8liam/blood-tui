@@ -1,0 +1,292 @@
+// Ported from vercel-labs/tui packages/tui/src/components/text-selection.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The text a cursor and a selection are in: a field's value, or a viewport's lines.
+@derive(Copy)
+priv enum TextSource {
+    Value(view str)
+    Lines([str])
+}
+
+/// The other end of a selection.
+@derive(Copy)
+priv struct TextAnchor {
+    line: u64
+    cursor: u64
+    /// Its line when the selection started, by `text_print`.
+    print: u64
+}
+
+/// Where the cursor is in a text, and what's selected.
+@derive(Copy)
+priv struct TextCursor {
+    cursor: u64 = 0
+    line: u64 = 0
+    goal: i64 = NO_GOAL
+    /// Whether the part had the focus when it was last drawn: a click gives it the focus before the
+    /// part hears it.
+    focused: bool = false
+    /// Whether text could be selected when it was last drawn, and in which frame that was.
+    selectable: bool = false
+    drawn: u64 = 0
+    anchor: Option<TextAnchor> = .None
+    /// The cursor's line as it last was, by `text_print`: a change from outside ends the selection.
+    print: u64 = 0
+    /// Whether a drag is selecting, and the cell it last reached.
+    dragging: bool = false
+    dragged: Option<Mouse> = .None
+    highlight: Style = .{}
+}
+
+/// Stands for a text, to notice another one without keeping a copy. Nothing relies on two texts
+/// never sharing one: every offset is held inside its text again before it's used.
+priv fn text_print(text: view str) -> u64 {
+    std.hash.wyhash(text, 0)
+}
+
+priv fn source_line(source: TextSource, line: u64) -> view str {
+    match source {
+        .Value(text) => text
+        .Lines(lines) => if line < lines.len() { lines[line] } else { "" }
+    }
+}
+
+priv fn drag_holds_pointer(f: Frame, root: Root, state: TextCursor) -> bool {
+    let .Some(capture) = f.capture else { return false }
+    state.dragging && capture.root == root.node
+}
+
+/// Ends the selection, and the drag that was making it.
+priv fn clear_selection(mut f: Frame, root: Root, mut state: TextCursor) {
+    if drag_holds_pointer(f, root, state) { f.release_pointer() }
+    state.dragging = false
+    state.anchor = .None
+}
+
+/// Moves the cursor; with `extend`, the selection's other end stays where the cursor was.
+priv fn move_cursor(
+    mut f: Frame,
+    root: Root,
+    mut state: TextCursor,
+    source: TextSource,
+    cursor: u64,
+    extend: bool,
+    line: u64 = 0,
+    goal: i64 = NO_GOAL,
+) {
+    if state.selectable {
+        if !extend {
+            clear_selection(mut f, root, mut state)
+        } else if state.anchor is .None {
+            state.anchor = .Some(TextAnchor { line: state.line, cursor: state.cursor, print: text_print(source_line(source, state.line)) })
+        }
+        state.print = text_print(source_line(source, line))
+    }
+    state.line = line
+    state.cursor = cursor
+    state.goal = goal
+}
+
+/// Whether the text drawn in the last frame can still be selected in.
+priv fn selection_live(f: Frame, state: TextCursor) -> bool {
+    state.selectable && state.drawn == f.generation
+}
+
+/// The other end of the selection, when anything is selected.
+priv fn active_anchor(f: Frame, state: TextCursor) -> Option<TextAnchor> {
+    if !selection_live(f, state) { return .None }
+    let .Some(anchor) = state.anchor else { return .None }
+    if anchor.line == state.line && anchor.cursor == state.cursor { .None } else { .Some(anchor) }
+}
+
+/// The two ends of a selection, the first one first.
+@derive(Copy)
+priv struct TextSpan {
+    first_line: u64
+    first: u64
+    last_line: u64
+    last: u64
+}
+
+priv fn active_span(f: Frame, state: TextCursor) -> Option<TextSpan> {
+    let .Some(anchor) = active_anchor(f, state) else { return .None }
+    let forward = anchor.line < state.line || (anchor.line == state.line && anchor.cursor < state.cursor)
+    .Some(if forward {
+        TextSpan { first_line: anchor.line, first: anchor.cursor, last_line: state.line, last: state.cursor }
+    } else {
+        TextSpan { first_line: state.line, first: state.cursor, last_line: anchor.line, last: anchor.cursor }
+    })
+}
+
+/// The selected text, or "" when there's no selection.
+priv fn selected_text(f: Frame, state: TextCursor, source: TextSource) -> str {
+    let .Some(span) = active_span(f, state) else { return "" }
+    let out = ""
+    for line in span.first_line..span.last_line + 1 {
+        let text: view str = source_line(source, line)
+        if line > span.first_line { out.push("\n") }
+        let from = if line == span.first_line { text_offset(text, span.first) } else { 0 }
+        let to = if line == span.last_line { text_offset(text, span.last) } else { text.len() }
+        if from < to { out.push(text[from..to]) }
+    }
+    out
+}
+
+/// What a key does to a selection: Escape ends it, and a copy key copies it. True when it did.
+priv fn selection_key(mut f: Frame, root: Root, mut state: TextCursor, source: TextSource, key: Key) -> bool {
+    if !selection_live(f, state) || key.alt { return false }
+    let active = active_anchor(f, state) is .Some(_)
+    if key.name is .Escape && !key.ctrl && (active || drag_holds_pointer(f, root, state)) {
+        clear_selection(mut f, root, mut state)
+        return true
+    }
+    let copies = key.name is .Copy || (key.name is .Insert && key.ctrl)
+    if !copies || key.shift || !active { return false }
+    // An agent's keys never write the user's clipboard.
+    if !f.as_agent {
+        let text = selected_text(f, state, source)
+        f.copy_text(text)
+    }
+    true
+}
+
+/// Gets a selection ready for a frame, before its rows are drawn: a change from outside, a lost
+/// focus or a skipped frame ends it. `style` is what the text draws with under the highlight.
+priv fn prepare_selection(mut f: Frame, part: Part, mut state: TextCursor, source: TextSource, selectable: bool, style: Style) {
+    let root = part.root
+    let empty = match source {
+        .Value(_) => false
+        .Lines(lines) => lines.is_empty()
+    }
+    state.focused = part.focused
+    if !selectable || root.disabled || !root.focusable || part.rect.columns <= 0 || part.rect.rows <= 0 || empty {
+        if state.selectable {
+            clear_selection(mut f, root, mut state)
+            state.selectable = false
+        }
+        return
+    }
+    let current: view str = source_line(source, state.line)
+    let print = text_print(current)
+    let changed = !state.selectable || state.print != print
+    if changed {
+        state.cursor = text_boundary(current, text_offset(current, state.cursor))
+        state.goal = NO_GOAL
+    }
+    let moved = match state.anchor {
+        .Some(anchor) => line_gone(source, std.num.max(state.line, anchor.line)) || anchor.print != text_print(source_line(source, anchor.line))
+        .None => false
+    }
+    if !part.focused || changed || moved || state.drawn + 1 < f.generation { clear_selection(mut f, root, mut state) }
+    state.selectable = true
+    state.drawn = f.generation
+    state.print = print
+    if drag_holds_pointer(f, root, state) { f.drag_bounds = .Some(part.rect) }
+    if active_anchor(f, state) is .Some(_) { state.highlight = merge_styles(style, f.theme_of(root).selection) }
+}
+
+/// Whether a viewport no longer has a line. A field's text always has its one.
+priv fn line_gone(source: TextSource, line: u64) -> bool {
+    match source {
+        .Value(_) => false
+        .Lines(lines) => line >= lines.len()
+    }
+}
+
+/// What the mouse does to a cursor, in a part that hears `Hear.Mouse`: a press places it, a
+/// Shift-press extends the selection, and a drag from a press selects, wherever the pointer goes.
+/// `place` puts the cursor at a column and row of the part. True when the report was taken.
+priv fn select_with_pointer(
+    mut f: Frame,
+    part: Part,
+    mut state: TextCursor,
+    place: (mut Frame, mut TextCursor, i64, i64, bool) -> (),
+) -> bool {
+    if part.hears is .CaptureEnd {
+        clear_selection(mut f, part.root, mut state)
+        f.redraw()
+        return false
+    }
+    let .Some(mouse) = f.event_mouse() else { return false }
+    let column = mouse.x - part.rect.x
+    let row = mouse.y - part.rect.y
+    if part.hears is .Mouse {
+        if !(mouse.action is .Press) || !(mouse.button is .Left) || column >= part.rect.columns { return false }
+        let live = selection_live(f, state)
+        place(mut f, mut state, column, row, f.key.shift && state.focused && live)
+        if live {
+            f.capture_pointer(part, button: .Some(.Left))
+            state.dragging = true
+            state.dragged = .None
+        }
+        return true
+    }
+    if !(part.hears is .Capture) { return false }
+    if !selection_live(f, state) {
+        clear_selection(mut f, part.root, mut state)
+        return false
+    }
+    if mouse.action is .Move || !(mouse.button is .Left) { return false }
+    if mouse.action is .Release {
+        state.dragging = false
+        // A release without a drag leaves the cursor where the press put it.
+        if state.dragged is .None { return true }
+    }
+    let still = match state.dragged {
+        .Some(last) => last.x == mouse.x && last.y == mouse.y
+        .None => false
+    }
+    if !still {
+        state.dragged = .Some(mouse)
+        place(mut f, mut state, column, row, true)
+    }
+    true
+}
+
+/// Draws one row of a text and what's selected on it: the bytes `row` of line `line`, at row `y`
+/// of the part. `candidates` is memory for its marks to work in.
+priv fn draw_text_row(
+    mut f: Frame,
+    part: Part,
+    state: TextCursor,
+    source: TextSource,
+    line: u64,
+    row: TextRow,
+    y: i64,
+    style: Style,
+    marks: [TextMark],
+    mut candidates: Vec<u64>,
+) {
+    let rect = part.rect
+    let value: view str = source_line(source, line)
+    let shown: view str = value[row.start..row.end]
+    let after = f.write_in(rect, rect.x, y, shown, style)
+    if marks.len() > 0 && row.end > row.start { paint_marks(mut f, rect, y, shown, row.start, style, marks, mut candidates) }
+    let .Some(span) = active_span(f, state) else { return }
+    if y < 0 || y >= f.cells.rows || line < span.first_line || line > span.last_line { return }
+    let from = if line == span.first_line { std.num.max(row.start, span.first) } else { row.start }
+    let to = if line == span.last_line { std.num.min(row.end, span.last) } else { row.end }
+    let breaks = line < span.last_line || (span.last > row.end && row.end < value.len() && value.byte(row.end) == '\n')
+    if from > to || (from == to && !breaks) { return }
+    let right = std.num.min(f.cells.columns, rect.x + rect.columns)
+    let x = rect.x
+    let left: Option<i64> = .None
+    let at = row.start
+    if from == row.start && to == row.end && x >= 0 && after < right {
+        left = .Some(x)
+        x = after
+        at = row.end
+    }
+    while at < to && x < right {
+        let cluster = cluster_at(value, at, f.cells.ambiguous_width)
+        if x + cluster.width > right { break }
+        if at >= from && x >= 0 && left is .None { left = .Some(x) }
+        x += cluster.width
+        at = cluster.end
+    }
+    if breaks && at == row.end && x < right { f.text_in(rect, x, y, " ", state.highlight) }
+    if left is .Some(start) {
+        let id = f.styles.style(state.highlight)
+        style_cells(mut f, y, start, x, id)
+    }
+}

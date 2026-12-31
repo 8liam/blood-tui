@@ -1,0 +1,94 @@
+// Ported from vercel-labs/tui packages/tui/src/components/text-marks.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A range of a field's text, drawn in a style of its own: a command, a mention, a mistake.
+/// `start` and `end` count bytes from the start of the value, as a cursor does, and a range that
+/// isn't in order draws nothing. What the range's style leaves unset is the field's, so a
+/// background stays behind a mark that only sets a color, and a selection still draws over a mark.
+/// A mark that covers part of a character starts after it. A mark with no style is left out.
+@derive(Copy, Eq, Show)
+pub struct TextMark {
+    pub start: u64
+    /// Where it ends, not including the character at that offset.
+    pub end: u64
+    /// Drawn over the field's style.
+    pub style: Style = .{}
+}
+
+/// The last of the marks in `candidates` that hold `at`: the one drawn there.
+priv fn covering_mark(marks: [TextMark], candidates: Vec<u64>, at: u64) -> Option<u64> {
+    let index = candidates.len()
+    while index > 0 {
+        index -= 1
+        let mark = marks[candidates[index]]
+        if mark.start <= at && at < mark.end { return .Some(candidates[index]) }
+    }
+    .None
+}
+
+/// Draws the marks that fall on one row of a field's text, once the row is drawn in `rect` in
+/// `base`; `start` is where the row starts in the value. Each mark colors the cells its characters
+/// took, and only those: this only replaces styles, and a character that wasn't drawn, before the
+/// left edge or past the right one, draws no mark. `candidates` is memory to work in.
+priv fn paint_marks(
+    mut f: Frame,
+    rect: Rect,
+    y: i64,
+    row: view str,
+    start: u64,
+    base: Style,
+    marks: [TextMark],
+    mut candidates: Vec<u64>,
+) {
+    let edge = std.num.min(rect.x + rect.columns, f.cells.columns)
+    let origin = std.num.max(0, rect.x)
+    // A row the field didn't draw, such as one of a field of no height, shows what's behind it.
+    if f.cells.muted || y < rect.y || y >= rect.y + rect.rows || y < 0 || y >= f.cells.rows || edge <= origin { return }
+    let end = start + row.len()
+    candidates.clear()
+    // Only a mark that reaches a row that's drawn gets a style, however many there are.
+    for index in 0..marks.len() {
+        let mark = marks[index]
+        if mark.start < end && mark.end > start && !mark.style.is_unset() { candidates.push(index) }
+    }
+    if candidates.is_empty() { return }
+    let ambiguous = f.cells.ambiguous_width
+    let at: u64 = 0
+    let column = rect.x
+    let drawn: Option<u64> = .None
+    let from = column
+    while at < row.len() && column < edge {
+        let cluster = cluster_at(row, at, ambiguous)
+        if cluster.width == 0 || column < origin {
+            column += cluster.width
+            at = cluster.end
+            continue
+        }
+        if column + cluster.width > edge { break }
+        let next = covering_mark(marks, candidates, start + at)
+        if next != drawn {
+            style_mark(mut f, base, marks, drawn, y, from, column)
+            drawn = next
+            from = column
+        }
+        column += cluster.width
+        at = cluster.end
+    }
+    style_mark(mut f, base, marks, drawn, y, from, std.num.min(column, edge))
+    // Left empty, so a copy of the component's state doesn't copy it.
+    candidates.clear()
+}
+
+/// Styles the cells of row `y` from column `from` to `to` as the mark at `index` draws them.
+priv fn style_mark(mut f: Frame, base: Style, marks: [TextMark], index: Option<u64>, y: i64, from: i64, to: i64) {
+    let .Some(place) = index else { return }
+    let style = f.styles.style(merge_styles(base, marks[place].style))
+    style_cells(mut f, y, from, to, style)
+}
+
+/// Gives the cells of row `y` from column `from` to `to`, all on the screen, a style of their own.
+priv fn style_cells(mut f: Frame, y: i64, from: i64, to: i64, style: u32) {
+    if f.cells.muted || to <= from { return }
+    let row = y * f.cells.columns
+    std.slice.fill(mut f.cells.styles.slice_mut((row + from).to_u64(), (row + to).to_u64()), style)
+}
