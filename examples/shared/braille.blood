@@ -1,0 +1,37 @@
+// Ported from vercel-labs/tui examples/shared/braille.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.shared
+
+priv const BRAILLE: u32 = 0x2800
+// The dot of each pixel in a braille cell, by row then column.
+priv const DOTS: [u32; 8] = [0x01, 0x08, 0x02, 0x10, 0x04, 0x20, 0x40, 0x80]
+priv const ACROSS: i64 = 2
+priv const DOWN: i64 = 4
+
+/// Puts a braille canvas on the screen over a background color of the app's own, so the picture is
+/// the same whatever the terminal's theme is. A cell with no dots set is left as it was.
+pub fn draw_braille(mut f: btui.Frame, rect: btui.Rect, canvas: btui.Canvas, back: i64) {
+    let columns = std.num.min(rect.columns, canvas.width / ACROSS)
+    let rows = std.num.min(rect.rows, canvas.height / DOWN)
+    for row in 0..rows {
+        for column in 0..columns {
+            let (dots, color) = cell_of(canvas, column, row)
+            if dots != 0 {
+                f.cells.set_cell(rect.x + column, rect.y + row, BRAILLE + dots, f.styles.colors(color, back))
+            }
+        }
+    }
+}
+
+/// The dots set in a cell, and the first one's color.
+priv fn cell_of(canvas: btui.Canvas, column: i64, row: i64) -> (u32, i64) {
+    let dots: u32 = 0
+    let color = btui.NO_PIXEL
+    for dot in 0i64..8 {
+        let value = canvas.get((column * ACROSS + dot % ACROSS).to_f64(), (row * DOWN + dot / ACROSS).to_f64())
+        if value != btui.NO_PIXEL {
+            dots |= DOTS[dot.to_u64()]
+            if color == btui.NO_PIXEL { color = value }
+        }
+    }
+    (dots, color)
+}
