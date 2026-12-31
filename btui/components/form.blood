@@ -475,6 +475,65 @@ priv fn Form.takes_focus(form: Form) -> bool {
     true
 }
 
+/// The fields, each with its label above it and its message under it.
+///
+/// ```
+/// let form = btui.Form.root(mut f, fields: fields) { mut f, form => form.content(mut f, f.rect) }
+/// if form.submitted is .Some(sent) { save(mut app, sent.values) }
+/// ```
+pub fn Form.content(form: Form, mut f: Frame, rect: Rect) {
+    form.content_with(mut f, rect) { mut f, slot =>
+        let field = slot.field
+        let events = if field.kind is .Textarea {
+            let props = TextareaProps {
+                id: slot.id
+                label: slot.label
+                value: .Some(slot.value)
+                placeholder: field.placeholder
+                submits: true
+                submit_shortcut: .ModEnter
+                disabled: slot.disabled
+                read_only: field.read_only
+                selectable: field.selectable
+                error: slot.error
+                description: field.description
+                required: field.required
+                max_length: field.max_length
+                focusable: slot.focusable
+                agent: slot.agent
+            }
+            Textarea.root(mut f, props) { mut f, textarea =>
+                textarea.field(mut f, slot.rect)
+                if slot.message.rows > 0 { textarea.message(mut f, slot.message) }
+            }
+        } else {
+            let props = InputProps {
+                id: slot.id
+                label: slot.label
+                value: .Some(slot.value)
+                placeholder: field.placeholder
+                submits: true
+                disabled: slot.disabled
+                read_only: field.read_only
+                selectable: field.selectable
+                error: slot.error
+                description: field.description
+                required: field.required
+                max_length: field.max_length
+                focusable: slot.focusable
+                agent: slot.agent
+            }
+            Input.root(mut f, props) { mut f, input =>
+                input.field(mut f, slot.rect)
+                if slot.message.rows > 0 { input.message(mut f, slot.message) }
+            }
+        }
+        if events.changed is .Some(change) { let _ = form.change(mut f, field.name, change) }
+        if events.submitted is .Some(sent) { let _ = form.submit_by(mut f, sent.key.clone()) }
+        if events.key is .Some(key) && key.name is .Escape && form.hear_key(mut f, key) { f.take_event() }
+    }
+}
+
 /// The labels, with each field drawn by `draw`: it draws the field and its message where the slot
 /// says, and gives what the field heard to `change`, `submit_by` and `hear_key`. The form itself
 /// takes the focus when none of its fields can.
