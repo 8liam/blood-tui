@@ -1,0 +1,6 @@
+/// Compares the renderer's bytes with upstream's: see `run.mjs`.
+Package {
+    name: "renderer_diff"
+    entry: "renderer_diff.main"
+    deps: [Dep { name: "btui", allow_ffi: true }]
+}

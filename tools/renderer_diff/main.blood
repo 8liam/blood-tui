@@ -1,0 +1,159 @@
+// Runs the calls `run.mjs` recorded against the port's renderer, and writes what each one gave.
+// `run.mjs` describes the format.
+namespace renderer_diff
+
+/// The recorded calls, read number by number.
+priv struct Tape {
+    bytes: Vec<u8>
+    at: u64
+}
+
+priv fn Tape.word(mut tape: Tape) -> u32 {
+    let word = std.bytes.load_u32_le(tape.bytes, tape.at)
+    tape.at += 4
+    word
+}
+
+priv fn Tape.size(mut tape: Tape) -> u64 {
+    tape.word().to_u64()
+}
+
+priv fn Tape.signed(mut tape: Tape) -> i64 {
+    tape.word().to_i32().to_i64()
+}
+
+priv fn Tape.text(mut tape: Tape) -> Vec<u8> {
+    let size = tape.size()
+    let from = tape.at
+    tape.at += size
+    tape.bytes.view_of()[from..tape.at].to_vec()
+}
+
+priv fn Tape.color(mut tape: Tape) -> btui.Color {
+    let value = tape.signed()
+    if value < 0 {
+        .Default
+    } else if value < 256 {
+        .Index(value.to_u8())
+    } else {
+        .Rgb((value & 0xff_ffff).to_u32())
+    }
+}
+
+priv fn Tape.cells(mut tape: Tape) -> btui.Cells {
+    let columns = tape.signed()
+    let rows = tape.signed()
+    let cells = btui.Cells.new(columns, rows)
+    for at in 0..cells.chars.len() {
+        cells.chars[at] = tape.word()
+        cells.styles[at] = tape.word()
+        cells.widths[at] = tape.word().to_u8()
+    }
+    for _ in 0..tape.size() {
+        cells.cluster_text.push_bytes(tape.text())
+        cells.cluster_ends.push(cells.cluster_text.len().to_u32())
+    }
+    cells
+}
+
+priv fn Tape.cursor(mut tape: Tape) -> Option<btui.Cursor> {
+    if tape.word() == 0 {
+        return .None
+    }
+    let x = tape.signed()
+    let y = tape.signed()
+    let shape: Option<btui.CursorShape> = match tape.word() {
+        1 => .Some(.Block),
+        2 => .Some(.Underline),
+        3 => .Some(.Bar),
+        _ => .None,
+    }
+    .Some(btui.Cursor { x, y, shape, blink: tape.word() == 1 })
+}
+
+priv fn put(mut out: std.bytes.Bytes, bytes: [u8]) {
+    out.push_u32_le(bytes.len().to_u32())
+    out.push_bytes(bytes)
+}
+
+priv fn Tape.options(mut tape: Tape) -> btui.RendererOptions {
+    let colors: btui.ColorDepth = match tape.word() {
+        0 => .None,
+        1 => .Ansi16,
+        2 => .Ansi256,
+        _ => .Truecolor,
+    }
+    let inline = tape.word() == 1
+    btui.RendererOptions { colors, inline, plain: tape.word() == 1 }
+}
+
+/// Asks for a style, and writes the id it got: upstream's cells hold upstream's ids.
+priv fn add_style(mut tape: Tape, mut styles: btui.Styles, mut out: std.bytes.Bytes) fails { std.Malformed } {
+    let fg = tape.color()
+    let bg = tape.color()
+    let bits = tape.word().to_u8()
+    let url = tape.text().into_str()?
+    let link: u32 = if url.is_empty() { 0 } else { styles.link(url) }
+    let id = styles.style(btui.Style {
+        fg,
+        bg,
+        bold: (bits & btui.BOLD) != 0,
+        dim: (bits & btui.DIM) != 0,
+        italic: (bits & btui.ITALIC) != 0,
+        underline: (bits & btui.UNDERLINE) != 0,
+        inverse: (bits & btui.INVERSE) != 0,
+        strikethrough: (bits & btui.STRIKETHROUGH) != 0,
+        link,
+    })
+    out.push_u32_le(4)
+    out.push_u32_le(id)
+}
+
+/// Fills the style table until it starts over.
+priv fn fill_styles(mut styles: btui.Styles) {
+    let started = styles.generation()
+    let index: u32 = 0
+    while styles.generation() == started {
+        let _ = styles.style(btui.Style { fg: .Rgb(index), italic: true })
+        index += 1
+    }
+}
+
+priv fn replay(mut tape: Tape, mut out: std.bytes.Bytes) fails { std.Malformed } {
+    let renderer = btui.Renderer.new(tape.options())
+    let styles = btui.Styles.new()
+    loop {
+        match tape.word() {
+            0 => return,
+            1 => {
+                let cells = tape.cells()
+                renderer.render(cells, styles, tape.cursor())
+                put(mut out, renderer.bytes())
+            }
+            2 => put(mut out, renderer.shape_bytes(tape.cursor()))
+            3 => put(mut out, renderer.shape_reset())
+            4 => renderer.print(tape.cells())
+            5 => {
+                renderer.leave()
+                put(mut out, renderer.bytes())
+            }
+            6 => renderer.resize(tape.signed())
+            7 => renderer.invalidate()
+            8 => add_style(mut tape, mut styles, mut out)?
+            9 => fill_styles(mut styles)
+            _ => fail std.Malformed { at: tape.at },
+        }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let tape = Tape { bytes: std.sys.Fs.read(args[0])?, at: 0 }
+        let out = std.bytes.Bytes.new()
+        for _ in 0..tape.size() {
+            replay(mut tape, mut out)?
+        }
+        std.sys.Fs.write(args[1], out.into_vec())?
+    }
+}
