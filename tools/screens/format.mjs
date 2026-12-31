@@ -1,6 +1,7 @@
 // The form of parity/screens/*.txt.
 //
 //     size 80 24                the screen; `args ...` gives the example its command line
+//     before press enter        keys for the apps an example runs first: the one after is recorded
 //     > press down ; advance 16 what to do before the next screen, `start` for nothing
 //     > resize 60 20 8 16       the last two, when given, are a cell's size in device pixels
 //     |first row's text         one line a row, without trailing spaces
@@ -16,7 +17,7 @@
 const ATTRIBUTES = [["bold", "b"], ["dim", "d"], ["italic", "i"], ["underline", "u"], ["inverse", "v"], ["strikethrough", "s"]]
 
 export function parse(source) {
-  const script = { columns: 80, rows: 24, args: [], files: [], graphics: false, header: [], steps: [] }
+  const script = { columns: 80, rows: 24, args: [], before: [], files: [], graphics: false, header: [], steps: [] }
   for (const line of source.split("\n")) {
     if (line.startsWith("> ")) {
       script.steps.push({ line, actions: line.slice(2).split(" ; "), screen: [] })
@@ -30,6 +31,8 @@ export function parse(source) {
         script.args = rest
       } else if (name === "file") {
         script.files.push({ path: rest[0], size: Number(rest[1]) })
+      } else if (name === "before") {
+        script.before = rest.join(" ").split(" ; ")
       } else if (name === "graphics") {
         script.graphics = true
       } else if (name !== "#") {

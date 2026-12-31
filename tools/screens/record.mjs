@@ -126,7 +126,7 @@ registerHooks({
 })
 
 await import(pathToFileURL(example).href)
-const app = screens.app
+let app = screens.app
 
 async function advance(ms) {
   const end = now + ms
@@ -169,14 +169,26 @@ const actions = {
     }
   },
 }
+
+async function act(action) {
+  const [name, ...args] = action.split(" ")
+  if (!actions[name]) {
+    throw new Error(`${first}: no action "${name}"`)
+  }
+  await actions[name](...args)
+  await null
+}
+
+for (const action of script.before) {
+  await act(action)
+  // An app that ended gives way to the next once every promise that waits on it has run.
+  await new Promise((done) => setImmediate(done))
+  app = screens.app
+  exited = null
+}
 for (const step of script.steps) {
   for (const action of step.actions) {
-    const [name, ...args] = action.split(" ")
-    if (!actions[name]) {
-      throw new Error(`${first}: no action "${name}"`)
-    }
-    await actions[name](...args)
-    await null
+    await act(action)
   }
   const lines = []
   const cells = app.frame.cells
