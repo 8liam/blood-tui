@@ -1,0 +1,283 @@
+// Ported from vercel-labs/tui packages/tui/test/keymap.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The key some input reads as.
+priv fn key_from(input: [u8]) -> Key {
+    let reader = KeyReader.new()
+    let keys: Vec<Key> = []
+    reader.read(input, mut keys)
+    assert keys.len() == 1
+    keys[0].clone()
+}
+
+priv fn ctrl_k() -> Key {
+    key_from("\x0b")
+}
+
+priv fn ctrl_s() -> Key {
+    key_from("\x13")
+}
+
+/// Text typed with the modifiers in `bits`.
+priv fn typed(text: view str, bits: u32 = 0) -> Key {
+    let key = named_key(.Char, bits, .Press)
+    key.text = text.to_owned()
+    key
+}
+
+/// The action a key runs, or "-" for none.
+priv fn action_of<S>(keymap: Keymap<S>, key: Key, state: S, scopes: [str] = []) -> str {
+    keymap.handle(key, state, scopes) ?? "-"
+}
+
+priv fn actions_of(entries: [KeyHelp]) -> Vec<str> {
+    let out: Vec<str> = []
+    for entry in entries {
+        out.push(entry.action.clone())
+    }
+    out
+}
+
+/// A keymap of bindings that need no state.
+priv fn plain_keymap(move bindings: Vec<KeyBinding<bool>>) -> Keymap<bool> {
+    Keymap.new(bindings)
+}
+
+test "a focused scope wins over a global binding, and a false when falls through" {
+    // The state is whether the editor is being edited.
+    let keymap = plain_keymap([
+        KeyBinding { keys: ["ctrl+k"], action: "palette", description: "commands" },
+        KeyBinding {
+            keys: ["ctrl+k"]
+            action: "complete"
+            description: "complete"
+            scope: .Some("editor")
+            when: .Some({ editing, _ => editing })
+        },
+    ])
+    assert action_of(keymap, ctrl_k(), true, ["editor"]) == "complete"
+    assert action_of(keymap, ctrl_k(), true) == "palette"
+    assert action_of(keymap, ctrl_k(), false, ["editor"]) == "palette"
+    assert action_of(keymap, ctrl_k(), false, ["preview"]) == "palette"
+    assert keymap.handle(ctrl_s(), false) is .None
+}
+
+test "every key in a binding runs its action, and scopes nest innermost first" {
+    let keymap = plain_keymap([
+        KeyBinding { keys: ["ctrl+s", "f2"], action: "save", description: "save" },
+        KeyBinding { keys: ["ctrl+k"], action: "palette", scope: .Some("window") },
+        KeyBinding { keys: ["ctrl+k"], action: "complete", scope: .Some("editor") },
+        KeyBinding { keys: ["ctrl+k"], action: "copy", scope: .Some("dialog") },
+    ])
+    assert action_of(keymap, ctrl_s(), true) == "save"
+    assert action_of(keymap, key_from("\x1b[12~"), true) == "save"
+    assert action_of(keymap, ctrl_k(), true, ["dialog", "editor", "window"]) == "copy"
+    assert action_of(keymap, ctrl_k(), true, ["editor", "window"]) == "complete"
+    assert action_of(keymap, ctrl_k(), true, ["window"]) == "palette"
+}
+
+test "a disabled scope is skipped, by option and while the app runs" {
+    let keymap = plain_keymap([
+        KeyBinding { keys: ["ctrl+k"], action: "palette", description: "commands" },
+        KeyBinding { keys: ["ctrl+k"], action: "complete", description: "complete", scope: .Some("editor") },
+    ])
+    keymap.set_scope_enabled("editor", false)
+    assert !keymap.is_scope_enabled("editor")
+    assert action_of(keymap, ctrl_k(), true, ["editor"]) == "palette"
+    assert actions_of(keymap.help(true, ["editor"])) == ["palette"]
+    keymap.set_scope_enabled("editor", true)
+    assert keymap.is_scope_enabled("editor")
+    assert action_of(keymap, ctrl_k(), true, ["editor"]) == "complete"
+    keymap.set_scope_enabled("editor", false)
+    assert action_of(keymap, ctrl_k(), true, ["editor"]) == "palette"
+}
+
+test "help lists active bindings with descriptions, in declaration order" {
+    let keymap = plain_keymap([
+        KeyBinding { keys: ["ctrl+k"], action: "palette", description: "commands" },
+        KeyBinding { keys: ["ctrl+s"], action: "save", description: "save", scope: .Some("editor") },
+        KeyBinding { keys: ["ctrl+q"], action: "quit" },
+        KeyBinding {
+            keys: ["ctrl+d"]
+            action: "duplicate"
+            description: "duplicate"
+            scope: .Some("editor")
+            when: .Some({ _, _ => false })
+        },
+        KeyBinding { keys: ["ctrl+j"], action: "next", description: "next" },
+    ])
+    assert keymap.help(true, ["editor"]) == [
+        KeyHelp { keys: ["ctrl+k"], action: "palette", description: "commands" },
+        KeyHelp { keys: ["ctrl+s"], action: "save", description: "save", scope: .Some("editor") },
+        KeyHelp { keys: ["ctrl+j"], action: "next", description: "next" },
+    ]
+    assert actions_of(keymap.help(true)) == ["palette", "next"]
+}
+
+/// Help entries drawn over a whole screen.
+priv struct HelpLine {
+    entries: Vec<KeyHelp>
+    options: HelpOptions = .{}
+}
+
+priv fn help_line_view(mut app: HelpLine, mut f: Frame) {
+    let _ = draw_help(mut f, f.rect, app.entries, app.options)
+}
+
+priv fn drawn_help(move line: HelpLine, columns: i64) -> str {
+    let app = test_app(line, help_line_view, columns: columns, rows: 1)
+    let screen = app.screen()[0].clone()
+    let cell = app.cell(0, 0)
+    app.close()
+    assert cell.dim
+    screen
+}
+
+priv fn wide_entry() -> KeyHelp {
+    KeyHelp { keys: ["ctrl+k"], action: "palette", description: "打开命令面板" }
+}
+
+test "drawHelp draws one muted line and never splits a wide character" {
+    let line = drawn_help(HelpLine { entries: [wide_entry()] }, 12)
+    assert line == "ctrl+k 打开…"
+    assert width_of(line) == 12
+    assert drawn_help(HelpLine { entries: [wide_entry()] }, 1) == "…"
+}
+
+priv fn two_entries() -> Vec<KeyHelp> {
+    [
+        KeyHelp { keys: ["ctrl+k"], action: "palette", description: "commands" },
+        KeyHelp { keys: ["ctrl+s", "f2"], action: "save", description: "save", scope: .Some("editor") },
+    ]
+}
+
+priv fn help_rects_view(mut app: HelpLine, mut f: Frame) {
+    let _ = draw_help(mut f, Rect { x: 2, y: 1, columns: 36, rows: 1 }, app.entries)
+    let after = draw_help(mut f, Rect { x: 0, y: 0, columns: 10, rows: 1 }, [])
+    assert after == 0
+}
+
+test "drawHelp puts a separator between hints and follows the rect" {
+    let app = test_app(HelpLine { entries: two_entries() }, help_rects_view, columns: 40, rows: 2)
+    assert app.screen() == ["", "  ctrl+k commands · ctrl+s / f2 save"]
+    app.close()
+    let options = HelpOptions { separator: " | ", empty: "no keys" }
+    assert drawn_help(HelpLine { entries: two_entries(), options }, 20) == "ctrl+k commands | c…"
+    assert drawn_help(HelpLine { entries: [], options: HelpOptions { empty: "no keys" } }, 10) == "no keys"
+}
+
+test "a binding matches every key it lists, with its modifiers and chords" {
+    let keymap = plain_keymap([
+        KeyBinding { keys: ["ctrl+k", "f2"], action: "palette" },
+        KeyBinding { keys: ["ctrl+s"], action: "save" },
+        KeyBinding { keys: ["shift+k"], action: "capital" },
+        KeyBinding { keys: ["ctrl+alt+shift+x"], action: "combo" },
+        KeyBinding { keys: ["alt+enter"], action: "insert" },
+        KeyBinding { keys: ["ctrl+k"], action: "shadowed" },
+    ])
+    assert action_of(keymap, ctrl_k(), true) == "palette"
+    assert action_of(keymap, key_from("\x1b[12~"), true) == "palette"
+    assert action_of(keymap, ctrl_s(), true) == "save"
+    assert action_of(keymap, typed("K", SHIFT_BIT), true) == "capital"
+    assert action_of(keymap, typed("x", CTRL_BIT | ALT_BIT | SHIFT_BIT), true) == "combo"
+    assert action_of(keymap, named_key(.Enter, ALT_BIT, .Press), true) == "insert"
+    assert keymap.handle(typed("k"), true) is .None
+}
+
+test "matching agrees with matchesShortcut on modifiers, case and edges" {
+    let keys = [ctrl_k(), key_from("\x1b[12~"), named_key(.Escape, 0, .Press)].to_vec()
+    for text in ["K", "É", "İ", "ΟΣ", "𐐀", " ", ""] {
+        keys.push(typed(text))
+    }
+    let hits: u64 = 0
+    for shortcut in [
+        "", "ctrl+k", "Ctrl+K", "f1", "f2", "shift+k", "k", "space", "escape", "ctrl+alt+shift+x", "ctrl", "é", "É",
+        "İ", "ος", "οσ", "σ", "ς", "𐐨",
+    ] {
+        let keymap = plain_keymap([KeyBinding { keys: [shortcut.clone()], action: "hit" }])
+        for key in keys {
+            let hit = keymap.handle(key, true) is .Some(_)
+            assert hit == matches_shortcut(key, shortcut)
+            if hit { hits += 1 }
+        }
+    }
+    assert hits == 12
+}
+
+test "case folds the way toLowerCase does, past ASCII" {
+    let keymap = plain_keymap([
+        KeyBinding { keys: ["é"], action: "e-acute" },
+        KeyBinding { keys: ["σ"], action: "sigma" },
+        KeyBinding { keys: ["ος"], action: "final-sigma" },
+        KeyBinding { keys: ["𐐨"], action: "deseret" },
+        KeyBinding { keys: ["i"], action: "plain-i" },
+        KeyBinding { keys: ["k"], action: "kay" },
+    ])
+    assert action_of(keymap, typed("É"), true) == "e-acute"
+    assert action_of(keymap, typed("Σ"), true) == "sigma"
+    assert action_of(keymap, typed("ΟΣ"), true) == "final-sigma"
+    assert keymap.handle(typed("ΟΣΑ"), true) is .None
+    assert action_of(keymap, typed("𐐀"), true) == "deseret"
+    assert keymap.handle(typed("İ"), true) is .None
+    assert action_of(keymap, typed("\u{212a}"), true) == "kay"
+}
+
+// Upstream counts calls to `toLowerCase`, which makes a string. Here no key makes one.
+test "an ASCII key match lowercases nothing" {
+    let keymap = plain_keymap([KeyBinding { keys: ["ctrl+k"], action: "palette" }])
+    let ascii = typed("k", CTRL_BIT)
+    let accented = typed("É", CTRL_BIT)
+    let other = typed("j", CTRL_BIT)
+    let hits: u64 = 0
+    let before = std.perf.heap_allocs()
+    for _ in 0..500 {
+        if keymap.handle(accented, true) is .Some(_) { hits += 1 }
+        if keymap.handle(other, true) is .Some(_) { hits += 1 }
+    }
+    assert std.perf.heap_allocs() == before && hits == 0
+    for _ in 0..500 {
+        if keymap.handle(ascii, true) is .Some(_) { hits += 1 }
+    }
+    // One for the action it gives back.
+    assert std.perf.heap_allocs() - before <= 500 && hits == 500
+}
+
+// Upstream's `when` can also turn scopes off and empty the list of them while a key is handled. Here
+// it only reads, so there's nothing for `handle` to notice.
+test "when runs with its binding as this, and a false falls through" {
+    let keymap = plain_keymap([
+        KeyBinding { keys: ["ctrl+k"], action: "first", when: .Some({ _, binding => binding.action != "first" }) },
+        KeyBinding { keys: ["ctrl+k"], action: "second", when: .Some({ _, binding => binding.action == "second" }) },
+    ])
+    assert action_of(keymap, ctrl_k(), true) == "second"
+    let scoped = plain_keymap([
+        KeyBinding { keys: ["ctrl+k"], action: "first-scoped", scope: .Some("editor"), when: .Some({ _, _ => false }) },
+        KeyBinding { keys: ["ctrl+k"], action: "second-scoped", scope: .Some("editor") },
+        KeyBinding { keys: ["ctrl+k"], action: "global" },
+    ])
+    assert action_of(scoped, ctrl_k(), true, ["editor"]) == "second-scoped"
+    scoped.set_scope_enabled("editor", false)
+    assert action_of(scoped, ctrl_k(), true, ["editor"]) == "global"
+}
+
+// Upstream also adds a binding from inside a `when`, which only reads here.
+test "bindings edited or added after creation take effect" {
+    let keymap = plain_keymap([
+        KeyBinding { keys: ["ctrl+k"], action: "palette" },
+        KeyBinding { keys: ["ctrl+s"], action: "save" },
+        KeyBinding { keys: ["ctrl+w"], action: "close", when: .Some({ _, _ => false }) },
+    ])
+    assert action_of(keymap, ctrl_k(), true) == "palette"
+    keymap.bindings[0].keys[0] = "ctrl+o"
+    assert keymap.handle(ctrl_k(), true) is .None
+    assert action_of(keymap, key_from("\x0f"), true) == "palette"
+    keymap.bindings[1] = KeyBinding { keys: ["ctrl+x"], action: "cut" }
+    assert keymap.handle(ctrl_s(), true) is .None
+    assert action_of(keymap, key_from("\x18"), true) == "cut"
+    keymap.bindings[0].keys = ["ctrl+n"]
+    assert keymap.handle(key_from("\x0f"), true) is .None
+    assert action_of(keymap, key_from("\x0e"), true) == "palette"
+    assert keymap.handle(key_from("\x17"), true) is .None
+    keymap.bindings.push(KeyBinding { keys: ["ctrl+w"], action: "appended" })
+    assert action_of(keymap, key_from("\x17"), true) == "appended"
+}

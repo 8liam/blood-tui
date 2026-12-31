@@ -1,0 +1,169 @@
+// Ported from vercel-labs/tui packages/tui/src/keymap/keymap.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What's drawn between two hints, and between the keys of one.
+priv const HINT_SEPARATOR: str = " · "
+priv const KEY_SEPARATOR: str = " / "
+
+/// One action and the keys that run it. A binding without a scope applies everywhere; one with a
+/// scope applies only while that scope is active.
+pub struct KeyBinding<S> {
+    /// Shortcuts like `"ctrl+k"`, each of which runs the action.
+    pub keys: Vec<str>
+    /// What the key does. `handle` returns it.
+    pub action: str
+    /// What `help` and `draw_help` show. A binding without one is left out of `help`.
+    pub description: str = ""
+    /// Whether the binding applies now, from the app's state. False lets the key fall through to
+    /// the next binding.
+    pub when: Option<fn(S, KeyBinding<S>) -> bool> = .None
+    /// The scope it applies in, such as `"editor"` or a part's id. Left out for every scope.
+    pub scope: Option<str> = .None
+}
+
+/// An active binding, as `help` reports it: its action, every key that runs it, and its
+/// description.
+@derive(Eq, Show)
+pub struct KeyHelp {
+    pub action: str
+    pub keys: Vec<str>
+    pub description: str
+    /// The binding's scope, when it has one.
+    pub scope: Option<str> = .None
+}
+
+/// Collects key bindings into named actions. `handle` resolves a key against the active scopes: the
+/// first scope with a matching binding wins, then global bindings, each in declaration order.
+/// `help` lists the active bindings that have descriptions, and `draw_help` draws them in one line.
+/// `S` is the app's state, which each binding's `when` reads.
+///
+/// ```
+/// let keymap: btui.Keymap<App> = btui.Keymap.new([
+///     btui.KeyBinding { keys: ["ctrl+k", "f1"], action: "palette", description: "commands" },
+///     btui.KeyBinding { keys: ["ctrl+s"], action: "save", description: "save", scope: .Some("editor") },
+/// ])
+/// keymap.handle(key, app, ["editor"]) // .Some("save"), .Some("palette") or .None
+/// ```
+pub struct Keymap<S> {
+    /// The bindings, in declaration order. Changes to them take effect at the next key.
+    pub bindings: Vec<KeyBinding<S>>
+    priv disabled: Vec<str> = []
+}
+
+/// A keymap whose scopes are all enabled.
+pub fn Keymap.new<S>(move bindings: Vec<KeyBinding<S>>) -> Keymap<S> {
+    Keymap { bindings }
+}
+
+/// Turns a scope on or off. A disabled scope's bindings are skipped.
+pub fn Keymap.set_scope_enabled<S>(mut keymap: Keymap<S>, scope: view str, enabled: bool) {
+    if enabled {
+        keymap.disabled.retain({ name => name != scope })
+    } else if keymap.is_scope_enabled(scope) {
+        keymap.disabled.push(scope.to_owned())
+    }
+}
+
+/// Whether a scope is enabled.
+pub fn Keymap.is_scope_enabled<S>(keymap: Keymap<S>, scope: view str) -> bool {
+    !has_name(keymap.disabled, scope)
+}
+
+priv fn has_name(names: [str], name: view str) -> bool {
+    for known in names {
+        if known == name { return true }
+    }
+    false
+}
+
+/// Whether a key is the one a shortcut names. Unlike `matches_shortcut`, `"cmd+c"` has no meaning
+/// of its own here, as upstream.
+priv fn names_key(shortcut: view str, key: Key) -> bool {
+    if shortcut_has(shortcut, "ctrl") != key.ctrl { return false }
+    if shortcut_has(shortcut, "alt") != key.alt { return false }
+    if shortcut_has(shortcut, "shift") != key.shift { return false }
+    let name = shortcut_name(shortcut)
+    if key.name != .Char { return same_lower(name, key.name.text()) }
+    if key.text == " " { return same_lower(name, "space") }
+    same_lower(name, key.text)
+}
+
+priv fn KeyBinding.applies<S>(binding: KeyBinding<S>, state: S) -> bool {
+    if binding.when is .Some(when) { when(state, binding) } else { true }
+}
+
+priv fn KeyBinding.has_key<S>(binding: KeyBinding<S>, key: Key) -> bool {
+    for shortcut in binding.keys {
+        if names_key(shortcut, key) { return true }
+    }
+    false
+}
+
+/// The action a key runs, or `.None`. Pass the active scopes innermost first: a binding in the
+/// first scope wins over one in a later scope, and global bindings come after every scope.
+pub fn Keymap.handle<S>(keymap: Keymap<S>, key: Key, state: S, scopes: [str] = []) -> Option<str> {
+    for scope in scopes {
+        if !keymap.is_scope_enabled(scope) { continue }
+        for binding in keymap.bindings {
+            let inside = if binding.scope is .Some(name) { name == scope } else { false }
+            if inside && binding.has_key(key) && binding.applies(state) { return .Some(binding.action.clone()) }
+        }
+    }
+    for binding in keymap.bindings {
+        if binding.scope is .None && binding.has_key(key) && binding.applies(state) {
+            return .Some(binding.action.clone())
+        }
+    }
+    .None
+}
+
+/// The active bindings with descriptions, in declaration order.
+pub fn Keymap.help<S>(keymap: Keymap<S>, state: S, scopes: [str] = []) -> Vec<KeyHelp> {
+    let out: Vec<KeyHelp> = []
+    for binding in keymap.bindings {
+        if binding.description.is_empty() { continue }
+        if binding.scope is .Some(scope) {
+            if !has_name(scopes, scope) || !keymap.is_scope_enabled(scope) { continue }
+        }
+        if !binding.applies(state) { continue }
+        out.push(KeyHelp {
+            action: binding.action.clone()
+            keys: binding.keys.clone()
+            description: binding.description.clone()
+            scope: binding.scope.clone()
+        })
+    }
+    out
+}
+
+/// Options for `draw_help`.
+pub struct HelpOptions {
+    /// What's drawn between two hints.
+    pub separator: str = HINT_SEPARATOR
+    /// What the line is drawn in: the theme's `muted` when left out.
+    pub style: Option<Style> = .None
+    /// What's drawn when there are no entries.
+    pub empty: str = ""
+}
+
+/// Draws help entries on one line of a rect, with an ellipsis when the line is wider than the rect,
+/// and gives the column after them. A character wider than the room is never split.
+///
+/// ```
+/// let _ = btui.draw_help(mut f, footer, app.keymap.help(app.state, ["editor"]))
+/// ```
+pub fn draw_help(mut f: Frame, rect: Rect, entries: [KeyHelp], options: HelpOptions = .{}) -> i64 {
+    if rect.columns <= 0 || rect.rows <= 0 { return rect.x }
+    let line = if entries.is_empty() { options.empty.clone() } else { "" }
+    for at in 0..entries.len() {
+        if at > 0 { line.push(options.separator) }
+        for key in 0..entries[at].keys.len() {
+            if key > 0 { line.push(KEY_SEPARATOR) }
+            line.push(entries[at].keys[key])
+        }
+        line.push(" ")
+        line.push(entries[at].description)
+    }
+    if line.is_empty() { return rect.x }
+    f.cut_in(rect, rect.x, rect.y, line, rect.columns, options.style ?? f.theme.muted)
+}
