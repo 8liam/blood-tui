@@ -1,0 +1,59 @@
+// Ported from vercel-labs/tui benchmarks/render.ts (Apache-2.0). Rewritten in Blood.
+namespace bench.render
+
+const COLUMNS: i64 = 200
+const ROWS: i64 = 60
+const WARM_FRAMES: u64 = 200
+const NS_PER_US: f64 = 1000.0
+const PARAGRAPH: str = "Keyboard navigation, focus between panes, lists, scrolling, text input and dialogs live in core. 漢字 and emoji 👍🏽 wrap correctly. "
+
+struct Bench {
+    styles: btui.Styles
+    renderer: btui.Renderer
+    cells: btui.Cells
+    transcript: Vec<str>
+    border: u32
+    accent: u32
+}
+
+priv fn frame(mut b: Bench, scroll: u64, draft: view str) -> u64 {
+    b.cells.clear()
+    let inside = btui.draw_box(mut b.cells, btui.Rect { columns: COLUMNS, rows: ROWS }, title: "Chat", style: b.border)
+    let shown = inside.rows - 1
+    for row in 0..shown.to_u64() {
+        let line = b.transcript[(row + scroll) % b.transcript.len()]
+        b.cells.write(inside.x + 1, inside.y + row.to_i64(), line)
+    }
+    let x = b.cells.write(inside.x + 1, inside.y + shown, "❯ ", b.accent)
+    b.cells.write(x, inside.y + shown, draft, b.accent)
+    b.renderer.render(b.cells, b.styles, .Some(btui.Cursor { x: 3 + draft.len().to_i64(), y: ROWS - 2 }))
+    b.renderer.bytes().len
+}
+
+priv fn measure(label: str, frames: u64, step: (u64) -> u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for index in 0..WARM_FRAMES { step(index) }
+    let bytes: u64 = 0
+    let started = std.perf.now_ns()
+    for index in 0..frames { bytes += step(index) }
+    let micros = (std.perf.now_ns() - started).to_f64() / NS_PER_US / frames.to_f64()
+    std.sys.Stdio.write_out("${label}\t${std.text.fmt_f64_fixed(micros, 2)} us/frame\t${bytes / frames} bytes/frame\n")?
+}
+
+fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let styles = btui.Styles.new()
+    let border = styles.style(fg: .Rgb(0x6b6b6b))
+    let accent = styles.style(fg: .Rgb(0x3291ff), bold: true)
+    let transcript = btui.wrap(std.text.repeat(PARAGRAPH, 40), COLUMNS - 4)
+    let b = Bench {
+        styles, border, accent, transcript
+        renderer: btui.Renderer.new()
+        cells: btui.Cells.new(COLUMNS, ROWS)
+    }
+    let draft = ""
+    measure("typing (one cell changes)", 5000) { index =>
+        if index % 100 == 0 { draft = "" } else { draft.push("x") }
+        frame(mut b, 0, draft)
+    }?
+    measure("scrolling (every row)", 2000) { index => frame(mut b, index, "hello") }?
+    measure("unchanged", 5000) { _ => frame(mut b, 0, "hello") }?
+}

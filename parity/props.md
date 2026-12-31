@@ -201,7 +201,7 @@ Written by `tools/parity.py`. Don't edit it.
 | AppOptions.surfaces | done | `btui.AppOptions.surfaces` |  |
 | AppOptions.wheelAsArrows | done | `btui.AppOptions.wheel_as_arrows` |  |
 | AppOptions.agent | missing |  |  |
-| AppOptions.onSignal | missing |  |  |
+| AppOptions.onSignal | not applicable |  | run_until_done returns the signal once the terminal is back, and its caller cleans up. The two second limit on an async cleanup has no equivalent: no callback runs, and a second signal ends a cleanup that hangs |
 | TestCell.text | done | `btui.TestCell.text` |  |
 | TestCell.fg | done | `btui.TestCell.fg` |  |
 | TestCell.bg | done | `btui.TestCell.bg` |  |

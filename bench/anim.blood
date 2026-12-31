@@ -1,0 +1,21 @@
+// Ported from vercel-labs/tui benchmarks/programs/anim.ts (Apache-2.0). Rewritten in Blood.
+namespace bench.anim
+
+struct App {}
+
+fn view(mut app: App, mut f: btui.Frame) {
+    let width = f.rect.columns
+    let at = (f.time / 8.0).to_i64() % std.num.max(1, width - 10)
+    f.text(0, 0, "frame ${f.generation} t=${f.time.to_i64()}ms")
+    f.text(at, 2, "██████████")
+    for row in 4..f.rect.rows {
+        f.text(0, row, std.text.repeat("${row % 10}", std.num.max(0, width - 1).to_u64()))
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(App {}, view, fps: 60.0)?
+        ()
+    }
+}

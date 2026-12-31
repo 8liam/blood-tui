@@ -299,7 +299,7 @@ Written by `tools/parity.py`. Don't edit it.
 | deadlines: a held ESC [ never eats the next read's text | done | `btui/tests/deadlines_tests.blood` |  |
 | deadlines: an unfinished prefix is discarded at its deadline, and input after it is normal | done | `btui/tests/deadlines_tests.blood` |  |
 | deadlines: the deadlines are configurable for tests | done | `btui/tests/deadlines_tests.blood` |  |
-| deadlines: a split mouse report arrives as one wheel key through the app | missing |  |  |
+| deadlines: a split mouse report arrives as one wheel key through the app | done | `btui/tests/deadlines_tests.blood` |  |
 | dialog-keys: a dialog sees every key before its parts, and leaves unhandled keys to them | missing |  |  |
 | dialog-keys: Escape closes a dialog its keys left alone, and not one they handled | missing |  |  |
 | dialog-keys: Tab still moves the focus inside the dialog when its keys leave Tab alone | missing |  |  |
@@ -477,14 +477,14 @@ Written by `tools/parity.py`. Don't edit it.
 | image: inside tmux, each kitty escape is wrapped in a passthrough DCS that doubles its escapes | done | `btui/tests/image_tests.blood` |  |
 | image: an image's bytes are its pixels in base64, padded, whatever their count | done | `btui/tests/image_tests.blood` |  |
 | image: an image's data and placement go out in one update with the frame's cells | missing |  |  |
-| inline-print: the inline renderer prints a block above the frame, inside the frame's update | missing |  |  |
-| inline-print: a full-screen renderer has no scrollback to print into | missing |  |  |
-| inline-print: an inline app prints above its frame and draws below it | missing |  |  |
-| inline-print: an inline app's rows change while it runs | missing |  |  |
-| inline-print: a full-screen app has no scrollback and takes the screen's rows | missing |  |  |
-| inline-print: a printed component draws on the app's surface, as the frame does | missing |  |  |
+| inline-print: the inline renderer prints a block above the frame, inside the frame's update | done | `btui/tests/inline_print_tests.blood` |  |
+| inline-print: a full-screen renderer has no scrollback to print into | done | `btui/tests/inline_print_tests.blood` |  |
+| inline-print: an inline app prints above its frame and draws below it | done | `btui/tests/inline_print_tests.blood` |  |
+| inline-print: an inline app's rows change while it runs | done | `btui/tests/inline_print_tests.blood` |  |
+| inline-print: a full-screen app has no scrollback and takes the screen's rows | done | `btui/tests/inline_print_tests.blood` |  |
+| inline-print: a printed component draws on the app's surface, as the frame does | done | `btui/tests/inline_print_tests.blood` |  |
 | inline-print: printing a component over and over does not keep its frames | missing |  |  |
-| inline-print: the test app keeps what it printed as its scrollback | missing |  |  |
+| inline-print: the test app keeps what it printed as its scrollback | done | `btui/tests/inline_print_tests.blood` |  |
 | input-history: Up walks back through the entries and Down walks forward to the draft | done | `btui/tests/input_history_tests.blood` |  |
 | input-history: it only takes a plain Up or Down | done | `btui/tests/input_history_tests.blood` |  |
 | input-history: it leaves the key to a multiline field that is not at the edge | done | `btui/tests/input_history_tests.blood` |  |
@@ -698,7 +698,7 @@ Written by `tools/parity.py`. Don't edit it.
 | multiline-editing: the arrows and Backspace and Delete cross a line break | done | `btui/tests/multiline_editing_tests.blood` |  |
 | multiline-editing: Enter and a paste keep their line breaks | done | `btui/tests/multiline_editing_tests.blood` |  |
 | multiline-editing: atEdge says whether history may leave the field | done | `btui/tests/multiline_editing_tests.blood` |  |
-| native-startup: native startup builds a drag and a resize | missing |  |  |
+| native-startup: native startup builds a drag and a resize | not applicable |  | It checks that scriptc compiles two behaviors into a native executable; every Blood program is one |
 | no-break-space: markdown keeps a no-break space inside its word | missing |  |  |
 | no-break-space: markdown still breaks at the next real space | missing |  |  |
 | no-break-space: wrap keeps a no-break space in its word | done | `btui/tests/no_break_space_tests.blood` |  |
@@ -722,21 +722,21 @@ Written by `tools/parity.py`. Don't edit it.
 | parts: an explicit suffix keeps its place among unnamed components | missing |  |  |
 | parts: CommitDetails names a settled change, with no way to cancel it | missing |  |  |
 | plain: plainOutput asks for plain output off a terminal and on a dumb one | done | `btui/tests/plain_tests.blood` |  |
-| plain: plain output follows the stream the app draws on, not stdout | missing |  |  |
-| plain: a stream that is a terminal still gets escapes off a non-tty stdout | missing |  |  |
+| plain: plain output follows the stream the app draws on, not stdout | done | `btui/tests/plain_tests.blood` |  |
+| plain: a stream that is a terminal still gets escapes off a non-tty stdout | done | `btui/tests/plain_tests.blood` |  |
 | plain: a prompt's plain lines go to the stream it's given | missing |  |  |
-| plain: a plain frame is its rows as text, without escapes, styles or trailing space | missing |  |  |
-| plain: a plain frame builds each of its rows once | missing |  |  |
-| plain: a plain frame draws a smaller one after a larger one as its own rows | missing |  |  |
-| plain: a fullscreen app off a terminal writes its last frame, as text | missing |  |  |
-| plain: a fullscreen app redirected to a file writes its last frame there | missing |  |  |
-| plain: an inline app off a terminal writes a line for each update | missing |  |  |
-| plain: a dumb terminal gets plain output even on a pty | missing |  |  |
+| plain: a plain frame is its rows as text, without escapes, styles or trailing space | done | `btui/tests/plain_tests.blood` |  |
+| plain: a plain frame builds each of its rows once | done | `btui/tests/plain_tests.blood` |  |
+| plain: a plain frame draws a smaller one after a larger one as its own rows | done | `btui/tests/plain_tests.blood` |  |
+| plain: a fullscreen app off a terminal writes its last frame, as text | done | `btui/tests/plain_tests.blood` |  |
+| plain: a fullscreen app redirected to a file writes its last frame there | done | `tools/pty_check.py#a fullscreen app redirected to a file writes its last frame there` |  |
+| plain: an inline app off a terminal writes a line for each update | done | `btui/tests/plain_tests.blood` |  |
+| plain: a dumb terminal gets plain output even on a pty | done | `tools/pty_check.py#a dumb terminal gets plain output even on a pty` |  |
 | plain: a dumb terminal draws plain frames while reading keys raw | missing |  |  |
 | plain: a multiline paste into text from a tty can't answer the next confirm | missing |  |  |
 | plain: a pasted y can't approve a confirm when output is plain | missing |  |  |
 | plain: a typed y still approves a confirm when output is plain | missing |  |  |
-| plain: a terminal on a pty still gets the alternate screen and escapes | missing |  |  |
+| plain: a terminal on a pty still gets the alternate screen and escapes | done | `tools/pty_check.py#a terminal on a pty still gets the alternate screen and escapes` |  |
 | plain: piped answers reach text, select, multiselect and confirm | missing |  |  |
 | plain: a piped multiselect answer takes whole labels that have spaces | missing |  |  |
 | plain: a piped answer may take a default, and text checks it before taking it | missing |  |  |
@@ -912,43 +912,43 @@ Written by `tools/parity.py`. Don't edit it.
 | shader: the renderer writes a packed style's colors, and after another only the one that changed | done | `btui/tests/shader_tests.blood` |  |
 | shader: a shader colors two pixels a cell, in the rect, with the frame's time in seconds | done | `btui/tests/shader_tests.blood` |  |
 | shader: a shader's colors are dithered: a shade between two levels is drawn as a mix of both | done | `btui/tests/shader_tests.blood` |  |
-| signals: SIGHUP puts the fullscreen terminal back and exits 129 | missing |  |  |
-| signals: SIGHUP puts the inline terminal back and exits 129 | missing |  |  |
-| signals: SIGINT puts the fullscreen terminal back and exits 130 | missing |  |  |
-| signals: SIGINT puts the inline terminal back and exits 130 | missing |  |  |
-| signals: SIGQUIT puts the fullscreen terminal back and exits 131 | missing |  |  |
-| signals: SIGQUIT puts the inline terminal back and exits 131 | missing |  |  |
-| signals: SIGTERM puts the fullscreen terminal back and exits 143 | missing |  |  |
-| signals: SIGTERM puts the inline terminal back and exits 143 | missing |  |  |
-| signals: a sync cleanup runs on SIGHUP after the fullscreen terminal is back | missing |  |  |
-| signals: an async cleanup runs on SIGHUP after the fullscreen terminal is back | missing |  |  |
-| signals: a sync cleanup runs on SIGHUP after the inline terminal is back | missing |  |  |
-| signals: an async cleanup runs on SIGHUP after the inline terminal is back | missing |  |  |
-| signals: a sync cleanup runs on SIGTERM after the fullscreen terminal is back | missing |  |  |
-| signals: an async cleanup runs on SIGTERM after the fullscreen terminal is back | missing |  |  |
-| signals: a sync cleanup runs on SIGTERM after the inline terminal is back | missing |  |  |
-| signals: an async cleanup runs on SIGTERM after the inline terminal is back | missing |  |  |
-| signals: an async cleanup stops a running loop before the terminal is restored | missing |  |  |
-| signals: a cleanup still runs on a signal after a suspend and resume | missing |  |  |
-| signals: a cleanup that throws still exits with the signal's code, after the terminal is back | missing |  |  |
-| signals: keyboard Ctrl+C puts the fullscreen terminal back and exits 130 | missing |  |  |
-| signals: an uncaught exception puts the fullscreen terminal back and exits 1 | missing |  |  |
-| signals: process.exit puts the fullscreen terminal back and keeps its code | missing |  |  |
-| signals: keyboard Ctrl+C puts the inline terminal back and exits 130 | missing |  |  |
-| signals: an uncaught exception puts the inline terminal back and exits 1 | missing |  |  |
-| signals: process.exit puts the inline terminal back and keeps its code | missing |  |  |
-| signals: Ctrl+Z suspends a fullscreen app and SIGCONT takes the terminal again | missing |  |  |
-| signals: SIGTSTP suspends a fullscreen app and SIGCONT takes the terminal again | missing |  |  |
-| signals: Ctrl+Z suspends a inline app and SIGCONT takes the terminal again | missing |  |  |
-| signals: SIGTSTP suspends a inline app and SIGCONT takes the terminal again | missing |  |  |
-| signals: Ctrl+Z draws the fullscreen app again when the process can't be stopped | missing |  |  |
-| signals: Ctrl+Z draws the inline app again when the process can't be stopped | missing |  |  |
-| signals: one key is handled once after three suspend/resume cycles in an fullscreen app | missing |  |  |
-| signals: one key is handled once after three suspend/resume cycles in an inline app | missing |  |  |
-| signals: a custom stream without off handles one key once after three cycles in an fullscreen app | missing |  |  |
-| signals: a custom stream without off handles one key once after three cycles in an inline app | missing |  |  |
-| signals: a resize while suspended is replayed when the fullscreen app resumes | missing |  |  |
-| signals: a resize while suspended is replayed when the inline app resumes | missing |  |  |
+| signals: SIGHUP puts the fullscreen terminal back and exits 129 | done | `tools/pty_check.py#SIGHUP puts the fullscreen terminal back and exits 129` |  |
+| signals: SIGHUP puts the inline terminal back and exits 129 | done | `tools/pty_check.py#SIGHUP puts the inline terminal back and exits 129` |  |
+| signals: SIGINT puts the fullscreen terminal back and exits 130 | done | `tools/pty_check.py#SIGINT puts the fullscreen terminal back and exits 130` |  |
+| signals: SIGINT puts the inline terminal back and exits 130 | done | `tools/pty_check.py#SIGINT puts the inline terminal back and exits 130` |  |
+| signals: SIGQUIT puts the fullscreen terminal back and exits 131 | done | `tools/pty_check.py#SIGQUIT puts the fullscreen terminal back and exits 131` |  |
+| signals: SIGQUIT puts the inline terminal back and exits 131 | done | `tools/pty_check.py#SIGQUIT puts the inline terminal back and exits 131` |  |
+| signals: SIGTERM puts the fullscreen terminal back and exits 143 | done | `tools/pty_check.py#SIGTERM puts the fullscreen terminal back and exits 143` |  |
+| signals: SIGTERM puts the inline terminal back and exits 143 | done | `tools/pty_check.py#SIGTERM puts the inline terminal back and exits 143` |  |
+| signals: a sync cleanup runs on SIGHUP after the fullscreen terminal is back | done | `tools/pty_check.py#a sync cleanup runs on SIGHUP after the fullscreen terminal is back` |  |
+| signals: an async cleanup runs on SIGHUP after the fullscreen terminal is back | done | `tools/pty_check.py#an async cleanup runs on SIGHUP after the fullscreen terminal is back` |  |
+| signals: a sync cleanup runs on SIGHUP after the inline terminal is back | done | `tools/pty_check.py#a sync cleanup runs on SIGHUP after the inline terminal is back` |  |
+| signals: an async cleanup runs on SIGHUP after the inline terminal is back | done | `tools/pty_check.py#an async cleanup runs on SIGHUP after the inline terminal is back` |  |
+| signals: a sync cleanup runs on SIGTERM after the fullscreen terminal is back | done | `tools/pty_check.py#a sync cleanup runs on SIGTERM after the fullscreen terminal is back` |  |
+| signals: an async cleanup runs on SIGTERM after the fullscreen terminal is back | done | `tools/pty_check.py#an async cleanup runs on SIGTERM after the fullscreen terminal is back` |  |
+| signals: a sync cleanup runs on SIGTERM after the inline terminal is back | done | `tools/pty_check.py#a sync cleanup runs on SIGTERM after the inline terminal is back` |  |
+| signals: an async cleanup runs on SIGTERM after the inline terminal is back | done | `tools/pty_check.py#an async cleanup runs on SIGTERM after the inline terminal is back` |  |
+| signals: an async cleanup stops a running loop before the terminal is restored | done | `tools/pty_check.py#an async cleanup stops a running loop before the terminal is restored` |  |
+| signals: a cleanup still runs on a signal after a suspend and resume | done | `tools/pty_check.py#a cleanup still runs on a signal after a suspend and resume` |  |
+| signals: a cleanup that throws still exits with the signal's code, after the terminal is back | not applicable |  | There is no cleanup callback: run_until_done returns once the terminal is back, and the caller handles its own failures and exits with the code it was given |
+| signals: keyboard Ctrl+C puts the fullscreen terminal back and exits 130 | done | `tools/pty_check.py#keyboard Ctrl+C puts the fullscreen terminal back and exits 130` |  |
+| signals: an uncaught exception puts the fullscreen terminal back and exits 1 | partial | `tools/pty_check.py#an uncaught exception puts the fullscreen terminal back and exits 1` | The terminal is put back and the error is shown, but a trap in a view exits 101, Blood's own code; a view can't fail, and only a failure that main doesn't handle exits 1 |
+| signals: process.exit puts the fullscreen terminal back and keeps its code | done | `tools/pty_check.py#process.exit puts the fullscreen terminal back and keeps its code` |  |
+| signals: keyboard Ctrl+C puts the inline terminal back and exits 130 | done | `tools/pty_check.py#keyboard Ctrl+C puts the inline terminal back and exits 130` |  |
+| signals: an uncaught exception puts the inline terminal back and exits 1 | partial | `tools/pty_check.py#an uncaught exception puts the inline terminal back and exits 1` | The terminal is put back and the error is shown, but a trap in a view exits 101, Blood's own code; a view can't fail, and only a failure that main doesn't handle exits 1 |
+| signals: process.exit puts the inline terminal back and keeps its code | done | `tools/pty_check.py#process.exit puts the inline terminal back and keeps its code` |  |
+| signals: Ctrl+Z suspends a fullscreen app and SIGCONT takes the terminal again | done | `tools/pty_check.py#Ctrl+Z suspends a fullscreen app and SIGCONT takes the terminal again` |  |
+| signals: SIGTSTP suspends a fullscreen app and SIGCONT takes the terminal again | done | `tools/pty_check.py#SIGTSTP suspends a fullscreen app and SIGCONT takes the terminal again` |  |
+| signals: Ctrl+Z suspends a inline app and SIGCONT takes the terminal again | done | `tools/pty_check.py#Ctrl+Z suspends a inline app and SIGCONT takes the terminal again` |  |
+| signals: SIGTSTP suspends a inline app and SIGCONT takes the terminal again | done | `tools/pty_check.py#SIGTSTP suspends a inline app and SIGCONT takes the terminal again` |  |
+| signals: Ctrl+Z draws the fullscreen app again when the process can't be stopped | done | `tools/pty_check.py#Ctrl+Z draws the fullscreen app again when the process can't be stopped` |  |
+| signals: Ctrl+Z draws the inline app again when the process can't be stopped | done | `tools/pty_check.py#Ctrl+Z draws the inline app again when the process can't be stopped` |  |
+| signals: one key is handled once after three suspend/resume cycles in an fullscreen app | done | `tools/pty_check.py#one key is handled once after three suspend/resume cycles in an fullscreen app` |  |
+| signals: one key is handled once after three suspend/resume cycles in an inline app | done | `tools/pty_check.py#one key is handled once after three suspend/resume cycles in an inline app` |  |
+| signals: a custom stream without off handles one key once after three cycles in an fullscreen app | not applicable |  | An app draws on stdout or stderr, not on a stream object, and one wait reads every key: there are no listeners to remove or to add twice |
+| signals: a custom stream without off handles one key once after three cycles in an inline app | not applicable |  | An app draws on stdout or stderr, not on a stream object, and one wait reads every key: there are no listeners to remove or to add twice |
+| signals: a resize while suspended is replayed when the fullscreen app resumes | done | `tools/pty_check.py#a resize while suspended is replayed when the fullscreen app resumes` |  |
+| signals: a resize while suspended is replayed when the inline app resumes | done | `tools/pty_check.py#a resize while suspended is replayed when the inline app resumes` |  |
 | slider-fit: a slider cuts its value to the room its label leaves | missing |  |  |
 | slider-fit: a slider value wider than its rect shows its own digits, not the tail | missing |  |  |
 | slider-fit: a slider whose value exactly fills the room keeps the gap | missing |  |  |
@@ -1009,30 +1009,30 @@ Written by `tools/parity.py`. Don't edit it.
 | tabs: tabs wrap by default | missing |  |  |
 | tabs: a click past the tabs that fit does not open an undrawn tab | missing |  |  |
 | tabs: an agent opens a tab | missing |  |  |
-| terminal: an app draws on the stream it's given, such as stderr | missing |  |  |
+| terminal: an app draws on the stream it's given, such as stderr | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a lone Esc reaches the app when its deadline passes | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a read that completes the sequence cancels the lone Esc deadline | done | `btui/tests/terminal_tests.blood` |  |
-| terminal: an app's cursor shape goes back when it stops | missing |  |  |
-| terminal: a terminal focus report reaches the app's onFocusChange | missing |  |  |
+| terminal: an app's cursor shape goes back when it stops | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: a terminal focus report reaches the app's onFocusChange | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: an escapeDelay of zero delivers a lone Esc without a timer | done | `btui/tests/terminal_tests.blood` |  |
-| terminal: keyDelays reaches the reader runApp makes | missing |  |  |
-| terminal: done settles when the app stops, so cleanup runs after the terminal is back | missing |  |  |
-| terminal: an app that awaits done handles an unhandled Ctrl+C | missing |  |  |
+| terminal: keyDelays reaches the reader runApp makes | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: done settles when the app stops, so cleanup runs after the terminal is back | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: an app that awaits done handles an unhandled Ctrl+C | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: giving back a stream with the mouse and key events puts every mode back | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: the mouse follows motion by default, or reports clicks and the wheel only | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: the mouse off keeps alternate scroll on, and gives it back | done | `btui/tests/terminal_tests.blood` |  |
-| terminal: a mouse app asks for focus reports, so a blur ends a capture | missing |  |  |
+| terminal: a mouse app asks for focus reports, so a blur ends a capture | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: focus reports follow the mouse and key events | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: focus reports follow a mouse capture changed while the app runs | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: either capture mode turns alternate scroll off, and gives it back | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: alternate scroll is given back on suspend and taken again on resume | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a clicks-only mouse is given back on suspend and taken again on resume | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: mouse capture can change while the app runs, and suspend keeps the change | done | `btui/tests/terminal_tests.blood` |  |
-| terminal: a view can switch mouse capture while the app runs | missing |  |  |
+| terminal: a view can switch mouse capture while the app runs | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a read's keys arrive together when the terminal gives them, and one at a time otherwise | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a suspended app puts the stream back, and takes it again on resume | done | `btui/tests/terminal_tests.blood` |  |
-| terminal: the terminal's pixel-size answers reach the frame and never the keys | missing |  |  |
-| terminal: a terminal that doesn't answer leaves the pixel size unknown | missing |  |  |
+| terminal: the terminal's pixel-size answers reach the frame and never the keys | done | `btui/tests/terminal_tests.blood` |  |
+| terminal: a terminal that doesn't answer leaves the pixel size unknown | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a suspend whose stop is ignored takes the terminal back | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a SIGCONT after a restore does not take the terminal back | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a restore during an ignored suspend does not restart the app | done | `btui/tests/terminal_tests.blood` |  |

@@ -1,0 +1,7 @@
+/// The programs `bench/measure.py` compares with upstream's `benchmarks/programs`.
+Package {
+    name: "bench"
+    version: "0.1.0"
+    ffi: Ffi {}
+    deps: [Dep { name: "btui", source: .Path { path: "../btui" }, allow_ffi: true, caps: [.Env, .Process] }]
+}

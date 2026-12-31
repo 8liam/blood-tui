@@ -1,0 +1,40 @@
+// Ported from vercel-labs/tui benchmarks/programs/frames.ts (Apache-2.0). Rewritten in Blood.
+namespace bench.frames
+
+const COLUMNS: i64 = 120
+const ROWS: i64 = 40
+const LINES: u64 = 10000
+const FRAMES: u64 = 2000
+const NS_PER_MS: f64 = 1000000.0
+
+priv fn ms_at(sorted: Vec<u64>, share: f64) -> f64 {
+    let at = std.num.min(sorted.len() - 1, (sorted.len().to_f64() * share).to_u64())
+    sorted[at].to_f64() / NS_PER_MS
+}
+
+fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let styles = btui.Styles.new()
+    let renderer = btui.Renderer.new()
+    let cells = btui.Cells.new(COLUMNS, ROWS)
+    let lines: Vec<str> = []
+    for index in 0..LINES {
+        let status = if index % 3 != 0 { "passed" } else { "failed" }
+        lines.push("row ${index} | ${status} | ${index % 997}ms")
+    }
+    let times: Vec<u64> = []
+    let body = (ROWS - 1).to_u64()
+    for frame in 0..FRAMES {
+        let started = std.perf.now_ns()
+        cells.clear()
+        let offset = frame % (LINES - ROWS.to_u64())
+        for row in 0..body {
+            cells.write(0, row.to_i64(), lines[offset + row])
+        }
+        cells.write(0, ROWS - 1, "frame ${frame} offset ${offset}")
+        renderer.render(cells, styles)
+        times.push(std.perf.now_ns() - started)
+    }
+    times.sort()
+    let last = times[times.len() - 1].to_f64() / NS_PER_MS
+    std.sys.Stdio.write_out("{\"p50\":${ms_at(times, 0.5)},\"p95\":${ms_at(times, 0.95)},\"max\":${last}}\n")?
+}
