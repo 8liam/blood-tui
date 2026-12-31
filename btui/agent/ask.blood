@@ -1,0 +1,127 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/serve.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What an ask found: the answer, and whether a request that changes the app went out without one.
+/// An empty answer with `unknown` set means the app may have taken the request.
+@derive(Eq, Show)
+priv struct AskOutcome {
+    answer: str = ""
+    unknown: bool = false
+}
+
+/// A request on its way to the newest running instance. A snapshot goes to the next one when this
+/// one hangs up; an act doesn't, since running it again could apply it twice.
+priv struct Ask {
+    sockets: Vec<str>
+    next: u64 = 0
+    request: str
+    /// Whether it changes the app: running it twice is not the same as running it once.
+    changes: bool
+    fd: i32 = NO_FD
+    out: Outgoing = .{}
+    reader: LineReader = LineReader { limit: ANSWER_LIMIT }
+    outcome: Option<AskOutcome> = .None
+}
+
+/// When a socket was made, in nanoseconds. One that is gone by the time it's read comes last.
+priv fn socket_time(path: str) -> i64 needs { std.os.Libc } {
+    let .Ok(found) = try std.os.stat_bytes(std.bytes.of_str(path)) else { return 0 }
+    let made = std.sys.stat_mtime(found)
+    made.sec.saturating_mul(1000000000).saturating_add(made.nsec)
+}
+
+/// The sockets of an app's instances, newest first.
+priv fn sockets_of(name: view str) -> Vec<str> needs { Live } {
+    let found: Vec<(i64, str)> = []
+    let .Ok(directory) = try socket_directory(name) else { return [] }
+    let .Ok(entries) = try std.os.list_dir(directory) else { return [] }
+    for entry in entries {
+        if entry.name.ends_with(SOCKET_SUFFIX) {
+            let path = "$directory/${entry.name}"
+            found.push((socket_time(path), path))
+        }
+    }
+    found.sort_by { a, b => b.0.cmp(a.0) }
+    [ item.1.clone() for item in found ]
+}
+
+/// Starts asking, and goes as far as it can without waiting.
+priv fn start_ask(name: view str, move request: str, changes: bool) -> Ask needs { Live } {
+    let ask = Ask { sockets: sockets_of(name), request, changes }
+    advance_ask(mut ask)
+    ask
+}
+
+/// Goes as far as it can without waiting: `outcome` is set once it's over.
+priv fn advance_ask(mut ask: Ask) needs { Live } {
+    let buffer: Vec<u8> = []
+    while ask.outcome is .None {
+        if ask.fd == NO_FD {
+            ask.connect_next()
+        } else if !all_sent(ask.out) {
+            if !send_out(mut ask.out, ask.fd) { ask.hang_up() } else if !all_sent(ask.out) { return }
+        } else {
+            match read_chunk(ask.fd, mut buffer, mut ask.reader) {
+                .Later => { return }
+                .Ended => { ask.hang_up() }
+                .Bytes => { ask.take_answer() }
+            }
+        }
+    }
+}
+
+/// One line answers a request.
+priv fn Ask.take_answer(mut ask: Ask) needs { Live } {
+    match take_line(mut ask.reader) {
+        .Nothing => {}
+        .TooLong => { ask.hang_up() }
+        .Line(line) => {
+            ask.outcome = .Some(AskOutcome { answer: line })
+            drop_ask(mut ask)
+        }
+    }
+}
+
+/// What to wait for, for `advance` to get further.
+priv fn ask_events(ask: Ask) -> i16 {
+    if all_sent(ask.out) { std.os.POLLIN } else { std.os.POLLOUT }
+}
+
+priv fn drop_ask(mut ask: Ask) needs { Live } {
+    close_raw(ask.fd)
+    ask.fd = NO_FD
+}
+
+priv fn Ask.connect_next(mut ask: Ask) needs { Live } {
+    if ask.next == ask.sockets.len() {
+        ask.outcome = .Some(AskOutcome {})
+        return
+    }
+    let path = ask.sockets[ask.next].clone()
+    ask.next += 1
+    let code = try {
+        let fd = std.os.unix_connect_nonblocking(path)?
+        ask.fd = std.os.into_raw(move fd)
+        std.os.fcntl_nonblocking(ask.fd, true)?
+        0
+    } catch {
+        std.os.Errno { code } => code
+    }
+    if code == 0 {
+        ask.out = .{}
+        push_line(mut ask.out, ask.request)
+        ask.reader = LineReader { limit: ANSWER_LIMIT }
+        return
+    }
+    drop_ask(mut ask)
+    // An app with too many clients waiting is there. Otherwise nobody accepted it: the file is left
+    // from an instance that quit.
+    if code != std.os.EAGAIN && code != std.os.EINPROGRESS { std.os.unlink_quiet(path) }
+}
+
+/// A peer took the request and quit before it answered. Whether an act ran is unknown, and the next
+/// instance must not run it again.
+priv fn Ask.hang_up(mut ask: Ask) needs { Live } {
+    drop_ask(mut ask)
+    if ask.changes { ask.outcome = .Some(AskOutcome { unknown: true }) }
+}

@@ -10,6 +10,7 @@ priv const NO_FD: i32 = -1
 priv const WAIT_INPUT: i32 = 1
 priv const WAIT_RESIZE: i32 = 2
 priv const WAIT_WAKE: i32 = 4
+priv const WAIT_EXTRA: i32 = 8
 priv const WAIT_RESUMED: i32 = 16
 
 /// One read takes at most this, as Node's streams do.
@@ -163,6 +164,8 @@ pub struct Terminal {
     /// The descriptor the crash handler writes to, or `NO_FD` without one.
     priv guard_fd: i32
     priv signal_fd: i32
+    /// What to wait on instead, once `watch` was called: it's ready when `signal_fd` is, too.
+    priv watched_fd: i32
     priv watcher: Option<std.sys.SignalWatcher>
     priv waker: Waker
     priv saved: Option<std.os.SockValue>
@@ -225,6 +228,7 @@ priv fn new_terminal(options: TerminalOptions, plain: bool, size: ScreenSize, in
         out_fd
         guard_fd: NO_FD
         signal_fd: NO_FD
+        watched_fd: NO_FD
         watcher: .None
         waker: Waker { handle: std.os.TermWakeHandle.inert() }
         saved: .None
@@ -428,6 +432,12 @@ pub fn Terminal.suspend(mut terminal: Terminal) needs { Live } {
     if terminal.guard_fd == NO_FD { terminal.continued = true }
 }
 
+/// Adds a watch, as `open_watch` makes one, to every wait from here on. The signals join it.
+priv fn watch_terminal(mut terminal: Terminal, watch: i32) needs { Live } {
+    watch_fd(watch, terminal.signal_fd, .Reads)
+    terminal.watched_fd = watch
+}
+
 /// Waits for input, a resize, a signal, a waker or a held key's deadline, or until `timeout_ns` has
 /// passed: `Some(0)` only looks, and `None` waits as long as it takes. Uses no CPU while it waits.
 pub fn Terminal.wait(mut terminal: Terminal, timeout_ns: Option<u64>, mut events: TerminalEvents) needs { Live } {
@@ -438,6 +448,7 @@ pub fn Terminal.wait(mut terminal: Terminal, timeout_ns: Option<u64>, mut events
     }
     if terminal.memory {
         terminal.wait_memory(limit, mut events)
+        if terminal.watched_fd != NO_FD { events.watched = std.os.term_poll(terminal.watched_fd, std.os.POLLIN, 0) > 0 }
         return
     }
     loop {
@@ -445,7 +456,8 @@ pub fn Terminal.wait(mut terminal: Terminal, timeout_ns: Option<u64>, mut events
         if !events.is_empty() { return }
         let deadline = earlier(limit, terminal.core.next_deadline())
         let left = nanos_until(deadline)
-        let ready = std.os.term_wait_ex_for(terminal.in_fd, terminal.signal_fd, terminal.in_fd, terminal.out_fd, left)
+        let extra = if terminal.watched_fd == NO_FD { terminal.signal_fd } else { terminal.watched_fd }
+        let ready = std.os.term_wait_ex_for(terminal.in_fd, extra, terminal.in_fd, terminal.out_fd, left)
         if ready < 0 && ready != -std.os.EINTR { terminal.closed = true }
         if ready > 0 { terminal.take_ready(ready, mut events) }
         terminal.core.expire(std.perf.now_ns(), mut events)
@@ -502,6 +514,7 @@ priv fn Terminal.take_ready(mut terminal: Terminal, ready: i32, mut events: Term
         return
     }
     if ready & WAIT_WAKE != 0 { events.woken = true }
+    if ready & WAIT_EXTRA != 0 && terminal.watched_fd != NO_FD { events.watched = true }
     if ready & WAIT_RESIZE != 0 {
         let size = known_size(window_size(terminal.out_fd))
         if size != terminal.core.size {

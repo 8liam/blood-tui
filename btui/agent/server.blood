@@ -1,0 +1,26 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/serve.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Lets AI agents use an app, given to `run` as its `agent`: `yourapp mcp` serves an MCP server whose
+/// `snapshot` and `act` drive the app running in a terminal.
+@derive(Copy)
+pub struct AgentServer {
+    /// The app's command: `name mcp` is its MCP server.
+    pub name: view str
+    /// Decides each step an agent asks for, before it runs.
+    pub allow: fn(AgentAction) -> bool
+}
+
+/// Whether the program was started as `yourapp mcp`.
+priv fn asked_for_mcp() -> bool needs { std.sys.Env } {
+    let args = std.os.args()
+    args.len() > 0 && args[0] == MCP_COMMAND
+}
+
+/// Runs one request on the app, and gives its answer as JSON.
+priv fn answer_agent<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (), line: view str, policy: Policy<S>) -> str {
+    let .Some(doc) = parse_request(line) else { return NOT_JSON }
+    let request = doc.root()
+    if text_field(request, "tool") != ACT_TOOL { return agent_snapshot(mut l, view).to_json() }
+    agent_act(mut l, view, steps_of(request), policy).to_json()
+}

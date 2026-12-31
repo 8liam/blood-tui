@@ -1,0 +1,164 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/serve.ts (Apache-2.0). Rewritten in Blood.
+// Takes requests from `yourapp mcp` on a socket only this user can open, while the app runs. Nothing
+// here waits: the app's own wait ends when there's something to do.
+namespace btui
+
+/// How many clients are served at once. More wait for their turn.
+priv const MOST_CLIENTS: u64 = 16
+priv const LISTEN_BACKLOG: i32 = 128
+/// How long the app waits, as it ends, for clients to take the answers they asked for.
+priv const LAST_ANSWERS_MS: u64 = 200
+priv const NOT_JSON: str = "{\"error\":\"not JSON\"}"
+priv const TOO_LONG: str = "{\"error\":\"request too long\"}"
+
+/// Another process that asks for something.
+priv struct AgentClient {
+    fd: i32
+    reader: LineReader = LineReader { limit: REQUEST_LIMIT }
+    /// Its answer. Nothing more is read from it until it has taken this one.
+    out: Outgoing = .{}
+    interest: Interest = .Reads
+}
+
+priv struct AgentListener {
+    fd: i32
+    path: str
+    /// Readable while the listener or a client needs a turn.
+    watch: i32
+    accepting: bool = true
+    clients: Vec<AgentClient> = []
+    /// Whether the last client couldn't be taken, as when the process has no descriptor left. It's
+    /// tried again after the app's next wait, not at once.
+    stuck: bool = false
+    /// Whether a client has another request here already, so the next turn comes at once.
+    busy: bool = false
+    buffer: Vec<u8> = []
+}
+
+/// Opens an app's socket. One left from another process with this one's number is replaced.
+priv fn open_listener(name: view str) -> AgentListener needs { Live } fails { std.os.Errno } {
+    let path = agent_socket_path(name)?
+    std.os.unlink_quiet(path)
+    let raw = std.os.into_raw(std.os.unix_listen_with_mode(path, LISTEN_BACKLOG, SOCKET_MODE)?)
+    let listener = AgentListener { fd: raw, path, watch: NO_FD }
+    let code = try {
+        std.os.fcntl_nonblocking(raw, true)?
+        listener.watch = open_watch()?
+        0
+    } catch {
+        std.os.Errno { code } => code
+    }
+    if code != 0 {
+        close_listener(mut listener)
+        fail std.os.Errno { code }
+    }
+    watch_fd(listener.watch, raw, .Reads)
+    listener
+}
+
+/// Opens an app's socket, or says why it has none, where a person can see it. The app runs either way.
+priv fn try_listen(name: view str) -> Option<AgentListener> needs { Live } {
+    try {
+        .Some(open_listener(name)?)
+    } catch {
+        std.os.Errno { code } => {
+            let why = std.os.Errno { code }.name()
+            let _ = std.os.term_write_once(STDERR, std.bytes.of_str("btui: $name can't listen for agents: $why\n"))
+            .None
+        }
+    }
+}
+
+/// Stops listening, and removes the socket. A client that asked before gets a moment to take its
+/// answer.
+priv fn close_listener(mut listener: AgentListener) needs { Live } {
+    close_raw(listener.fd)
+    std.os.unlink_quiet(listener.path)
+    let deadline = std.perf.now_ns() + LAST_ANSWERS_MS * NS_PER_MS
+    for client in mut listener.clients {
+        while send_out(mut client.out, client.fd) && !all_sent(client.out) {
+            let left = deadline.saturating_sub(std.perf.now_ns()) / NS_PER_MS
+            if left == 0 || std.os.term_poll(client.fd, std.os.POLLOUT, left.to_i32()) <= 0 { break }
+        }
+        close_raw(client.fd)
+    }
+    listener.clients.clear()
+    close_raw(listener.watch)
+}
+
+/// Gives each client a turn: `handle` answers one request of each.
+priv fn serve_clients(mut listener: AgentListener, handle: (str) -> str) needs { Live } {
+    listener.accept_clients()
+    listener.busy = false
+    for client in mut listener.clients {
+        if serve_client(mut client, mut listener.buffer, handle) {
+            if rest_client(mut client, listener.watch) { listener.busy = true }
+        } else {
+            close_raw(client.fd)
+            client.fd = NO_FD
+        }
+    }
+    listener.clients.retain { client => client.fd != NO_FD }
+    listener.watch_room()
+    settle_watch(listener.watch)
+}
+
+/// Takes the clients that wait, up to the most at once.
+priv fn AgentListener.accept_clients(mut listener: AgentListener) needs { Live } {
+    listener.stuck = false
+    while listener.clients.len() < MOST_CLIENTS {
+        let raw = accept_raw(listener.fd)
+        if raw < 0 {
+            listener.stuck = !would_wait(raw.to_i64()) && raw != -std.os.ECONNABORTED
+            return
+        }
+        listener.clients.push(AgentClient { fd: raw })
+        watch_fd(listener.watch, raw, .Reads)
+    }
+}
+
+/// The next client, or a negative error code.
+priv fn accept_raw(listener: i32) -> i32 needs { std.os.Libc } {
+    let owned = std.os.from_raw(listener)
+    let raw = try {
+        std.os.into_raw(std.os.accept_nonblocking(owned)?)
+    } catch {
+        std.os.Errno { code } => -code
+    }
+    let _ = std.os.into_raw(move owned)
+    raw
+}
+
+/// Watches for new clients only while there's room for one, so those that wait don't keep the app
+/// busy.
+priv fn AgentListener.watch_room(mut listener: AgentListener) needs { Live } {
+    let room = listener.clients.len() < MOST_CLIENTS && !listener.stuck
+    if room == listener.accepting { return }
+    listener.accepting = room
+    watch_fd(listener.watch, listener.fd, if room { .Reads } else { .Nothing })
+    // One can wait already.
+    if room { listener.busy = true }
+}
+
+/// Waits for what a client needs next. True when its next request is here already.
+priv fn rest_client(mut client: AgentClient, watch: i32) -> bool needs { std.os.Libc } {
+    let wanted: Interest = if all_sent(client.out) { .Reads } else { .Writes }
+    if wanted != client.interest {
+        client.interest = wanted
+        watch_fd(watch, client.fd, wanted)
+    }
+    wanted is .Reads && has_line(mut client.reader)
+}
+
+/// A client's turn. False when it's gone.
+priv fn serve_client(mut client: AgentClient, mut buffer: Vec<u8>, handle: (str) -> str) -> bool needs { Live } {
+    if !send_out(mut client.out, client.fd) { return false }
+    if !all_sent(client.out) { return true }
+    if !has_line(mut client.reader) && read_chunk(client.fd, mut buffer, mut client.reader) is .Ended { return false }
+    match take_line(mut client.reader) {
+        .Nothing => { return true }
+        .TooLong => { push_line(mut client.out, TOO_LONG) }
+        .Line(line) => { push_line(mut client.out, handle(line)) }
+    }
+    send_out(mut client.out, client.fd)
+}

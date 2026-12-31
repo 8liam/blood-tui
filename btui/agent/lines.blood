@@ -1,0 +1,124 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/serve.ts (Apache-2.0). Rewritten in Blood.
+// One request a line, one answer a line, from another process that can send anything.
+namespace btui
+
+/// The longest request, in bytes. One that's longer is refused and skipped to its end.
+priv const REQUEST_LIMIT: u64 = 1048576
+/// The longest answer an app gives: its components' whole state and its screen.
+priv const ANSWER_LIMIT: u64 = 67108864
+
+priv enum LineRead {
+    /// No whole line came yet.
+    Nothing
+    TooLong
+    Line(str)
+}
+
+/// Splits what was read into lines. Chunks arrive as bytes, and a character can span two.
+priv struct LineReader {
+    limit: u64
+    bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    /// Where the next line starts, and how far it was searched for its end.
+    start: u64 = 0
+    searched: u64 = 0
+    /// Inside a line that was too long.
+    skipping: bool = false
+}
+
+priv fn feed_lines(mut reader: LineReader, chunk: [u8]) {
+    reader.bytes.consume(reader.start)
+    reader.searched -= reader.start
+    reader.start = 0
+    reader.bytes.push_bytes(chunk)
+}
+
+/// Where the next line ends, or the end of what was read.
+priv fn LineReader.line_end(mut reader: LineReader) -> u64 {
+    let end = std.bytes.find_byte(reader.bytes.view_of(), reader.searched, reader.bytes.len(), '\n')
+    reader.searched = end
+    end
+}
+
+priv fn has_line(mut reader: LineReader) -> bool {
+    reader.line_end() < reader.bytes.len()
+}
+
+/// The next line that isn't blank, without the spaces around it.
+priv fn take_line(mut reader: LineReader) -> LineRead {
+    loop {
+        let end = reader.line_end()
+        if end == reader.bytes.len() { return reader.cut_long() }
+        let start = reader.start
+        reader.start = end + 1
+        reader.searched = end + 1
+        if reader.skipping {
+            reader.skipping = false
+            continue
+        }
+        if end - start > reader.limit { return .TooLong }
+        let line = std.text.from_utf8_lossy(reader.bytes.view_of()[start..end]).trim().clone()
+        if !line.is_empty() { return .Line(line) }
+    }
+}
+
+/// Drops a line that is too long already, and says so once.
+priv fn LineReader.cut_long(mut reader: LineReader) -> LineRead {
+    let long = reader.bytes.len() - reader.start > reader.limit
+    if !long && !reader.skipping { return .Nothing }
+    let told = reader.skipping
+    reader.bytes.clear()
+    reader.start = 0
+    reader.searched = 0
+    reader.skipping = true
+    if told { .Nothing } else { .TooLong }
+}
+
+/// What a read of a descriptor that doesn't block gave.
+@derive(Copy, Eq)
+priv enum Got {
+    Bytes
+    /// Nothing now.
+    Later
+    /// The other side is gone.
+    Ended
+}
+
+priv fn would_wait(code: i64) -> bool {
+    code == -std.os.EAGAIN.to_i64() || code == -std.os.EINTR.to_i64()
+}
+
+/// Reads what is there, once.
+priv fn read_chunk(fd: i32, mut buffer: Vec<u8>, mut reader: LineReader) -> Got needs { Live } {
+    if buffer.is_empty() { buffer = Vec.zeroed_u8(READ_SIZE) }
+    let got = std.os.term_read_once(fd, mut buffer.slice_mut(0, READ_SIZE))
+    if would_wait(got) { return .Later }
+    if got <= 0 { return .Ended }
+    feed_lines(mut reader, buffer[..got.to_u64()])
+    .Bytes
+}
+
+/// Bytes on their way out to a descriptor that doesn't block.
+priv struct Outgoing {
+    bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    sent: u64 = 0
+}
+
+priv fn all_sent(out: Outgoing) -> bool { out.sent == out.bytes.len() }
+
+priv fn push_line(mut out: Outgoing, line: view str) {
+    out.bytes.push_str(line)
+    out.bytes.push_str("\n")
+}
+
+/// Sends as much as is taken without waiting. False when the other side is gone.
+priv fn send_out(mut out: Outgoing, fd: i32) -> bool needs { Live } {
+    while !all_sent(out) {
+        let wrote = std.os.term_write_once(fd, out.bytes.view_of()[out.sent..])
+        if would_wait(wrote) { return true }
+        if wrote <= 0 { return false }
+        out.sent += wrote.to_u64()
+    }
+    out.bytes.clear()
+    out.sent = 0
+    true
+}

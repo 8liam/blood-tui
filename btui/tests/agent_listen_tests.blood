@@ -1,0 +1,222 @@
+// Ported from vercel-labs/tui packages/tui/test/agent-listen.test.ts (Apache-2.0). Rewritten in Blood.
+// The app and its client take turns in one process here, as neither ever waits for the other.
+namespace btui
+
+/// The longest path a Unix socket takes on macOS, without the byte that ends it. Linux takes more.
+const LONGEST_PATH: u64 = 103
+/// A name like one built from a UUID, long enough to overflow the path on macOS.
+const LONG_AGENT_NAME: str = "workspace-files-aaaaaaaaaaaaaaaaa-3f2a9c1e-7b4d-4e2a-9c3f-5d6e7f8a9b0c"
+const ASK_SNAPSHOT: str = "{\"tool\":\"snapshot\",\"input\":{\"steps\":[]}}"
+const ASK_ACT: str = "{\"tool\":\"act\",\"input\":{\"steps\":[{\"ref\":\"root\",\"action\":\"press\",\"args\":[\"enter\"]}]}}"
+const OK_ANSWER: str = "{\"ok\":true}"
+/// A time after any file's: the year 2096.
+const FAR_FUTURE_NS: i64 = 4000000000000000000
+/// How many turns an ask gets before its test fails.
+const MOST_TURNS: i64 = 3000
+
+/// What these tests need, with an empty environment: the sockets are under `/tmp` however long the
+/// path in `TMPDIR` is.
+priv layer ListenHost = {
+    std.os.Libc, std.os.ExitCleanup, WakeSys, TerminalBridge, std.sys.SystemProcess, std.sys.Signals.Live, std.sys.SystemFs,
+    std.sim.SimSysEnv,
+}
+
+/// Removes the directory of an app that's done.
+priv fn forget_app(name: str) needs { Live, std.sys.Fs } fails { std.os.Errno, std.sys.IoError } {
+    std.sys.Fs.remove_tree(socket_directory(name)?)?
+}
+
+/// A running app's socket, a peer that takes requests and hangs up, or both.
+priv struct Neighbours {
+    app: Option<AgentListener> = .None
+    answer: str = OK_ANSWER
+    asked: Vec<str> = []
+    deaf: i32 = NO_FD
+    deaf_path: str = ""
+}
+
+priv fn unique_name(prefix: str) -> str needs { Live } {
+    "$prefix-${std.os.current_pid()}-${std.perf.now_ns()}"
+}
+
+/// A socket in the same directory as an app's own, from a process that isn't this one.
+priv fn beside(path: str, more: u32) -> str needs { std.os.Libc } {
+    let own = "${std.os.current_pid()}$SOCKET_SUFFIX"
+    "${path[..path.len() - own.len()]}${std.os.current_pid() + more}$SOCKET_SUFFIX"
+}
+
+priv fn add_deaf(mut near: Neighbours, path: str) needs { Live } fails { std.os.Errno } {
+    let fd = std.os.unix_listen_with_mode(path, LISTEN_BACKLOG, SOCKET_MODE)?
+    near.deaf = std.os.into_raw(move fd)
+    near.deaf_path = path.clone()
+    std.os.fcntl_nonblocking(near.deaf, true)?
+}
+
+/// Gives the app and the deaf peer a turn each.
+priv fn neighbours_turn(mut near: Neighbours) needs { Live } {
+    if near.deaf != NO_FD {
+        let taken = accept_raw(near.deaf)
+        if taken >= 0 { close_raw(taken) }
+    }
+    if move std.mem.replace(mut near.app, .None) is .Some(listener) {
+        serve_clients(mut listener) { line =>
+            near.asked.push(if parse_request(line) is .Some(doc) { text_field(doc.root(), "tool") } else { "" })
+            near.answer.clone()
+        }
+        near.app = .Some(listener)
+    }
+}
+
+/// Asks, and gives everyone turns until it's over.
+priv fn ask_within(name: str, request: str, changes: bool, mut near: Neighbours) -> AskOutcome needs { Live } {
+    let ask = start_ask(name, request.clone(), changes)
+    for _ in 0..MOST_TURNS {
+        if ask.outcome is .Some(found) { return found.clone() }
+        neighbours_turn(mut near)
+        advance_ask(mut ask)
+    }
+    drop_ask(mut ask)
+    AskOutcome { answer: "still waiting" }
+}
+
+priv fn stop_neighbours(mut near: Neighbours) needs { Live } {
+    drop_listener(std.mem.replace(mut near.app, .None))
+    close_raw(near.deaf)
+    if near.deaf != NO_FD { std.os.unlink_quiet(near.deaf_path) }
+    near.deaf = NO_FD
+}
+
+/// Makes a socket the newest, so an ask reaches it first.
+priv fn make_newest(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let later: std.sys.FileTime = .At { value: std.time.Timestamp { ns: FAR_FUTURE_NS } }
+    std.sys.Fs.set_times(path, later, later)?
+}
+
+test "a long agent name keeps its socket under the path limit and its client finds it" {
+    provide { std.sim.SimEnvStore(), ListenHost } {
+        assert LONG_AGENT_NAME.len() > 40
+        let path = agent_socket_path(LONG_AGENT_NAME)?
+        assert path.len() <= LONGEST_PATH
+        assert path.contains("-")
+        let near = Neighbours { app: .Some(open_listener(LONG_AGENT_NAME)?) }
+        assert std.sys.Fs.exists(path)?
+        assert ask_within(LONG_AGENT_NAME, ASK_SNAPSHOT, false, mut near).answer == OK_ANSWER
+        stop_neighbours(mut near)
+        assert !std.sys.Fs.exists(path)?
+        forget_app(LONG_AGENT_NAME)?
+    }
+}
+
+test "a name that fits keeps its own directory" {
+    // The root on a Mac, whose temporary directory has a long name.
+    assert directory_name("files", "/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T/btui-agent-501") == "files"
+}
+
+test "a socket that can't be made is reported instead of crashing the app" {
+    provide { std.sim.SimEnvStore(), ListenHost } {
+        // A directory where the socket file goes makes listening fail.
+        let name = unique_name("blocked")
+        let path = agent_socket_path(name)?
+        std.os.mkdir(path, DIRECTORY_MODE)?
+        let why = try { open_listener(name)?.path } catch { std.os.Errno { code } => std.os.Errno { code }.name() }
+        std.sys.Fs.remove_tree(path)?
+        assert why == "EADDRINUSE" || why == "EACCES" || why == "EEXIST" || why == "EISDIR"
+        forget_app(name)?
+    }
+}
+
+test "a peer that closes without answering ends the ask instead of hanging it" {
+    provide { std.sim.SimEnvStore(), ListenHost } {
+        let name = unique_name("deaf")
+        let near = Neighbours {}
+        add_deaf(mut near, beside(agent_socket_path(name)?, 1))?
+        let found = ask_within(name, ASK_SNAPSHOT, false, mut near)
+        stop_neighbours(mut near)
+        assert found == AskOutcome {}
+        forget_app(name)?
+    }
+}
+
+test "a socket that answers nothing is skipped for the one that answers" {
+    provide { std.sim.SimEnvStore(), ListenHost } {
+        let name = unique_name("behind")
+        let near = Neighbours { app: .Some(open_listener(name)?) }
+        add_deaf(mut near, beside(agent_socket_path(name)?, 1))?
+        make_newest(near.deaf_path)?
+        let found = ask_within(name, ASK_SNAPSHOT, false, mut near)
+        stop_neighbours(mut near)
+        assert found.answer == OK_ANSWER
+        forget_app(name)?
+    }
+}
+
+test "a socket removed between listing and asking is skipped, not thrown out of the ask" {
+    provide { std.sim.SimEnvStore(), ListenHost } {
+        let name = unique_name("removed")
+        // A listed socket whose file is gone, as when an app quits while another asks for it.
+        let gone = beside(agent_socket_path(name)?, 2)
+        std.sys.Fs.symlink("quit.sock", gone)?
+        let near = Neighbours { app: .Some(open_listener(name)?) }
+        let found = ask_within(name, ASK_SNAPSHOT, false, mut near)
+        stop_neighbours(mut near)
+        std.os.unlink_quiet(gone)
+        assert found.answer == OK_ANSWER
+        forget_app(name)?
+    }
+}
+
+test "an act a peer takes without answering is not run again on the next instance" {
+    provide { std.sim.SimEnvStore(), ListenHost } {
+        let name = unique_name("taken")
+        let near = Neighbours { app: .Some(open_listener(name)?) }
+        add_deaf(mut near, beside(agent_socket_path(name)?, 1))?
+        make_newest(near.deaf_path)?
+        let acted = ask_within(name, ASK_ACT, true, mut near)
+        let after_act = near.asked.len()
+        // A snapshot reads the app, so it still goes to the instance that answers.
+        let seen = ask_within(name, ASK_SNAPSHOT, false, mut near)
+        stop_neighbours(mut near)
+        assert acted == AskOutcome { unknown: true }
+        assert after_act == 0
+        assert seen.answer == OK_ANSWER
+        assert near.asked == ["snapshot"]
+        forget_app(name)?
+    }
+}
+
+test "an act still reaches the running app when the newest socket has nobody behind it" {
+    provide { std.sim.SimEnvStore(), ListenHost } {
+        let name = unique_name("nobody")
+        let near = Neighbours { app: .Some(open_listener(name)?) }
+        // Left from an app that was killed: the file is there, and nobody listens.
+        add_deaf(mut near, beside(agent_socket_path(name)?, 3))?
+        make_newest(near.deaf_path)?
+        close_raw(near.deaf)
+        near.deaf = NO_FD
+        let found = ask_within(name, ASK_ACT, true, mut near)
+        let left = std.sys.Fs.exists(near.deaf_path)?
+        stop_neighbours(mut near)
+        assert found == AskOutcome { answer: OK_ANSWER }
+        assert !left
+        forget_app(name)?
+    }
+}
+
+test "a client that hangs up before the answer doesn't take the listener down" {
+    provide { std.sim.SimEnvStore(), ListenHost } {
+        let name = unique_name("reset")
+        // Bigger than the socket's buffers, so a client that leaves it unread fails the app's write.
+        let answer = "{\"ok\":\"${"x".repeat(1048576)}\"}"
+        let near = Neighbours { app: .Some(open_listener(name)?), answer: answer.clone() }
+        for _ in 0..3 {
+            let quitter = start_ask(name, ASK_SNAPSHOT.clone(), false)
+            neighbours_turn(mut near)
+            neighbours_turn(mut near)
+            drop_ask(mut quitter)
+            assert ask_within(name, ASK_SNAPSHOT, false, mut near).answer == answer
+        }
+        assert near.app is .Some(listener) && listener.clients.len() <= 1
+        stop_neighbours(mut near)
+        forget_app(name)?
+    }
+}

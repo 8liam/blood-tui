@@ -57,6 +57,9 @@ priv struct Session<S> {
     interrupted: bool = false
     signal: Option<SignalName> = .None
     halted: bool = false
+    /// The socket agents ask through, in an app with `agent`.
+    listener: Option<AgentListener> = .None
+    policy: Policy<S> = .Everything
 }
 
 /// Runs an app in the terminal until the view calls `f.stop()`, and gives its state back.
@@ -91,10 +94,68 @@ pub fn run_until_done<S: std.Storable>(
     view: (mut S, mut Frame) -> (),
     options: AppOptions = .{},
 ) -> Ended<S> needs { Live } fails { TerminalError } {
-    let session = open_session(move state, options)?
+    if options.agent is .Some(server) && asked_for_mcp() {
+        // It only answers for the app in the terminal; it never takes one.
+        serve_mcp(server.name)
+        return Ended { state, code: 0, signal: .None, returns: false }
+    }
+    // Before the terminal is taken, so what goes wrong is readable.
+    let listener = listen_for(options)
+    let session = match move try open_session(move state, options) {
+        .Ok(opened) => opened
+        .Err(error) => {
+            if listener is .Some(_) { drop_listener(move listener) }
+            fail error
+        }
+    }
+    hear_agents(mut session, move listener, options)
     paint(mut session, view)
     while !session_over(session) { step(mut session, view, .None) }
     close_session(move session, view)
+}
+
+/// The socket of an app with `agent`, unless it can't be made.
+priv fn listen_for(options: AppOptions) -> Option<AgentListener> needs { Live } {
+    match options.agent {
+        .Some(server) => try_listen(server.name)
+        .None => .None
+    }
+}
+
+priv fn drop_listener(move listener: Option<AgentListener>) needs { Live } {
+    if move listener is .Some(open) { close_listener(mut open) }
+}
+
+/// Adds the agents' socket to what the app waits for.
+priv fn hear_agents<S>(mut s: Session<S>, move listener: Option<AgentListener>, options: AppOptions) needs { Live } {
+    if move listener is .Some(open) {
+        watch_terminal(mut s.terminal, open.watch)
+        s.listener = .Some(open)
+        if options.agent is .Some(server) { s.policy = .Plain(server.allow) }
+    }
+}
+
+/// Gives agents a turn. Each request finds the app as the terminal shows it.
+priv fn serve_agents<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> ()) needs { Live } {
+    let policy = s.policy
+    if move std.mem.replace(mut s.listener, .None) is .Some(listener) {
+        serve_clients(mut listener) { line =>
+            if session_over(s) { return NOT_JSON }
+            paint(mut s, view)
+            answer_agent(mut s.l, view, line, policy)
+        }
+        s.listener = .Some(listener)
+    }
+}
+
+/// Whether an agent's next request is here already.
+priv fn agents_wait<S>(s: Session<S>) -> bool {
+    if s.listener is .Some(listener) { listener.busy } else { false }
+}
+
+/// Whether agents get a turn after this wait.
+priv fn agents_due<S>(s: Session<S>) -> bool {
+    if s.listener is .Some(listener) { s.events.watched || listener.busy || listener.stuck } else { false }
 }
 
 priv fn env_text(name: str) -> str needs { std.sys.Env } {
@@ -285,7 +346,8 @@ priv fn Session.fit<S>(mut s: Session<S>) {
 /// The milliseconds until something is due without the terminal: a frame that's late already gives
 /// 0, and nothing planned gives none.
 priv fn session_sleep<S>(s: Session<S>, now: f64) -> Option<f64> {
-    if s.l.frame.dirty || !s.l.frame.sent.is_empty() || !s.l.frame.sent_input.is_empty() || s.l.frame.wanted_rows is .Some(_) { return .Some(0.0) }
+    let asked = !s.l.frame.sent.is_empty() || !s.l.frame.sent_input.is_empty() || s.l.frame.wanted_rows is .Some(_)
+    if s.l.frame.dirty || asked || agents_wait(s) { return .Some(0.0) }
     let at: Option<f64> = if s.interval > 0.0 { .Some(s.due) } else { s.animate_at }
     if s.l.frame.wake_at is .Some(wake) {
         at = .Some(match at {
@@ -345,9 +407,10 @@ priv fn take_events<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame)
     }
     if s.events.woken { s.l.frame.dirty = true }
     s.feed(view)
+    if agents_due(s) { serve_agents(mut s, view) }
     s.run_timers()
     // Input that isn't a terminal ended, and nothing is left that could change the app.
-    if s.events.ended && session_sleep(s, s.l.now) is .None && !s.l.frame.waits_for_wake { s.l.frame.stop() }
+    if s.events.ended && s.listener is .None && session_sleep(s, s.l.now) is .None && !s.l.frame.waits_for_wake { s.l.frame.stop() }
     if !session_over(s) { paint(mut s, view) }
 }
 
@@ -420,6 +483,7 @@ priv fn leave_session<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Fram
 /// Gives the terminal back, and says how the app ended.
 priv fn close_session<S: std.Storable>(move s: Session<S>, view: (mut S, mut Frame) -> ()) -> Ended<S> needs { Live } {
     leave_session(mut s, view)
+    drop_listener(std.mem.replace(mut s.listener, .None))
     let Session { l, terminal, signal, interrupted, .. } = s
     terminal.restore()
     let Loop { frame, state, .. } = l

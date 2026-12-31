@@ -44,6 +44,9 @@ pub struct AppOptions {
     /// Turns wheel reports into the arrow keys for every part: over a `Listbox` it moves the
     /// highlight.
     pub wheel_as_arrows: bool = false
+    /// Lets AI agents use the app: `yourapp mcp` then serves an MCP server whose `snapshot` and
+    /// `act` drive the app running in a terminal.
+    pub agent: Option<AgentServer> = .None
 }
 
 /// What took a key. A component part's state can wait for the batch draw; the app and its layers

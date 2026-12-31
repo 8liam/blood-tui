@@ -91,6 +91,8 @@ pub struct TerminalEvents {
     pub signal: Option<SignalName>
     /// Input that isn't a terminal reached its end: no more keys come.
     pub ended: bool
+    /// The descriptor `watch_terminal` got is ready.
+    pub watched: bool
     /// The terminal is gone. Nothing more is read or written: end the app.
     pub closed: bool
 }
@@ -105,6 +107,7 @@ pub fn TerminalEvents.new() -> TerminalEvents {
         pixels: false
         signal: .None
         ended: false
+        watched: false
         closed: false
     }
 }
@@ -119,13 +122,14 @@ pub fn TerminalEvents.clear(mut events: TerminalEvents) {
     events.pixels = false
     events.signal = .None
     events.ended = false
+    events.watched = false
     events.closed = false
 }
 
 /// Whether the wait brought nothing: its time was up.
 pub fn TerminalEvents.is_empty(events: TerminalEvents) -> bool {
     events.keys.is_empty() && !events.resized && !events.resumed && !events.woken && !events.pixels
-        && events.signal is .None && !events.ended && !events.closed
+        && events.signal is .None && !events.ended && !events.watched && !events.closed
 }
 
 /// What an app asks of the terminal it takes over.

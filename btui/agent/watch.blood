@@ -1,0 +1,67 @@
+// One descriptor that is readable while any of several is ready, so a wait that takes one can watch
+// them all: a kqueue on macOS, an epoll on Linux.
+namespace btui
+
+/// What to wait for on a descriptor.
+@derive(Copy, Eq)
+priv enum Interest {
+    Nothing
+    Reads
+    Writes
+}
+
+priv fn open_watch() -> i32 needs { std.os.Libc } fails { std.os.Errno } {
+    match std.os.target() {
+        .MacOs => provide { std.os.KqueueSys } { std.os.KqueueSys.kqueue()? }
+        .Linux => provide { std.os.EpollSys } { std.os.EpollSys.epoll_create1(std.os.EPOLL_CLOEXEC)? }
+        _ => { fail std.os.Errno { code: std.os.ENOSYS } }
+    }
+}
+
+/// Watches `fd` for one thing, in place of what it was watched for before.
+priv fn watch_fd(watch: i32, fd: i32, interest: Interest) needs { std.os.Libc } {
+    if watch == NO_FD || fd == NO_FD { return }
+    match std.os.target() {
+        .MacOs => {
+            watch_kqueue(watch, fd, std.os.EVFILT_READ, interest is .Reads)
+            watch_kqueue(watch, fd, std.os.EVFILT_WRITE, interest is .Writes)
+        }
+        .Linux => { watch_epoll(watch, fd, interest) }
+        _ => {}
+    }
+}
+
+priv fn watch_kqueue(watch: i32, fd: i32, filter: i16, on: bool) needs { std.os.Libc } {
+    let flags = if on { std.os.EV_ADD } else { std.os.EV_DELETE }
+    let change = std.os.Kevent64.change(fd.to_u64(), filter, flags, 0)
+    let unused = std.os.Kevent64.zero()
+    // Taking away what was never there fails, and that is as good.
+    provide { std.os.KqueueSys } {
+        let _ = std.os.KqueueSys.kevent64_one(watch, change, 1, mut unused, 0, 0, .None) ?? 0
+    }
+}
+
+priv fn watch_epoll(watch: i32, fd: i32, interest: Interest) needs { std.os.Libc } {
+    let cpu = std.os.host_cpu()
+    provide { std.os.EpollSys } {
+        let _ = std.os.ep_ctl(watch, std.os.EPOLL_CTL_DEL, fd, std.os.ep_entry_for(cpu, 0, 0))
+        if interest is .Nothing { return }
+        let events = if interest is .Reads { std.os.EPOLLIN } else { std.os.EPOLLOUT }
+        let _ = std.os.ep_ctl(watch, std.os.EPOLL_CTL_ADD, fd, std.os.ep_entry_for(cpu, events, 0))
+    }
+}
+
+/// Looks at what is still ready, once it was handled: a kqueue stays readable until it's asked again.
+priv fn settle_watch(watch: i32) needs { std.os.Libc } {
+    if !(std.os.target() is .MacOs) { return }
+    let unused = std.os.Kevent64.zero()
+    let found = std.os.Kevent64.zero()
+    provide { std.os.KqueueSys } {
+        let now = std.os.Timespec { sec: 0, nsec: 0 }
+        let _ = std.os.KqueueSys.kevent64_one(watch, unused, 0, mut found, 1, 0, .Some(now)) ?? 0
+    }
+}
+
+priv fn close_raw(fd: i32) needs { std.os.Libc } {
+    if fd != NO_FD { std.os.close_quiet(std.os.from_raw(fd)) }
+}

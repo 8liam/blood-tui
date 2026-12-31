@@ -1,0 +1,205 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/serve.ts (Apache-2.0). Rewritten in Blood.
+// `yourapp mcp`: an MCP server on stdin and stdout whose tools drive the app running in a terminal.
+// It never takes the terminal itself.
+namespace btui
+
+/// The command that serves, as the program's first argument.
+priv const MCP_COMMAND: str = "mcp"
+/// The versions it speaks, newest first.
+priv const PROTOCOL_VERSIONS: [str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+priv const PARSE_ERROR: i64 = -32700
+priv const NO_METHOD: i64 = -32601
+priv const BAD_PARAMS: i64 = -32602
+/// How many calls wait for the app at once: one wait watches 16 descriptors, and stdin is one.
+priv const MOST_CALLS: u64 = 15
+
+/// What a message asks for.
+priv enum McpTurn {
+    /// A notification, or nothing that takes an answer.
+    Silent
+    Answer(str)
+    /// A tool call, for the app to answer.
+    Call(McpCall)
+}
+
+priv struct McpCall {
+    /// The message's id, as JSON.
+    id: str
+    tool: str
+    /// The request for the app.
+    request: str
+}
+
+priv fn mcp_reply(id: view str, result: view str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}"
+}
+
+priv fn json_text(text: view str) -> str {
+    let out = std.bytes.Bytes.new()
+    std.json.push_str(mut out, text)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn mcp_fail(id: view str, code: i64, message: view str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":$code,\"message\":${json_text(message)}}}"
+}
+
+/// A tool's result: text, and whether it's an error for the model to read.
+priv fn mcp_text(text: view str, is_error: bool) -> str {
+    "{\"content\":[{\"type\":\"text\",\"text\":${json_text(text)}}],\"isError\":$is_error}"
+}
+
+/// What to do about one line.
+priv fn mcp_turn(name: view str, line: view str) -> McpTurn {
+    let .Some(doc) = parse_request(line) else { return .Answer(mcp_fail("null", PARSE_ERROR, "not JSON")) }
+    let message = doc.root()
+    if field_of(message, "method") is .None { return .Silent }
+    let .Some(given) = field_of(message, "id") else { return .Silent }
+    if given.is_null() { return .Silent }
+    let id = node_json(given)
+    let method = text_field(message, "method")
+    match method {
+        "initialize" => .Answer(mcp_reply(id, initialized(name, message)))
+        "ping" => .Answer(mcp_reply(id, "{}"))
+        "tools/list" => .Answer(mcp_reply(id, tool_list()))
+        "tools/call" => tool_call(move id, message)
+        _ => .Answer(mcp_fail(id, NO_METHOD, "no method \"$method\""))
+    }
+}
+
+/// The client's protocol version when it's one this speaks, else the newest.
+priv fn initialized(name: view str, message: std.json.DocNode) -> str {
+    let asked = if field_of(message, "params") is .Some(params) { text_field(params, "protocolVersion") } else { "" }
+    let version = PROTOCOL_VERSIONS[0]
+    for i in 0..PROTOCOL_VERSIONS.len() {
+        if PROTOCOL_VERSIONS[i] == asked { version = PROTOCOL_VERSIONS[i] }
+    }
+    let quoted = json_text(name)
+    let says = "Drives $name, a terminal app running on this computer, through its components."
+    let tells = json_text("$says Call snapshot to see it, and act to use it.")
+    let server = "{\"name\":$quoted,\"title\":$quoted,\"version\":\"0.0.0\"}"
+    "{\"protocolVersion\":\"$version\",\"capabilities\":{\"tools\":{}},\"serverInfo\":$server,\"instructions\":$tells}"
+}
+
+priv fn tool_list() -> str {
+    let out = "{\"tools\":["
+    for tool in agent_tools() {
+        if tool.name == ACT_TOOL { out.push(",") }
+        let reads = tool.name == SNAPSHOT_TOOL
+        out.push("{\"name\":\"${tool.name}\",\"description\":${json_text(tool.description)},\"inputSchema\":${tool.input_schema}")
+        out.push(",\"annotations\":{\"readOnlyHint\":$reads,\"destructiveHint\":${!reads}}}")
+    }
+    out.push("]}")
+    out
+}
+
+priv fn tool_call(move id: str, message: std.json.DocNode) -> McpTurn {
+    let tool = ""
+    let input = ""
+    if field_of(message, "params") is .Some(params) {
+        tool = text_field(params, "name")
+        if field_of(params, "arguments") is .Some(given) { input = ",\"input\":${node_json(given)}" }
+    }
+    if tool != SNAPSHOT_TOOL && tool != ACT_TOOL { return .Answer(mcp_fail(id, BAD_PARAMS, "no tool \"$tool\"")) }
+    let request = "{\"tool\":\"$tool\"$input}"
+    .Call(McpCall { id, tool, request })
+}
+
+/// The answer to a tool call, once the app's is known.
+priv fn call_answer(name: view str, call: McpCall, outcome: AskOutcome) -> str {
+    let result = if outcome.unknown {
+        let quit = "$name quit before answering the act, so whether it ran is unknown."
+        mcp_text("$quit Take a snapshot once it's running again to see what changed.", true)
+    } else if outcome.answer.is_empty() {
+        mcp_text("$name isn't running. Start it in a terminal, then call ${call.tool} again.", true)
+    } else {
+        mcp_text(outcome.answer, false)
+    }
+    mcp_reply(call.id, result)
+}
+
+/// A call that waits for the app.
+priv struct WaitingCall {
+    call: McpCall
+    ask: Ask
+}
+
+priv struct McpServer {
+    name: str
+    reader: LineReader = LineReader { limit: REQUEST_LIMIT }
+    calls: Vec<WaitingCall> = []
+    buffer: Vec<u8> = []
+    /// Whether stdin ended: the calls that wait are answered first.
+    ended: bool = false
+}
+
+/// Serves until stdin ends or nobody reads stdout.
+priv fn serve_mcp(name: view str) needs { Live } {
+    let server = McpServer { name: name.to_owned() }
+    while !server.ended || !server.calls.is_empty() {
+        if server.wait() && read_chunk(STDIN, mut server.buffer, mut server.reader) is .Ended { server.ended = true }
+        if !server.answer_calls() || !server.take_lines() { break }
+    }
+    for waiting in mut server.calls { drop_ask(mut waiting.ask) }
+}
+
+/// Waits for a message or an app. True when stdin has something to read.
+priv fn McpServer.wait(server: McpServer) -> bool needs { std.os.Libc } {
+    let batch = std.os.poll_batch(NO_FD, 0)
+    let count: u64 = 1
+    // With as many calls as it can watch, what else comes waits its turn.
+    if !server.ended && server.calls.len() < MOST_CALLS { batch.items[0] = std.os.PollFd { fd: STDIN, events: std.os.POLLIN, revents: 0 } }
+    for waiting in server.calls {
+        batch.items[count] = std.os.PollFd { fd: waiting.ask.fd, events: ask_events(waiting.ask), revents: 0 }
+        count += 1
+    }
+    let _ = std.os.Libc.poll(mut batch, std.ffi.CNfds.from_u64(count), -1) ?? 0
+    batch.items[0].revents != 0
+}
+
+/// Answers the calls whose app did. False when nobody reads the answers.
+priv fn McpServer.answer_calls(mut server: McpServer) -> bool needs { Live } {
+    for waiting in mut server.calls {
+        advance_ask(mut waiting.ask)
+        if waiting.ask.outcome is .Some(outcome) {
+            if !write_line(call_answer(server.name, waiting.call, outcome)) { return false }
+        }
+    }
+    server.calls.retain { waiting => waiting.ask.outcome is .None }
+    true
+}
+
+/// Takes the messages that came, while there's room for another call. False when nobody reads the
+/// answers.
+priv fn McpServer.take_lines(mut server: McpServer) -> bool needs { Live } {
+    while server.calls.len() < MOST_CALLS {
+        let turn: McpTurn = match take_line(mut server.reader) {
+            .Nothing => { return true }
+            .TooLong => .Answer(mcp_fail("null", PARSE_ERROR, "message too long"))
+            .Line(line) => mcp_turn(server.name, line)
+        }
+        match move turn {
+            .Silent => {}
+            .Answer(answer) => {
+                if !write_line(answer) { return false }
+            }
+            .Call(call) => {
+                let ask = start_ask(server.name, call.request.clone(), call.tool == ACT_TOOL)
+                server.calls.push(WaitingCall { call, ask })
+                if !server.answer_calls() { return false }
+            }
+        }
+    }
+    true
+}
+
+/// Writes a line to stdout, all of it. False when nobody reads it.
+priv fn write_line(line: view str) -> bool needs { Live } {
+    let out = Outgoing {}
+    push_line(mut out, line)
+    while send_out(mut out, STDOUT) {
+        if all_sent(out) { return true }
+        let _ = std.os.term_poll(STDOUT, std.os.POLLOUT, -1)
+    }
+    false
+}

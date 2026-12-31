@@ -1,0 +1,90 @@
+// Ported from vercel-labs/tui packages/tui/src/agent/serve.ts (Apache-2.0). Rewritten in Blood.
+// Where a running app and `yourapp mcp` find each other.
+namespace btui
+
+// A Unix socket path has a small limit (104 bytes on macOS, 108 on Linux), and on macOS the temporary
+// directory takes half of it: a name too long for the room left gets a short, stable hash of itself,
+// which the client computes the same way.
+priv const SOCKET_PATH_LIMIT: u64 = 100
+priv const SOCKET_FILE_LENGTH: u64 = 16
+priv const SOCKET_SUFFIX: str = ".sock"
+/// Only this user can open the directories, and the socket.
+priv const DIRECTORY_MODE: u32 = 0o700
+priv const SOCKET_MODE: u32 = 0o600
+priv const FNV_START: u32 = 0x811c9dc5
+priv const FNV_PRIME: u32 = 0x01000193
+priv const HASH_DIGITS: u64 = 8
+
+/// FNV-1a over the name's UTF-16 units, in eight hex digits: the same name takes the same directory
+/// in every process.
+priv fn hash_of(name: view str) -> str {
+    let value = FNV_START
+    for unit in std.utf16.utf8_to_utf16(name) { value = (value ^ unit.to_u32()).wrapping_mul(FNV_PRIME) }
+    let digits = "0123456789abcdef"
+    let out = ""
+    for i in 0..HASH_DIGITS {
+        let digit = (value >> ((HASH_DIGITS - 1 - i) * 4).to_u32()) & 15
+        out.push(digits[digit.to_u64()..digit.to_u64() + 1])
+    }
+    out
+}
+
+priv fn is_plain(c: u32) -> bool {
+    let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+    letter || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'
+}
+
+/// The directory's name under the root: the app's own, or a prefix and a hash when that wouldn't
+/// leave room for the socket.
+priv fn directory_name(name: view str, root: view str) -> str {
+    let cleaned = ""
+    for c in std.text.chars(name) {
+        // A character past the first plane is two units, so two of them.
+        if is_plain(c) { cleaned.push(std.text.from_scalar(c)) } else { cleaned.push(if c > 0xffff { "__" } else { "_" }) }
+    }
+    let room = SOCKET_PATH_LIMIT.saturating_sub(root.len() + 1 + SOCKET_FILE_LENGTH)
+    // These would name the root itself, or the directory it's in.
+    let special = cleaned.is_empty() || cleaned == "." || cleaned == ".."
+    if cleaned.len() <= room && !special { return cleaned }
+    let hash = hash_of(name)
+    if room <= HASH_DIGITS { return hash[..std.num.max(1, room)].clone() }
+    if special { hash } else { "${cleaned[..room - HASH_DIGITS - 1]}-$hash" }
+}
+
+/// Makes a directory only this user can open. One that's already there has to be theirs, and no link.
+priv fn private_directory(path: str) needs { std.os.Libc } fails { std.os.Errno } {
+    let made = try {
+        std.os.mkdir(path, DIRECTORY_MODE)?
+        0
+    } catch {
+        std.os.Errno { code } => code
+    }
+    if made != 0 && made != std.os.EEXIST { fail std.os.Errno { code: made } }
+    let found = std.sys.stat_meta(std.os.lstat(path)?)
+    if !(found.kind is .Dir) { fail std.os.Errno { code: std.os.ENOTDIR } }
+    let uid = std.sys.stat_uid(std.os.lstat(path)?)
+    if std.os.current_euid() is .Some(own) && own != uid { fail std.os.Errno { code: std.os.EACCES } }
+    let fd = std.os.open(path, std.os.O_RDONLY | std.os.O_CLOEXEC, 0)?
+    let code = try {
+        std.os.fchmod(fd.borrow().raw_fd(), DIRECTORY_MODE)?
+        0
+    } catch {
+        std.os.Errno { code } => code
+    }
+    std.os.close_quiet(move fd)
+    if code != 0 { fail std.os.Errno { code } }
+}
+
+/// The directory of an app's sockets, made when it isn't there.
+priv fn socket_directory(name: view str) -> str needs { Live } fails { std.os.Errno } {
+    let root = "${std.sys.temp_dir()}/btui-agent-${std.os.current_euid() ?? 0}"
+    private_directory(root)?
+    let directory = "$root/${directory_name(name, root)}"
+    private_directory(directory)?
+    directory
+}
+
+/// The socket an app's agents connect to.
+priv fn agent_socket_path(name: view str) -> str needs { Live } fails { std.os.Errno } {
+    "${socket_directory(name)?}/${std.os.current_pid()}$SOCKET_SUFFIX"
+}
