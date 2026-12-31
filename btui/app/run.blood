@@ -19,12 +19,10 @@ const NS_PER_MS_F: f64 = 1000000.0
 const ANIMATION_INTERVAL: f64 = 16.666666666666668
 // The most frames a second `f.fps` can count.
 const FPS_WINDOW: u64 = 240
+const LINUX_CONSOLE: str = "linux"
 const INTERRUPTED: u8 = 130
 // Starts one update, so an image is never shown replaced but not yet placed. The frame ends it.
 const SYNC_START: [u8] = b"\x1b[?2026h"
-const PASSTHROUGH_START: [u8] = b"\x1bPtmux;"
-const PASSTHROUGH_END: [u8] = b"\x1b\\"
-const ESCAPE_BYTE: u8 = 0x1b
 
 /// An app in a terminal, between two waits.
 priv struct Session<S> {
@@ -96,39 +94,6 @@ priv fn env_text(name: str) -> str needs { std.sys.Env } {
     std.sys.Env.var(name) ?? ""
 }
 
-/// Whether the terminal draws images with the kitty graphics protocol's placeholders, from its
-/// environment: kitty, Ghostty and Rex do, and nothing inside tmux or screen, which don't pass it
-/// on.
-pub fn draws_graphics(term: view str, term_program: view str, tmux: view str) -> bool {
-    if !tmux.is_empty() || term.starts_with("screen") { return false }
-    // TERM, which each terminal sets for what it runs: TERM_PROGRAM passes on to a terminal started
-    // from another, and is what tells Rex apart where it names itself xterm-256color.
-    term == "xterm-kitty" || term == "xterm-ghostty" || term == "xterm-rex" || term_program == "rex"
-}
-
-/// The graphics protocol's escapes as tmux passes them on. It drops an APC it doesn't know, so
-/// each one is wrapped in a DCS of its own, with every ESC in it doubled.
-priv fn push_passthrough(mut out: std.bytes.Bytes, bytes: [u8]) {
-    let at: u64 = 0
-    while at + 1 < bytes.len() {
-        // An escape, `ESC _ ... ESC \`, up to its end.
-        if bytes[at] != ESCAPE_BYTE || bytes[at + 1] != '_' {
-            at += 1
-            continue
-        }
-        let end = at + 2
-        while end + 1 < bytes.len() && !(bytes[end] == ESCAPE_BYTE && bytes[end + 1] == '\\') { end += 1 }
-        let stop = std.num.min(bytes.len(), end + 2)
-        out.push_bytes(PASSTHROUGH_START)
-        for i in at..stop {
-            if bytes[i] == ESCAPE_BYTE { out.push_byte(ESCAPE_BYTE) }
-            out.push_byte(bytes[i])
-        }
-        out.push_bytes(PASSTHROUGH_END)
-        at = stop
-    }
-}
-
 priv fn open_session<S: std.Storable>(move state: S, options: AppOptions) -> Session<S> needs { Live } fails { TerminalError } {
     let inline = options.rows is .Some(_)
     let mouse: MouseMode = if inline { .Off } else { options.mouse }
@@ -151,11 +116,12 @@ priv fn open_session<S: std.Storable>(move state: S, options: AppOptions) -> Ses
     // Unicode placeholders need every color, which carries an image's id. Through a multiplexer
     // they reach the terminal only in passthrough escapes.
     let passthrough = !plain && options.graphics_passthrough
-    let draws = passthrough || draws_graphics(term, env_text("TERM_PROGRAM"), env_text("TMUX"))
+    // The Linux console would show the question.
+    let asks = !plain && l.frame.surfaces && term != LINUX_CONSOLE
+    let draws = passthrough || graphics_of(TerminalEnv { term, term_program: env_text("TERM_PROGRAM"), tmux: env_text("TMUX") })
     l.frame.graphics = !plain && depth is .Truecolor && draws
     l.frame.wakes = .Some(terminal.waker())
     let captured = l.frame.mouse
-    let surfaces = l.frame.surfaces
     let started_ns = terminal.now_ns()
     Session {
         l
@@ -170,8 +136,7 @@ priv fn open_session<S: std.Storable>(move state: S, options: AppOptions) -> Ses
         capture: if options.mouse is .Off { .Motion } else { options.mouse }
         captured
         asked: false
-        // The Linux console would show the question.
-        asks: !plain && surfaces && term != "linux"
+        asks
         painted: Vec.filled(FPS_WINDOW, 0.0)
         interval: if options.fps > 0.0 { MS_PER_SECOND / options.fps } else { 0.0 }
     }
