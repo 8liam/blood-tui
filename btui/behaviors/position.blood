@@ -1,0 +1,137 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/position.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Which side of its anchor a rect is placed on.
+@derive(Copy, Eq, Show)
+pub enum Side {
+    Bottom
+    Top
+    Left
+    Right
+}
+
+@derive(Copy)
+pub struct PositionOptions {
+    /// The side to try first.
+    pub side: Side = .Bottom
+    /// Where along the anchor's edge it lines up.
+    pub align: Align = .Start
+    /// Cells between the anchor and the rect.
+    pub side_offset: i64 = 0
+    /// Cells along the anchor's edge.
+    pub align_offset: i64 = 0
+    /// Cells to keep clear of the bounds' edges.
+    pub padding: i64 = 0
+    /// Turn to the other side when this one does not fit.
+    pub flip: bool = true
+    /// Slide along the anchor's edge to stay inside the bounds.
+    pub shift: bool = true
+    /// Shrink to fit inside the bounds when it is larger than the room there.
+    pub shrink: bool = true
+}
+
+/// A placed rect, and how it was placed.
+@derive(Copy)
+pub struct PositionedRect {
+    pub rect: Rect
+    /// The side it ended on, after any flip.
+    pub side: Side
+    /// The alignment it was asked for.
+    pub align: Align
+    /// Whether the rect was shrunk to fit inside the bounds.
+    pub clipped: bool
+}
+
+/// A run of cells along one axis.
+@derive(Copy)
+priv struct AxisSpan {
+    start: i64
+    size: i64
+}
+
+priv fn Side.opposite(side: Side) -> Side {
+    match side {
+        .Bottom => .Top
+        .Top => .Bottom
+        .Left => .Right
+        .Right => .Left
+    }
+}
+
+priv fn column_span(rect: Rect) -> AxisSpan { AxisSpan { start: rect.x, size: rect.columns } }
+
+priv fn row_span(rect: Rect) -> AxisSpan { AxisSpan { start: rect.y, size: rect.rows } }
+
+/// Keeps a value between two others; the low one wins when they cross.
+priv fn between(value: i64, low: i64, high: i64) -> i64 {
+    std.num.max(low, std.num.min(high, value))
+}
+
+/// The bounds left inside the padding.
+priv fn padded(bounds: AxisSpan, padding: i64) -> AxisSpan {
+    AxisSpan { start: bounds.start + padding, size: std.num.max(0, bounds.size - padding * 2) }
+}
+
+/// The axis an anchor's edge runs along: where the rect lines up with it.
+priv fn fit_along(anchor: AxisSpan, size: i64, inside: AxisSpan, options: PositionOptions) -> AxisSpan {
+    let placed = if options.shrink { std.num.min(size, inside.size) } else { size }
+    let start = match options.align {
+        .Start => anchor.start
+        .Center => anchor.start + (anchor.size - placed).div_floor(2)
+        .End => anchor.start + anchor.size - placed
+    }
+    let wanted = start + options.align_offset
+    AxisSpan { start: if options.shift { between(wanted, inside.start, inside.start + inside.size - placed) } else { wanted }, size: placed }
+}
+
+/// The axis that leads away from the anchor. `after` is the side past its end.
+priv fn fit_away(anchor: AxisSpan, size: i64, inside: AxisSpan, after: bool, gap: i64, options: PositionOptions) -> AxisSpan {
+    let low = inside.start
+    let high = inside.start + inside.size
+    let edge = if after { anchor.start + anchor.size + gap } else { anchor.start - gap }
+    let room = if after { high - std.num.max(edge, low) } else { std.num.min(edge, high) - low }
+    let placed = if options.shrink { std.num.min(size, std.num.max(0, room)) } else { size }
+    let start = if after { edge } else { edge - placed }
+    AxisSpan { start: if options.shift { between(start, low, high - placed) } else { start }, size: placed }
+}
+
+/// Whether `size` cells fit between the anchor and the edge of the bounds on that side.
+priv fn fits_away(anchor: AxisSpan, size: i64, bounds: AxisSpan, after: bool, gap: i64, padding: i64) -> bool {
+    if after {
+        anchor.start + anchor.size + gap + size <= bounds.start + bounds.size - padding
+    } else {
+        anchor.start - gap - size >= bounds.start + padding
+    }
+}
+
+/// Places a rect of `columns` by `rows` beside an anchor in a cell grid, as a popup, tooltip or
+/// menu: on the side asked for when it fits, flipped when it does not, slid along the anchor to
+/// stay inside `bounds`, and shrunk when it is larger than the room there. A point is an anchor
+/// with no columns and no rows.
+pub fn position_rect(anchor: Rect, columns: i64, rows: i64, bounds: Rect, options: PositionOptions = PositionOptions {}) -> PositionedRect {
+    let gap = std.num.max(0, options.side_offset)
+    let padding = std.num.max(0, options.padding)
+    let wide = std.num.max(0, columns)
+    let tall = std.num.max(0, rows)
+    let from = Rect { x: anchor.x, y: anchor.y, columns: std.num.max(0, anchor.columns), rows: std.num.max(0, anchor.rows) }
+    // Above and below, the rect lines up along the anchor's columns.
+    let stacked = options.side is .Bottom | .Top
+    let (along_anchor, away_anchor) = if stacked { (column_span(from), row_span(from)) } else { (row_span(from), column_span(from)) }
+    let (along_bounds, away_bounds) = if stacked { (column_span(bounds), row_span(bounds)) } else { (row_span(bounds), column_span(bounds)) }
+    let (along_size, away_size) = if stacked { (wide, tall) } else { (tall, wide) }
+    let after = options.side is .Bottom | .Right
+    let flips = options.flip && !fits_away(away_anchor, away_size, away_bounds, after, gap, padding) && fits_away(away_anchor, away_size, away_bounds, !after, gap, padding)
+    let along = fit_along(along_anchor, along_size, padded(along_bounds, padding), options)
+    let away = fit_away(away_anchor, away_size, padded(away_bounds, padding), after != flips, gap, options)
+    let rect = if stacked {
+        Rect { x: along.start, y: away.start, columns: along.size, rows: away.size }
+    } else {
+        Rect { x: away.start, y: along.start, columns: away.size, rows: along.size }
+    }
+    PositionedRect {
+        rect
+        side: if flips { options.side.opposite() } else { options.side }
+        align: options.align
+        clipped: along.size < along_size || away.size < away_size
+    }
+}

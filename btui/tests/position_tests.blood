@@ -1,0 +1,87 @@
+// Ported from vercel-labs/tui packages/tui/test/position.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+const POPUP_BOUNDS: Rect = Rect { x: 0, y: 0, columns: 40, rows: 12 }
+const POPUP_ANCHOR: Rect = Rect { x: 10, y: 4, columns: 8, rows: 1 }
+const LOW_ANCHOR: Rect = Rect { x: 10, y: 9, columns: 8, rows: 1 }
+
+test "a popup opens below its anchor, lined up at the start" {
+    let placed = position_rect(POPUP_ANCHOR, 10, 3, POPUP_BOUNDS)
+    assert placed.rect == Rect { x: 10, y: 5, columns: 10, rows: 3 }
+    assert placed.side is .Bottom
+    assert placed.align is .Start
+    assert !placed.clipped
+}
+
+test "center and end align along the anchor's edge" {
+    assert position_rect(POPUP_ANCHOR, 10, 3, POPUP_BOUNDS, align: .Center).rect.x == 9
+    assert position_rect(POPUP_ANCHOR, 10, 3, POPUP_BOUNDS, align: .End).rect.x == 8
+    assert position_rect(POPUP_ANCHOR, 10, 3, POPUP_BOUNDS, align_offset: 3).rect.x == 13
+}
+
+test "it flips to the top when the bottom has no room" {
+    let placed = position_rect(LOW_ANCHOR, 10, 3, POPUP_BOUNDS)
+    assert placed.side is .Top
+    assert placed.rect == Rect { x: 10, y: 6, columns: 10, rows: 3 }
+}
+
+test "the side offset is the gap from the anchor" {
+    assert position_rect(POPUP_ANCHOR, 10, 2, POPUP_BOUNDS, side_offset: 2).rect.y == 7
+    let left = position_rect(POPUP_ANCHOR, 5, 2, POPUP_BOUNDS, side: .Left, side_offset: 1)
+    assert left.rect.x == 4
+    assert left.side is .Left
+}
+
+test "it shifts along the edge to stay inside the bounds" {
+    let placed = position_rect(Rect { x: 35, y: 4, columns: 4, rows: 1 }, 10, 2, POPUP_BOUNDS)
+    assert placed.rect.x == 30
+    assert placed.side is .Bottom
+}
+
+test "it keeps padding from the bounds" {
+    let placed = position_rect(Rect { x: 0, y: 0, columns: 4, rows: 1 }, 10, 3, POPUP_BOUNDS, padding: 2)
+    assert placed.rect == Rect { x: 2, y: 2, columns: 10, rows: 3 }
+    assert placed.side is .Bottom
+}
+
+test "a popup larger than the room shrinks to fit and says so" {
+    let placed = position_rect(POPUP_ANCHOR, 100, 100, Rect { x: 0, y: 0, columns: 20, rows: 10 })
+    assert placed.clipped
+    assert placed.rect.columns == 20
+    assert placed.rect.rows == 5
+}
+
+test "shrink false keeps the requested size" {
+    let placed = position_rect(POPUP_ANCHOR, 100, 100, Rect { x: 0, y: 0, columns: 20, rows: 10 }, shrink: false)
+    assert !placed.clipped
+    assert placed.rect.columns == 100
+    assert placed.rect.rows == 100
+}
+
+test "flip false keeps the preferred side" {
+    let placed = position_rect(LOW_ANCHOR, 10, 3, POPUP_BOUNDS, flip: false)
+    assert placed.side is .Bottom
+    assert placed.rect.y == 10
+}
+
+test "an anchor inside the padding does not let a large popup cross the far padding" {
+    let placed = position_rect(Rect { x: 5, y: 0, columns: 4, rows: 1 }, 10, 6, Rect { x: 0, y: 0, columns: 20, rows: 10 }, padding: 2)
+    assert placed.rect.y == 2
+    assert placed.rect.rows == 6
+    assert placed.rect.y + placed.rect.rows == 8
+}
+
+test "shrink and shift off keep the requested side and gap when the popup is oversized" {
+    let placed = position_rect(Rect { x: 5, y: 5, columns: 4, rows: 1 }, 10, 10, Rect { x: 0, y: 0, columns: 20, rows: 20 }, side: .Top, side_offset: 1, flip: false, shrink: false, shift: false)
+    assert placed.side is .Top
+    assert placed.rect.y == -6
+    assert placed.rect.rows == 10
+    // One row of gap above the anchor.
+    assert placed.rect.y + placed.rect.rows == 4
+}
+
+test "a point anchor has no size of its own" {
+    let point = Rect { x: 5, y: 2, columns: 0, rows: 0 }
+    assert position_rect(point, 4, 1, POPUP_BOUNDS).rect == Rect { x: 5, y: 2, columns: 4, rows: 1 }
+    assert position_rect(point, 4, 1, POPUP_BOUNDS, side: .Right).rect == Rect { x: 5, y: 2, columns: 4, rows: 1 }
+}
