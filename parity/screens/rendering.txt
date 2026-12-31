@@ -1,0 +1,703 @@
+size 80 24
+> start
+|╭  deploy  ────────────────────────────────────────────────────────────────────╮
+=0 80 #ffffff #3291ff b
+|│ ▲ tui/storefront production                                         09:41:00 │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│ ⠋ Building  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0%  │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│  ⠋ Install                  Requests         12,480                          │
+=0 80 #ffffff #3291ff b
+|│  · Lint                     Errors                3                          │
+=0 80 #ffffff #3291ff b
+|│  · Typecheck                p50 latency     27.0 ms                          │
+=0 80 #ffffff #3291ff b
+|│  · Test                     Region             iad1                          │
+=0 80 #ffffff #3291ff b
+|│  · Build                                                                     │
+=0 80 #ffffff #3291ff b
+|│  · Deploy                                                                    │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│                                                                              │
+=0 80 #ffffff #3291ff b
+|│ Everything else stays as it was, so nothing is sent for it.                  │
+=0 80 #ffffff #3291ff b
+|╰──────────────────────────────────────────────────────────────────────────────╯
+=0 80 #ffffff #3291ff b
+| 1920 of 1,920 cells changed · 1.7 KB sent, of 0 B for the whole screen
+=0 1 #ffffff #3291ff b
+=1 4 #3291ff - b
+=5 26 - - d
+=31 6 #3291ff - b
+=37 34 - - d
+=71 9 #ffffff #3291ff b
+| ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0% not sent
+=0 1 #ffffff #3291ff b
+=1 54 - - d
+=55 1 #ffffff #3291ff b
+=56 11 #5fd787 - b
+=67 13 #ffffff #3291ff b
+| d hides the light · q quits
+=0 1 #ffffff #3291ff b
+=1 27 - - d
+=28 52 #ffffff #3291ff b
+> advance 16.7 70
+|╭  deploy  ────────────────────────────────────────────────────────────────────╮
+=0 80 - - d
+|│ ▲ tui/storefront production                                         09:41:01 │
+=0 1 - - d
+=2 16 - - b
+=19 10 - - d
+=70 7 - - d
+=77 1 #ffffff #2b7cdc b
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│ ⠼ Building  █████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  16%  │
+=0 1 - - d
+=2 1 #ffffff #3291ff b
+=3 9 #ffb86b -
+=14 3 #ffb86b -
+=17 1 #c2dcff #0a1f3b
+=18 1 #c2dcff #133764
+=19 1 #c2dcff #18467e
+=20 1 #ffffff #1e579b
+=21 1 #ffffff #2b7cdc b
+=22 1 #ffffff #3291ff b
+=23 49 - - d
+=73 1 - - d
+=74 1 #c2dcff #133764
+=75 1 #ffffff #3291ff b
+=76 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│  ⠼ Install                  Requests         12,650                          │
+=0 1 - - d
+=2 1 - - bv
+=3 1 #ffffff #3291ff b
+=4 24 - - bv
+=30 8 - - d
+=43 7 - - b
+=50 1 #ffffff #2469ba b
+=51 2 #ffffff #3291ff b
+=79 1 - - d
+|│  · Lint                     Errors                3                          │
+=0 1 - - d
+=2 26 - - d
+=30 6 - - d
+=43 10 - - b
+=79 1 - - d
+|│  · Typecheck                p50 latency     31.0 ms                          │
+=0 1 - - d
+=2 26 - - d
+=30 11 - - d
+=43 3 - - b
+=46 1 #c2dcff #0e294e
+=47 1 #ffffff #2b7cdc b
+=48 1 - - b
+=49 1 #ffffff #2b7cdc b
+=50 3 - - b
+=79 1 - - d
+|│  · Test                     Region             iad1                          │
+=0 1 - - d
+=2 26 - - d
+=30 6 - - d
+=43 10 - - b
+=79 1 - - d
+|│  · Build                                                                     │
+=0 1 - - d
+=2 26 - - d
+=79 1 - - d
+|│  · Deploy                                                                    │
+=0 1 - - d
+=2 26 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│ Everything else stays as it was, so nothing is sent for it.                  │
+=0 1 - - d
+=2 59 - - d
+=79 1 - - d
+|╰──────────────────────────────────────────────────────────────────────────────╯
+=0 80 - - d
+| 2 of 1,920 cells changed · 46 B sent, of 1.7 KB for the whole screen
+=1 1 #3291ff - b
+=2 26 - - d
+=28 4 #3291ff - b
+=32 37 - - d
+| ████████████████████████████████████████████████████▌░ 97% not sent
+=1 53 #5fd787 -
+=54 1 - - d
+=56 12 #5fd787 - b
+| d hides the light · q quits
+=1 27 - - d
+> press d ; advance 16.7 100
+|╭  deploy  ────────────────────────────────────────────────────────────────────╮
+=0 80 - - d
+|│ ▲ tui/storefront production                                         09:41:02 │
+=0 1 - - d
+=2 16 - - b
+=19 10 - - d
+=70 8 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│ ⠴ Building  ██████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  38%  │
+=0 1 - - d
+=2 10 #ffb86b -
+=14 22 #ffb86b -
+=36 36 - - d
+=73 4 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│  ✓ Install                  Requests         12,879                          │
+=0 1 - - d
+=3 1 #5fd787 -
+=30 8 - - d
+=43 10 - - b
+=79 1 - - d
+|│  ✓ Lint                     Errors                3                          │
+=0 1 - - d
+=3 1 #5fd787 -
+=30 6 - - d
+=43 10 - - b
+=79 1 - - d
+|│  ⠴ Typecheck                p50 latency     23.8 ms                          │
+=0 1 - - d
+=2 26 - - bv
+=30 11 - - d
+=43 10 - - b
+=79 1 - - d
+|│  · Test                     Region             iad1                          │
+=0 1 - - d
+=2 26 - - d
+=30 6 - - d
+=43 10 - - b
+=79 1 - - d
+|│  · Build                                                                     │
+=0 1 - - d
+=2 26 - - d
+=79 1 - - d
+|│  · Deploy                                                                    │
+=0 1 - - d
+=2 26 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│ Everything else stays as it was, so nothing is sent for it.                  │
+=0 1 - - d
+=2 59 - - d
+=79 1 - - d
+|╰──────────────────────────────────────────────────────────────────────────────╯
+=0 80 - - d
+| 2 of 1,920 cells changed · 67 B sent, of 1.7 KB for the whole screen
+=1 1 #3291ff - b
+=2 26 - - d
+=28 4 #3291ff - b
+=32 37 - - d
+| ███████████████████████████████████████████████████▉░░ 96% not sent
+=1 52 #5fd787 -
+=53 2 - - d
+=56 12 #5fd787 - b
+| d lights changes · q quits
+=1 26 - - d
+> press d ; advance 100 50
+|╭  deploy  ────────────────────────────────────────────────────────────────────╮
+=0 80 - - d
+|│ ▲ tui/storefront production                                         09:41:07 │
+=0 1 - - d
+=2 16 - - b
+=19 10 - - d
+=70 8 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│ ● Ready     ██████████████████████████████████████████████████████████ 100%  │
+=0 1 - - d
+=2 10 #ffffff #1e579b
+=14 58 #ffffff #1e579b
+=73 3 #ffffff #1e579b
+=76 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│  ✓ Install                  Requests         13,786                          │
+=0 1 - - d
+=3 1 #5fd787 -
+=30 8 - - d
+=43 7 - - b
+=50 1 #ffffff #2469ba b
+=51 2 #ffffff #3291ff b
+=79 1 - - d
+|│  ✓ Lint                     Errors                4                          │
+=0 1 - - d
+=3 1 #5fd787 -
+=30 6 - - d
+=43 10 - - b
+=79 1 - - d
+|│  ✓ Typecheck                p50 latency     23.1 ms                          │
+=0 1 - - d
+=3 1 #5fd787 -
+=30 11 - - d
+=43 4 - - b
+=47 1 #c2dcff #0e294e
+=48 1 - - b
+=49 1 #ffffff #3291ff b
+=50 3 - - b
+=79 1 - - d
+|│  ✓ Test                     Region             iad1                          │
+=0 1 - - d
+=3 1 #5fd787 -
+=30 6 - - d
+=43 10 - - b
+=79 1 - - d
+|│  ✓ Build                                                                     │
+=0 1 - - d
+=3 1 #5fd787 -
+=79 1 - - d
+|│  ✓ Deploy                                                                    │
+=0 1 - - d
+=2 26 #ffffff #1e579b
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│                                                                              │
+=0 1 - - d
+=79 1 - - d
+|│ Everything else stays as it was, so nothing is sent for it.                  │
+=0 1 - - d
+=2 59 - - d
+=79 1 - - d
+|╰──────────────────────────────────────────────────────────────────────────────╯
+=0 80 - - d
+| 3 of 1,920 cells changed · 39 B sent, of 1.7 KB for the whole screen
+=1 1 #3291ff - b
+=2 26 - - d
+=28 4 #3291ff - b
+=32 37 - - d
+| ████████████████████████████████████████████████████▊░ 98% not sent
+=1 53 #5fd787 -
+=54 1 - - d
+=56 12 #5fd787 - b
+| d hides the light · q quits
+=1 27 - - d
+> resize 120 30 ; advance 16.7 80
+|╭  deploy  ─────────────────────────────────────────────────────────────────────────╮ ╭  renderer  ────────────────────╮
+=0 85 - - d
+=86 34 - - d
+|│ ▲ tui/storefront production                                              09:41:09 │ │ Cells on screen          3,600 │
+=0 1 - - d
+=2 16 - - b
+=19 10 - - d
+=75 7 - - d
+=82 1 #ffffff #2b7cdc b
+=84 1 - - d
+=86 1 - - d
+=88 15 - - d
+=113 5 - - b
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│ ⠼ Building  █▌░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   2%  │ │ Changed this frame           2 │
+=0 1 - - d
+=2 1 #ffffff #3291ff b
+=3 9 #ffffff #2b7cdc b
+=14 2 #ffffff #3291ff b
+=16 61 #ffffff #2b7cdc b
+=78 2 #ffffff #2b7cdc b
+=80 1 #ffffff #3291ff b
+=81 1 - - d
+=84 1 - - d
+=86 1 - - d
+=88 18 - - d
+=117 1 #3291ff - b
+=119 1 - - d
+|│                                                                                   │ │                    █           │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=107 1 #3291ff -
+=119 1 - - d
+|│  ⠼ Install                  Requests         13,979                               │ │                    █           │
+=0 1 - - d
+=2 1 #ffffff #2b7cdc b
+=3 1 #ffffff #3291ff b
+=4 24 #ffffff #2b7cdc b
+=30 8 - - d
+=43 7 - - b
+=50 1 #c2dcff #0e294e
+=51 2 #ffffff #3291ff b
+=84 1 - - d
+=86 1 - - d
+=107 1 #3291ff -
+=119 1 - - d
+|│  · Lint                     Errors                5                               │ │                                │
+=0 1 - - d
+=2 26 #ffffff #2b7cdc b
+=30 6 - - d
+=43 10 - - b
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│  · Typecheck                p50 latency     29.1 ms                               │ │                                │
+=0 1 - - d
+=2 26 #ffffff #2b7cdc b
+=30 11 - - d
+=43 4 - - b
+=47 1 #ffffff #3291ff b
+=48 1 - - b
+=49 1 #ffffff #3291ff b
+=50 3 - - b
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│  · Test                     Region             iad1                               │ │                                │
+=0 1 - - d
+=2 26 #ffffff #2b7cdc b
+=30 6 - - d
+=43 10 - - b
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│  · Build                                                                          │ │ Sent this frame           67 B │
+=0 1 - - d
+=2 26 #ffffff #2b7cdc b
+=84 1 - - d
+=86 1 - - d
+=88 15 - - d
+=114 4 #3291ff - b
+=119 1 - - d
+|│  · Deploy                                                                         │ │                                │
+=0 1 - - d
+=2 26 #ffffff #2b7cdc b
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │ Whole screen            2.0 KB │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=88 12 - - d
+=112 6 - - b
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │ Not sent                   97% │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=88 8 - - d
+=115 3 #5fd787 - b
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│                                                                                   │ │                                │
+=0 1 - - d
+=84 1 - - d
+=86 1 - - d
+=119 1 - - d
+|│ Everything else stays as it was, so nothing is sent for it.                       │ │ d hides the light · q quits    │
+=0 1 - - d
+=2 59 - - d
+=84 1 - - d
+=86 1 - - d
+=88 27 - - d
+=119 1 - - d
+|╰───────────────────────────────────────────────────────────────────────────────────╯ ╰────────────────────────────────╯
+=0 85 - - d
+=86 34 - - d
+> resize 48 12 ; advance 50 10
+|╭  deploy  ────────────────────────────────────╮
+=0 48 #c2dcff #133764
+|│ ▲ tui/storefront production         09:41:09 │
+=0 48 #c2dcff #133764
+|│                                              │
+=0 48 #c2dcff #133764
+|│ ⠋ Building  ██▍░░░░░░░░░░░░░░░░░░░░░░░   9%  │
+=0 2 #c2dcff #133764
+=2 1 #ffffff #3291ff b
+=3 11 #c2dcff #133764
+=14 1 #c2dcff #18467e
+=15 1 #ffffff #2b7cdc b
+=16 1 #ffffff #3291ff b
+=17 26 #c2dcff #133764
+=43 1 #ffffff #3291ff b
+=44 4 #c2dcff #133764
+|│                                              │
+=0 48 #c2dcff #133764
+|│  ⠋ Install                                   │
+=0 3 #c2dcff #133764
+=3 1 #ffffff #3291ff b
+=4 44 #c2dcff #133764
+|│  · Lint                                      │
+=0 48 #c2dcff #133764
+|│ The rest stays, so nothing is sent for it.   │
+=0 48 #c2dcff #133764
+|╰──────────────────────────────────────────────╯
+=0 48 #c2dcff #133764
+| 2 of 576 cells · 67 B of 775 B
+=0 1 #c2dcff #133764
+=1 1 #3291ff - b
+=2 16 - - d
+=18 4 #3291ff - b
+=22 9 - - d
+=31 17 #c2dcff #133764
+| ████████████████████▏░ 91% not sent
+=0 1 #c2dcff #133764
+=1 21 #5fd787 -
+=22 1 - - d
+=23 1 #c2dcff #133764
+=24 12 #5fd787 - b
+=36 12 #c2dcff #133764
+| d hides the light · q quits
+=0 1 #c2dcff #133764
+=1 27 - - d
+=28 20 #c2dcff #133764
+> resize 34 8 ; advance 100
+|╭  deploy  ──────────────────────╮
+=0 34 #ffffff #2b7cdc b
+|│ ▲ tui/storefront      09:41:09 │
+=0 34 #ffffff #2b7cdc b
+|│                                │
+=0 34 #ffffff #2b7cdc b
+|│ ⠹ Building  █▎░░░░░░░░░░  10%  │
+=0 2 #ffffff #2b7cdc b
+=2 1 #ffffff #3291ff b
+=3 12 #ffffff #2b7cdc b
+=15 1 #ffffff #3291ff b
+=16 12 #ffffff #2b7cdc b
+=28 2 #ffffff #3291ff b
+=30 4 #ffffff #2b7cdc b
+|│                                │
+=0 34 #ffffff #2b7cdc b
+|│  ⠹ Install                     │
+=0 3 #ffffff #2b7cdc b
+=3 1 #ffffff #3291ff b
+=4 30 #ffffff #2b7cdc b
+|│ Nothing is sent for the rest.  │
+=0 34 #ffffff #2b7cdc b
+|╰────────────────────────────────╯
+=0 34 #ffffff #2b7cdc b
+> resize 110 7 ; advance 100
+|╭  deploy  ───────────────────────────────────────────────────────────────╮  4 of 770 cells · 79 B of 775 B
+=0 77 #ffffff #2b7cdc b
+=77 1 #3291ff - b
+=78 16 - - d
+=94 4 #3291ff - b
+=98 9 - - d
+=107 3 #ffffff #2b7cdc b
+|│ ▲ tui/storefront production                                    09:41:09 │  ███████▏ 90% not sent
+=0 77 #ffffff #2b7cdc b
+=77 8 #5fd787 -
+=85 1 #ffffff #2b7cdc b
+=86 12 #5fd787 - b
+=98 12 #ffffff #2b7cdc b
+|│                                                                         │  d hides the light · q quits
+=0 77 #ffffff #2b7cdc b
+=77 27 - - d
+=104 6 #ffffff #2b7cdc b
+|│ ⠸ Building  ██████▏░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  12%  │
+=0 2 #ffffff #2b7cdc b
+=2 1 #ffffff #3291ff b
+=3 16 #ffffff #2b7cdc b
+=19 2 #ffffff #3291ff b
+=21 49 #ffffff #2b7cdc b
+=70 1 #ffffff #3291ff b
+=71 39 #ffffff #2b7cdc b
+|│                                                                         │
+=0 110 #ffffff #2b7cdc b
+|│ Everything else stays as it was, so nothing is sent for it.             │
+=0 110 #ffffff #2b7cdc b
+|╰─────────────────────────────────────────────────────────────────────────╯
+=0 110 #ffffff #2b7cdc b
+> press q
+|╭  deploy  ───────────────────────────────────────────────────────────────╮  4 of 770 cells · 79 B of 775 B
+=0 77 #ffffff #2b7cdc b
+=77 1 #3291ff - b
+=78 16 - - d
+=94 4 #3291ff - b
+=98 9 - - d
+=107 3 #ffffff #2b7cdc b
+|│ ▲ tui/storefront production                                    09:41:09 │  ███████▏ 90% not sent
+=0 77 #ffffff #2b7cdc b
+=77 8 #5fd787 -
+=85 1 #ffffff #2b7cdc b
+=86 12 #5fd787 - b
+=98 12 #ffffff #2b7cdc b
+|│                                                                         │  d hides the light · q quits
+=0 77 #ffffff #2b7cdc b
+=77 27 - - d
+=104 6 #ffffff #2b7cdc b
+|│ ⠸ Building  ██████▏░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  12%  │
+=0 2 #ffffff #2b7cdc b
+=2 1 #ffffff #3291ff b
+=3 16 #ffffff #2b7cdc b
+=19 2 #ffffff #3291ff b
+=21 49 #ffffff #2b7cdc b
+=70 1 #ffffff #3291ff b
+=71 39 #ffffff #2b7cdc b
+|│                                                                         │
+=0 110 #ffffff #2b7cdc b
+|│ Everything else stays as it was, so nothing is sent for it.             │
+=0 110 #ffffff #2b7cdc b
+|╰─────────────────────────────────────────────────────────────────────────╯
+=0 110 #ffffff #2b7cdc b
+exit 0

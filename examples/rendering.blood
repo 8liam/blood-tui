@@ -1,0 +1,364 @@
+// Ported from vercel-labs/tui examples/rendering.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.rendering
+
+// The whole screen is drawn again every frame, and the renderer sends only the cells that
+// changed. This lights up each cell that did, and counts what one frame sends.
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+
+priv const STEPS: [str; 6] = ["Install", "Lint", "Typecheck", "Test", "Build", "Deploy"]
+priv const SPINNER: [str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+priv const SPIN_FOR: f64 = 80.0
+// How long a changed cell stays lit, in milliseconds, and how many shades it fades through.
+priv const FADE: f64 = 700.0
+priv const SHADES: u64 = 8
+// One deployment, start to finish, in milliseconds, and how long it stays ready.
+priv const RUN: f64 = 9000.0
+priv const READY: f64 = 1500.0
+/// How often the counters count, in milliseconds.
+priv const TICK: f64 = 120.0
+/// How many frames the history of changes holds.
+priv const HISTORY: u64 = 64
+/// The clock's first second: 09:41:00.
+priv const CLOCK_START: i64 = 41 * 60
+
+priv const GREEN: btui.Color = .Rgb(0x5fd787)
+priv const AMBER: btui.Color = .Rgb(0xffb86b)
+priv const BLUE: btui.Color = .Rgb(0x3291ff)
+priv const SPACE: std.text.Char = ' '
+priv const ZERO: std.text.Char = '0'
+
+priv struct App {
+    /// The last frame's cells, to tell what changed. The renderer keeps a copy of its own but
+    /// doesn't say what it found, so this keeps another, for the picture.
+    before_chars: Vec<u32> = []
+    before_styles: Vec<u32> = []
+    /// How lit each cell is: 1 when it changed this frame, then less.
+    heat: Vec<f32> = []
+    /// A renderer of the example's own, given the app before it's lit, measures what a frame sends.
+    measure: btui.Renderer
+    history: Vec<f64>
+    lit: bool = true
+    requests: i64 = 12480
+    errors: i64 = 3
+    ticks: i64 = 0
+    seed: u32 = 7
+    changed: i64 = 0
+    /// The bytes this frame sent, and the ones a whole screen takes, measured once a second.
+    sent: i64 = 0
+    full: i64 = 0
+    full_at: f64
+}
+
+priv fn new_app() -> App {
+    App { measure: btui.Renderer.new(), history: Vec.filled(HISTORY, 0.0), full_at: -MS_PER_SECOND }
+}
+
+/// The next number of a sequence that's the same on every run, from 0 to 1.
+@overflow(wrap)
+priv fn random(mut seed: u32) -> f64 {
+    seed = seed * 1664525 + 1013904223
+    seed.to_f64() / 4294967296.0
+}
+
+/// The nearest whole number, a half going up.
+priv fn round(value: f64) -> i64 { (value + 0.5).floor().to_i64() }
+
+/// A number to one decimal.
+priv fn decimal(value: f64) -> str {
+    let out = ""
+    std.text.push_f64(mut out, value, 1)
+    out
+}
+
+priv fn bytes(value: i64) -> str {
+    if value < 1000 { "$value B" } else { "${decimal(value.to_f64() / 1000.0)} KB" }
+}
+
+/// A whole number with a comma between each three digits.
+priv fn commas(value: i64) -> str {
+    let digits = "$value"
+    let out = ""
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+priv fn padded(value: str, width: u64, fill: std.text.Char) -> str {
+    let out = ""
+    std.text.push_pad_start(mut out, value, width, fill)
+    out
+}
+
+/// How far a deployment is, at a time.
+@derive(Copy)
+priv struct Run {
+    progress: f64
+    /// The step running, and the spinner's frame beside it.
+    current: u64
+    spin: u64
+}
+
+priv fn run_at(time: f64) -> Run {
+    let progress = std.f64.min(1.0, time % RUN / (RUN - READY))
+    Run {
+        progress
+        current: std.num.min(STEPS.len() - 1, (progress * STEPS.len().to_f64()).floor().to_u64())
+        spin: (time / SPIN_FOR).floor().to_u64() % SPINNER.len()
+    }
+}
+
+priv fn Run.done(run: Run) -> bool { run.progress >= 1.0 }
+
+/// The header: a name that never changes, and a clock that changes once a second.
+priv fn draw_header(mut f: btui.Frame, inside: btui.Rect, x: i64, width: i64) {
+    f.text_in(inside, x, inside.y, "▲ tui/storefront", bold: true)
+    if width >= 42 { f.text_in(inside, x + 17, inside.y, "production", f.theme.muted) }
+    let seconds = CLOCK_START + (f.time / MS_PER_SECOND).floor().to_i64()
+    let minutes = padded("${seconds / 60 % 60}", 2, ZERO)
+    let clock = "09:$minutes:${padded("${seconds % 60}", 2, ZERO)}"
+    f.text_in(inside, x + width - clock.len().to_i64(), inside.y, clock, f.theme.muted)
+}
+
+/// A run that fills its bar, step by step, and starts again.
+priv fn draw_progress(mut f: btui.Frame, inside: btui.Rect, x: i64, width: i64, run: Run) {
+    let row = inside.y + 2
+    if row >= inside.y + inside.rows { return }
+    let color = if run.done() { GREEN } else { AMBER }
+    let label = if run.done() { "● Ready" } else { "${SPINNER[run.spin]} Building" }
+    f.text_in(inside, x, row, label, fg: color)
+    let bar = std.num.max(4, width - 18)
+    let rect = btui.Rect { x: x + 12, y: row, columns: bar, rows: 1 }
+    btui.draw_meter(mut f, rect, run.progress, style: .Some(btui.Style { fg: color }))
+    let percent = padded("${round(run.progress * 100.0)}%", 4, SPACE)
+    f.text_in(inside, x + 13 + bar, row, percent, f.theme.muted)
+}
+
+/// The steps, with the highlight on the one running.
+priv fn draw_steps(mut f: btui.Frame, inside: btui.Rect, x: i64, columns: i64, run: Run) {
+    for index in 0..STEPS.len() {
+        let y = inside.y + 4 + index.to_i64()
+        if y >= inside.y + inside.rows - 1 { return }
+        let finished = run.done() || index < run.current
+        let running = !run.done() && index == run.current
+        let mark = if finished { "✓" } else if running { SPINNER[run.spin].clone() } else { "·" }
+        let style: btui.Style = if running {
+            .{ bold: true, inverse: true }
+        } else if finished {
+            .{}
+        } else {
+            f.theme.muted
+        }
+        let line = " $mark ${STEPS[index]}"
+        let end = f.write_in(inside, x, y, line, style)
+        let _ = f.spaces_in(inside, end, y, columns - f.width(line), style)
+        if finished { f.text_in(inside, x + 1, y, "✓", fg: GREEN) }
+    }
+}
+
+/// Counts the requests of the ticks since the last frame.
+priv fn count_requests(mut app: App, time: f64) {
+    let ticks = (time / TICK).floor().to_i64()
+    while app.ticks < ticks {
+        app.ticks += 1
+        app.requests += 2 + (random(mut app.seed) * 38.0).floor().to_i64()
+        if random(mut app.seed) < 0.01 { app.errors += 1 }
+    }
+}
+
+/// Counters: a number that changes most frames, and one that rarely does.
+priv fn draw_counters(app: App, mut f: btui.Frame, inside: btui.Rect, x: i64) {
+    let counters = [
+        ("Requests", commas(app.requests)),
+        ("Errors", "${app.errors}"),
+        ("p50 latency", "${decimal(27.0 + 4.0 * (f.time / 700.0).sin())} ms"),
+        ("Region", "iad1"),
+    ]
+    for index in 0..counters.len() {
+        let y = inside.y + 4 + index.to_i64()
+        if y >= inside.y + inside.rows - 1 || x + 24 > inside.x + inside.columns { return }
+        f.text_in(inside, x, y, counters[index].0, f.theme.muted)
+        f.text_in(inside, x + 13, y, padded(counters[index].1, 10, SPACE), bold: true)
+    }
+}
+
+priv fn draw_app(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let border = f.styles.style(f.theme.muted)
+    let inside = btui.draw_box(mut f.cells, rect, title: " deploy ", style: border)
+    let x = inside.x + 1
+    let width = inside.columns - 2
+    let run = run_at(f.time)
+    draw_header(mut f, inside, x, width)
+    draw_progress(mut f, inside, x, width, run)
+    let half = std.num.min(28, std.i64.div_floor(width, 2))
+    draw_steps(mut f, inside, x, half - 2, run)
+    count_requests(mut app, f.time)
+    draw_counters(app, mut f, inside, x + half)
+    // Text that never changes, so nothing is ever sent for it again.
+    let rest = if width >= 58 {
+        "Everything else stays as it was, so nothing is sent for it."
+    } else if width >= 42 {
+        "The rest stays, so nothing is sent for it."
+    } else {
+        "Nothing is sent for the rest."
+    }
+    f.text_in(inside, x, inside.y + inside.rows - 1, rest, f.theme.muted)
+}
+
+/// Counts the cells that differ from the last frame's, and lights them.
+priv fn compare(mut app: App, f: btui.Frame) -> i64 {
+    let total = f.cells.chars.len()
+    if app.heat.len() != total {
+        app.before_chars = Vec.filled(total, 0)
+        app.before_styles = Vec.filled(total, 0)
+        app.heat = Vec.filled(total, 0.0)
+    }
+    let fade = f.delta / FADE
+    let changed: i64 = 0
+    for at in 0..total {
+        if f.cells.chars[at] != app.before_chars[at] || f.cells.styles[at] != app.before_styles[at] {
+            app.heat[at] = 1.0
+            changed += 1
+        } else if app.heat[at] > 0.0 {
+            app.heat[at] = std.f64.max(0.0, app.heat[at].to_f64() - fade).to_f32()
+        }
+    }
+    let _ = std.slice.copy_from(mut app.before_chars.view_of_mut(), f.cells.chars)
+    let _ = std.slice.copy_from(mut app.before_styles.view_of_mut(), f.cells.styles)
+    changed
+}
+
+/// A shade of the light, from nearly gone to hot: the bright cells changed this frame.
+priv fn shade_of(shade: u64) -> btui.Style {
+    let share = (shade + 1).to_f64() / SHADES.to_f64()
+    let glow = share.pow(1.4)
+    let red = round(8.0 + 42.0 * glow)
+    let green = round(24.0 + 121.0 * glow)
+    let blue = round(48.0 + 207.0 * glow)
+    btui.Style {
+        fg: .Rgb(if share > 0.5 { 0xffffff } else { 0xc2dcff })
+        bg: .Rgb(((red << 16) | (green << 8) | blue).to_u32())
+        bold: share > 0.7
+    }
+}
+
+priv fn light(app: App, mut f: btui.Frame) {
+    let shades: [u32; 8] = [0; 8]
+    for shade in 0..shades.len() { shades[shade] = f.styles.style(shade_of(shade)) }
+    for at in 0..app.heat.len() {
+        let heat = app.heat[at].to_f64()
+        if heat > 0.05 {
+            f.cells.styles[at] = shades[std.num.min(SHADES - 1, (heat * SHADES.to_f64()).floor().to_u64())]
+        }
+    }
+}
+
+/// Finds what changed and measures it on the app alone, before anything is lit.
+priv fn take_measures(mut app: App, mut f: btui.Frame) {
+    app.changed = compare(mut app, f)
+    app.measure.render(f.cells, f.styles)
+    app.sent = app.measure.bytes().len().to_i64()
+    if f.time - app.full_at > MS_PER_SECOND {
+        app.full_at = f.time
+        let whole = btui.Renderer.new()
+        whole.render(f.cells, f.styles)
+        app.full = whole.bytes().len().to_i64()
+    }
+    std.slice.copy_within(mut app.history.view_of_mut(), 0, 1, HISTORY - 1)
+    app.history[HISTORY - 1] = app.changed.to_f64()
+}
+
+/// How much of the screen this frame didn't have to send.
+priv fn App.saved(app: App) -> f64 {
+    if app.full > 0 { std.f64.max(0.0, 1.0 - app.sent.to_f64() / app.full.to_f64()) } else { 0.0 }
+}
+
+priv fn App.help(app: App) -> str {
+    "${if app.lit { "d hides the light" } else { "d lights changes" }} · q quits"
+}
+
+/// Under the app: one line of numbers, and the keys.
+priv fn draw_strip(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let wide = rect.columns >= 70
+    let muted = f.theme.muted
+    let hot = btui.Style { fg: BLUE, bold: true }
+    let cells = commas(f.cells.columns * f.cells.rows)
+    let x = f.write_in(rect, rect.x + 1, rect.y, "${app.changed}", hot)
+    x = f.write_in(rect, x, rect.y, " of $cells cells${if wide { " changed" } else { "" }} · ", muted)
+    x = f.write_in(rect, x, rect.y, bytes(app.sent), hot)
+    let whole = if wide { " sent, of ${bytes(app.full)} for the whole screen" } else { " of ${bytes(app.full)}" }
+    f.text_in(rect, x, rect.y, whole, muted)
+    let bar = std.num.max(4, rect.columns - 26)
+    let meter = btui.Rect { x: rect.x + 1, y: rect.y + 1, columns: bar, rows: 1 }
+    btui.draw_meter(mut f, meter, app.saved(), style: .Some(btui.Style { fg: GREEN }))
+    let share = "${round(app.saved() * 100.0)}% not sent"
+    f.text_in(rect, rect.x + bar + 2, rect.y + 1, share, fg: GREEN, bold: true)
+    f.text_in(rect, rect.x + 1, rect.y + 2, app.help(), muted)
+}
+
+/// A name and its value at the two ends of a row of the panel, two rows to each.
+priv fn draw_fact(mut f: btui.Frame, inside: btui.Rect, index: i64, name: str, value: view str, move style: btui.Style) {
+    let y = inside.y + index * 2
+    if y >= inside.y + inside.rows { return }
+    f.text_in(inside, inside.x + 1, y, name, f.theme.muted)
+    f.text_in(inside, inside.x + inside.columns - 1 - f.width(value), y, value, style)
+}
+
+/// Beside the app: a box with a row for each number, and the history of changes.
+priv fn draw_panel(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let border = f.styles.style(f.theme.muted)
+    let inside = btui.draw_box(mut f.cells, rect, title: " renderer ", style: border)
+    let hot = btui.Style { fg: BLUE, bold: true }
+    let bold = btui.Style { bold: true }
+    draw_fact(mut f, inside, 0, "Cells on screen", commas(f.cells.columns * f.cells.rows), bold)
+    draw_fact(mut f, inside, 1, "Changed this frame", commas(app.changed), hot)
+    draw_fact(mut f, inside, 4, "Sent this frame", bytes(app.sent), hot)
+    draw_fact(mut f, inside, 5, "Whole screen", bytes(app.full), bold)
+    draw_fact(mut f, inside, 6, "Not sent", "${round(app.saved() * 100.0)}%", btui.Style { fg: GREEN, bold: true })
+    let columns = std.num.max(0, std.num.min(HISTORY.to_i64(), inside.columns - 2))
+    let spark = btui.Rect { x: inside.x + 1, y: inside.y + 3, columns, rows: 2 }
+    if spark.y + spark.rows <= inside.y + inside.rows {
+        btui.draw_sparkline(mut f, spark, app.history, style: .Some(btui.Style { fg: BLUE }))
+    }
+    f.text_in(inside, inside.x + 1, inside.y + inside.rows - 1, app.help(), f.theme.muted)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    let (main, side) = if f.rect.columns >= 100 {
+        btui.columns2(f.rect, -1, 34, 1)
+    } else {
+        btui.rows2(f.rect, -1, if f.rect.rows >= 12 { 3 } else { 0 })
+    }
+    draw_app(mut app, mut f, main)
+    take_measures(mut app, mut f)
+    if app.lit { light(app, mut f) }
+    if side.columns < 30 { return }
+    if side.rows < 8 { draw_strip(app, mut f, side) } else { draw_panel(app, mut f, side) }
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "d") {
+        app.lit = !app.lit
+        return true
+    }
+    if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+        // Taking a key draws a frame, which would count as one that changed nothing. Ctrl+C has to
+        // be taken: untaken, it ends the app with a code of its own.
+        f.exit(0)
+        return key.ctrl
+    }
+    false
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS)?
+        ()
+    }
+}
