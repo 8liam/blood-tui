@@ -1,0 +1,413 @@
+// Ported from vercel-labs/tui packages/tui/test/mouse.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+const MOVE_REPORT: i64 = 35
+
+priv fn move_to(x: i64, y: i64) -> str { mouse_report(MOVE_REPORT, x, y, "M") }
+
+/// The report as `action x,y`, in upstream's words.
+priv fn report_text(mouse: Mouse) -> str {
+    let action = match mouse.action {
+        .Press => "press"
+        .Release => "release"
+        .Drag => "drag"
+        .Move => "move"
+        .ScrollUp => "scroll-up"
+        .ScrollDown => "scroll-down"
+        .ScrollLeft => "scroll-left"
+        .ScrollRight => "scroll-right"
+    }
+    "$action ${mouse.x},${mouse.y}"
+}
+
+test "the mouse arrives as keys: buttons, drags, moves, the wheel and modifiers" {
+    let keys = read_keys("\x1b[<0;3;2M\x1b[<0;3;2m\x1b[<34;4;5M\x1b[<35;1;1M\x1b[<64;1;1M\x1b[<67;1;1M\x1b[<20;2;2M")
+    let reports: Vec<str> = []
+    let buttons: Vec<MouseButton> = []
+    for key in keys {
+        let mouse = key.mouse ?? Mouse { action: .Press, button: .None, x: -1, y: -1 }
+        reports.push(report_text(mouse))
+        buttons.push(mouse.button)
+    }
+    assert reports == ["press 2,1", "release 2,1", "drag 3,4", "move 0,0", "scroll-up 0,0", "scroll-right 0,0", "press 1,1"]
+    assert buttons == [.Left, .Left, .Right, .None, .None, .None, .Left]
+    assert keys[6].ctrl && keys[6].shift && !keys[6].alt
+    // An extra button, a zero cell, a cut-off report: none are keys.
+    assert read_keys("\x1b[<128;1;1M\x1b[<0;0;1M\x1b[<0;1M").is_empty()
+}
+
+// Components under the pointer
+
+priv struct ClickList {
+    items: Vec<ListboxItem> = numbered_items(4, "item", "Item")
+    picked: Vec<str> = []
+}
+
+priv fn click_list_view(mut app: ClickList, mut f: Frame) {
+    let (left, right) = columns2(f.rect, 10, -1)
+    let _ = input(mut f, Rect { rows: 1, ..right }, id: "name")
+    if listbox(mut f, left, id: "list", items: app.items).changed is .Some(change) { app.picked.push(change.value.clone()) }
+}
+
+priv struct ScrolledLog {
+    lines: Vec<str> = numbered_lines(10, 0)
+    offsets: Vec<i64> = []
+}
+
+priv fn scrolled_log_view(mut app: ScrolledLog, mut f: Frame) {
+    let rect = f.rect
+    if scroll_area(mut f, rect, id: "log", lines: app.lines).offset_changed is .Some(change) { app.offsets.push(change.value) }
+}
+
+test "a click focuses the part under it and presses the item; the wheel scrolls the view" {
+    let app = test_app(ClickList {}, click_list_view, columns: 20, rows: 4, mouse: .Motion)
+    assert app.focused() == "name/field"
+    app.click(2, 2)
+    assert app.focused() == "list/content"
+    assert app.state().picked == ["item-2"]
+    // Off every part: nothing happens.
+    app.click(15, 3)
+    assert app.focused() == "list/content"
+    app.click(12, 0)
+    assert app.focused() == "name/field"
+    app.close()
+    let area = test_app(ScrolledLog {}, scrolled_log_view, columns: 10, rows: 3, mouse: .Motion)
+    area.wheel(1, 1, true)
+    area.wheel(1, 1, true)
+    area.wheel(1, 1, false)
+    // A report counts as three rows, and the view stops at the end.
+    assert area.state().offsets == [3, 6, 3]
+    area.close()
+}
+
+priv struct ClickedParts {
+    todo: Vec<ListboxItem> = [ListboxItem { value: "a", label: "first" }, ListboxItem { value: "b", label: "second" }]
+    pages: Vec<ListboxItem> = [ListboxItem { value: "one", label: "One" }, ListboxItem { value: "two", label: "Two" }]
+    columns: Vec<TableColumn> = [TableColumn { label: "Step" }]
+    rows: Vec<TableRow> = [TableRow { value: "1", cells: ["lint"] }, TableRow { value: "2", cells: ["test"] }]
+    checked: Vec<str> = []
+    page: str = ""
+    row: str = ""
+    value: str = "hello world"
+}
+
+priv fn clicked_parts_view(mut app: ClickedParts, mut f: Frame) {
+    let parts = split(f.rect, .Rows, [2, 1, 3, 1])
+    if checkbox_group(mut f, parts[0], id: "todo", items: app.todo).changed is .Some(change) { app.checked = change.value.clone() }
+    if tabs(mut f, parts[1], id: "tabs", items: app.pages).changed is .Some(change) {
+        app.page = "${change.value} ${change.reason} ${change.source.text()}"
+    }
+    if table(mut f, parts[2], id: "runs", columns: app.columns, rows: app.rows).changed is .Some(change) { app.row = change.value.clone() }
+    if input(mut f, parts[3], id: "field", value: .Some(app.value)).changed is .Some(change) { app.value = change.value.clone() }
+}
+
+test "clicks check, open and pick in checkbox groups, tabs and tables, and place the cursor" {
+    let app = test_app(ClickedParts {}, clicked_parts_view, columns: 20, rows: 7, mouse: .Motion)
+    app.click(3, 1)
+    assert app.state().checked == ["b"]
+    // " One " is cells 0 to 4, " Two " 5 to 9.
+    app.click(6, 2)
+    assert app.state().page == "two item-press mouse"
+    // The header is row 3; its click picks nothing.
+    app.click(1, 3)
+    assert app.state().row == ""
+    app.click(1, 5)
+    assert app.state().row == "2"
+    app.click(5, 6)
+    app.type_text("!")
+    assert app.state().value == "hello! world"
+    app.close()
+}
+
+priv struct DialogOver {
+    open: bool = true
+    keys: Vec<str> = []
+}
+
+priv fn dialog_over_input_view(mut app: DialogOver, mut f: Frame) {
+    let _ = input(mut f, Rect { rows: 1, ..f.rect }, id: "behind")
+    if !app.open { return }
+    let events = Dialog.root(mut f, id: "ask", default_open: true) { mut f, dialog =>
+        dialog.content(mut f, Rect { x: 5, y: 2, columns: 10, rows: 3 }) { mut f, part =>
+            let _ = input(mut f, Rect { rows: 1, ..part.rect }, id: "inside")
+        }
+    }
+    if events.open_changed is .Some(change) { app.open = change.value }
+}
+
+priv fn dialog_over_keys(key: Key, mut app: DialogOver, mut _: Frame) -> bool {
+    app.keys.push(key.name.text().to_owned())
+    false
+}
+
+test "while a dialog is open, the mouse reaches only what's inside it" {
+    let app = test_app(DialogOver {}, dialog_over_input_view, columns: 20, rows: 5, mouse: .Motion, keys: .Some(dialog_over_keys))
+    assert app.focused() == "inside/field"
+    app.click(1, 0)
+    assert app.focused() == "inside/field"
+    assert app.state().keys.is_empty()
+    app.update { mut state => state.open = false }
+    app.click(1, 0)
+    assert app.focused() == "behind/field"
+    app.click(1, 4)
+    // The release over the field, then the press and release over nothing.
+    assert app.state().keys == ["mouse", "mouse", "mouse"]
+    assert app.frame().pointer_x == 1 && app.frame().pointer_y == 4
+    app.close()
+}
+
+// Captures
+
+/// A part that takes the pointer on a left press, and what it heard of it since.
+priv struct Scrub {
+    id: str = "scrub"
+    rect: Rect = Rect { x: 2, y: 2, columns: 4, rows: 1 }
+    cancel_on_escape: bool = false
+    /// Whether it takes the reports it hears, or leaves them to the app.
+    takes: bool = true
+    events: Vec<str> = []
+    canceled: i64 = 0
+}
+
+priv fn draw_scrub(mut scrub: Scrub, mut f: Frame) {
+    let root = f.open_root("scrub", id: scrub.id)
+    let part = f.open_part(root, scrub.rect, name: "content", focusable: true, mouse: true)
+    if part.hears is .CaptureEnd { scrub.canceled += 1 }
+    if f.event_mouse() is .Some(mouse) {
+        if part.hears is .Mouse && mouse.action is .Press && mouse.button is .Left {
+            f.capture_pointer(part, cancel_on_escape: scrub.cancel_on_escape)
+            f.take_event()
+        }
+        if part.hears is .Capture {
+            scrub.events.push(report_text(mouse))
+            if scrub.takes { f.take_event() }
+        }
+    }
+    part.close(mut f)
+}
+
+priv struct ScrubApp {
+    scrubs: Vec<Scrub> = [Scrub {}]
+    /// Draws them in this dialog, when there is one.
+    open: Option<bool> = .None
+    /// Whether the app takes the keys that reach it.
+    takes_keys: bool = false
+    keys: Vec<str> = []
+}
+
+priv fn scrub_view(mut app: ScrubApp, mut f: Frame) {
+    if app.open is .None {
+        for i in 0..app.scrubs.len() { draw_scrub(mut app.scrubs[i], mut f) }
+        return
+    }
+    let scrubs = app.scrubs.clone()
+    let events = Dialog.root(mut f, id: "ask", open: app.open) { mut f, dialog =>
+        dialog.content(mut f, Rect { x: 2, y: 2, columns: 20, rows: 5 }) { mut f, _ =>
+            for i in 0..scrubs.len() { draw_scrub(mut scrubs[i], mut f) }
+        }
+    }
+    app.scrubs = scrubs
+    if events.open_changed is .Some(change) { app.open = .Some(change.value) }
+}
+
+priv fn scrub_keys(key: Key, mut app: ScrubApp, mut _: Frame) -> bool {
+    app.keys.push(match key.mouse {
+        .Some(mouse) => report_text(mouse)
+        .None => key.name.text().to_owned()
+    })
+    app.takes_keys
+}
+
+priv fn scrub_app(move state: ScrubApp) -> TestApp<ScrubApp> {
+    test_app(state, scrub_view, columns: 30, rows: 10, mouse: .Motion, keys: .Some(scrub_keys))
+}
+
+test "a captured drag keeps reporting outside the part, and ends on release" {
+    let app = scrub_app(ScrubApp {})
+    app.input(press_at(3, 2))
+    assert app.frame().pointer_x == 3 && app.frame().pointer_y == 2
+    app.input(move_to(15, 0))
+    assert app.frame().pointer_x == 15 && app.frame().pointer_y == 0
+    app.input(drag_to(1, 5))
+    app.input(release_at(1, 5))
+    app.input(drag_to(1, 5))
+    assert app.state().scrubs[0].events == ["move 15,0", "drag 1,5", "release 1,5"]
+    app.close()
+}
+
+test "Escape cancels a capture before the open dialog or the app sees it" {
+    let scrub = Scrub { rect: Rect { x: 3, y: 3, columns: 10, rows: 1 }, cancel_on_escape: true }
+    let app = scrub_app(ScrubApp { scrubs: [scrub], open: .Some(true), takes_keys: true })
+    app.input(press_at(4, 3))
+    app.press("escape")
+    assert app.state().scrubs[0].canceled == 1
+    assert app.state().keys.is_empty()
+    assert app.state().open == .Some(true)
+    app.press("escape")
+    assert app.state().open == .Some(false)
+    assert app.state().scrubs[0].canceled == 1
+    assert app.state().scrubs[0].events.is_empty()
+    app.close()
+}
+
+test "a capture that doesn't take a report falls back to the app's keys" {
+    let app = scrub_app(ScrubApp { scrubs: [Scrub { takes: false }], takes_keys: true })
+    app.input(press_at(3, 2))
+    app.input(drag_to(1, 5))
+    assert app.state().scrubs[0].events == ["drag 1,5"]
+    assert app.state().keys == ["drag 1,5"]
+    app.close()
+}
+
+priv fn allow_nothing(_: AgentAction, mut _: ScrubApp) -> bool { false }
+priv fn allow_scrub(action: AgentAction, mut _: ScrubApp) -> bool { action.component_id == "scrub" }
+
+/// Starts an agent's step that may reach what `allow` lets it.
+priv fn step_gate(mut app: TestApp<ScrubApp>, allow: fn(AgentAction, mut ScrubApp) -> bool) {
+    app.loop_.gate = .Some(Gate { allow: .Some(allow), action: "press", args: [] })
+}
+
+/// Checks that `cancel` ends a capture only in a step that may reach the part that has it.
+priv fn check_gated_cancel(move scrub: Scrub, cancel: view str) {
+    let app = scrub_app(ScrubApp { scrubs: [scrub] })
+    app.input(press_at(3, 2))
+    step_gate(mut app, allow_nothing)
+    app.input(cancel)
+    app.advance(LONE_ESCAPE_MS)
+    assert app.state().scrubs[0].canceled == 0
+    app.input(drag_to(1, 5))
+    assert app.state().scrubs[0].events == ["drag 1,5"]
+    step_gate(mut app, allow_scrub)
+    app.input(cancel)
+    app.advance(LONE_ESCAPE_MS)
+    assert app.state().scrubs[0].canceled == 1
+    app.close()
+}
+
+const BLUR_REPORT: str = "\u{1b}[O"
+/// Longer than the reader holds an Escape that may start a sequence.
+const LONE_ESCAPE_MS: f64 = 1000.0
+
+test "an agent step can't blur-cancel a capture it doesn't allow" {
+    check_gated_cancel(Scrub {}, BLUR_REPORT)
+}
+
+test "an agent step can't escape-cancel a capture it doesn't allow" {
+    check_gated_cancel(Scrub { cancel_on_escape: true }, "\u{1b}")
+}
+
+test "losing the terminal's focus cancels a capture" {
+    let app = scrub_app(ScrubApp {})
+    app.input(press_at(3, 2))
+    app.input(BLUR_REPORT)
+    assert app.state().scrubs[0].canceled == 1
+    app.input(drag_to(1, 5))
+    assert app.state().scrubs[0].events.is_empty()
+    app.close()
+}
+
+test "without cancelOnEscape, Escape reaches the app and the drag continues" {
+    let app = scrub_app(ScrubApp { takes_keys: true })
+    app.input(press_at(3, 2))
+    app.press("escape")
+    assert app.state().keys == ["escape"]
+    assert app.state().scrubs[0].canceled == 0
+    app.input(drag_to(1, 5))
+    assert app.state().scrubs[0].events == ["drag 1,5"]
+    app.close()
+}
+
+/// A part that takes every mouse report over it, beside a scrub.
+priv struct BesideScrub {
+    scrub: Scrub = Scrub { rect: Rect { columns: 5, rows: 2 } }
+    seen: Vec<str> = []
+}
+
+priv fn beside_scrub_view(mut app: BesideScrub, mut f: Frame) {
+    draw_scrub(mut app.scrub, mut f)
+    let root = f.open_root("other", RootProps {})
+    let part = f.open_part(root, Rect { x: 10, columns: 8, rows: 2 }, name: "content", focusable: true, mouse: true)
+    if part.hears is .Mouse && f.event_mouse() is .Some(mouse) {
+        app.seen.push(report_text(mouse))
+        f.take_event()
+    }
+    part.close(mut f)
+}
+
+test "a capture leaves wheel reports and other presses on their parts" {
+    let app = test_app(BesideScrub {}, beside_scrub_view, columns: 20, rows: 3, mouse: .Motion)
+    assert app.focused() == "scrub/content"
+    app.input(press_at(1, 1))
+    assert app.state().scrub.events.is_empty()
+    app.wheel(12, 1, true)
+    // The wheel still reaches the part under the pointer.
+    assert app.state().seen == ["scroll-down 12,1"]
+    app.input(press_at(12, 1))
+    // A press still focuses the part under it.
+    assert app.focused() == "other/content"
+    assert app.state().seen == ["scroll-down 12,1", "press 12,1"]
+    app.input(drag_to(13, 1))
+    // The capture still takes the drags that follow.
+    assert app.state().scrub.events == ["drag 13,1"]
+    app.close()
+}
+
+test "a press on a second part cancels the capture the first holds" {
+    let first = Scrub { id: "a", rect: Rect { columns: 5, rows: 2 } }
+    let second = Scrub { id: "b", rect: Rect { x: 10, columns: 5, rows: 2 } }
+    let app = scrub_app(ScrubApp { scrubs: [first, second] })
+    app.input(press_at(1, 1))
+    app.input(press_at(11, 1))
+    // The part that lost the press is canceled once.
+    assert app.state().scrubs[0].canceled == 1
+    assert app.state().scrubs[1].canceled == 0
+    app.input(drag_to(13, 1))
+    app.input(release_at(13, 1))
+    // The replaced capture gets no report.
+    assert app.state().scrubs[0].events.is_empty()
+    assert app.state().scrubs[1].events == ["drag 13,1", "release 13,1"]
+    app.close()
+}
+
+// Sliders
+
+priv struct DraggedSlider {
+    disabled: bool = false
+    values: Vec<f64> = []
+}
+
+priv fn dragged_slider_view(mut app: DraggedSlider, mut f: Frame) {
+    let events = slider(mut f, Rect { columns: 10, rows: 1 }, id: "level", disabled: app.disabled)
+    if events.changed is .Some(change) { app.values.push(change.value) }
+}
+
+priv fn last_level(app: TestApp<DraggedSlider>) -> f64 {
+    app.state().values[app.state().values.len() - 1]
+}
+
+test "a slider follows a drag past its own rect until the release" {
+    let app = test_app(DraggedSlider {}, dragged_slider_view, columns: 20, rows: 2, mouse: .Motion)
+    app.input(press_at(0, 0))
+    app.input(drag_to(5, 0))
+    let inside = last_level(app)
+    assert inside > 0.0 && inside < 100.0
+    app.input(drag_to(15, 1))
+    app.input(release_at(15, 1))
+    // The pointer keeps setting the value outside the rect.
+    assert last_level(app) == 100.0
+    app.close()
+}
+
+test "a slider disabled partway through a drag stops following the pointer" {
+    let app = test_app(DraggedSlider {}, dragged_slider_view, columns: 20, rows: 2, mouse: .Motion)
+    app.input(press_at(0, 0))
+    app.input(drag_to(3, 0))
+    let before = last_level(app)
+    assert before > 0.0
+    app.update { mut state => state.disabled = true }
+    app.input(drag_to(9, 0))
+    app.input(release_at(9, 0))
+    // A disabled slider takes no more moves.
+    assert last_level(app) == before
+    app.close()
+}
