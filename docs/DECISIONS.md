@@ -59,6 +59,27 @@ grid, encoder and decoder, but its escape sequences, key fields and width rules 
 upstream's, whose tests compare exact bytes. Those parts are ported instead. The standard library
 gives raw mode, polling, signals and the exit cleanup that restores a terminal after a crash.
 
+The agent server doesn't use `pkg/mcp`: it speaks other protocol versions, refuses a null id and
+words its errors differently, and upstream's answers are compared byte for byte. `std.json` parses
+requests and escapes strings, and `std.os` gives the sockets and polling.
+
+## Agents reach the app through its own wait
+
+An app with `agent` adds one descriptor, a kqueue or an epoll over the socket and its clients, to
+the wait it already has. There are no threads, and an app without `agent` only checks an empty
+option. Each client gets one request a turn, and nothing more is read from it until it has taken
+its answer, so a slow client holds up only itself. At most 16 are served at once.
+
+A request comes from another process, so it has limits upstream doesn't: 1 MiB for a line and 128
+levels of nesting. The socket's directory must be a real directory that belongs to this user. A
+name such as `..` gets a hashed directory, as a long name does.
+
+An argument that is an object is written back as JSON with its keys in the order they came.
+JavaScript puts keys that look like integers first.
+
+The agent's types are in `btui` itself, not in a namespace of their own, because they need the
+private parts of the app loop.
+
 ## Names
 
 The package is `btui`, because Blood ships its own `tui`. Component roots and parts keep upstream's

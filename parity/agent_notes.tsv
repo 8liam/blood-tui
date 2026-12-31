@@ -1,0 +1,33 @@
+# The agent's cases and names that differ here, in the form of notes.tsv.
+test	agent	a snapshot rounds a secret part's fractional rect out to whole cells	na		A `Rect` holds whole cells, so a part can't have a fractional place
+test	agent	a snapshot covers the row a negative fractional origin draws	na		A `Rect` holds whole cells, so a part can't have a fractional place
+test	agent	a throwing focus callback leaves the focus gate open	na		A view can't throw: a failure in it ends the app, so there is no step to restore
+test	agent	a throwing callback after a redirect restores the pre-step focus	na		A view can't throw: a failure in it ends the app, so there is no step to restore
+test	agent	a focus step refuses an app.focus redirect to a visible component	partial	a focus step refuses an app.focus redirect to a visible component	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
+test	agent	a focus step refuses an app.focus redirect to a hidden component	partial	a focus step refuses an app.focus redirect to a hidden component	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
+test	agent	a focus step refuses a draw-time app.focus redirect (visible)	partial	a focus step refuses a draw-time app.focus redirect (visible)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
+test	agent	a focus step refuses a draw-time app.focus redirect (hidden)	partial	a focus step refuses a draw-time app.focus redirect (hidden)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
+test	agent	a ref'd type step refuses auto-advance via app.focus (visible)	partial	a ref'd type step refuses auto-advance via app.focus (visible)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
+test	agent	a ref'd type step refuses auto-advance via app.focus (hidden)	partial	a ref'd type step refuses auto-advance via app.focus (hidden)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
+test	agent	a no-ref type step refuses auto-advance via app.focus (visible)	partial	a no-ref type step refuses auto-advance via app.focus (visible)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
+test	agent	a no-ref type step refuses auto-advance via app.focus (hidden)	partial	a no-ref type step refuses auto-advance via app.focus (hidden)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
+test	form	a secret field's values never reach act results or form changes	partial	a secret field's values never reach act results or form changes	The field's change is listed before the form's, where upstream lists the form's first
+export	btui	AppAgent	done	btui.AgentServer	`AppOptions.agent` takes the server itself, as nothing else implements the interface
+export	btui.agent	agentServer	done	btui.AgentServer	a value given to `run`
+export	btui.agent	AgentServerOptions	done	btui.AgentServer	the options are the value
+export	btui.agent	createAgent	done	btui.TestApp.act	a method of the test app, with the policy as its argument
+export	btui.agent	AgentApp	done	btui.TestApp	the methods are on the test app, and `run` uses the same code, so no interface is needed
+prop	AppAgent.serve	done	btui/agent/mcp.blood	`run` does it when the first argument is `mcp`
+prop	AppAgent.listen	done	btui/agent/listener.blood	`run` does it
+prop	AgentApp.frame	done	btui.TestApp	`snapshot` and `act` use the running app itself
+prop	AgentApp.press	done	btui.TestApp	`snapshot` and `act` use the running app itself
+prop	AgentApp.type	done	btui.TestApp	`snapshot` and `act` use the running app itself
+prop	AgentApp.screen	done	btui.TestApp	`snapshot` and `act` use the running app itself
+prop	AgentApp.settle	done	btui.TestApp	`snapshot` and `act` use the running app itself
+prop	AgentAction.ref	done	btui.AgentAction.component_id	still `ref` in the JSON
+prop	AgentChange.ref	done	btui.AgentChange.component_id	still `ref` in the JSON
+prop	AgentComponent.ref	done	btui.AgentComponent.component_id	still `ref` in the JSON
+prop	AgentStep.ref	done	btui.AgentStep.component_id	still `ref` in the JSON
+prop	AgentChange.key	done	btui.AgentChange.name	still `key` in the JSON
+prop	AgentServerOptions.name	done	btui.AgentServer.name	
+prop	AgentServerOptions.allow	done	btui.AgentServer.allow	
