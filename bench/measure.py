@@ -106,6 +106,8 @@ def spread(values: list[float], unit: str, digits: int) -> str:
 def versus(ours: float, theirs: float) -> str:
     if ours == theirs or min(ours, theirs) <= 0:
         return "same" if ours == theirs else "too small to compare"
+    if round(max(ours, theirs) / min(ours, theirs), 2) == 1:
+        return "same"
     return f"{theirs / ours:.2f}x less" if ours < theirs else f"**{ours / theirs:.2f}x more**"
 
 
@@ -116,7 +118,7 @@ def build(bench: Bench, programs: list[Program]) -> None:
     node = shutil.which("node") or sys.exit("needs node")
     for program in programs:
         ours, theirs = BUILD / program.name, BUILD / f"{program.name}-scriptc"
-        run([blood, "build", f"{program.blood}.main", "-o", str(ours)], ROOT)
+        run([blood, "build", "--release", f"{program.blood}.main", "-o", str(ours)], ROOT)
         run([str(scriptc), "build", program.upstream, "--strip", "-o", str(theirs)], bench.upstream)
         bench.commands["btui", program.name] = [str(ours)]
         bench.commands["scriptc", program.name] = [str(theirs)]
@@ -124,6 +126,9 @@ def build(bench: Bench, programs: list[Program]) -> None:
 
 
 def first_frame(bench: Bench) -> None:
+    # macOS checks a new executable the first time it starts, which takes about 300 ms.
+    for command in bench.commands.values():
+        bench.pty("first", command)
     rows = {p.name: bench.compare(p, bench.runs, lambda c: float(bench.pty("first", c)["first_frame_ms"])) for p in APPS}
     bench.table("Time to the first frame, 120x40", rows, "ms", 2)
 
@@ -177,22 +182,13 @@ def render(bench: Bench) -> None:
     bench.table("One frame of a chat, 200x60, drawn and compared", rows, "us", 1)
 
 
-def folder_bytes(folder: Path) -> int:
-    skip = {"node_modules", "dist"}
-    return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file() and not skip & set(p.relative_to(folder).parts))
-
-
 def sizes(bench: Bench) -> None:
-    node = Path(os.path.realpath(bench.commands["node", HELLO.name][0])).stat().st_size + folder_bytes(bench.upstream / "packages" / "tui")
-    rows = {}
-    for program in APPS:
-        files = [Path(bench.commands[side, program.name][0]).stat().st_size for side in ("btui", "scriptc")]
-        rows[program.name] = {side: [size / 1e6] for side, size in zip(SIDES, [*files, node])}
     bench.say("## Size on disk\n")
-    bench.say("| | btui | upstream, scriptc, stripped | Node and upstream's source | btui against scriptc |")
-    bench.say("|---|---:|---:|---:|---|")
-    for name, found in rows.items():
-        bench.say(f"| {name} | {' | '.join(f'{found[side][0]:.2f} MB' for side in SIDES)} | {versus(found['btui'][0], found['scriptc'][0])} |")
+    bench.say("| | btui | upstream, scriptc, stripped | btui against scriptc |")
+    bench.say("|---|---:|---:|---|")
+    for program in APPS:
+        ours, theirs = (Path(bench.commands[side, program.name][0]).stat().st_size / 1e6 for side in ("btui", "scriptc"))
+        bench.say(f"| {program.name} | {ours:.2f} MB | {theirs:.2f} MB | {versus(ours, theirs)} |")
     bench.say()
 
 
