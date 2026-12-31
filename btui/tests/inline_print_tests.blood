@@ -173,3 +173,23 @@ test "the test app keeps what it printed as its scrollback" {
     assert app.scrollback() == ["you", "me", "", "late"]
     app.close()
 }
+
+const RETAINED_LIMIT: u64 = 4 * 1024 * 1024
+
+test "printing a component over and over does not keep its frames" {
+    let app = test_app(Printing {}, prompt_view, columns: 40, rows: 2)
+    let items = numbered_items(2, "value", "Item")
+    let print_group: fn(mut TestApp<Printing>, [ListboxItem]) -> () = { mut app, items =>
+        app.print(2) { mut f =>
+            let rect = f.rect
+            let _ = checkbox_group(mut f, rect, items: items)
+            f.text(0, 0, "printed")
+        }
+    }
+    for _ in 0..100 { print_group(mut app, items) }
+    let before = std.perf.rss_bytes() ?? 0
+    for _ in 0..2000 { print_group(mut app, items) }
+    let after = std.perf.rss_bytes() ?? u64.MAX
+    assert after.saturating_sub(before) < RETAINED_LIMIT
+    app.close()
+}
