@@ -1,0 +1,361 @@
+// Ported from vercel-labs/tui packages/tui/test/cells.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const TEST_FAMILY_CLUSTER: str = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}"
+
+test "writes clip to the edge, and a wide character never splits" {
+    let cells = Cells.new(5, 1)
+    // After the space that took the cut-off half.
+    assert cells.write(0, 0, "ab漢字") == 5
+    assert cells.row_text(0) == "ab漢 "
+    // The last column can't hold half of it.
+    assert cells.write(4, 0, "漢") == 5
+    assert cells.row_text(0) == "ab漢 "
+}
+
+test "overwriting half of a wide character clears the other half" {
+    let cells = Cells.new(4, 1)
+    let _ = cells.write(0, 0, "漢字")
+    let _ = cells.write(1, 0, "x")
+    assert cells.row_text(0) == " x字"
+    let _ = cells.write(2, 0, "y")
+    assert cells.row_text(0) == " xy "
+}
+
+test "control characters are drawn as symbols, never sent" {
+    let cells = Cells.new(6, 1)
+    let _ = cells.write(0, 0, "a\u{1b}[2Jb")
+    assert cells.row_text(0) == "a␛[2Jb"
+}
+
+test "emoji clusters live in one cell pair" {
+    let cells = Cells.new(4, 1)
+    let _ = cells.write(0, 0, "$TEST_FAMILY_CLUSTER!")
+    assert cells.row_text(0) == "$TEST_FAMILY_CLUSTER! "
+}
+
+test "a joined BMP pictograph takes two cells" {
+    let cells = Cells.new(6, 1)
+    let _ = cells.write(0, 0, "❤\u{200d}❤x")
+    assert cells.widths == [2, 0, 1, 1, 1, 1]
+}
+
+test "links are counted in the table, and a link drawn twice is one style" {
+    let styles = Styles.new()
+    let before = styles.generation()
+    for index in 0..10_000 {
+        let link = styles.link("https://example.test/$index")
+        let _ = styles.style(.{ link })
+    }
+    // Each link is a style of its own, so the table holds them until it fills at 65,536.
+    assert styles.generation() == before
+    assert styles.links.len() == 10_001
+    assert styles.link_count() == 10_000
+    let last = styles.link("https://example.test/last")
+    let again = styles.style(.{ link: last })
+    assert styles.link("https://example.test/last") == last
+    assert styles.style(.{ link: last }) == again
+}
+
+/// A control character, 1 to 31: what a link's URL cleaning leaves out.
+priv fn push_control(mut out: str, value: u32) {
+    out.push_scalar(1 + value % 31)
+}
+
+test "a flood of aliases of one link is bounded without taking a style id back" {
+    let styles = Styles.new()
+    let url = "https://example.test/a"
+    let link = styles.link(url)
+    let one = styles.style(.{ link })
+    let before = styles.generation()
+    for index in 0u32..100_000 {
+        let alias = url.clone()
+        push_control(mut alias, index)
+        push_control(mut alias, index >> 5)
+        push_control(mut alias, index >> 10)
+        let same = styles.link(alias)
+        assert styles.style(.{ link: same }) == one
+    }
+    assert styles.generation() == before
+    // An alias is looked up by its clean text, so none is kept.
+    assert styles.link_count() == 1
+    assert styles.links.len() == 2
+    // The id an app took before the flood is still that style: a span drawn with it still opens
+    // the link it was drawn for.
+    assert styles.link_url(styles.links[one.to_u64()]) == url
+    assert styles.link_url(styles.links[0]) == ""
+    assert styles.link(url) == link
+}
+
+/// Upstream's generator of steps, so both draw the same things.
+priv fn next_step(mut state: u32, limit: u32) -> u32 {
+    state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+    state % limit
+}
+
+priv fn assert_whole(cells: Cells) {
+    for at in 1..cells.widths.len() {
+        if cells.widths[at] == 0 { assert cells.widths[at - 1] == 2 }
+        if cells.widths[at] == 2 { assert cells.widths[at + 1] == 0 }
+    }
+}
+
+test "characters stay whole through writes, fills and clips" {
+    let state: u32 = 7
+    let cells = Cells.new(11, 5)
+    let pieces = ["a", "bc ", "漢字", "e\u{301}", TEST_FAMILY_CLUSTER, "x\u{1b}", "\u{fffd}", "ｱｲｳ"]
+    let clusters = ["\u{1f600}", "a\u{fffd}", "x\u{1b}", ""]
+    for _ in 0..300 {
+        let x = next_step(mut state, 16).to_i64() - 5
+        let y = next_step(mut state, 8).to_i64() - 2
+        let style = next_step(mut state, 3)
+        let op = next_step(mut state, 5)
+        if op == 0 {
+            let piece = next_step(mut state, 8).to_u64()
+            let right = next_step(mut state, 19).to_i64() - 5
+            let left = next_step(mut state, 8).to_i64() - 2
+            let _ = cells.write(x, y, pieces[piece], style, right, left)
+        } else if op == 1 {
+            let columns = next_step(mut state, 15).to_i64() - 4
+            let rows = next_step(mut state, 8).to_i64() - 2
+            cells.fill(Rect { x, y, columns, rows }, style)
+        } else if op == 2 {
+            cells.set_cell(x, y, next_step(mut state, 0x300).wrapping_sub(0x80), style)
+        } else if op == 3 {
+            cells.set_cluster(x, y, clusters[next_step(mut state, 4).to_u64()], style)
+        } else {
+            cells.clear()
+        }
+        assert_whole(cells)
+    }
+}
+
+test "a size a screen can't have leaves it empty, and a fractional one rounds down" {
+    let sizes: Vec<(i64, i64, i64, i64)> = [
+        (std.i64.MIN, 3, 0, 3),
+        (3, std.i64.MIN, 3, 0),
+        (std.i64.MAX, 2, 0, 2),
+        (2, -1, 2, 0),
+        (-2, 4, 0, 4),
+        (2, 3, 2, 3),
+        (0x8000_0000, 1, 0, 1),
+        (4096, 4097, 0, 0),
+        (0x7fff_ffff, 1, 0, 0),
+        (0x7fff_ffff, 0x7fff_ffff, 0, 0),
+    ]
+    for size in sizes {
+        let cells = Cells.new(size.0, size.1)
+        assert cells.columns == size.2
+        assert cells.rows == size.3
+        assert cells.chars.len() == (size.2 * size.3).to_u64()
+    }
+    let roomy = Cells.new(200, 60)
+    assert roomy.chars.len() == 12_000
+    roomy.chars[11_999] = 0x41
+    assert roomy.row_text(59).byte(199) == 'A'
+    for row in [-1i64, 60, std.i64.MIN, std.i64.MAX] {
+        assert roomy.row_text(row) == ""
+    }
+}
+
+test "a cell is set to a code point, or to the replacement character for what isn't one" {
+    let cells = Cells.new(7, 1)
+    let column: i64 = 0
+    for value in [0x41u32, 0xd800, 0xdc00, 0xdfff, 0x11_0000, std.u32.MAX, 0x1b] {
+        cells.set_cell(column, 0, value)
+        column += 1
+    }
+    assert cells.row_text(0) == "A\u{fffd}\u{fffd}\u{fffd}\u{fffd}\u{fffd}␛"
+}
+
+test "a lone surrogate is drawn as the replacement character, in a cell or a cluster" {
+    let cells = Cells.new(6, 3)
+    // A `str` can't hold half a pair, so broken bytes stand in for it, read leniently.
+    let _ = cells.write(0, 0, std.text.from_utf8_lossy(b"\x80a\xffb"))
+    assert cells.row_text(0).trim_end() == "\u{fffd}a\u{fffd}b"
+    let _ = cells.write(0, 1, "\u{fffd}\u{301}")
+    assert cells.row_text(1).trim_end() == "\u{fffd}\u{301}"
+    cells.set_cell(0, 2, 0xd800)
+    cells.set_cluster(1, 2, "\u{1f600}")
+    cells.set_cluster(2, 2, "\u{85}")
+    cells.set_cluster(3, 2, "x\u{1b}")
+    assert cells.row_text(2).trim_end() == "\u{fffd}\u{1f600}\u{fffd}\u{fffd}"
+}
+
+test "a fill mends the wide characters it cuts at either edge" {
+    let cells = Cells.new(10, 2)
+    for row in 0i64..2 {
+        let _ = cells.write(0, row, "漢字漢字漢")
+        cells.fill(Rect { x: 3, y: row, columns: 2, rows: 1 }, 7)
+        assert cells.row_text(row) == "漢    字漢"
+        let start = (row * 10).to_u64()
+        assert cells.styles[start + 3] == 7
+        assert cells.styles[start + 4] == 7
+        assert cells.styles[start + 5] == 0
+    }
+}
+
+test "a dither threshold, a color and a link are held to what they can be" {
+    let styles = Styles.new()
+    let black = Styles.rgb(0, 0, 0.0, 0.0)
+    let not_a_number: f64 = 0.0 / 0.0
+    // Black stays black, and a threshold above 1 is 1.
+    assert packed_color(Styles.rgb(0, 0, -100.0, -100.0), false) == 0
+    assert packed_color(Styles.rgb(0, 0, 100.0, 100.0), true) == 0x08_0808
+    assert Styles.rgb(0, 0, not_a_number, not_a_number) == black
+    assert styles.style(.{ fg: hex("0123456") }) == 0
+    assert styles.style(.{ fg: hex("#123456") }) == styles.colors(0x12_3456, -1)
+    // A URL of control codes alone is no link.
+    assert styles.link("\u{1b}") == 0
+    assert styles.link("") == 0
+    let linked = styles.link("https://example.com/")
+    assert styles.link("https://example.com/\u{1b}") == linked
+    assert styles.link("https://\u{85}example.com/") == linked
+}
+
+test "a full style table starts over, and link handles outlive it" {
+    let styles = Styles.new()
+    let link = styles.link("https://example.com/")
+    let red = styles.style(.{ fg: hex("#ff0000"), link })
+    for color in 0i64..65_535 {
+        let _ = styles.colors(color, 1)
+    }
+    assert styles.generation() == 1
+    assert styles.foregrounds.len() < MOST_STYLES
+    assert styles.foregrounds[0] == DEFAULT_COLOR
+    assert styles.link_url(link) == "https://example.com/"
+    let again = styles.style(.{ fg: hex("#ff0000"), link })
+    assert styles.links[again.to_u64()] == link
+    assert again != red
+    assert styles.style() == 0
+}
+
+test "links are bounded: the oldest makes way, and its handle opens nothing" {
+    let styles = Styles.new()
+    let first = styles.link("https://example.test/first")
+    let second = styles.link("https://example.test/second")
+    for index in 2..MOST_LINKS + 1 {
+        let _ = styles.link("https://example.test/$index")
+    }
+    assert styles.link_count() == MOST_LINKS
+    assert styles.link_url(first) == ""
+    assert styles.link_url(second) == "https://example.test/second"
+    assert styles.link_url(std.u32.MAX) == ""
+    let back = styles.link("https://example.test/first")
+    assert back != first
+    assert styles.link_url(back) == "https://example.test/first"
+    assert styles.link_url(second) == ""
+}
+
+test "a style keeps its colors, attributes and link in its columns, less what is turned off" {
+    let styles = Styles.new()
+    let link = styles.link("https://example.com/")
+    let id = styles.style(.{ fg: .Index(9), bg: .Rgb(0xff00_0102), bold: true, italic: true, off: BOLD, link }).to_u64()
+    assert styles.foregrounds[id] == 9
+    assert styles.backgrounds[id] == RGB | 0x00_0102
+    assert styles.attributes[id] == ITALIC
+    assert styles.links[id] == link
+    let packed = Styles.rgb(0xff_0000, 0x00_00ff)
+    assert packed & PACKED != 0
+    assert packed_color(packed, false) == 0xff_0000
+    assert packed_color(packed, true) == 0x00_00ff
+}
+
+test "coordinates far off the screen draw nothing and never trap" {
+    let cells = Cells.new(4, 2)
+    let ends = [std.i64.MIN, -1, 9, std.i64.MAX]
+    for x in ends {
+        for y in ends {
+            let _ = cells.write(x, y, "漢a", 1)
+            cells.set_cell(x, y, 'x', 1)
+            cells.set_cluster(x, y, "x", 1)
+            cells.fill(Rect { x, y, columns: x, rows: y }, 1)
+        }
+        assert cells.write(x, std.i64.MAX, "ab") == x
+        let _ = cells.write(x, 0, "漢a", 1, std.i64.MIN, std.i64.MAX)
+    }
+    assert cells.row_text(0) == "    "
+    assert cells.row_text(1) == "    "
+    cells.fill(Rect { x: -5, y: -5, columns: std.i64.MAX, rows: std.i64.MAX }, 3)
+    assert cells.styles == [3, 3, 3, 3, 3, 3, 3, 3]
+}
+
+test "a muted screen measures every write the same and changes nothing" {
+    let state: u32 = 11
+    let live = Cells.new(9, 2)
+    let quiet = Cells.new(9, 2)
+    let _ = quiet.write(0, 0, "漢字 $TEST_FAMILY_CLUSTER", 5)
+    let row = quiet.row_text(0)
+    quiet.muted = true
+    let pieces = ["a", "bc \t", "漢字", "e\u{301}x", TEST_FAMILY_CLUSTER, "x\u{1b}", "ｱｲｳ", ""]
+    for _ in 0..500 {
+        let x = next_step(mut state, 16).to_i64() - 5
+        let y = next_step(mut state, 4).to_i64() - 1
+        let piece = next_step(mut state, 8).to_u64()
+        let right = next_step(mut state, 14).to_i64() - 2
+        let left = next_step(mut state, 6).to_i64() - 1
+        assert quiet.write(x, y, pieces[piece], 1, right, left) == live.write(x, y, pieces[piece], 1, right, left)
+        quiet.set_cell(x, y, 'x', 1)
+        quiet.set_cluster(x, y, "xy", 1)
+        quiet.fill(Rect { x, y, columns: right, rows: 2 }, 1)
+        quiet.clear()
+    }
+    assert quiet.row_text(0) == row
+    assert quiet.row_text(1) == "         "
+    assert quiet.cluster_ends.len() == 1
+    assert quiet.styles[0] == 5
+}
+
+test "a cell with no character behind its code reads as the replacement character" {
+    let cells = Cells.new(3, 1)
+    cells.chars[0] = CLUSTER | 7
+    cells.chars[1] = 0x11_0000
+    let text = ""
+    cells.push_cell_text(mut text, 0)
+    cells.push_cell_text(mut text, 1)
+    cells.push_cell_text(mut text, 99)
+    assert text == "\u{fffd}\u{fffd}"
+}
+
+test "a resize empties the screen and reuses its memory" {
+    let cells = Cells.new(20, 10)
+    let _ = cells.write(0, 0, "漢字 $TEST_FAMILY_CLUSTER", 5)
+    let before = std.perf.heap_allocs()
+    cells.reset(10, 5)
+    cells.reset(20, 10)
+    let after = std.perf.heap_allocs()
+    assert after == before
+    assert cells.chars.len() == 200
+    assert cells.cluster_ends.len() == 0
+    assert cells.row_text(0).trim_end() == ""
+    assert cells.styles[0] == 0
+    cells.reset(30, 10)
+    assert cells.widths.len() == 300
+    assert cells.widths[299] == 1
+    assert cells.chars[299] == SPACE
+    cells.reset(-1, 4)
+    assert cells.columns == 0 && cells.chars.len() == 0
+}
+
+/// One frame of everything a view does with cells and styles.
+priv fn draw_frame(mut cells: Cells, mut styles: Styles) -> i64 {
+    cells.clear()
+    let link = styles.link("https://example.com/a/rather/long/path/that/is/on/the/heap\u{1b}")
+    let style = styles.style(.{ fg: hex("#3291ff"), bold: true, link })
+    cells.fill(Rect { x: 0, y: 0, columns: 40, rows: 3 }, styles.colors(0x10_2030, -1))
+    cells.set_cell(39, 0, 'x', style)
+    cells.set_cluster(38, 0, "e\u{301}", style)
+    cells.write(0, 0, "plain words, longer than a short string", style)
+        + cells.write(0, 1, "漢字 \u{1f1ef}\u{1f1f5} e\u{301} \u{1f44d}\u{1f3fd} \u{1b} and a tail", style)
+}
+
+test "drawing a frame again allocates nothing" {
+    let cells = Cells.new(40, 3)
+    let styles = Styles.new()
+    let first = draw_frame(mut cells, mut styles)
+    let before = std.perf.heap_allocs()
+    let again = draw_frame(mut cells, mut styles)
+    let after = std.perf.heap_allocs()
+    assert again == first
+    assert after == before
+}

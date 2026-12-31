@@ -1,0 +1,268 @@
+// Ported from vercel-labs/tui packages/tui/src/cells/cells.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The most columns or rows a size can ask for: a larger one leaves no room at all.
+priv const MAX_SIDE: i64 = 0x7fff_ffff
+/// The most clusters, and the most bytes of them, that a cell's index and `cluster_ends` reach.
+priv const MAX_CLUSTERS: u64 = 0x7fff_ffff
+priv const MAX_CLUSTER_BYTES: u64 = 0xffff_ffff
+/// Columns the widest character takes.
+priv const MAX_CELL_WIDTH: i64 = 2
+
+/// A size as a count of cells: a negative or impossibly large one is no cells.
+priv fn cell_count(size: i64) -> i64 {
+    if size < 0 || size > MAX_SIDE { 0 } else { size }
+}
+
+/// The columns, rows and cells a screen of this size gets.
+priv fn screen_size(columns: i64, rows: i64) -> (i64, i64, u64) {
+    let width = cell_count(columns)
+    let height = cell_count(rows)
+    let total = width * height
+    if total > MAX_CELLS { (0, 0, 0) } else { (width, height, total.to_u64()) }
+}
+
+/// An empty screen. A negative size, or one with more than `MAX_CELLS` cells, leaves it no cells.
+pub fn Cells.new(columns: i64, rows: i64) -> Cells {
+    let (width, height, total) = screen_size(columns, rows)
+    Cells {
+        columns: width
+        rows: height
+        chars: Vec.filled(total, SPACE)
+        styles: Vec.filled(total, 0)
+        widths: Vec.filled(total, 1)
+        cluster_text: std.bytes.Bytes.new()
+        cluster_ends: []
+    }
+}
+
+/// Makes the screen this size and empty, in the memory it has where that's enough. A resize isn't
+/// drawing, so it happens while the screen is muted too.
+pub fn Cells.reset(mut cells: Cells, columns: i64, rows: i64) {
+    let (width, height, total) = screen_size(columns, rows)
+    cells.columns = width
+    cells.rows = height
+    refill(mut cells.chars, total, SPACE)
+    refill(mut cells.styles, total, 0)
+    refill(mut cells.widths, total, 1)
+    cells.cluster_text.clear()
+    cells.cluster_ends.clear()
+}
+
+/// Makes `items` hold `count` of `value`, keeping its memory.
+priv fn refill<T: std.Copy + std.Clone>(mut items: Vec<T>, count: u64, value: T) {
+    items.truncate(count)
+    std.slice.fill(mut items.view_of_mut(), value)
+    if items.len() == count { return }
+    items.reserve(count - items.len())
+    while items.len() < count {
+        items.push(value)
+    }
+}
+
+/// Empties the screen for the next frame.
+pub fn Cells.clear(mut cells: Cells) {
+    if cells.muted { return }
+    std.slice.fill(mut cells.chars.view_of_mut(), SPACE)
+    std.slice.fill(mut cells.styles.view_of_mut(), 0)
+    std.slice.fill(mut cells.widths.view_of_mut(), 1)
+    cells.cluster_text.clear()
+    cells.cluster_ends.clear()
+}
+
+/// The character a control code is drawn as, so it never reaches the terminal.
+priv fn picture_of(code_point: u32) -> u32 {
+    if code_point == 0x09 { return SPACE }
+    if code_point < 0x20 { return 0x2400 + code_point }
+    if code_point == 0x7f { 0x2421 } else { REPLACEMENT }
+}
+
+/// The code a cell holds for `value`: a control code as its picture, and what isn't a code point
+/// at all, like half a surrogate pair, as U+FFFD, so nothing drawn can break the frame it's in.
+priv fn cell_code_of(value: u32) -> u32 {
+    if value > LAST_CODE_POINT || (value >= 0xd800 && value <= 0xdfff) { return REPLACEMENT }
+    if is_control(value) { picture_of(value) } else { value }
+}
+
+@inline
+priv fn Cells.put(mut cells: Cells, at: u64, code: u32, width: u8, style: u32) {
+    cells.chars[at] = code
+    cells.widths[at] = width
+    cells.styles[at] = style
+}
+
+/// Clears what a write at `at` breaks: half of a wide character on either side.
+@inline
+priv fn Cells.release(mut cells: Cells, at: u64, row_start: u64, row_end: u64) {
+    let width = cells.widths[at]
+    if width == 1 { return }
+    if width == 0 && at > row_start {
+        cells.chars[at - 1] = SPACE
+        cells.widths[at - 1] = 1
+    }
+    if width == 2 && at + 1 < row_end {
+        cells.chars[at + 1] = SPACE
+        cells.widths[at + 1] = 1
+    }
+}
+
+/// Keeps `text` as a cluster and gives the code of a cell that shows it, or U+FFFD when the
+/// screen holds as many as a cell can count.
+priv fn Cells.keep_cluster(mut cells: Cells, text: [u8]) -> u32 {
+    let index = cells.cluster_ends.len()
+    let end = cells.cluster_text.len() + text.len()
+    if index > MAX_CLUSTERS || end > MAX_CLUSTER_BYTES { return REPLACEMENT }
+    cells.cluster_text.push_bytes(text)
+    cells.cluster_ends.push(end.to_u32())
+    CLUSTER | index.to_u32()
+}
+
+/// Writes one line of `text` at column `x` of row `y`, in `style`, clipped to `left` and `right`
+/// (exclusive) and the screen. Returns the column after the last cell written. A cluster that
+/// starts before `left` is left out. A wide character that would cross the right edge is left out
+/// and its cell filled with a space.
+pub fn Cells.write(
+    mut cells: Cells,
+    x: i64,
+    y: i64,
+    text: view str,
+    style: u32 = 0,
+    right: i64 = std.i64.MAX,
+    left: i64 = 0,
+) -> i64 {
+    let edge = if right < cells.columns { right } else { cells.columns }
+    if y < 0 || y >= cells.rows || x >= edge { return x }
+    let origin = if left > 0 { left } else { 0 }
+    let bytes: [u8] = text
+    let draws = !cells.muted
+    let ambiguous = if cells.ambiguous_width > MAX_CELL_WIDTH { MAX_CELL_WIDTH } else { cells.ambiguous_width }
+    let row_start = (y * cells.columns).to_u64()
+    let row_end = row_start + cells.columns.to_u64()
+    let column = x
+    let index: u64 = 0
+    while index < bytes.len() && column < edge {
+        let cluster = scan_cluster(bytes, index, ambiguous)
+        let start = index
+        index = cluster.end
+        if cluster.width == 0 || column < origin {
+            column += cluster.width
+            continue
+        }
+        let at = row_start + column.to_u64()
+        let fits = cluster.width <= edge - column
+        column = if fits { column + cluster.width } else { edge }
+        if !draws { continue }
+        cells.release(at, row_start, row_end)
+        if !fits {
+            cells.put(at, SPACE, 1, style)
+            continue
+        }
+        let first = bytes[start]
+        if index == start + 1 && first >= 0x20 && first < 0x7f {
+            cells.put(at, first.to_u32(), 1, style)
+            continue
+        }
+        let base = scalar_at(bytes, start)
+        let code = if base.end == index { cell_code_of(base.code) } else { cells.keep_cluster(bytes[start..index]) }
+        cells.put(at, code, cluster.width.to_u8(), style)
+        if cluster.width == 2 {
+            cells.release(at + 1, row_start, row_end)
+            cells.put(at + 1, 0, 0, style)
+        }
+    }
+    column
+}
+
+/// Where the cell at `x` and `y` is, freed of the wide character it was half of, or `.None` when
+/// it's off the screen or the screen is muted.
+priv fn Cells.open_cell(mut cells: Cells, x: i64, y: i64) -> Option<u64> {
+    if cells.muted || x < 0 || y < 0 || x >= cells.columns || y >= cells.rows { return .None }
+    let row_start = (y * cells.columns).to_u64()
+    let at = row_start + x.to_u64()
+    cells.release(at, row_start, row_start + cells.columns.to_u64())
+    .Some(at)
+}
+
+/// Sets one cell to a single-width character, without the work of `write`: what a canvas, meter or
+/// sparkline draws with, cell by cell. Outside the screen it does nothing.
+pub fn Cells.set_cell(mut cells: Cells, x: i64, y: i64, code_point: u32, style: u32 = 0) {
+    if cells.open_cell(x, y) is .Some(at) {
+        cells.put(at, cell_code_of(code_point), 1, style)
+    }
+}
+
+/// Sets one cell to a character of several code points kept as they are, one cell wide: what an
+/// image's placeholders are drawn with. A cluster holding a control code is drawn as one
+/// replacement character. Outside the screen it does nothing.
+pub fn Cells.set_cluster(mut cells: Cells, x: i64, y: i64, cluster: view str, style: u32 = 0) {
+    if cells.open_cell(x, y) is .Some(at) {
+        let bytes: [u8] = cluster
+        let code = if holds_control(bytes) { REPLACEMENT } else { cells.keep_cluster(bytes) }
+        cells.put(at, code, 1, style)
+    }
+}
+
+priv fn holds_control(bytes: [u8]) -> bool {
+    let at: u64 = 0
+    while at < bytes.len() {
+        let next = scalar_at(bytes, at)
+        if is_control(next.code) { return true }
+        at = next.end
+    }
+    false
+}
+
+/// Fills a rectangle with spaces in `style`, mending the wide characters it cuts in two.
+pub fn Cells.fill(mut cells: Cells, rect: Rect, style: u32 = 0) {
+    if cells.muted { return }
+    let left = std.num.max(0, rect.x)
+    let top = std.num.max(0, rect.y)
+    let right = std.num.min(cells.columns, rect.x.saturating_add(rect.columns))
+    let bottom = std.num.min(cells.rows, rect.y.saturating_add(rect.rows))
+    if left >= right { return }
+    let row = top
+    while row < bottom {
+        let row_start = (row * cells.columns).to_u64()
+        let row_end = row_start + cells.columns.to_u64()
+        let from = row_start + left.to_u64()
+        let to = row_start + right.to_u64()
+        cells.release(from, row_start, row_end)
+        cells.release(to - 1, row_start, row_end)
+        std.slice.fill(mut cells.chars.slice_mut(from, to), SPACE)
+        std.slice.fill(mut cells.widths.slice_mut(from, to), 1)
+        std.slice.fill(mut cells.styles.slice_mut(from, to), style)
+        row += 1
+    }
+}
+
+/// Adds the text of the cell at `at`, counted row by row, to `out`: nothing for the right half of
+/// a wide character or past the screen, and U+FFFD for a code with no character behind it.
+pub fn Cells.push_cell_text(cells: Cells, mut out: str, at: u64) {
+    if at >= cells.chars.len() || cells.widths[at] == 0 { return }
+    let value = cells.chars[at]
+    if value < CLUSTER {
+        out.push_scalar(if value > LAST_CODE_POINT { REPLACEMENT } else { value })
+        return
+    }
+    let index = (value & ~CLUSTER).to_u64()
+    if index >= cells.cluster_ends.len() {
+        out.push_scalar(REPLACEMENT)
+        return
+    }
+    let from: u64 = if index == 0 { 0 } else { cells.cluster_ends[index - 1].to_u64() }
+    let to = cells.cluster_ends[index].to_u64()
+    out.push_utf8(cells.cluster_text.view_range(from, to)) catch {
+        std.Malformed { .. } => out.push_scalar(REPLACEMENT)
+    }
+}
+
+/// The text of row `y`, as a person would read it: for tests and agents. Off the screen, it's "".
+pub fn Cells.row_text(cells: Cells, y: i64) -> str {
+    let text = ""
+    if y < 0 || y >= cells.rows { return text }
+    let start = (y * cells.columns).to_u64()
+    for at in start..start + cells.columns.to_u64() {
+        cells.push_cell_text(mut text, at)
+    }
+    text
+}

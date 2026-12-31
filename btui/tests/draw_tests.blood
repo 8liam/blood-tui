@@ -1,0 +1,19 @@
+// Ported from vercel-labs/tui packages/tui/test/draw.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+test "setCell writes one cell and mends the wide character it breaks" {
+    let cells = Cells.new(4, 1)
+    let _ = cells.write(0, 0, "界a")
+    cells.set_cell(1, 0, 'x')
+    cells.set_cell(9, 0, 'x')
+    assert cells.row_text(0) == " xa "
+}
+
+test "a color pair is one style however often it's asked for" {
+    let styles = Styles.new()
+    let id = styles.colors(0x12_3456, -1)
+    assert id != 0
+    assert styles.colors(0x12_3456, -1) == id
+    assert styles.style(.{ fg: hex("#123456") }) == id
+    assert styles.colors(-1, -1) == 0
+}
