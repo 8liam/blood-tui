@@ -1,0 +1,378 @@
+namespace btui
+
+priv fn fruit_items() -> Vec<ListboxItem> {
+    [ListboxItem { value: "apple", label: "Apple" }, ListboxItem { value: "banana", label: "Banana" }, ListboxItem { value: "cherry", label: "Cherry" }]
+}
+
+priv fn control_line(row: i64) -> Rect { Rect { y: row, columns: 40, rows: 1 } }
+
+// Buttons
+
+priv struct PressApp {
+    first: str
+    second: str
+    first_off: bool = false
+    pressed: Vec<str> = []
+    /// Presses the first button itself in the next run of the view.
+    asks: bool = false
+    answers: Vec<bool> = []
+}
+
+priv fn press_view(mut app: PressApp, mut f: Frame) {
+    let asks = app.asks
+    app.asks = false
+    let answers: Vec<bool> = []
+    let one = Button.root(mut f, id: app.first, label: app.first, disabled: app.first_off) { mut f, button =>
+        if asks { answers.push(button.press(mut f)) }
+        button.content(mut f, control_line(0))
+    }
+    if asks { app.answers.push(answers[0]) }
+    if one.pressed { app.pressed.push(app.first.clone()) }
+    let two = button(mut f, control_line(1), id: app.second, label: app.second)
+    if two.pressed { app.pressed.push(app.second.clone()) }
+}
+
+test "a button presses with Enter, Space and a click, and only while it has the focus" {
+    let app = test_app(PressApp { first: "OK", second: "Cancel" }, press_view, columns: 40, rows: 2, mouse: .Clicks)
+    assert app.focused() == "OK/content"
+    assert app.screen() == ["[ OK ]", "[ Cancel ]"]
+    app.press("enter")
+    app.press("space")
+    assert app.state().pressed == ["OK", "OK"]
+    app.press("tab")
+    assert app.focused() == "Cancel/content"
+    app.press("enter")
+    app.click(2, 0)
+    assert app.state().pressed == ["OK", "OK", "Cancel", "OK"]
+    // A modified Enter doesn't press it.
+    app.press("ctrl+enter")
+    assert app.state().pressed.len() == 4
+    app.close()
+}
+
+test "a button's api presses its activation" {
+    let app = test_app(PressApp { first: "OK", second: "Cancel" }, press_view, columns: 40, rows: 2)
+    app.update { mut state => state.asks = true }
+    app.update { mut state => state.asks = true }
+    assert app.state().answers == [true, true]
+    assert app.state().pressed == ["OK", "OK"]
+    app.close()
+}
+
+test "a disabled button is skipped by Tab, draws muted, and takes no keys or clicks" {
+    let app = test_app(PressApp { first: "Save", second: "Cancel", first_off: true }, press_view, columns: 40, rows: 2, mouse: .Clicks)
+    assert app.focused() == "Cancel/content"
+    app.press("enter")
+    app.click(2, 0)
+    assert app.state().pressed == ["Cancel"]
+    assert app.cell(3, 0).dim
+    // Tab wraps between focusable parts, so the disabled one is never reached.
+    app.press("tab")
+    assert app.focused() == "Cancel/content"
+    app.close()
+}
+
+// Radio groups
+
+priv struct FruitApp {
+    items: Vec<ListboxItem> = fruit_items()
+    value: Option<str> = .None
+    start: Option<str> = .None
+    loops: bool = true
+    /// Draws a disabled group on the row below.
+    second: bool = false
+    changes: Vec<str> = []
+    reasons: Vec<str> = []
+}
+
+priv fn fruit_view(mut app: FruitApp, mut f: Frame) {
+    let value: Option<view str> = match app.value {
+        .Some(given) => .Some(given)
+        .None => .None
+    }
+    let start: Option<view str> = match app.start {
+        .Some(given) => .Some(given)
+        .None => .None
+    }
+    let props = RadioGroupProps { id: "fruit", items: app.items, value, default_highlighted: start, loops: app.loops }
+    let group = radio_group(mut f, Rect { columns: 40, rows: 3 }, props)
+    if app.second { let _ = radio_group(mut f, control_line(3), id: "off", items: app.items, disabled: true) }
+    if group.changed is .Some(change) {
+        app.changes.push(change.value.clone())
+        app.reasons.push(change.reason.clone())
+    }
+}
+
+priv fn fruit_app(move state: FruitApp) -> TestApp<FruitApp> {
+    test_app(state, fruit_view, columns: 40, rows: 4, mouse: .Clicks)
+}
+
+test "a radio group moves with the arrows and chooses as it moves" {
+    let app = fruit_app(FruitApp {})
+    assert app.screen() == ["\u{25cb} Apple", "\u{25cb} Banana", "\u{25cb} Cherry", ""]
+    app.press("down")
+    app.press("down")
+    assert app.screen() == ["\u{25cb} Apple", "\u{25cb} Banana", "\u{25c9} Cherry", ""]
+    assert app.state().changes == ["banana", "cherry"]
+    assert app.state().reasons == ["list-navigation", "list-navigation"]
+    app.press("home")
+    assert app.screen() == ["\u{25c9} Apple", "\u{25cb} Banana", "\u{25cb} Cherry", ""]
+    // Left and Right move and choose too, and go around.
+    app.press("left")
+    assert app.screen() == ["\u{25cb} Apple", "\u{25cb} Banana", "\u{25c9} Cherry", ""]
+    app.press("right")
+    assert app.screen() == ["\u{25c9} Apple", "\u{25cb} Banana", "\u{25cb} Cherry", ""]
+    app.close()
+}
+
+test "a radio group reads loop from the current props" {
+    let app = fruit_app(FruitApp {})
+    app.press("left")
+    assert app.state().changes == ["cherry"]
+    app.update { mut state => state.loops = false }
+    app.press("right")
+    // The last item stays when looping is off.
+    assert app.state().changes == ["cherry"]
+    assert app.screen() == ["\u{25cb} Apple", "\u{25cb} Banana", "\u{25c9} Cherry", ""]
+    app.close()
+}
+
+test "in-place radio item changes reach navigation after a redraw" {
+    let app = fruit_app(FruitApp { items: [ListboxItem { value: "a", label: "A" }, ListboxItem { value: "b", label: "B" }] })
+    app.update { mut state => state.items[1] = ListboxItem { value: "beta", label: "Beta" } }
+    app.press("end")
+    assert app.state().changes == ["beta"]
+    app.update { mut state => state.items.push(ListboxItem { value: "gamma", label: "Gamma" }) }
+    app.press("end")
+    assert app.state().changes == ["beta", "gamma"]
+    app.close()
+}
+
+test "an in-place edit in the middle of a long radio group reaches the next arrow" {
+    let app = fruit_app(FruitApp { items: numbered_items(2000, "radio", "Radio"), start: .Some("radio-1000") })
+    app.press("down")
+    assert app.state().changes == ["radio-1001"]
+    app.update { mut state => state.items[1002] = ListboxItem { value: "changed", label: "Changed" } }
+    app.press("down")
+    assert app.state().changes == ["radio-1001", "changed"]
+    app.close()
+}
+
+test "a typeahead keystroke reads each radio item a few times, not once per candidate" {
+    let app = fruit_app(FruitApp { items: numbered_items(2000, "radio", "Radio") })
+    assert app.screen()[0] == "\u{25cb} Radio 0"
+    app.press("z")
+    assert app.screen()[0] == "\u{25cb} Radio 0"
+    app.close()
+    // Two letters that find nothing search twice: for both, and again for the last one.
+    let typing = ChoiceTyping {}
+    let reads: u64 = 0
+    for letter in ["z", "q"] {
+        let _ = choice_find(mut typing, 2000, .Some(0), key_of(letter), 0.0) { _, _ =>
+            reads += 1
+            false
+        }
+    }
+    assert reads == 2000 * 3
+}
+
+test "a controlled radio group reports a change but keeps the owner's value" {
+    let app = fruit_app(FruitApp { value: .Some("apple") })
+    app.press("down")
+    assert app.state().changes == ["banana"]
+    assert app.screen() == ["\u{25c9} Apple", "\u{25cb} Banana", "\u{25cb} Cherry", ""]
+    app.close()
+}
+
+test "a radio group clicks a row, and a disabled one is skipped" {
+    let app = fruit_app(FruitApp { second: true })
+    assert app.focused() == "fruit/content"
+    app.press("tab")
+    assert app.focused() == "fruit/content"
+    app.click(2, 1)
+    assert app.state().changes == ["banana"]
+    assert app.cell(1, 3).dim
+    app.close()
+}
+
+test "an agent chooses a radio item and reads its state" {
+    let app = fruit_app(FruitApp {})
+    assert agent_step(mut app, "fruit", "select", ["cherry"]) == ""
+    assert agent_state(mut app, "fruit", "value") == .Some(.Text("cherry"))
+    assert agent_step(mut app, "fruit", "select", ["x"]) == "no item \"x\""
+    app.close()
+}
+
+// Switches
+
+priv struct SwitchApp {
+    /// Draws a second switch, controlled by an app that never turns it on.
+    second: bool = false
+    disabled: bool = false
+    refuses: bool = false
+    changes: Vec<bool> = []
+    keys: Vec<str> = []
+}
+
+priv fn switch_view(mut app: SwitchApp, mut f: Frame) {
+    let dark = switch(mut f, control_line(0), id: "dark", label: "Dark", disabled: app.disabled)
+    if dark.changed is .Some(change) {
+        if app.refuses { change.cancel(mut f) } else { app.changes.push(change.value) }
+    }
+    if app.second { let _ = switch(mut f, control_line(1), id: "mute", label: "Mute", checked: .Some(false)) }
+}
+
+priv fn switch_keys(key: Key, mut app: SwitchApp, mut f: Frame) -> bool {
+    app.keys.push(key.base.clone())
+    false
+}
+
+priv fn switch_app(move state: SwitchApp) -> TestApp<SwitchApp> {
+    test_app(state, switch_view, columns: 40, rows: 2, keys: .Some(switch_keys), mouse: .Clicks)
+}
+
+test "a switch toggles with Space, Enter and a click, and stays controlled when told" {
+    let app = switch_app(SwitchApp { second: true })
+    assert app.screen() == ["\u{25cb}\u{2500}\u{2500} Dark", "\u{25cb}\u{2500}\u{2500} Mute"]
+    app.press("space")
+    app.press("enter")
+    assert app.state().changes == [true, false]
+    assert app.screen() == ["\u{25cb}\u{2500}\u{2500} Dark", "\u{25cb}\u{2500}\u{2500} Mute"]
+    app.click(1, 0)
+    app.click(1, 1)
+    assert app.state().changes == [true, false, true]
+    assert app.screen() == ["\u{2501}\u{2501}\u{25cf} Dark", "\u{25cb}\u{2500}\u{2500} Mute"]
+    app.close()
+}
+
+test "a canceled switch key bubbles to the app" {
+    let app = switch_app(SwitchApp { refuses: true })
+    app.press("space")
+    app.press("enter")
+    assert app.state().keys == ["space", "enter"]
+    assert app.screen()[0] == "\u{25cb}\u{2500}\u{2500} Dark"
+    app.close()
+}
+
+test "a disabled switch draws muted and ignores keys" {
+    let app = switch_app(SwitchApp { disabled: true })
+    app.press("space")
+    assert app.state().changes.is_empty()
+    assert app.screen()[0] == "\u{25cb}\u{2500}\u{2500} Dark"
+    assert app.cell(1, 0).dim
+    app.close()
+}
+
+test "an agent toggles and sets a switch" {
+    let app = switch_app(SwitchApp {})
+    assert agent_step(mut app, "dark", "toggle", []) == ""
+    assert agent_state(mut app, "dark", "checked") == .Some(.Flag(true))
+    assert agent_step(mut app, "dark", "setChecked", ["false"]) == ""
+    assert agent_state(mut app, "dark", "checked") == .Some(.Flag(false))
+    assert agent_step(mut app, "dark", "setChecked", ["x"]) == "expected \"true\" or \"false\""
+    app.close()
+}
+
+// Sliders
+
+priv struct VolumeApp {
+    label: str = "Volume"
+    start: Option<f64> = .None
+    min: f64 = 0.0
+    max: f64 = 10.0
+    step: f64 = 1.0
+    disabled: bool = false
+    /// Draws a second slider that its owner keeps at 2.
+    second: bool = false
+    values: Vec<f64> = []
+}
+
+priv fn volume_view(mut app: VolumeApp, mut f: Frame) {
+    let line = Rect { rows: 1, ..f.rect }
+    let one = slider(mut f, line, id: "volume", label: app.label, default_value: app.start, min: app.min, max: app.max, step: app.step, disabled: app.disabled)
+    if one.changed is .Some(change) { app.values.push(change.value) }
+    if !app.second { return }
+    let two = slider(mut f, Rect { y: 1, ..line }, id: "fixed", label: "Fixed", value: .Some(2.0), max: 10.0)
+    if two.changed is .Some(change) { app.values.push(change.value) }
+}
+
+priv fn volume_app(move state: VolumeApp, columns: i64 = 40) -> TestApp<VolumeApp> {
+    test_app(state, volume_view, columns: columns, rows: 2, mouse: .Motion)
+}
+
+/// A slider's row: its label, `filled` cells before the knob and `empty` after it.
+priv fn volume_line(label: view str, filled: i64, empty: i64, shown: view str) -> str {
+    let line = "$label "
+    for _ in 0..filled { line.push("\u{2501}") }
+    line.push("\u{25cf}")
+    for _ in 0..empty { line.push("\u{2500}") }
+    line.push(" $shown")
+    line
+}
+
+test "a slider steps, jumps to either end, and clamps" {
+    let app = volume_app(VolumeApp { start: .Some(3.0) })
+    assert app.screen()[0] == volume_line("Volume", 9, 21, "3")
+    app.press("right")
+    app.press("right")
+    assert app.screen()[0] == volume_line("Volume", 15, 15, "5")
+    assert app.state().values == [4.0, 5.0]
+    app.press("end")
+    app.press("right")
+    assert app.screen()[0] == volume_line("Volume", 29, 0, "10")
+    app.press("pageup")
+    assert app.screen()[0] == volume_line("Volume", 0, 30, "0")
+    assert app.state().values == [4.0, 5.0, 10.0, 0.0]
+    app.close()
+}
+
+test "a slider sets its value from a click on the track, and a controlled one stays" {
+    let app = volume_app(VolumeApp { second: true })
+    // "Volume " is 7 columns and the track is 31 wide: column 17 is a third of the way.
+    app.click(17, 0)
+    assert app.state().values == [3.0]
+    app.press("tab")
+    app.press("right")
+    assert app.state().values == [3.0, 3.0]
+    assert app.screen()[1] == volume_line("Fixed", 6, 25, "2")
+    app.close()
+}
+
+test "a slider with a positive min starts at min" {
+    let app = volume_app(VolumeApp { label: "", min: 5.0 }, 20)
+    assert agent_state(mut app, "volume", "value") == .Some(.Number(5.0))
+    app.press("home")
+    assert agent_state(mut app, "volume", "value") == .Some(.Number(5.0))
+    app.close()
+}
+
+test "a slider reaches max when the range is not divisible by step" {
+    let app = volume_app(VolumeApp { label: "V", step: 3.0 }, 12)
+    app.press("end")
+    assert app.state().values == [10.0]
+    app.press("home")
+    // "V " is 2 columns and " 0" is 2, so the track ends at column 9.
+    app.click(9, 0)
+    assert app.state().values == [10.0, 0.0, 10.0]
+    assert agent_step(mut app, "volume", "setValue", ["10"]) == ""
+    assert agent_state(mut app, "volume", "value") == .Some(.Number(10.0))
+    app.close()
+}
+
+test "a disabled slider draws muted and takes no keys" {
+    let app = volume_app(VolumeApp { disabled: true })
+    app.press("right")
+    assert app.state().values.is_empty()
+    assert app.cell(7, 0).dim
+    app.close()
+}
+
+test "an agent sets a slider by value and by steps" {
+    let app = volume_app(VolumeApp {})
+    assert agent_step(mut app, "volume", "setValue", ["7"]) == ""
+    assert agent_state(mut app, "volume", "value") == .Some(.Number(7.0))
+    assert agent_step(mut app, "volume", "stepBy", ["-2"]) == ""
+    assert agent_state(mut app, "volume", "value") == .Some(.Number(5.0))
+    assert agent_step(mut app, "volume", "setValue", ["nope"]) == "not a number \"nope\""
+    app.close()
+}

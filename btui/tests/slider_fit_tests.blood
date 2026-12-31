@@ -1,0 +1,59 @@
+namespace btui
+
+/// How the value is written.
+@derive(Copy)
+priv enum FitText {
+    Number
+    Percent
+    Japanese
+}
+
+/// A slider as wide as the screen.
+priv struct FitCase {
+    label: str = ""
+    value: f64 = 100.0
+    gap: Option<i64> = .None
+    format: FitText = .Number
+    show_value: bool = true
+}
+
+priv fn as_percent(value: f64) -> str { "${number_text(value)}%" }
+priv fn as_japanese(_value: f64) -> str { "\u{65e5}\u{672c}\u{8a9e}" }
+
+priv fn fit_view(mut fit: FitCase, mut f: Frame) {
+    let rect = f.rect
+    let look = Look { spacing: SpacingChanges { gap: fit.gap } }
+    let format: Option<fn(f64) -> str> = match fit.format {
+        .Number => .None
+        .Percent => .Some(as_percent)
+        .Japanese => .Some(as_japanese)
+    }
+    let _ = slider(mut f, rect, id: "fit", label: fit.label, default_value: .Some(fit.value), format: format, show_value: fit.show_value, look: look)
+}
+
+priv fn fitted(move fit: FitCase, columns: i64) -> str {
+    let app = test_app(fit, fit_view, columns: columns, rows: 1)
+    let line = app.screen()[0].clone()
+    app.close()
+    line
+}
+
+test "a slider cuts its value to the room its label leaves" {
+    assert fitted(FitCase { label: "Vol", format: .Percent }, 6) == "Vol 1\u{2026}"
+}
+
+test "a slider value wider than its rect shows its own digits, not the tail" {
+    assert fitted(FitCase { gap: .Some(0), format: .Percent }, 3) == "10\u{2026}"
+}
+
+test "a slider whose value exactly fills the room keeps the gap" {
+    assert fitted(FitCase { label: "Vol", format: .Percent }, 8) == "Vol 100%"
+}
+
+test "a slider fits a wide value by its columns, not its length" {
+    assert fitted(FitCase { value: 50.0, gap: .Some(0), format: .Japanese }, 5) == "\u{65e5}\u{672c}\u{2026}"
+}
+
+test "a slider hiding its value gives the whole rect to the track" {
+    assert fitted(FitCase { value: 50.0, show_value: false }, 10) == "\u{2501}\u{2501}\u{2501}\u{2501}\u{2501}\u{25cf}\u{2500}\u{2500}\u{2500}\u{2500}"
+}

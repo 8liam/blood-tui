@@ -1,0 +1,152 @@
+namespace btui
+
+// Agents' steps, until the agent server is ported: one step runs the action on one component.
+
+/// Runs one agent action and gives what it answered: "" when it ran.
+priv fn agent_step<S: std.Storable>(mut app: TestApp<S>, id: view str, action: view str, move args: Vec<str>) -> str {
+    let root = intern(mut app.loop_.frame, id)
+    app.loop_.frame.told.clear()
+    app.loop_.frame.heard.clear()
+    app.loop_.frame.refused.clear()
+    app.loop_.frame.canceled.clear()
+    app.loop_.frame.call = .Some(AgentCall { action: action.to_owned(), args })
+    app.loop_.frame.answer = .None
+    app.loop_.frame.target_root = root
+    app.loop_.frame.as_agent = true
+    run_view(mut app.loop_, .Act)
+    app.loop_.frame.as_agent = false
+    app.loop_.frame.target_root = 0
+    app.loop_.frame.call = .None
+    if app.loop_.frame.canceled.is_empty() { drop_undo(mut app.loop_.frame) } else { put_back(mut app.loop_.frame) }
+    app.loop_.frame.dirty = true
+    app.settle()
+    std.mem.replace(mut app.loop_.frame.answer, .None) ?? "no answer"
+}
+
+/// What a component tells agents about one part of its state.
+priv fn agent_state<S: std.Storable>(mut app: TestApp<S>, id: view str, name: view str) -> Option<AgentValue> {
+    app.loop_.frame.agents.clear()
+    run_view(mut app.loop_, .Describe)
+    app.loop_.frame.dirty = true
+    app.settle()
+    for entry in app.loop_.frame.agents {
+        if entry.component_id == id {
+            for item in entry.description.state {
+                if item.name == name { return .Some(item.value.clone()) }
+            }
+        }
+    }
+    .None
+}
+
+/// Items `count` long: `check-0` with the label `Check 0`, and so on.
+priv fn numbered_items(count: i64, value: view str, label: view str) -> Vec<ListboxItem> {
+    let items: Vec<ListboxItem> = []
+    for i in 0..count { items.push(ListboxItem { value: "$value-$i", label: "$label $i" }) }
+    items
+}
+
+/// Allocations one unchanged frame makes, once the app has drawn a few.
+priv fn frame_allocs<S: std.Storable>(mut app: TestApp<S>) -> u64 {
+    for _ in 0..3 {
+        app.redraw()
+        app.settle()
+    }
+    let before = std.perf.heap_allocs()
+    app.redraw()
+    app.settle()
+    std.perf.heap_allocs() - before
+}
+
+priv struct AllControls {
+    items: Vec<ListboxItem> = numbered_items(50, "item", "Item")
+    disabled: bool = false
+}
+
+priv fn all_controls_view(mut app: AllControls, mut f: Frame) {
+    let _ = switch(mut f, Rect { columns: 20, rows: 1 }, id: "switch", label: "Dark", disabled: app.disabled)
+    let _ = radio_group(mut f, Rect { y: 1, columns: 20, rows: 3 }, id: "radio", items: app.items, disabled: app.disabled)
+    let _ = checkbox_group(mut f, Rect { y: 4, columns: 20, rows: 3 }, id: "checks", items: app.items, disabled: app.disabled)
+    let _ = slider(mut f, Rect { y: 7, columns: 20, rows: 1 }, id: "slider", label: "V", disabled: app.disabled)
+    let _ = tabs(mut f, Rect { y: 8, columns: 20, rows: 1 }, id: "tabs", items: app.items, disabled: app.disabled)
+}
+
+test "drawing the controls again allocates nothing" {
+    let app = test_app(AllControls {}, all_controls_view, columns: 20, rows: 9, mouse: .Motion)
+    for id in ["switch", "radio", "checks", "slider", "tabs"] {
+        assert app.focus(id)
+        let made = frame_allocs(mut app)
+        assert made == 0
+    }
+    app.close()
+}
+
+test "disabled controls take no focus, keys, clicks or drags" {
+    let app = test_app(AllControls { disabled: true }, all_controls_view, columns: 20, rows: 9, mouse: .Motion)
+    let before = app.screen()
+    assert app.focused() == ""
+    let last: i64 = 9
+    for y in 0..last { app.click(3, y) }
+    app.press("space")
+    app.press("down")
+    assert app.screen() == before
+    app.close()
+}
+
+test "controls in rects with no room draw nothing and keep working" {
+    let app = test_app(AllControls {}, all_controls_view, columns: 1, rows: 1, mouse: .Motion)
+    for key in ["space", "end", "pagedown", "tab", "right", "tab", "down", "tab", "ctrl+a", "tab", "home"] { app.press(key) }
+    app.click(0, 0)
+    app.resize(20, 9)
+    assert app.screen().len() == 9
+    app.close()
+}
+
+priv struct SlidingState {
+    disabled: bool = false
+    values: Vec<f64> = []
+}
+
+priv fn sliding_view(mut app: SlidingState, mut f: Frame) {
+    let moved = slider(mut f, Rect { columns: 11, rows: 1 }, id: "level", max: 10.0, show_value: false, disabled: app.disabled)
+    if moved.changed is .Some(change) { app.values.push(change.value) }
+}
+
+test "a slider follows the pointer outside its rect, and lets go when it's disabled" {
+    let app = test_app(SlidingState {}, sliding_view, columns: 20, rows: 4, mouse: .Motion)
+    app.input(mouse_report(LEFT_BUTTON, 2, 0, "M"))
+    app.input(mouse_report(DRAG_REPORT, 5, 3, "M"))
+    app.input(mouse_report(DRAG_REPORT, 19, 3, "M"))
+    assert app.state().values == [2.0, 5.0, 10.0]
+    app.update { mut state => state.disabled = true }
+    app.input(mouse_report(DRAG_REPORT, 4, 0, "M"))
+    assert app.state().values.len() == 3
+    assert !app.frame().has_capture()
+    app.close()
+}
+
+priv struct RangeChecks {
+    items: Vec<ListboxItem> = numbered_items(6, "item", "Item")
+    reasons: Vec<str> = []
+}
+
+priv fn range_checks_view(mut app: RangeChecks, mut f: Frame) {
+    let rect = f.rect
+    let group = checkbox_group(mut f, rect, id: "checks", items: app.items)
+    if group.changed is .Some(change) { app.reasons.push(change.reason.clone()) }
+}
+
+test "Shift with an arrow checks a range, and moving back unchecks it" {
+    let app = test_app(RangeChecks {}, range_checks_view, columns: 10, rows: 6, mouse: .Clicks)
+    app.press("end")
+    app.press("space")
+    app.press("home")
+    app.press("shift+down")
+    // The range starts at the item checked last.
+    assert app.screen() == ["\u{25fb} Item 0", "\u{25fc} Item 1", "\u{25fc} Item 2", "\u{25fc} Item 3", "\u{25fc} Item 4", "\u{25fc} Item 5"]
+    app.press("shift+down")
+    app.press("shift+down")
+    assert app.screen() == ["\u{25fb} Item 0", "\u{25fb} Item 1", "\u{25fb} Item 2", "\u{25fc} Item 3", "\u{25fc} Item 4", "\u{25fc} Item 5"]
+    assert app.state().reasons == ["item-press", "list-navigation", "list-navigation", "list-navigation"]
+    app.close()
+}

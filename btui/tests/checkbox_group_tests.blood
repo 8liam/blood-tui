@@ -1,0 +1,178 @@
+namespace btui
+
+/// An app with one checkbox group, and what it heard.
+priv struct StepsApp {
+    items: Vec<ListboxItem> = step_items()
+    submits: bool = true
+    disabled: bool = false
+    start: str = ""
+    changes: Vec<Vec<str>> = []
+    submitted: Vec<Vec<str>> = []
+    highlighted: str = ""
+    keys: Vec<str> = []
+    /// Asks the component to do these in the next run of the view, and what it said.
+    asks: bool = false
+    answers: Vec<bool> = []
+}
+
+priv fn step_items() -> Vec<ListboxItem> {
+    [ListboxItem { value: "lint", label: "Lint" }, ListboxItem { value: "test", label: "Test" }, ListboxItem { value: "build", label: "Build" }]
+}
+
+priv fn steps_view(mut app: StepsApp, mut f: Frame) {
+    let props = CheckboxGroupProps {
+        id: "steps"
+        items: app.items
+        submits: app.submits
+        disabled: app.disabled
+        default_highlighted: app.start
+    }
+    let rect = f.rect
+    let answers: Vec<bool> = []
+    let asks = app.asks
+    let events = CheckboxGroup.root(mut f, props) { mut f, group =>
+        if asks {
+            answers.push(group.toggle(mut f, "test"))
+            answers.push(group.submit(mut f))
+            answers.push(group.navigate(mut f, key_of("right")))
+        }
+        group.content(mut f, rect)
+    }
+    if asks {
+        app.asks = false
+        app.answers = answers
+    }
+    if events.highlighted is .Some(change) { app.highlighted = change.value.clone() }
+    if events.changed is .Some(change) { app.changes.push(change.value.clone()) }
+    if events.submitted is .Some(sent) { app.submitted.push(sent.values.clone()) }
+}
+
+priv fn steps_keys(key: Key, mut app: StepsApp, mut f: Frame) -> bool {
+    app.keys.push(key.base.clone())
+    false
+}
+
+priv fn steps_app(move state: StepsApp, columns: i64 = 20) -> TestApp<StepsApp> {
+    test_app(state, steps_view, columns: columns, rows: 3, keys: .Some(steps_keys), mouse: .Clicks)
+}
+
+test "Space checks and unchecks; the values keep the items' order; Enter submits" {
+    let app = steps_app(StepsApp {})
+    assert app.screen() == ["\u{25fb} Lint", "\u{25fb} Test", "\u{25fb} Build"]
+    for key in ["down", "down", "space", "up", "up", "space"] { app.press(key) }
+    assert app.screen() == ["\u{25fc} Lint", "\u{25fb} Test", "\u{25fc} Build"]
+    assert app.state().changes == [["build"], ["lint", "build"]]
+    app.press("space")
+    app.press("enter")
+    assert app.state().submitted == [["build"]]
+    // Typeahead moves to an item by its label.
+    app.press("t")
+    app.press("space")
+    assert app.screen()[1] == "\u{25fc} Test"
+    app.close()
+}
+
+test "Ctrl+A checks every item, and again unchecks them all" {
+    let app = steps_app(StepsApp {})
+    app.press("ctrl+a")
+    assert app.screen() == ["\u{25fc} Lint", "\u{25fc} Test", "\u{25fc} Build"]
+    app.press("ctrl+a")
+    assert app.screen() == ["\u{25fb} Lint", "\u{25fb} Test", "\u{25fb} Build"]
+    assert app.state().changes == [["lint", "test", "build"], []]
+    app.close()
+}
+
+test "a click checks or unchecks that item and leaves the other checks as they are" {
+    let app = steps_app(StepsApp {})
+    app.click(1, 0)
+    app.click(1, 1)
+    assert app.screen() == ["\u{25fc} Lint", "\u{25fc} Test", "\u{25fb} Build"]
+    app.click(1, 0)
+    assert app.screen() == ["\u{25fb} Lint", "\u{25fc} Test", "\u{25fb} Build"]
+    assert app.state().changes == [["lint"], ["lint", "test"], ["test"]]
+    app.close()
+}
+
+test "Enter submits a checkbox group that has no items" {
+    let app = steps_app(StepsApp { items: [] })
+    app.press("enter")
+    assert app.state().submitted == [[]]
+    app.close()
+}
+
+test "Shift, Ctrl or Alt with Enter is the app's, not a submit" {
+    let app = steps_app(StepsApp {})
+    app.press("shift+enter")
+    app.press("ctrl+enter")
+    app.press("alt+enter")
+    assert app.state().submitted.is_empty()
+    assert app.state().keys == ["enter", "enter", "enter"]
+    app.press("enter")
+    assert app.state().submitted == [[]]
+    app.close()
+}
+
+test "a typeahead keystroke reads each checkbox item a few times, not once per candidate" {
+    let app = steps_app(StepsApp { items: numbered_items(2000, "check", "Check") }, 24)
+    assert app.screen()[0] == "\u{25fb} Check 0"
+    app.press("z")
+    assert app.screen()[0] == "\u{25fb} Check 0"
+    app.close()
+    // A search asks about an item once: nothing starts with z, so it goes through them all.
+    let typing = ChoiceTyping {}
+    let reads: u64 = 0
+    let found = choice_find(mut typing, 2000, .Some(0), key_of("z"), 0.0) { _, _ =>
+        reads += 1
+        false
+    }
+    assert found is .None
+    assert reads == 2000
+}
+
+test "an in-place edit in the middle of a long checkbox group reaches the next arrow" {
+    let app = steps_app(StepsApp { items: numbered_items(2000, "check", "Check"), start: "check-1000" }, 24)
+    app.press("down")
+    assert app.state().highlighted == "check-1001"
+    app.update { mut state => state.items[1002] = ListboxItem { value: "changed", label: "Changed" } }
+    app.press("down")
+    assert app.state().highlighted == "changed"
+    app.close()
+}
+
+test "a disabled checkbox group's api takes no toggle, submit or navigation" {
+    let app = steps_app(StepsApp { disabled: true })
+    app.click(2, 0)
+    app.press("down")
+    app.press("space")
+    app.press("enter")
+    assert app.screen() == ["\u{25fb} Lint", "\u{25fb} Test", "\u{25fb} Build"]
+    app.update { mut state => state.asks = true }
+    assert app.state().answers == [false, false, false]
+    assert app.state().changes.is_empty()
+    assert app.state().submitted.is_empty()
+    app.close()
+}
+
+test "an agent cannot toggle or submit a disabled checkbox group" {
+    let app = steps_app(StepsApp { disabled: true })
+    assert agent_state(mut app, "steps", "disabled") == .Some(.Flag(true))
+    assert agent_step(mut app, "steps", "toggle", ["test"]) == "it is disabled"
+    assert agent_step(mut app, "steps", "submit", []) == "it is disabled"
+    assert app.state().changes.is_empty()
+    assert app.state().submitted.is_empty()
+    assert agent_state(mut app, "steps", "value") == .Some(.List([]))
+    app.close()
+}
+
+test "an agent checks items and submits" {
+    let app = steps_app(StepsApp {})
+    assert agent_step(mut app, "steps", "toggle", ["test"]) == ""
+    assert agent_step(mut app, "steps", "submit", []) == ""
+    assert app.state().submitted == [["test"]]
+    assert agent_state(mut app, "steps", "value") == .Some(.List(["test"]))
+    assert agent_step(mut app, "steps", "toggle", ["x"]) == "no item \"x\""
+    app.close()
+    let plain = steps_app(StepsApp { submits: false })
+    assert agent_step(mut plain, "steps", "submit", []) == "it has no onSubmit"
+    plain.close()
+}

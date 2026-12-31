@@ -1,0 +1,143 @@
+namespace btui
+
+/// An app with one row of tabs, and the name of the open one under it.
+priv struct TabApp {
+    items: Vec<ListboxItem>
+    /// The open tab, when the app says which.
+    open: Option<str> = .None
+    first: str = ""
+    loops: bool = true
+    opened: Vec<str> = []
+    keys: Vec<str> = []
+    /// Where the open tab was found last.
+    hint: Option<u64> = .None
+}
+
+priv fn page_items() -> Vec<ListboxItem> {
+    [ListboxItem { value: "chat", label: "Chat" }, ListboxItem { value: "files", label: "Files" }, ListboxItem { value: "logs", label: "Logs" }]
+}
+
+priv fn tab_view(mut app: TabApp, mut f: Frame) {
+    let value: Option<view str> = match app.open {
+        .Some(open) => .Some(open)
+        .None => .None
+    }
+    let props = TabsProps { id: "tabs", items: app.items, value, default_value: app.first, loops: app.loops }
+    let row = Rect { rows: 1, ..f.rect }
+    let hint: Option<u64> = .None
+    let events = Tabs.root(mut f, props) { mut f, tabs =>
+        tabs.list(mut f, row)
+        let open = tabs.value(mut f)
+        f.text(1, 1, "Showing $open")
+        let state = f.take_state(tabs.root) { => TabsState { value: Value.new("") } }
+        hint = state.at
+        f.put_state(tabs.root, move state)
+    }
+    app.hint = hint
+    if events.changed is .Some(change) { app.opened.push(change.value.clone()) }
+}
+
+priv fn tab_keys(key: Key, mut app: TabApp, mut f: Frame) -> bool {
+    app.keys.push(key.base.clone())
+    false
+}
+
+priv fn tab_app(move state: TabApp, columns: i64 = 30) -> TestApp<TabApp> {
+    test_app(state, tab_view, columns: columns, rows: 2, keys: .Some(tab_keys), mouse: .Clicks)
+}
+
+test "tabs open with Left, Right, Home and End, and the view draws the open one" {
+    let app = tab_app(TabApp { items: page_items(), loops: false })
+    assert app.screen() == [" Chat  Files  Logs", " Showing chat"]
+    app.press("right")
+    app.press("right")
+    app.press("right")
+    assert app.screen()[1] == " Showing logs"
+    app.press("home")
+    app.press("left")
+    assert app.state().opened == ["files", "logs", "chat"]
+    // The open tab takes the highlight while the list has the focus; the others are muted.
+    let open = app.cell(1, 0)
+    assert open.fg == .Index(6) && open.bold && open.underline && open.inverse
+    assert app.cell(8, 0) == TestCell { text: "i", dim: true }
+    app.close()
+}
+
+test "Page Up and Page Down are left to the app" {
+    let app = tab_app(TabApp { items: page_items() })
+    app.press("pagedown")
+    app.press("pageup")
+    assert app.state().keys == ["pagedown", "pageup"]
+    assert app.state().opened.is_empty()
+    app.close()
+}
+
+test "in-place item changes reach keyboard navigation after a redraw" {
+    let app = tab_app(TabApp { items: [ListboxItem { value: "a", label: "A" }, ListboxItem { value: "b", label: "B" }] })
+    app.update { mut state => state.items[1] = ListboxItem { value: "beta", label: "Beta" } }
+    app.press("end")
+    assert app.state().opened == ["beta"]
+    app.update { mut state => state.items.push(ListboxItem { value: "gamma", label: "Gamma" }) }
+    app.press("end")
+    assert app.state().opened == ["beta", "gamma"]
+    app.close()
+}
+
+test "an in-place edit in the middle of a long tab row reaches the next arrow" {
+    let app = tab_app(TabApp { items: numbered_items(2000, "tab", "Tab"), first: "tab-1000" })
+    app.press("right")
+    assert app.state().opened == ["tab-1001"]
+    app.update { mut state => state.items[1002] = ListboxItem { value: "changed", label: "Changed" } }
+    app.press("right")
+    assert app.state().opened == ["tab-1001", "changed"]
+    app.close()
+}
+
+test "a tab row keeps its hint as tabs move, and when its owner refuses the keys" {
+    let app = tab_app(TabApp { items: numbered_items(2000, "tab", "Tab"), open: .Some("tab-1000") })
+    app.press("right")
+    // The owner hears the key and keeps the open tab, and the hint stays on that one.
+    assert app.state().opened == ["tab-1001"]
+    assert app.state().hint == .Some(1000)
+    app.update { mut state =>
+        let items: Vec<ListboxItem> = [ListboxItem { value: "new", label: "New" }]
+        items.append_move(std.mem.replace(mut state.items, []))
+        state.items = items
+    }
+    assert app.state().hint == .Some(1001)
+    app.update { mut state => state.items[1001] = ListboxItem { value: "gone", label: "Gone" } }
+    app.press("right")
+    // A gone open tab leaves the keys on the first tab.
+    assert app.state().opened == ["tab-1001", "tab-0"]
+    app.close()
+}
+
+test "tabs wrap by default" {
+    let app = tab_app(TabApp { items: page_items() })
+    app.press("left")
+    app.press("right")
+    assert app.state().opened == ["logs", "chat"]
+    app.close()
+}
+
+test "a click past the tabs that fit does not open an undrawn tab" {
+    let items: Vec<ListboxItem> = [ListboxItem { value: "a", label: "AAAA" }, ListboxItem { value: "b", label: "BBBB" }, ListboxItem { value: "c", label: "CCCC" }]
+    let app = tab_app(TabApp { items, first: "c" }, 9)
+    assert app.screen()[0] == " AAAA"
+    app.click(7, 0)
+    assert app.state().opened.is_empty()
+    assert app.screen()[0] == " AAAA"
+    assert agent_state(mut app, "tabs", "value") == .Some(.Text("c"))
+    app.click(2, 0)
+    assert app.state().opened == ["a"]
+    assert agent_state(mut app, "tabs", "value") == .Some(.Text("a"))
+    app.close()
+}
+
+test "an agent opens a tab" {
+    let app = tab_app(TabApp { items: page_items() })
+    assert agent_step(mut app, "tabs", "open", ["files"]) == ""
+    assert agent_state(mut app, "tabs", "value") == .Some(.Text("files"))
+    assert agent_step(mut app, "tabs", "open", ["x"]) == "no tab \"x\""
+    app.close()
+}
