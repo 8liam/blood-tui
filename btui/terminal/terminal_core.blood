@@ -1,0 +1,440 @@
+// Ported from vercel-labs/tui packages/tui/src/terminal/terminal.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The alternate screen, bracketed paste, and the kitty keyboard protocol's first level: Shift+Enter
+/// and Escape arrive as keys of their own. A terminal without the protocol ignores it.
+priv const ENTER: [u8; 28] = b"\x1b[?1049h\x1b[?2004h\x1b[>1u\x1b[H\x1b[2J"
+priv const LEAVE: [u8; 38] = b"\x1b[0m\x1b[?25h\x1b[<u\x1b[?1007l\x1b[?2004l\x1b[?1049l"
+/// Inline, only bracketed paste and the keyboard protocol.
+priv const ENTER_INLINE: [u8; 13] = b"\x1b[?2004h\x1b[>1u"
+priv const LEAVE_INLINE: [u8; 22] = b"\x1b[0m\x1b[?25h\x1b[<u\x1b[?2004l"
+/// Ends a synchronized update that a signal caught in the middle.
+priv const SYNC_END: [u8; 8] = b"\x1b[?2026l"
+priv const PASTE_ON: [u8; 8] = b"\x1b[?2004h"
+priv const PASTE_OFF: [u8; 8] = b"\x1b[?2004l"
+/// In the alternate screen, the wheel arrives as Up and Down keys. xterm, Ghostty and iTerm2 honor
+/// it; kitty and WezTerm do it themselves.
+priv const ALT_SCROLL_ON: [u8; 8] = b"\x1b[?1007h"
+priv const FOCUS_ON: [u8; 8] = b"\x1b[?1004h"
+priv const FOCUS_OFF: [u8; 8] = b"\x1b[?1004l"
+/// The protocol's levels 1, 2, 8 and 16 instead: every key as an escape sequence, with its event and
+/// the text it types, and focus reports.
+priv const EVENTS_ON: [u8; 18] = b"\x1b[<u\x1b[>27u\x1b[?1004h"
+/// Every button, move and wheel turn, in the SGR form, which reaches any column.
+priv const MOUSE_ON: [u8; 24] = b"\x1b[?1007l\x1b[?1003h\x1b[?1006h"
+/// Clicks and the wheel only: moves and drags stay with the terminal.
+priv const MOUSE_CLICKS_ON: [u8; 24] = b"\x1b[?1007l\x1b[?1000h\x1b[?1006h"
+/// Every mode either capture turns on, so one leave covers both.
+priv const MOUSE_OFF: [u8; 24] = b"\x1b[?1006l\x1b[?1003l\x1b[?1000l"
+priv const ASK_PIXELS: [u8; 10] = b"\x1b[14t\x1b[16t"
+priv const ASK_BACKGROUND: [u8; 8] = b"\x1b]11;?\x1b\\"
+priv const COPY_START: [u8; 7] = b"\x1b]52;c;"
+priv const COPY_END: [u8; 1] = b"\x07"
+
+/// The terminal's default cursor shape (DECSCUSR 0), for an app that set one.
+pub const CURSOR_DEFAULT: str = "\x1b[0 q"
+
+priv const DEFAULT_COLUMNS: i64 = 80
+priv const DEFAULT_ROWS: i64 = 24
+/// A reported size past this is held to it, so a hostile reply can't overflow a product.
+priv const MAX_PIXELS: f64 = 1000000.0
+priv const MAX_SIDE: i64 = 65535
+priv const CELL_REPORT: u8 = '6'
+priv const SCREEN_REPORT: u8 = '4'
+priv const NS_PER_MS: u64 = 1_000_000
+/// A longer key delay is held to this: an hour, far past any useful one.
+priv const MAX_DELAY_MS: i64 = 3_600_000
+
+/// A size in cells.
+@derive(Copy, Eq, Show)
+pub struct ScreenSize {
+    pub columns: i64
+    pub rows: i64
+}
+
+/// A signal that ends an app.
+@derive(Copy, Eq, Show)
+pub enum SignalName {
+    Hup
+    Int
+    Quit
+    Term
+}
+
+/// The exit code the shell expects of a process the signal ended.
+pub fn SignalName.exit_code(name: SignalName) -> u8 {
+    match name {
+        .Hup => 129
+        .Int => 130
+        .Quit => 131
+        .Term => 143
+    }
+}
+
+/// What one wait brought. A wait clears it first, so one value can be used for every wait.
+pub struct TerminalEvents {
+    /// The keys, pastes and replies one read gave, without the terminal's answers about its size.
+    pub keys: Vec<Key>
+    /// The terminal changed size: `Terminal.size` has the new one.
+    pub resized: bool
+    /// The terminal was taken back after a suspend: draw everything again.
+    pub resumed: bool
+    /// Another thread asked for a turn with `Waker.wake`.
+    pub woken: bool
+    /// The terminal said its size in pixels, or a resize changed it.
+    pub pixels: bool
+    /// A signal asked the app to end. The terminal is already put back: clean up, then exit with
+    /// `SignalName.exit_code`.
+    pub signal: Option<SignalName>
+    /// Input that isn't a terminal reached its end: no more keys come.
+    pub ended: bool
+    /// The terminal is gone. Nothing more is read or written: end the app.
+    pub closed: bool
+}
+
+pub fn TerminalEvents.new() -> TerminalEvents {
+    TerminalEvents {
+        keys: Vec.new<Key>()
+        resized: false
+        resumed: false
+        woken: false
+        pixels: false
+        signal: .None
+        ended: false
+        closed: false
+    }
+}
+
+/// Forgets what the last wait brought, and keeps the room it used.
+pub fn TerminalEvents.clear(mut events: TerminalEvents) {
+    events.keys.clear()
+    events.resized = false
+    events.resumed = false
+    events.woken = false
+    events.pixels = false
+    events.signal = .None
+    events.ended = false
+    events.closed = false
+}
+
+/// Whether the wait brought nothing: its time was up.
+pub fn TerminalEvents.is_empty(events: TerminalEvents) -> bool {
+    events.keys.is_empty() && !events.resized && !events.resumed && !events.woken && !events.pixels
+        && events.signal is .None && !events.ended && !events.closed
+}
+
+/// What an app asks of the terminal it takes over.
+@derive(Copy)
+pub struct TerminalModes {
+    /// Keeps the main screen and what it shows, for an app drawn in the rows below the cursor.
+    pub inline: bool = false
+    /// Asks for every key's press, repeat and release, the modifiers as keys of their own, and when
+    /// the window gets and loses the focus.
+    pub key_events: bool = false
+    /// How much of the mouse to ask for. Off leaves alternate scroll on: a plain drag selects text,
+    /// and the wheel arrives as Up and Down. Inline, it's never asked for.
+    pub mouse: MouseMode = .Off
+    pub key_delays: KeyReaderOptions = .{}
+    /// Writes nothing but the frames' text: no alternate screen and no escape sequences.
+    pub plain: bool = false
+}
+
+/// The part of the terminal that touches no system: which bytes to write for each change, the
+/// terminal's replies, and the deadline of a held key. What it writes waits in `output` until its
+/// owner takes it.
+pub struct TerminalCore {
+    priv modes: TerminalModes
+    priv reader: KeyReader
+    priv mouse: MouseMode
+    priv size: ScreenSize
+    priv bound: bool
+    priv suspended: bool
+    /// Whether the input is a terminal: raw mode, and paste framing for a plain output.
+    priv input_tty: bool
+    priv paste_on: bool
+    priv flush_at: Option<u64>
+    /// A cell report holds across resizes. A screen report describes the old window, so a resize
+    /// drops it and asks again.
+    priv cell_report: Option<PixelSize>
+    priv screen_report: Option<PixelSize>
+    priv on_restore: std.bytes.Bytes
+    priv out: std.bytes.Bytes
+    priv to_input: std.bytes.Bytes
+}
+
+pub fn TerminalCore.new(modes: TerminalModes, size: ScreenSize, input_tty: bool) -> TerminalCore {
+    TerminalCore {
+        modes
+        reader: KeyReader.new(modes.key_delays)
+        mouse: if modes.inline { .Off } else { modes.mouse }
+        size: known_size(size)
+        bound: false
+        suspended: false
+        input_tty
+        paste_on: false
+        flush_at: .None
+        cell_report: .None
+        screen_report: .None
+        on_restore: std.bytes.Bytes.new()
+        out: std.bytes.Bytes.new()
+        to_input: std.bytes.Bytes.new()
+    }
+}
+
+/// Whether output has to be plain: no terminal to draw on, or one that can't take escape sequences.
+pub fn plain_output(term: Option<str>, is_tty: bool) -> bool {
+    if !is_tty { return true }
+    if term is .Some(name) { same_lower(name, "dumb") } else { false }
+}
+
+/// The size a terminal gave, or 80 by 24 for what it doesn't say.
+priv fn known_size(size: ScreenSize) -> ScreenSize {
+    ScreenSize {
+        columns: if size.columns <= 0 { DEFAULT_COLUMNS } else { std.num.min(size.columns, MAX_SIDE) }
+        rows: if size.rows <= 0 { DEFAULT_ROWS } else { std.num.min(size.rows, MAX_SIDE) }
+    }
+}
+
+pub fn TerminalCore.screen_size(core: TerminalCore) -> ScreenSize { core.size }
+
+/// Whether the app has the terminal now.
+pub fn TerminalCore.is_bound(core: TerminalCore) -> bool { core.bound }
+
+/// Whether the input terminal has to be in raw mode now.
+pub fn TerminalCore.is_raw(core: TerminalCore) -> bool { core.bound && core.input_tty }
+
+/// Whether the terminal says where a paste starts and ends. A plain output can't promise it: a lone
+/// key may be an unframed paste.
+pub fn TerminalCore.paste_framed(core: TerminalCore) -> bool { !core.bound || !core.modes.plain }
+
+/// What to write to the output terminal.
+pub fn TerminalCore.output(core: TerminalCore) -> [u8] from { core } { core.out.view_of() }
+
+/// What to write to the input terminal: a plain output can't carry the paste framing.
+pub fn TerminalCore.input_output(core: TerminalCore) -> [u8] from { core } { core.to_input.view_of() }
+
+/// Forgets the output its owner has written.
+pub fn TerminalCore.clear_output(mut core: TerminalCore) {
+    core.out.clear()
+    core.to_input.clear()
+}
+
+/// What to write as the terminal is given back, before the modes: an inline frame's end, or
+/// `CURSOR_DEFAULT`.
+pub fn TerminalCore.set_restore(mut core: TerminalCore, bytes: [u8]) {
+    core.on_restore.clear()
+    core.on_restore.push_bytes(bytes)
+}
+
+/// Takes the terminal: the alternate screen or the rows below the cursor, and the modes asked for.
+pub fn TerminalCore.enter(mut core: TerminalCore, now_ns: u64) {
+    core.bound = true
+    core.suspended = false
+    core.schedule(now_ns)
+    if core.modes.plain {
+        if core.input_tty {
+            core.to_input.push_bytes(PASTE_ON)
+            core.paste_on = true
+        }
+        return
+    }
+    if core.modes.inline { core.out.push_bytes(ENTER_INLINE) } else { core.out.push_bytes(ENTER) }
+    if core.modes.key_events {
+        core.out.push_bytes(EVENTS_ON)
+    } else if core.mouse != .Off {
+        core.out.push_bytes(FOCUS_ON)
+    }
+    if core.mouse != .Off || !core.modes.inline { core.push_mouse_on() }
+}
+
+priv fn TerminalCore.push_mouse_on(mut core: TerminalCore) {
+    match core.mouse {
+        .Motion => { core.out.push_bytes(MOUSE_ON) }
+        .Clicks => { core.out.push_bytes(MOUSE_CLICKS_ON) }
+        .Off => { core.out.push_bytes(ALT_SCROLL_ON) }
+    }
+}
+
+/// The bytes that put every mode in force back, without `set_restore`'s.
+pub fn TerminalCore.push_leave(core: TerminalCore, mut out: std.bytes.Bytes) {
+    if core.modes.plain { return }
+    out.push_bytes(SYNC_END)
+    if core.modes.key_events || core.mouse != .Off { out.push_bytes(FOCUS_OFF) }
+    if core.mouse != .Off { out.push_bytes(MOUSE_OFF) }
+    if core.modes.inline { out.push_bytes(LEAVE_INLINE) } else { out.push_bytes(LEAVE) }
+}
+
+/// Puts the terminal back for good: nothing takes it again after this.
+pub fn TerminalCore.leave(mut core: TerminalCore) {
+    core.suspended = false
+    if !core.bound { return }
+    if core.paste_on { core.to_input.push_bytes(PASTE_OFF) }
+    if !core.modes.plain {
+        let out = std.mem.replace(mut core.out, std.bytes.Bytes.new())
+        out.push_bytes(core.on_restore.view_of())
+        core.push_leave(mut out)
+        core.out = move out
+    }
+    core.given_back()
+}
+
+/// Puts the terminal back until `resume`.
+pub fn TerminalCore.suspend(mut core: TerminalCore) {
+    if !core.bound { return }
+    core.leave()
+    core.suspended = true
+}
+
+/// Something else already put the terminal back, as a stop signal's handler does: what waited to be
+/// written belongs to a screen that's gone. `resume` takes the terminal again.
+pub fn TerminalCore.stopped(mut core: TerminalCore) {
+    if !core.bound { return }
+    core.clear_output()
+    core.given_back()
+    core.suspended = true
+}
+
+priv fn TerminalCore.given_back(mut core: TerminalCore) {
+    core.bound = false
+    core.paste_on = false
+    core.flush_at = .None
+}
+
+/// Takes the terminal again after a suspend, at the size it has now. Does nothing after a `leave`.
+pub fn TerminalCore.resume(mut core: TerminalCore, size: ScreenSize, now_ns: u64, mut events: TerminalEvents) {
+    if !core.suspended { return }
+    core.enter(now_ns)
+    let next = known_size(size)
+    if next != core.size {
+        core.size = next
+        events.resized = true
+    }
+    events.resumed = true
+}
+
+/// Asks for the screen's size in pixels and one cell's.
+pub fn TerminalCore.ask_pixels(mut core: TerminalCore) {
+    if !core.modes.plain { core.out.push_bytes(ASK_PIXELS) }
+}
+
+/// Asks for the terminal's background color. The answer comes as a `Reply` key.
+pub fn TerminalCore.ask_background(mut core: TerminalCore) {
+    if !core.modes.plain { core.out.push_bytes(ASK_BACKGROUND) }
+}
+
+/// Puts text on the system clipboard, through the terminal (OSC 52): it works over SSH too.
+pub fn TerminalCore.copy_text(mut core: TerminalCore, text: str) {
+    if core.modes.plain { return }
+    core.out.push_bytes(COPY_START)
+    core.out.push_str(std.enc.base64_str(text, .Standard))
+    core.out.push_bytes(COPY_END)
+}
+
+/// Changes how much of the mouse the terminal sends. The capture in force is the one given back.
+pub fn TerminalCore.set_mouse(mut core: TerminalCore, mode: MouseMode) {
+    let next: MouseMode = if core.modes.inline { .Off } else { mode }
+    let previous = core.mouse
+    if next == previous { return }
+    core.mouse = next
+    if !core.bound || core.modes.plain { return }
+    if !core.modes.key_events && (previous == .Off) != (next == .Off) {
+        core.out.push_bytes(if next == .Off { FOCUS_OFF } else { FOCUS_ON })
+    }
+    if previous != .Off { core.out.push_bytes(MOUSE_OFF) }
+    core.push_mouse_on()
+}
+
+/// Reads one chunk of input into `events.keys`, and keeps the terminal's answers about its pixels.
+pub fn TerminalCore.read(mut core: TerminalCore, bytes: [u8], now_ns: u64, mut events: TerminalEvents) {
+    if !core.bound { return }
+    let first = events.keys.len()
+    core.reader.read(bytes, mut events.keys)
+    core.take_reports(first, mut events)
+    core.schedule(now_ns)
+}
+
+/// Releases what a read held back, once its deadline has passed.
+pub fn TerminalCore.expire(mut core: TerminalCore, now_ns: u64, mut events: TerminalEvents) {
+    let .Some(at) = core.flush_at else { return }
+    if now_ns < at || !core.bound { return }
+    core.flush_at = .None
+    let first = events.keys.len()
+    core.reader.flush(mut events.keys)
+    core.take_reports(first, mut events)
+}
+
+/// When `expire` has to be called, on the clock `read` was given.
+pub fn TerminalCore.next_deadline(core: TerminalCore) -> Option<u64> { core.flush_at }
+
+priv fn TerminalCore.schedule(mut core: TerminalCore, now_ns: u64) {
+    let delay = std.num.min(core.reader.flush_delay(), MAX_DELAY_MS)
+    core.flush_at = if delay > 0 { .Some(now_ns.saturating_add(delay.to_u64() * NS_PER_MS)) } else { .None }
+}
+
+/// The terminal changed size.
+pub fn TerminalCore.resize(mut core: TerminalCore, size: ScreenSize, mut events: TerminalEvents) {
+    if !core.bound { return }
+    core.size = known_size(size)
+    core.screen_report = .None
+    events.resized = true
+    events.pixels = core.cell_report is .Some(_)
+    core.ask_pixels()
+}
+
+/// One cell's size in pixels: reported, or worked out from the screen's.
+pub fn TerminalCore.cell_size(core: TerminalCore) -> Option<PixelSize> {
+    if core.cell_report is .Some(_) { return core.cell_report }
+    let .Some(screen) = core.screen_report else { return .None }
+    .Some(PixelSize {
+        width: rounded_share(screen.width, core.size.columns)
+        height: rounded_share(screen.height, core.size.rows)
+    })
+}
+
+/// The screen's size in pixels: reported, or one cell's size times the cells it has.
+pub fn TerminalCore.pixel_size(core: TerminalCore) -> Option<PixelSize> {
+    if core.screen_report is .Some(_) { return core.screen_report }
+    let .Some(cell) = core.cell_report else { return .None }
+    .Some(PixelSize { width: cell.width * core.size.columns, height: cell.height * core.size.rows })
+}
+
+/// `total / parts`, rounded to the nearest as `Math.round` does, and at least 1.
+priv fn rounded_share(total: i64, parts: i64) -> i64 {
+    std.num.max(1i64, (2 * total + parts) / (2 * parts))
+}
+
+/// Takes the pixel-size answers out of the keys from `first` on.
+priv fn TerminalCore.take_reports(mut core: TerminalCore, first: u64, mut events: TerminalEvents) {
+    let at = first
+    while at < events.keys.len() {
+        if events.keys[at].name == .Reply && core.read_pixels(events.keys[at].text) {
+            let _ = events.keys.remove(at) ?? Key {}
+            events.pixels = true
+        } else {
+            at += 1
+        }
+    }
+}
+
+/// Takes `[4;height;widtht`, the screen's size, or `[6;height;widtht`, one cell's.
+priv fn TerminalCore.read_pixels(mut core: TerminalCore, report: str) -> bool {
+    let bytes: [u8] = report
+    if bytes.len() < 2 || bytes[0] != '[' || bytes[bytes.len() - 1] != 't' { return false }
+    let params = bytes[1..bytes.len() - 1]
+    let code = parse_int(part_or_empty(params, 0, ';'))
+    let height = parse_int(part_or_empty(params, 1, ';'))
+    let width = parse_int(part_or_empty(params, 2, ';'))
+    if !(width > 0.0 && height > 0.0) { return false }
+    let found = PixelSize {
+        width: std.num.min(width, MAX_PIXELS).to_i64()
+        height: std.num.min(height, MAX_PIXELS).to_i64()
+    }
+    if code == (CELL_REPORT - '0').to_f64() {
+        core.cell_report = .Some(found)
+    } else if code == (SCREEN_REPORT - '0').to_f64() {
+        core.screen_report = .Some(found)
+    } else {
+        return false
+    }
+    true
+}

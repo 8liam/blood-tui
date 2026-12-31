@@ -1,0 +1,617 @@
+// Ported from vercel-labs/tui packages/tui/src/terminal/terminal.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const STDIN: i32 = 0
+priv const STDOUT: i32 = 1
+priv const STDERR: i32 = 2
+priv const NO_FD: i32 = -1
+
+/// The bits `std.os.term_wait_ex_for` ends with.
+priv const WAIT_INPUT: i32 = 1
+priv const WAIT_RESIZE: i32 = 2
+priv const WAIT_WAKE: i32 = 4
+priv const WAIT_RESUMED: i32 = 16
+
+/// One read takes at most this, as Node's streams do.
+priv const READ_SIZE: u64 = 65536
+/// What a pipe or a terminal that says it's writable always takes without blocking (`PIPE_BUF`).
+priv const SAFE_WRITE: u64 = 512
+/// How often a write to a stopped terminal looks for a signal.
+priv const BLOCKED_POLL_MS: i32 = 100
+/// The pause after a terminal that said it was writable took nothing, so a write can't spin.
+priv const RETRY_PAUSE_MS: i32 = 1
+/// How long giving a terminal back may wait for it to take the bytes.
+priv const LEAVE_BUDGET_MS: u64 = 500
+/// The crash handler's slot for bytes that can be replaced, and the most it holds.
+priv const RESTORE_SLOT: i32 = 4
+priv const RESTORE_LIMIT: u64 = 32
+/// The slot can't be emptied. Resetting the style, which leaving does anyway, stands for nothing.
+priv const RESTORE_NOTHING: [u8; 4] = b"\x1b[0m"
+priv const F_GETFL: i32 = 3
+priv const ACCESS_MODE: i32 = 3
+
+/// Ends a wait from another thread. It grants nothing else.
+pub shareable extern service WakeSys {
+    @target(os: "linux", os: "macos")
+    priv fn wake(gen: u64) -> i32 = "blood_term_wake";
+}
+
+/// What `std.os.term_*` asks for. Raw mode and the crash handler are set up here, not by std, whose
+/// own raw entry can't keep the main screen or register these exact bytes.
+priv layer TerminalBridge: std.os.TermExitBridge, std.os.TermWaitBridge needs { std.os.Libc } {
+    fn enter_raw(_input: i32, _output: i32) -> i32 { 0 }
+    fn abort_enter() -> i32 { 0 }
+    fn write_owned_once(fd: i32, buf: [u8]) -> (i64, i32) { std.os.term_exit_write_owned_once(fd, buf) }
+    fn read_owned_once(fd: i32, mut buf: [u8]) -> (i64, i32) { std.os.term_exit_read_owned_once(fd, mut buf) }
+    fn take_resumed() -> i32 { std.os.term_exit_take_resumed() }
+    fn resume_err_for(fd: i32) -> i32 { std.os.term_exit_resume_err_for(fd) }
+    fn resume_err_for_wait(fd: i32, extra_fd: i32) -> i32 { std.os.term_exit_resume_err_for_wait(fd, extra_fd) }
+    fn wait_watch_tty(_fd: i32, _extra_fd: i32, _owner_in: i32, _owner_out: i32) -> i32 { 1 }
+}
+
+/// Every service an app needs: `provide { btui.Live } { .. }`.
+///
+/// An app's `package.blood` needs one line for it:
+/// `Dep { name: "btui", allow_ffi: true }`, with `caps: [.Env, .Process]` when it limits them.
+pub layer Live = {
+    std.os.Libc, std.os.ExitCleanup, WakeSys, TerminalBridge, std.sys.SystemProcess, std.sys.Signals.Live, std.sys.SystemEnv,
+}
+
+/// Where keys come from and frames go.
+@derive(Copy)
+pub enum TerminalStreams {
+    /// Keys from stdin, frames to stdout.
+    Stdout
+    /// Keys from stdin, frames to stderr: for an app whose stdout is read by another program.
+    Stderr
+    /// No system at all: `send` types, `written` is what was drawn, and `wait` moves its own clock
+    /// instead of sleeping. For tests.
+    Memory(MemoryTerminal)
+}
+
+/// The terminal a test stands in for.
+@derive(Copy)
+pub struct MemoryTerminal {
+    pub columns: i64 = 80
+    pub rows: i64 = 24
+    pub input_tty: bool = true
+    pub output_tty: bool = true
+}
+
+@derive(Copy)
+pub struct TerminalOptions {
+    pub streams: TerminalStreams = .Stdout
+    /// Keeps the main screen, for an app drawn in the rows below the cursor.
+    pub inline: bool = false
+    /// Asks for every key's press, repeat and release: what a game needs to know a key is held.
+    pub key_events: bool = false
+    pub mouse: MouseMode = .Off
+    pub key_delays: KeyReaderOptions = .{}
+    /// Writes nothing but the frames' text. Unset, it's plain when the output isn't a terminal or
+    /// `TERM=dumb`.
+    pub plain: Option<bool> = .None
+}
+
+/// Why a terminal couldn't be taken over.
+@derive(Copy, Eq, Show)
+pub enum TerminalError {
+    /// This process already has a `Terminal`. It has one set of signals and one screen.
+    AlreadyOpen
+    /// The system refused, with its error number.
+    System(i32)
+}
+
+/// Ends a `Terminal.wait` from any thread. It can be copied, and does nothing once its terminal is
+/// restored.
+@derive(Copy)
+pub struct Waker {
+    priv handle: std.os.TermWakeHandle
+}
+
+/// Ends the wait in progress, or the next one, with `TerminalEvents.woken`. Many wakes before a wait
+/// are one.
+pub fn Waker.wake(waker: Waker) needs { WakeSys } {
+    if waker.handle.is_valid() { let _ = WakeSys.wake(waker.handle.to_u64()) }
+}
+
+/// A terminal that was taken over: the alternate screen or the rows below the cursor, raw keys and
+/// bracketed paste. `restore` puts it back, and so do a failure, a trap and a signal. A stop, from
+/// Ctrl+Z or `kill -TSTP`, puts it back until the process is continued.
+pub struct Terminal {
+    priv core: TerminalCore
+    priv memory: bool
+    /// The bytes of each read a test sent, and the clock its waits move.
+    priv sent: Vec<std.bytes.Bytes>
+    priv next_sent: u64
+    priv clock_ns: u64
+    /// What to read, or `NO_FD` once it ended.
+    priv in_fd: i32
+    priv out_fd: i32
+    /// The descriptor the crash handler writes to, or `NO_FD` without one.
+    priv guard_fd: i32
+    priv signal_fd: i32
+    priv watcher: Option<std.sys.SignalWatcher>
+    priv waker: Waker
+    priv saved: Option<std.os.SockValue>
+    priv read_buffer: Vec<u8>
+    /// Whether the crash handler also gives the mouse and focus reports back.
+    priv guards_mouse: bool
+    /// The process was stopped and continued: the next wait takes the terminal again.
+    priv continued: bool
+    /// A signal cut a write short: the next wait reports it.
+    priv interrupted: bool
+    priv signal: Option<SignalName>
+    priv closed: bool
+    priv restored: bool
+}
+
+/// Takes the terminal over. Call `restore` when done: `defer Terminal.restore(move terminal)`.
+pub fn Terminal.open(options: TerminalOptions = .{}) -> Terminal needs { Live } fails { TerminalError } {
+    let (memory, out_fd): (Option<MemoryTerminal>, i32) = match options.streams {
+        .Memory(found) => (.Some(found), NO_FD)
+        .Stdout => (.None, STDOUT)
+        .Stderr => (.None, STDERR)
+    }
+    if memory is .Some(fake) {
+        let plain = options.plain ?? !fake.output_tty
+        let size = ScreenSize { columns: fake.columns, rows: fake.rows }
+        let terminal = new_terminal(options, plain, size, fake.input_tty, NO_FD)
+        terminal.memory = true
+        terminal.core.enter(0)
+        terminal.core.ask_pixels()
+        return terminal
+    }
+    let output_tty = read_termios(out_fd) is .Some(_)
+    let plain = options.plain ?? plain_output(std.sys.Env.var("TERM"), output_tty)
+    let saved = read_termios(STDIN)
+    let terminal = new_terminal(options, plain, window_size(out_fd), saved is .Some(_), out_fd)
+    terminal.saved = saved
+    try {
+        terminal.start(output_tty)?
+    } catch {
+        e => {
+            terminal.restore()
+            fail e
+        }
+    }
+    terminal
+}
+
+priv fn new_terminal(options: TerminalOptions, plain: bool, size: ScreenSize, input_tty: bool, out_fd: i32) -> Terminal {
+    let modes = TerminalModes {
+        inline: options.inline
+        key_events: options.key_events
+        mouse: options.mouse
+        key_delays: options.key_delays
+        plain
+    }
+    Terminal {
+        core: TerminalCore.new(modes, size, input_tty)
+        memory: false
+        sent: Vec.new<std.bytes.Bytes>()
+        next_sent: 0
+        clock_ns: 0
+        in_fd: STDIN
+        out_fd
+        guard_fd: NO_FD
+        signal_fd: NO_FD
+        watcher: .None
+        waker: Waker { handle: std.os.TermWakeHandle.inert() }
+        saved: .None
+        read_buffer: Vec.new<u8>()
+        guards_mouse: false
+        continued: false
+        interrupted: false
+        signal: .None
+        closed: false
+        restored: false
+    }
+}
+
+/// Sets up the ways back before it changes anything, then takes the terminal.
+priv fn Terminal.start(mut terminal: Terminal, output_tty: bool) needs { Live } fails { TerminalError } {
+    let (handle, wake_error) = std.os.term_wake_open()
+    if wake_error == -std.os.EBUSY { fail TerminalError.AlreadyOpen }
+    if wake_error != 0 { fail TerminalError.System(-wake_error) }
+    terminal.waker = Waker { handle }
+    try {
+        let watched: Vec<std.sys.Signal> = [std.sys.Signal.Hup, .Int, .Quit, .Term].to_vec()
+        let watcher = std.sys.Signals.open(watched)?
+        if std.sys.Signals.poll_fd(watcher) is .Some(fd) { terminal.signal_fd = fd.raw_fd() }
+        close_watcher(std.mem.replace(mut terminal.watcher, .Some(move watcher)))
+    } catch {
+        std.sys.IoError { .. } => fail TerminalError.System(std.os.EIO)
+    }
+    terminal.guard()?
+    terminal.read_buffer = Vec.zeroed_u8(READ_SIZE)
+    terminal.take_over()
+    if output_tty && !terminal.core.modes.plain {
+        // Only the output's size matters, so an app reading a pipe hears of resizes too. Without
+        // the watch the app still runs, at the size it started with.
+        let _ = std.os.term_enter(terminal.out_fd, terminal.out_fd)
+    }
+}
+
+/// Registers what puts the terminal back on a trap, a failure and a stop signal, while it's still
+/// as the app found it.
+priv fn Terminal.guard(mut terminal: Terminal) needs { Live } fails { TerminalError } {
+    let input = if terminal.saved is .Some(_) { STDIN } else { NO_FD }
+    let undo = std.bytes.Bytes.new()
+    let fd = if terminal.core.modes.plain {
+        if input == NO_FD { return }
+        undo.push_bytes(PASTE_OFF)
+        input
+    } else {
+        terminal.core.push_leave(mut undo)
+        terminal.out_fd
+    }
+    let code = try {
+        std.os.ExitCleanup.register(fd, undo.view_of(), input, 0)?
+    } catch {
+        std.os.Errno { code } => code
+    }
+    if code != 0 { fail TerminalError.System(code) }
+    terminal.guard_fd = fd
+    terminal.guards_mouse = terminal.core.mouse != .Off
+}
+
+/// Writes the modes, then sets raw mode, then asks for the size in pixels.
+priv fn Terminal.take_over(mut terminal: Terminal) needs { Live } {
+    terminal.core.enter(std.perf.now_ns())
+    terminal.flush()
+    if terminal.saved is .Some(saved) { let _ = write_termios(STDIN, raw_termios(saved)) }
+    terminal.core.ask_pixels()
+    terminal.flush()
+}
+
+priv fn window_size(fd: i32) -> ScreenSize needs { std.os.Libc } {
+    try {
+        let found = std.os.term_winsize(fd)?
+        ScreenSize { columns: found.cols.to_i64(), rows: found.rows.to_i64() }
+    } catch {
+        std.os.Errno { .. } => ScreenSize { columns: 0, rows: 0 }
+    }
+}
+
+/// Puts the terminal back. After a signal, a wait has done it already.
+pub fn Terminal.restore(move terminal: Terminal) needs { Live } {
+    release_terminal(mut terminal)
+    let Terminal { watcher, .. } = terminal
+    close_watcher(move watcher)
+}
+
+/// Gives the signals their default action back.
+priv fn close_watcher(move watcher: Option<std.sys.SignalWatcher>) needs { std.sys.Signals } {
+    if move watcher is .Some(found) { std.sys.Signals.close(move found) ?? () }
+}
+
+/// Gives back everything `start` took, once.
+priv fn release_terminal(mut terminal: Terminal) needs { Live } {
+    if terminal.restored { return }
+    terminal.restored = true
+    terminal.core.leave()
+    if terminal.memory { return }
+    if !terminal.closed {
+        let _ = std.os.term_exit_write_bounded(STDIN, terminal.core.input_output(), LEAVE_BUDGET_MS)
+        let _ = std.os.term_exit_write_bounded(terminal.out_fd, terminal.core.output(), LEAVE_BUDGET_MS)
+    }
+    terminal.core.clear_output()
+    if terminal.saved is .Some(saved) {
+        let _ = write_termios(STDIN, saved)
+        // Drops the answers to questions the app won't hear, before the shell reads them.
+        let _ = std.os.term_leave(STDIN)
+    } else {
+        let _ = std.os.term_leave(NO_FD)
+    }
+    if terminal.guard_fd != NO_FD { let _ = std.os.ExitCleanup.clear() }
+    if terminal.waker.handle.is_valid() { let _ = std.os.term_wake_close() }
+    terminal.waker = Waker { handle: std.os.TermWakeHandle.inert() }
+    // A second signal now ends an app that hangs cleaning up.
+    terminal.signal_fd = NO_FD
+    close_watcher(std.mem.replace(mut terminal.watcher, .None))
+}
+
+pub fn Terminal.size(terminal: Terminal) -> ScreenSize { terminal.core.size }
+
+/// Whether the terminal takes nothing but the frames' text.
+pub fn Terminal.is_plain(terminal: Terminal) -> bool { terminal.core.modes.plain }
+
+/// One cell's size in pixels, once the terminal has said.
+pub fn Terminal.cell_size(terminal: Terminal) -> Option<PixelSize> { terminal.core.cell_size() }
+
+/// The screen's size in pixels, once the terminal has said.
+pub fn Terminal.pixel_size(terminal: Terminal) -> Option<PixelSize> { terminal.core.pixel_size() }
+
+/// Whether the terminal says where a paste starts and ends. When it can't, a lone key may be pasted.
+pub fn Terminal.paste_framed(terminal: Terminal) -> bool { terminal.core.paste_framed() }
+
+/// Ends this terminal's waits from another thread.
+pub fn Terminal.waker(terminal: Terminal) -> Waker { terminal.waker }
+
+/// The time `wait` measures with: the system's, or a memory terminal's own.
+pub fn Terminal.now_ns(terminal: Terminal) -> u64 {
+    if terminal.memory { terminal.clock_ns } else { std.perf.now_ns() }
+}
+
+/// Writes a frame as it is, all of it, however slowly the terminal takes it. A signal, a stop or a
+/// terminal that went away ends it early, and the next wait says which.
+pub fn Terminal.write(mut terminal: Terminal, bytes: [u8]) needs { Live } {
+    if terminal.memory {
+        if terminal.core.bound { terminal.core.out.push_bytes(bytes) }
+        return
+    }
+    if !terminal.core.bound { return }
+    terminal.write_all(terminal.out_fd, bytes)
+}
+
+/// Puts text on the system clipboard, through the terminal: it works over SSH too. Some terminals ask
+/// first, or need it turned on.
+pub fn Terminal.copy_text(mut terminal: Terminal, text: str) needs { Live } {
+    terminal.core.copy_text(text)
+    terminal.flush()
+}
+
+/// Asks for the terminal's background color. The answer comes as a `Reply` key.
+pub fn Terminal.ask_background(mut terminal: Terminal) needs { Live } {
+    terminal.core.ask_background()
+    terminal.flush()
+}
+
+/// Changes how much of the mouse the terminal sends, while the app runs.
+pub fn Terminal.set_mouse(mut terminal: Terminal, mode: MouseMode) needs { Live } {
+    if mode != .Off && !terminal.guards_mouse && terminal.guard_fd != NO_FD && !terminal.core.modes.plain
+        && !terminal.core.modes.inline
+    {
+        let undo = std.bytes.Bytes.new()
+        undo.push_bytes(FOCUS_OFF)
+        undo.push_bytes(MOUSE_OFF)
+        let _ = std.os.ExitCleanup.step("", undo.view_of())
+        terminal.guards_mouse = true
+    }
+    terminal.core.set_mouse(mode)
+    terminal.flush()
+}
+
+/// What to write as the terminal is given back, before the modes: `CURSOR_DEFAULT`, or an inline
+/// frame's end. A trap or a stop signal writes it too when it's at most 32 bytes.
+pub fn Terminal.set_restore(mut terminal: Terminal, bytes: [u8]) needs { Live } {
+    if bytes == terminal.core.on_restore.view_of() { return }
+    terminal.core.set_restore(bytes)
+    if terminal.guard_fd == NO_FD || terminal.core.modes.plain { return }
+    let kept = !bytes.is_empty() && bytes.len() <= RESTORE_LIMIT
+    let slot: [u8] = if kept { bytes } else { RESTORE_NOTHING }
+    let _ = std.os.term_exit_set_prop_for(terminal.guard_fd, RESTORE_SLOT, 0, "", slot)
+}
+
+/// Puts the terminal back and stops the process, as Ctrl+Z does in a shell, until it's continued.
+/// The next wait takes the terminal again and says `resumed`.
+pub fn Terminal.suspend(mut terminal: Terminal) needs { Live } {
+    if terminal.memory {
+        terminal.core.suspend()
+        return
+    }
+    if !terminal.core.bound || terminal.closed { return }
+    // The crash handler catches this signal: it puts the terminal back, stops, and once continued
+    // sets raw mode again. A stop the system ignores comes straight back the same way.
+    std.sys.Process.kill(std.sys.Process.pid().to_u64(), std.os.SIGTSTP) ?? ()
+    if terminal.guard_fd == NO_FD { terminal.continued = true }
+}
+
+/// Waits for input, a resize, a signal, a waker or a held key's deadline, or until `timeout_ns` has
+/// passed: `Some(0)` only looks, and `None` waits as long as it takes. Uses no CPU while it waits.
+pub fn Terminal.wait(mut terminal: Terminal, timeout_ns: Option<u64>, mut events: TerminalEvents) needs { Live } {
+    events.clear()
+    let limit: Option<u64> = match timeout_ns {
+        .Some(ns) => .Some(terminal.now_ns().saturating_add(ns))
+        .None => .None
+    }
+    if terminal.memory {
+        terminal.wait_memory(limit, mut events)
+        return
+    }
+    loop {
+        terminal.settle(mut events)
+        if !events.is_empty() { return }
+        let deadline = earlier(limit, terminal.core.next_deadline())
+        let left = nanos_until(deadline)
+        let ready = std.os.term_wait_ex_for(terminal.in_fd, terminal.signal_fd, terminal.in_fd, terminal.out_fd, left)
+        if ready < 0 && ready != -std.os.EINTR { terminal.closed = true }
+        if ready > 0 { terminal.take_ready(ready, mut events) }
+        terminal.core.expire(std.perf.now_ns(), mut events)
+        if limit is .Some(at) && std.perf.now_ns() >= at {
+            terminal.settle(mut events)
+            return
+        }
+    }
+}
+
+/// Reports what needs no waiting: a signal, a lost terminal, and a continue after a stop.
+priv fn Terminal.settle(mut terminal: Terminal, mut events: TerminalEvents) needs { Live } {
+    if terminal.signal is .None && !terminal.restored { terminal.take_signal() }
+    if terminal.signal is .Some(_) {
+        release_terminal(mut terminal)
+        events.signal = terminal.signal
+        return
+    }
+    if terminal.closed || terminal.restored {
+        events.closed = true
+        return
+    }
+    if terminal.guard_fd != NO_FD && std.os.term_exit_take_resumed() != 0 { terminal.continued = true }
+    if !terminal.continued { return }
+    terminal.continued = false
+    terminal.core.stopped()
+    terminal.core.resume(window_size(terminal.out_fd), std.perf.now_ns(), mut events)
+    terminal.flush()
+    if terminal.saved is .Some(saved) { let _ = write_termios(STDIN, raw_termios(saved)) }
+    terminal.core.ask_pixels()
+    terminal.flush()
+}
+
+priv fn Terminal.take_signal(mut terminal: Terminal) needs { Live } {
+    terminal.interrupted = false
+    if terminal.watcher is .Some(watcher) {
+        let found: Option<std.sys.Signal> = std.sys.Signals.try_recv(watcher) ?? .None
+        if found is .Some(signal) { terminal.signal = .Some(signal_name(signal)) }
+    }
+}
+
+priv fn signal_name(signal: std.sys.Signal) -> SignalName {
+    match signal {
+        .Hup => .Hup
+        .Int => .Int
+        .Quit => .Quit
+        _ => .Term
+    }
+}
+
+priv fn Terminal.take_ready(mut terminal: Terminal, ready: i32, mut events: TerminalEvents) needs { Live } {
+    if ready & WAIT_RESUMED != 0 {
+        terminal.continued = true
+        return
+    }
+    if ready & WAIT_WAKE != 0 { events.woken = true }
+    if ready & WAIT_RESIZE != 0 {
+        let size = known_size(window_size(terminal.out_fd))
+        if size != terminal.core.size {
+            terminal.core.resize(size, mut events)
+            terminal.flush()
+        }
+    }
+    if ready & WAIT_INPUT != 0 { terminal.read_input(mut events) }
+}
+
+priv fn Terminal.read_input(mut terminal: Terminal, mut events: TerminalEvents) needs { Live } {
+    let got = std.os.term_read_once(terminal.in_fd, mut terminal.read_buffer.slice_mut(0, READ_SIZE))
+    if got == -std.os.EAGAIN.to_i64() || got == -std.os.EINTR.to_i64() { return }
+    if got > 0 {
+        terminal.core.read(terminal.read_buffer[..got.to_u64()], std.perf.now_ns(), mut events)
+    } else if terminal.saved is .Some(_) {
+        terminal.closed = true
+    } else {
+        terminal.in_fd = NO_FD
+        events.ended = true
+    }
+}
+
+priv fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    let .Some(x) = a else { return b }
+    let .Some(y) = b else { return a }
+    .Some(std.num.min(x, y))
+}
+
+/// The time left in the form the system's wait takes: below zero waits as long as it takes.
+priv fn nanos_until(deadline: Option<u64>) -> i64 {
+    let .Some(at) = deadline else { return -1 }
+    std.num.min(at.saturating_sub(std.perf.now_ns()), std.i64.MAX.to_u64()).to_i64()
+}
+
+/// Writes what the core has waiting.
+priv fn Terminal.flush(mut terminal: Terminal) needs { Live } {
+    if terminal.memory { return }
+    let out = std.mem.replace(mut terminal.core.out, std.bytes.Bytes.new())
+    let to_input = std.mem.replace(mut terminal.core.to_input, std.bytes.Bytes.new())
+    if !to_input.is_empty() && !terminal.write_input(to_input.view_of()) { terminal.core.paste_on = false }
+    if !out.is_empty() { terminal.write_all(terminal.out_fd, out.view_of()) }
+    out.clear()
+    terminal.core.out = move out
+}
+
+/// Writes to the terminal stdin reads from, when stdin was opened for writing too.
+priv fn Terminal.write_input(terminal: Terminal, bytes: [u8]) -> bool needs { Live } {
+    if terminal.closed { return false }
+    let flags = std.os.Libc.fcntl(STDIN, F_GETFL, 0) ?? 0
+    flags & ACCESS_MODE != 0 && std.os.term_exit_write_bounded(STDIN, bytes, LEAVE_BUDGET_MS) == 0
+}
+
+/// Writes every byte, waiting while the terminal takes none.
+priv fn Terminal.write_all(mut terminal: Terminal, fd: i32, bytes: [u8]) needs { Live } {
+    // The crash handler's descriptor is written without blocking. Another one could block for good,
+    // so it only gets what it has room for.
+    let owned = std.os.term_exit_owns_out_fd(fd) != 0
+    let at: u64 = 0
+    let stalled = false
+    while at < bytes.len() {
+        if terminal.closed || terminal.interrupted || terminal.was_continued() { return }
+        if !owned && !terminal.wait_writable(fd) { continue }
+        let end = if owned { bytes.len() } else { std.num.min(at + SAFE_WRITE, bytes.len()) }
+        let wrote = std.os.term_write_once(fd, bytes[at..end])
+        if wrote > 0 {
+            at += wrote.to_u64()
+            stalled = false
+        } else if wrote == -std.os.EAGAIN.to_i64() || wrote == -std.os.EINTR.to_i64() {
+            if stalled { terminal.pause() }
+            stalled = terminal.wait_writable(fd)
+        } else {
+            terminal.closed = true
+        }
+    }
+}
+
+/// Whether the process was stopped and continued since the last wait: the screen a frame was for is
+/// gone.
+priv fn Terminal.was_continued(mut terminal: Terminal) -> bool needs { Live } {
+    if terminal.guard_fd != NO_FD && std.os.term_exit_take_resumed() != 0 { terminal.continued = true }
+    terminal.continued
+}
+
+/// Waits a moment for `fd` to take bytes, and says whether it will. A signal ends the write.
+priv fn Terminal.wait_writable(mut terminal: Terminal, fd: i32) -> bool needs { Live } {
+    if terminal.signal_fd != NO_FD && std.os.term_poll(terminal.signal_fd, std.os.POLLIN, 0) > 0 {
+        terminal.interrupted = true
+        return false
+    }
+    let ready = std.os.term_poll(fd, std.os.POLLOUT, BLOCKED_POLL_MS)
+    if ready < 0 && ready != -std.os.EINTR { terminal.pause() }
+    ready > 0
+}
+
+/// Waits a millisecond, or less when a signal comes.
+priv fn Terminal.pause(terminal: Terminal) needs { Live } {
+    let _ = std.os.term_poll(terminal.signal_fd, std.os.POLLIN, RETRY_PAUSE_MS)
+}
+
+/// A memory terminal's wait: takes the next thing sent, or moves the clock to the first deadline.
+priv fn Terminal.wait_memory(mut terminal: Terminal, limit: Option<u64>, mut events: TerminalEvents) {
+    let size = terminal.core.size
+    terminal.core.resume(size, terminal.clock_ns, mut events)
+    if events.resumed { terminal.core.ask_pixels() }
+    if !terminal.core.bound {
+        events.closed = true
+        return
+    }
+    while events.is_empty() {
+        if terminal.next_sent < terminal.sent.len() {
+            terminal.core.read(terminal.sent[terminal.next_sent].view_of(), terminal.clock_ns, mut events)
+            terminal.next_sent += 1
+            continue
+        }
+        let .Some(at) = earlier(limit, terminal.core.next_deadline()) else {
+            // Nothing can end this wait.
+            events.ended = true
+            return
+        }
+        terminal.clock_ns = std.num.max(at, terminal.clock_ns)
+        terminal.core.expire(terminal.clock_ns, mut events)
+        if limit is .Some(end) && terminal.clock_ns >= end { return }
+    }
+}
+
+/// Types into a memory terminal: one read for a later wait.
+pub fn Terminal.send(mut terminal: Terminal, bytes: [u8]) {
+    let read = std.bytes.Bytes.new()
+    read.push_bytes(bytes)
+    terminal.sent.push(move read)
+}
+
+/// Resizes a memory terminal, and adds what a wait would say to `events`.
+pub fn Terminal.resize_memory(mut terminal: Terminal, size: ScreenSize, mut events: TerminalEvents) {
+    if terminal.memory { terminal.core.resize(size, mut events) }
+}
+
+/// Everything written to a memory terminal since `clear_written`.
+pub fn Terminal.written(terminal: Terminal) -> [u8] from { terminal } { terminal.core.output() }
+
+pub fn Terminal.clear_written(mut terminal: Terminal) {
+    if terminal.memory { terminal.core.clear_output() }
+}

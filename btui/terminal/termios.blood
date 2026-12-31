@@ -1,0 +1,94 @@
+// Ported from vercel-labs/tui packages/tui/src/terminal/terminal.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// Raw mode as Node's `setRawMode` sets it. `std.sys.Tty.raw_mode` isn't used: it turns off output
+// processing, so a plain frame's newlines would stair-step, and it waits for the output to drain,
+// which never happens on a terminal stopped with Ctrl+S.
+
+/// Where one system keeps the parts of `struct termios` that raw mode changes, and their bits.
+@derive(Copy)
+priv struct TermiosLayout {
+    get: u64
+    set: u64
+    /// The bytes in each flag field: input, output, control and local flags, in that order.
+    flag_bytes: u64
+    /// Break, parity checks, stripping, CR to NL, and flow control.
+    input_off: u32
+    control_on: u32
+    /// Echo, line editing, extensions and signals from keys.
+    local_off: u32
+    min_at: u64
+    time_at: u64
+}
+
+priv const MACOS_TERMIOS: TermiosLayout = TermiosLayout {
+    get: 0x40487413
+    set: 0x80487414
+    flag_bytes: 8
+    input_off: 0x332
+    control_on: 0x300
+    local_off: 0x588
+    min_at: 48
+    time_at: 49
+}
+priv const LINUX_TERMIOS: TermiosLayout = TermiosLayout {
+    get: 0x5401
+    set: 0x5402
+    flag_bytes: 4
+    input_off: 0x532
+    control_on: 0x30
+    local_off: 0x800b
+    min_at: 23
+    time_at: 22
+}
+priv const INPUT_FIELD: u64 = 0
+priv const CONTROL_FIELD: u64 = 2
+priv const LOCAL_FIELD: u64 = 3
+priv const NO_TERMIOS: [u8; 128] = [0u8; 128]
+
+priv fn termios_layout() -> TermiosLayout {
+    if std.os.linux() { LINUX_TERMIOS } else { MACOS_TERMIOS }
+}
+
+/// The terminal's settings now, or none when `fd` isn't a terminal.
+priv fn read_termios(fd: i32) -> Option<std.os.SockValue> needs { std.os.Libc } {
+    let value = std.os.SockValue { bytes: NO_TERMIOS }
+    if retried_ioctl(fd, termios_layout().get, mut value) { .Some(value) } else { .None }
+}
+
+/// Puts settings in force at once, whatever output still waits.
+priv fn write_termios(fd: i32, saved: std.os.SockValue) -> bool needs { std.os.Libc } {
+    let value = std.os.SockValue { bytes: saved.bytes }
+    retried_ioctl(fd, termios_layout().set, mut value)
+}
+
+/// The same settings, in raw mode: each key comes at once, unechoed, and none sends a signal.
+priv fn raw_termios(saved: std.os.SockValue) -> std.os.SockValue {
+    let layout = termios_layout()
+    let raw = std.os.SockValue { bytes: saved.bytes }
+    change_flags(mut raw, layout.flag_bytes * INPUT_FIELD, layout.input_off, 0)
+    change_flags(mut raw, layout.flag_bytes * CONTROL_FIELD, 0, layout.control_on)
+    change_flags(mut raw, layout.flag_bytes * LOCAL_FIELD, layout.local_off, 0)
+    raw.bytes[layout.min_at] = 1
+    raw.bytes[layout.time_at] = 0
+    raw
+}
+
+/// Changes a little-endian flag field. Every flag here is in its low 16 bits.
+priv fn change_flags(mut value: std.os.SockValue, at: u64, off: u32, on: u32) {
+    let low = ((value.bytes[at].to_u32() | (value.bytes[at + 1].to_u32() << 8)) & (off ^ 0xffff)) | on
+    value.bytes[at] = (low & 0xff).to_u8()
+    value.bytes[at + 1] = (low >> 8).to_u8()
+}
+
+priv fn retried_ioctl(fd: i32, request: u64, mut value: std.os.SockValue) -> bool needs { std.os.Libc } {
+    loop {
+        let code = try {
+            let _ = std.os.Libc.ioctl(fd, request, mut value)?
+            0
+        } catch {
+            std.os.Errno { code } => code
+        }
+        if code != std.os.EINTR { return code == 0 }
+    }
+}

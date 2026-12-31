@@ -4,5 +4,6 @@ Package {
     name: "btui"
     version: "0.1.0"
     // The terminal is put back after a crash by `std.os.ExitCleanup`, which is an FFI service.
-    ffi: Ffi {}
+    // `blood_term_wake` lets another thread end a wait.
+    ffi: Ffi { symbols: ["blood_term_wake"] }
 }

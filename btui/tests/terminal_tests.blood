@@ -1,0 +1,444 @@
+// Ported from vercel-labs/tui packages/tui/test/terminal.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const TEST_MS: u64 = 1_000_000
+priv const TEST_TERMINAL: TerminalStreams = .Memory(MemoryTerminal { columns: 40, rows: 6 })
+
+priv fn has(bytes: [u8], needle: [u8]) -> bool {
+    std.bytes.find(bytes, 0, bytes.len(), needle) != bytes.len()
+}
+
+/// Whether any of the modes that report buttons is turned on.
+priv fn asks_buttons(bytes: [u8]) -> bool {
+    has(bytes, "\x1b[?1000h") || has(bytes, "\x1b[?1001h") || has(bytes, "\x1b[?1002h") || has(bytes, "\x1b[?1003h")
+}
+
+priv fn mouse_terminal(mode: MouseMode) -> Terminal needs { Live } fails { TerminalError } {
+    Terminal.open(.{ streams: TEST_TERMINAL, mouse: mode })?
+}
+
+/// The names of the keys a wait of `ms` gives.
+priv fn wait_names(mut terminal: Terminal, ms: u64) -> str needs { Live } {
+    let events = TerminalEvents.new()
+    terminal.wait(.Some(ms * TEST_MS), mut events)
+    let out = ""
+    for i in 0..events.keys.len() {
+        if i > 0 { out.push(" ") }
+        out.push(events.keys[i].name.text())
+    }
+    out
+}
+
+test "a lone Esc reaches the app when its deadline passes" {
+    provide { Live } {
+        let terminal = Terminal.open(.{ streams: TEST_TERMINAL, plain: .Some(true) })?
+        defer Terminal.restore(move terminal)
+        terminal.send("\x1b")
+        assert wait_names(mut terminal, 0) == ""
+        assert wait_names(mut terminal, 24) == ""
+        assert wait_names(mut terminal, 1) == "escape"
+    }
+}
+
+test "a read that completes the sequence cancels the lone Esc deadline" {
+    provide { Live } {
+        let terminal = Terminal.open(.{ streams: TEST_TERMINAL, plain: .Some(true) })?
+        defer Terminal.restore(move terminal)
+        terminal.send("\x1b")
+        assert wait_names(mut terminal, 10) == ""
+        terminal.send("[A")
+        assert wait_names(mut terminal, 20) == "up"
+        assert wait_names(mut terminal, 100) == ""
+    }
+}
+
+test "an escapeDelay of zero delivers a lone Esc without a timer" {
+    provide { Live } {
+        let terminal = Terminal.open(.{ streams: TEST_TERMINAL, key_delays: .{ escape_delay_ms: 0 } })?
+        defer Terminal.restore(move terminal)
+        let events = TerminalEvents.new()
+        terminal.send("\x1b")
+        terminal.wait(.Some(0), mut events)
+        assert events.keys.len() == 1
+        assert events.keys[0].name == .Escape
+        terminal.send("a")
+        terminal.wait(.Some(0), mut events)
+        assert events.keys.len() == 1
+        assert events.keys[0].name == .Char
+        assert !events.keys[0].alt
+    }
+}
+
+test "giving back a stream with the mouse and key events puts every mode back" {
+    let core = TerminalCore.new(.{ mouse: .Motion, key_events: true }, ScreenSize { columns: 40, rows: 6 }, true)
+    core.enter(0)
+    core.clear_output()
+    core.leave()
+    let given = [
+        "\x1b[?2026l", "\x1b[?1004l", "\x1b[?1006l", "\x1b[?1003l", "\x1b[?1000l", "\x1b[?25h", "\x1b[<u",
+        "\x1b[?2004l", "\x1b[?1049l",
+    ]
+    for i in 0..given.len() { assert has(core.output(), given[i]) }
+}
+
+/// What a core wrote since it was last asked.
+priv fn take_output(mut core: TerminalCore) -> str {
+    let out = std.text.from_utf8_lossy(core.output())
+    core.clear_output()
+    out
+}
+
+priv fn entered(modes: TerminalModes) -> TerminalCore {
+    let core = TerminalCore.new(modes, ScreenSize { columns: 40, rows: 6 }, true)
+    core.enter(0)
+    core
+}
+
+test "the mouse follows motion by default, or reports clicks and the wheel only" {
+    let full = entered(.{ mouse: .Motion })
+    let drawn = take_output(mut full)
+    assert has(drawn, "\x1b[?1003h")
+    assert !has(drawn, "\x1b[?1000h")
+    full.leave()
+    let restored = take_output(mut full)
+    assert has(restored, "\x1b[?1003l")
+    assert has(restored, "\x1b[?1000l")
+
+    let clicks = entered(.{ mouse: .Clicks })
+    let still = take_output(mut clicks)
+    assert has(still, "\x1b[?1000h")
+    assert has(still, "\x1b[?1006h")
+    assert !has(still, "\x1b[?1003h")
+    clicks.leave()
+    assert has(take_output(mut clicks), "\x1b[?1000l")
+}
+
+test "the mouse off keeps alternate scroll on, and gives it back" {
+    let core = entered(.{})
+    let drawn = take_output(mut core)
+    assert has(drawn, "\x1b[?1007h")
+    assert !asks_buttons(drawn)
+    core.leave()
+    let restored = take_output(mut core)
+    assert has(restored, "\x1b[?1007l")
+    assert !asks_buttons(restored)
+}
+
+test "focus reports follow the mouse and key events" {
+    let idle = entered(.{})
+    idle.leave()
+    assert !has(idle.output(), "\x1b[?1004h")
+    assert !has(idle.output(), "\x1b[?1004l")
+
+    let mouse = entered(.{ mouse: .Motion })
+    assert has(take_output(mut mouse), "\x1b[?1004h")
+    mouse.leave()
+    assert has(take_output(mut mouse), "\x1b[?1004l")
+
+    let keys = entered(.{ key_events: true })
+    assert has(take_output(mut keys), "\x1b[?1004h")
+    keys.leave()
+    assert has(take_output(mut keys), "\x1b[?1004l")
+}
+
+test "focus reports follow a mouse capture changed while the app runs" {
+    let core = entered(.{})
+    assert !has(take_output(mut core), "\x1b[?1004h")
+    core.set_mouse(.Motion)
+    assert has(take_output(mut core), "\x1b[?1004h")
+    core.set_mouse(.Off)
+    assert has(take_output(mut core), "\x1b[?1004l")
+}
+
+test "either capture mode turns alternate scroll off, and gives it back" {
+    let modes: [MouseMode; 2] = [.Motion, .Clicks]
+    for i in 0..modes.len() {
+        let core = entered(.{ mouse: modes[i] })
+        assert has(take_output(mut core), "\x1b[?1007l")
+        core.leave()
+        assert has(take_output(mut core), "\x1b[?1007l")
+    }
+}
+
+test "alternate scroll is given back on suspend and taken again on resume" {
+    provide { Live } {
+        let terminal = mouse_terminal(.Off)?
+        defer Terminal.restore(move terminal)
+        terminal.clear_written()
+        terminal.suspend()
+        assert has(terminal.written(), "\x1b[?1007l")
+        assert !asks_buttons(terminal.written())
+        terminal.clear_written()
+        let _ = wait_names(mut terminal, 0)
+        assert has(terminal.written(), "\x1b[?1007h")
+        assert !asks_buttons(terminal.written())
+    }
+}
+
+test "a clicks-only mouse is given back on suspend and taken again on resume" {
+    provide { Live } {
+        let terminal = mouse_terminal(.Clicks)?
+        defer Terminal.restore(move terminal)
+        terminal.clear_written()
+        terminal.suspend()
+        assert has(terminal.written(), "\x1b[?1000l")
+        terminal.clear_written()
+        let _ = wait_names(mut terminal, 0)
+        assert has(terminal.written(), "\x1b[?1000h")
+        assert !has(terminal.written(), "\x1b[?1003h")
+    }
+}
+
+test "mouse capture can change while the app runs, and suspend keeps the change" {
+    provide { Live } {
+        let terminal = mouse_terminal(.Motion)?
+        defer Terminal.restore(move terminal)
+        assert has(terminal.written(), "\x1b[?1003h")
+        terminal.clear_written()
+        terminal.set_mouse(.Off)
+        assert has(terminal.written(), "\x1b[?1003l")
+        assert has(terminal.written(), "\x1b[?1007h")
+        terminal.clear_written()
+        terminal.set_mouse(.Clicks)
+        assert has(terminal.written(), "\x1b[?1000h")
+        assert has(terminal.written(), "\x1b[?1007l")
+        assert !has(terminal.written(), "\x1b[?1003h")
+        terminal.suspend()
+        assert has(terminal.written(), "\x1b[?1000l")
+        terminal.clear_written()
+        let _ = wait_names(mut terminal, 0)
+        assert has(terminal.written(), "\x1b[?1000h")
+        terminal.set_mouse(.Off)
+        terminal.clear_written()
+        terminal.suspend()
+        assert !asks_buttons(terminal.written())
+    }
+}
+
+test "a read's keys arrive together when the terminal gives them, and one at a time otherwise" {
+    // A wait gives a whole read. Taking its keys one at a time is a loop over them.
+    provide { Live } {
+        let terminal = mouse_terminal(.Off)?
+        defer Terminal.restore(move terminal)
+        terminal.send("\x1b[A\x1b[B\x1b[B")
+        terminal.send("x")
+        assert wait_names(mut terminal, 0) == "up down down"
+        assert wait_names(mut terminal, 0) == "char"
+    }
+}
+
+test "a suspended app puts the stream back, and takes it again on resume" {
+    provide { Live } {
+        let terminal = mouse_terminal(.Motion)?
+        defer Terminal.restore(move terminal)
+        terminal.suspend()
+        assert has(terminal.written(), "\x1b[?1049l")
+        assert has(terminal.written(), "\x1b[?1003l")
+        assert !terminal.core.is_raw()
+        terminal.clear_written()
+        let events = TerminalEvents.new()
+        terminal.wait(.Some(0), mut events)
+        assert has(terminal.written(), "\x1b[?1049h")
+        assert events.resumed
+        assert terminal.core.is_raw()
+        terminal.wait(.Some(0), mut events)
+        assert !events.resumed
+    }
+}
+
+test "a suspend whose stop is ignored takes the terminal back" {
+    let core = entered(.{})
+    core.clear_output()
+    core.suspend()
+    assert has(take_output(mut core), "\x1b[?1049l")
+    assert !core.is_raw()
+    let events = TerminalEvents.new()
+    core.resume(ScreenSize { columns: 40, rows: 6 }, 0, mut events)
+    assert has(take_output(mut core), "\x1b[?1049h")
+    assert core.is_raw()
+    assert events.resumed
+    assert !events.resized
+}
+
+test "a SIGCONT after a restore does not take the terminal back" {
+    let core = entered(.{ mouse: .Motion })
+    core.suspend()
+    assert !core.is_raw()
+    core.leave()
+    core.clear_output()
+    let events = TerminalEvents.new()
+    core.resume(ScreenSize { columns: 40, rows: 6 }, 0, mut events)
+    assert core.output().is_empty()
+    assert !core.is_raw()
+    assert !events.resumed
+}
+
+test "a restore during an ignored suspend does not restart the app" {
+    provide { Live } {
+        let terminal = mouse_terminal(.Off)?
+        defer Terminal.restore(move terminal)
+        terminal.suspend()
+        release_terminal(mut terminal)
+        terminal.clear_written()
+        let events = TerminalEvents.new()
+        terminal.wait(.Some(150 * TEST_MS), mut events)
+        assert events.closed
+        assert !events.resumed
+        assert terminal.written().is_empty()
+        assert !terminal.core.is_raw()
+    }
+}
+
+// What the port adds.
+
+test "the exact bytes for each way of taking and giving back the terminal" {
+    let motion = entered(.{ mouse: .Motion })
+    assert take_output(mut motion)
+        == "\x1b[?1049h\x1b[?2004h\x1b[>1u\x1b[H\x1b[2J\x1b[?1004h\x1b[?1007l\x1b[?1003h\x1b[?1006h"
+    motion.leave()
+    assert take_output(mut motion)
+        == "\x1b[?2026l\x1b[?1004l\x1b[?1006l\x1b[?1003l\x1b[?1000l\x1b[0m\x1b[?25h\x1b[<u\x1b[?1007l\x1b[?2004l\x1b[?1049l"
+
+    let inline = entered(.{ inline: true, mouse: .Motion })
+    assert take_output(mut inline) == "\x1b[?2004h\x1b[>1u"
+    inline.set_mouse(.Clicks)
+    assert take_output(mut inline) == ""
+    inline.set_restore("\r\n")
+    inline.leave()
+    assert take_output(mut inline) == "\r\n\x1b[?2026l\x1b[0m\x1b[?25h\x1b[<u\x1b[?2004l"
+
+    let events = entered(.{ key_events: true })
+    assert take_output(mut events)
+        == "\x1b[?1049h\x1b[?2004h\x1b[>1u\x1b[H\x1b[2J\x1b[<u\x1b[>27u\x1b[?1004h\x1b[?1007h"
+    events.set_mouse(.Motion)
+    assert take_output(mut events) == "\x1b[?1007l\x1b[?1003h\x1b[?1006h"
+}
+
+test "a plain terminal writes no escapes, and frames pastes on the input's terminal" {
+    let core = entered(.{ plain: true, mouse: .Motion })
+    core.ask_pixels()
+    core.ask_background()
+    core.copy_text("text")
+    core.set_mouse(.Clicks)
+    core.set_restore(CURSOR_DEFAULT)
+    assert core.output().is_empty()
+    assert std.text.from_utf8_lossy(core.input_output()) == "\x1b[?2004h"
+    assert !core.paste_framed()
+    core.clear_output()
+    core.leave()
+    assert core.output().is_empty()
+    assert std.text.from_utf8_lossy(core.input_output()) == "\x1b[?2004l"
+}
+
+test "the clipboard and the background question" {
+    let core = entered(.{})
+    core.clear_output()
+    core.copy_text("héllo")
+    core.ask_background()
+    assert take_output(mut core) == "\x1b]52;c;aMOpbGxv\x07\x1b]11;?\x1b\\"
+}
+
+test "pixel-size answers are kept from the keys, and a resize works them out again" {
+    provide { Live } {
+        let terminal = mouse_terminal(.Off)?
+        defer Terminal.restore(move terminal)
+        assert has(terminal.written(), "\x1b[14t\x1b[16t")
+        assert terminal.cell_size() is .None
+        assert terminal.pixel_size() is .None
+        let events = TerminalEvents.new()
+        terminal.send("a\x1b[6;20;20tb")
+        terminal.wait(.Some(0), mut events)
+        assert events.pixels
+        assert events.keys.len() == 2
+        assert events.keys[1].text == "b"
+        assert terminal.cell_size() == .Some(PixelSize { width: 20, height: 20 })
+        assert terminal.pixel_size() == .Some(PixelSize { width: 800, height: 120 })
+        terminal.send("\x1b[4;121;799t")
+        terminal.wait(.Some(0), mut events)
+        assert events.keys.is_empty()
+        assert terminal.pixel_size() == .Some(PixelSize { width: 799, height: 121 })
+        terminal.clear_written()
+        terminal.resize_memory(ScreenSize { columns: 50, rows: 10 }, mut events)
+        assert events.resized
+        assert terminal.size() == ScreenSize { columns: 50, rows: 10 }
+        assert terminal.pixel_size() == .Some(PixelSize { width: 1000, height: 200 })
+        assert has(terminal.written(), "\x1b[14t\x1b[16t")
+    }
+}
+
+test "a cell's size comes from the screen's, rounded, when only that is known" {
+    let core = entered(.{})
+    let events = TerminalEvents.new()
+    core.read("\x1b[4;105;420t", 0, mut events)
+    // 420 / 40 is 10.5 and 105 / 6 is 17.5: both round up, as `Math.round` does.
+    assert core.cell_size() == .Some(PixelSize { width: 11, height: 18 })
+    core.read("\x1b[4;1;1t", 0, mut events)
+    assert core.cell_size() == .Some(PixelSize { width: 1, height: 1 })
+    assert events.keys.is_empty()
+}
+
+test "a reply that isn't a size reaches the app, and a huge one doesn't trap" {
+    let core = entered(.{})
+    let events = TerminalEvents.new()
+    core.read("\x1b[8;24;80t\x1b[6;0;9t\x1b]11;rgb:ffff/ffff/ffff\x07", 0, mut events)
+    assert events.keys.len() == 3
+    let huge = "\x1b[6;"
+    huge.push("9".repeat(400))
+    huge.push(";")
+    huge.push("9".repeat(400))
+    huge.push("t")
+    core.read(huge, 0, mut events)
+    assert core.pixel_size() is .Some(_)
+}
+
+test "a stop drops what waited for the screen that's gone, and keeps the new size" {
+    let core = entered(.{})
+    core.ask_background()
+    core.stopped()
+    assert core.output().is_empty()
+    let events = TerminalEvents.new()
+    core.resume(ScreenSize { columns: 100, rows: 30 }, 0, mut events)
+    assert events.resized && events.resumed
+    assert core.screen_size() == ScreenSize { columns: 100, rows: 30 }
+}
+
+test "a size the terminal doesn't say is 80 by 24" {
+    let core = TerminalCore.new(.{}, ScreenSize { columns: 0, rows: 0 }, true)
+    assert core.screen_size() == ScreenSize { columns: 80, rows: 24 }
+}
+
+test "a signal's exit code is what a shell expects" {
+    assert SignalName.Hup.exit_code() == 129
+    assert SignalName.Int.exit_code() == 130
+    assert SignalName.Quit.exit_code() == 131
+    assert SignalName.Term.exit_code() == 143
+}
+
+test "waiting for keys allocates nothing once warm" {
+    let core = entered(.{ mouse: .Motion })
+    let events = TerminalEvents.new()
+    for _ in 0..3 {
+        events.clear()
+        core.read("a\x1b[<35;3;7M\x1b[A\x1b", 0, mut events)
+        core.expire(25 * TEST_MS, mut events)
+    }
+    let before = std.perf.heap_allocs()
+    for _ in 0..100 {
+        events.clear()
+        core.read("a\x1b[<35;3;7M\x1b[A\x1b", 0, mut events)
+        core.expire(25 * TEST_MS, mut events)
+    }
+    let after = std.perf.heap_allocs()
+    assert after == before
+    assert events.keys.len() == 4
+}
+
+test "raw mode keeps output processing, and changes only what Node's does" {
+    let saved = std.os.SockValue { bytes: [0xffu8; 128] }
+    let raw = raw_termios(saved)
+    let field = termios_layout().flag_bytes
+    // The output flags are the second field, and stay as they were.
+    for i in field..field * 2 { assert raw.bytes[i] == 0xff }
+    assert raw.bytes[termios_layout().min_at] == 1
+    assert raw.bytes[termios_layout().time_at] == 0
+}

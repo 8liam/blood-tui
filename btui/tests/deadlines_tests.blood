@@ -1,0 +1,109 @@
+// Ported from vercel-labs/tui packages/tui/test/deadlines.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Waits `ms` on a memory terminal's own clock, and adds the keys it gives to `seen`.
+priv fn collect_keys(mut terminal: Terminal, ms: u64, mut seen: Vec<Key>) needs { Live } {
+    let events = TerminalEvents.new()
+    terminal.wait(.Some(ms * NS_PER_MS), mut events)
+    for i in 0..events.keys.len() { seen.push(events.keys[i].clone()) }
+}
+
+priv fn deadline_terminal(key_delays: KeyReaderOptions) -> Terminal needs { Live } fails { TerminalError } {
+    Terminal.open(.{ streams: .Memory(MemoryTerminal {}), key_delays })?
+}
+
+test "a held lone Esc is delivered as Escape when its deadline passes" {
+    provide { Live } {
+        let terminal = deadline_terminal(.{})?
+        defer Terminal.restore(move terminal)
+        let seen = Vec.new<Key>()
+        terminal.send("\x1b")
+        collect_keys(mut terminal, 0, mut seen)
+        collect_keys(mut terminal, 24, mut seen)
+        assert seen.len() == 0
+        collect_keys(mut terminal, 1, mut seen)
+        assert seen.len() == 1
+        assert seen[0].name == .Escape
+        assert seen[0].alone
+    }
+}
+
+test "a held ESC [ never eats the next read's text" {
+    provide { Live } {
+        let terminal = deadline_terminal(.{})?
+        defer Terminal.restore(move terminal)
+        let seen = Vec.new<Key>()
+        terminal.send("\x1b[")
+        terminal.send("a")
+        collect_keys(mut terminal, 0, mut seen)
+        assert seen.len() == 1
+        assert seen[0].text == "a"
+    }
+}
+
+test "an unfinished prefix is discarded at its deadline, and input after it is normal" {
+    provide { Live } {
+        let terminal = deadline_terminal(.{})?
+        defer Terminal.restore(move terminal)
+        let seen = Vec.new<Key>()
+        terminal.send("\x1b[")
+        collect_keys(mut terminal, 249, mut seen)
+        assert seen.len() == 0
+        assert terminal.core.next_deadline() is .Some(_)
+        collect_keys(mut terminal, 1, mut seen)
+        assert seen.len() == 0
+        assert terminal.core.next_deadline() is .None
+        terminal.send("a")
+        collect_keys(mut terminal, 0, mut seen)
+        assert seen.len() == 1
+        assert seen[0].name == .Char
+    }
+}
+
+test "the deadlines are configurable for tests" {
+    provide { Live } {
+        let short = deadline_terminal(.{ escape_delay_ms: 5, sequence_delay_ms: 8 })?
+        defer Terminal.restore(move short)
+        let seen = Vec.new<Key>()
+        short.send("\x1b")
+        collect_keys(mut short, 5, mut seen)
+        assert seen.len() == 1
+        assert seen[0].name == .Escape
+
+        let held = deadline_terminal(.{ sequence_delay_ms: 8 })?
+        defer Terminal.restore(move held)
+        let none = Vec.new<Key>()
+        held.send("\x1b]11;rgb:ffff")
+        collect_keys(mut held, 7, mut none)
+        assert held.core.next_deadline() is .Some(_)
+        collect_keys(mut held, 1, mut none)
+        assert none.len() == 0
+        assert held.core.next_deadline() is .None
+    }
+}
+
+// What the port adds.
+
+test "a wait nothing can end says so instead of hanging a test" {
+    provide { Live } {
+        let terminal = deadline_terminal(.{})?
+        defer Terminal.restore(move terminal)
+        let events = TerminalEvents.new()
+        terminal.wait(.None, mut events)
+        assert events.ended
+        assert terminal.now_ns() == 0
+        terminal.wait(.Some(5 * NS_PER_MS), mut events)
+        assert events.is_empty()
+        assert terminal.now_ns() == 5 * NS_PER_MS
+    }
+}
+
+test "the biggest delay and the end of the clock don't trap" {
+    let core = TerminalCore.new(
+        .{ key_delays: .{ escape_delay_ms: std.i64.MAX } }, ScreenSize { columns: 80, rows: 24 }, true
+    )
+    core.enter(0)
+    let events = TerminalEvents.new()
+    core.read("\x1b", std.u64.MAX - 1, mut events)
+    assert core.next_deadline() == .Some(std.u64.MAX)
+}

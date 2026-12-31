@@ -1,0 +1,40 @@
+// Ported from vercel-labs/tui packages/tui/test/plain.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+test "plainOutput asks for plain output off a terminal and on a dumb one" {
+    assert plain_output(.None, false)
+    assert plain_output(.Some("dumb"), true)
+    assert plain_output(.Some("DUMB"), true)
+    assert !plain_output(.Some("xterm-256color"), true)
+}
+
+// What the port adds: the two halves of upstream's `runApp` cases that belong to the terminal.
+
+test "a stream that isn't a terminal gets only what the app writes" {
+    provide { Live } {
+        let streams: TerminalStreams = .Memory(MemoryTerminal { input_tty: false, output_tty: false })
+        let terminal = Terminal.open(.{ streams, mouse: .Motion })?
+        defer Terminal.restore(move terminal)
+        assert terminal.is_plain()
+        terminal.write("hello\n")
+        terminal.suspend()
+        let events = TerminalEvents.new()
+        terminal.wait(.Some(0), mut events)
+        assert events.resumed
+        assert std.text.from_utf8_lossy(terminal.written()) == "hello\n"
+        assert terminal.core.input_output().is_empty()
+    }
+}
+
+test "plain can be asked for on a terminal, and refused off one" {
+    provide { Live } {
+        let asked = Terminal.open(.{ streams: .Memory(MemoryTerminal {}), plain: .Some(true) })?
+        defer Terminal.restore(move asked)
+        assert asked.is_plain()
+        assert asked.written().is_empty()
+        let refused = Terminal.open(.{ streams: .Memory(MemoryTerminal { output_tty: false }), plain: .Some(false) })?
+        defer Terminal.restore(move refused)
+        assert !refused.is_plain()
+        assert !refused.written().is_empty()
+    }
+}
