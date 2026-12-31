@@ -23,7 +23,9 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 UPSTREAM = ROOT / ".upstream"
@@ -41,6 +43,7 @@ KINDS = {
     "example": "Examples",
     "command": "Commands",
 }
+TESTED = ("btui", "examples", "launcher")
 TEST_TIMEOUT_S = 600
 
 
@@ -125,18 +128,33 @@ def save(kind: str, keys: list[str]) -> None:
 
 
 def run_tests() -> None:
+    """Runs each package's tests at the same time: they don't depend on each other."""
     RESULTS.parent.mkdir(exist_ok=True)
-    done = subprocess.run(["blood", "test", "--json"], cwd=ROOT, capture_output=True, text=True, timeout=TEST_TIMEOUT_S)
-    RESULTS.write_text(done.stdout.strip().splitlines()[-1])
+    with ThreadPoolExecutor(len(TESTED)) as pool:
+        RESULTS.write_text(json.dumps([case for cases in pool.map(run_package, TESTED) for case in cases]))
+
+
+def run_package(package: str) -> list[dict[str, Any]]:
+    done = subprocess.run(["blood", "test", package, "--json"], cwd=ROOT, capture_output=True, text=True, timeout=TEST_TIMEOUT_S)
+    lines = done.stdout.strip().splitlines()
+    if not lines or not (cases := json.loads(lines[-1]).get("choices")):
+        sys.exit(f"blood test {package} ran nothing:\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
+    for case in cases:
+        if not passes(case):
+            print(f"{package}: {case['name']} didn't pass", file=sys.stderr)
+    return cases
+
+
+def passes(case: dict[str, Any]) -> bool:
+    return not case["refusal"] and (case.get("cached") or (case.get("observation") or {}).get("stop") == "Complete")
 
 
 def passed_tests() -> set[tuple[str, str]]:
     if not RESULTS.exists():
         sys.exit("no test results: run this with --run")
     passed = set()
-    for case in json.loads(RESULTS.read_text())["choices"]:
-        seen = case.get("observation") or {}
-        if not case["refusal"] and (case.get("cached") or seen.get("stop") == "Complete"):
+    for case in json.loads(RESULTS.read_text()):
+        if passes(case):
             file = Path(case["path"]).name.removesuffix("_tests.blood").replace("_", "-")
             passed.add((file, title_of(case["name"])))
     return passed

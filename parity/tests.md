@@ -191,7 +191,7 @@ Written by `tools/parity.py`. Don't edit it.
 | cli: the launcher quits with q | done | `btui/tests/cli_tests.blood` |  |
 | cli: the launcher runs a chosen example and returns to the list | done | `btui/tests/cli_tests.blood` |  |
 | cli: the generated app runs on Node.js | done | `btui/tests/real_build_tests.blood` |  |
-| cli: the generated app builds with npx scriptc build | missing |  |  |
+| cli: the generated app builds with npx scriptc build | done | `btui/tests/real_build_tests.blood` |  |
 | collection: a collection reads items, groups, and separators as rows | done | `btui/tests/collection_tests.blood` |  |
 | collection: a collection skips a disabled first item and reports none when all are disabled | done | `btui/tests/collection_tests.blood` |  |
 | collection: a collection reads in-place changes when the generation changes | done | `btui/tests/collection_tests.blood` |  |
