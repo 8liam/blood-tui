@@ -31,10 +31,7 @@ the counts, written by `tools/parity.py write --run`. The plan and its reasons a
 - The tests of the mouse, focus, wheel, controls and forms.
 - The API reference (`docs/reference`). `tools/api_docs.py` writes its tables from the source, and
   `tools/check_docs.py` compiles the code in the docs.
-
-## Being written
-
-Guides, concepts and the agent skill, on the branch `docs/guides`.
+- The guides, the concepts (`docs/guide`) and the agent skill (`skills/btui`).
 
 ## Next
 

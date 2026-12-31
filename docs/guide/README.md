@@ -2,10 +2,6 @@
 
 btui is a library for terminal apps in [Blood](https://github.com/anomalyco/blood): full-screen apps, inline prompts, and games. It is an unofficial port of [vercel-labs/tui](https://github.com/vercel-labs/tui) 0.5.3, which is written in TypeScript, and it targets Blood 0.0.28.
 
-<!-- planned: guides/agents.md ../reference/components.md ../reference/behaviors.md ../reference/app.md
-../reference/drawing.md ../reference/cells.md ../reference/text.md ../reference/utilities.md
-../reference/prompts.md ../reference/agent.md -->
-
 ## Start
 
 - [Installation](installation.md): add btui to a package, and what `package.blood` needs.
