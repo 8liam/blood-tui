@@ -1,0 +1,241 @@
+// Ported from vercel-labs/tui packages/tui/src/components/tabs.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy)
+pub struct TabsProps {
+    pub id: view str = ""
+    pub label: view str = ""
+    /// The tabs, drawn by `list` in a row.
+    pub items: [ListboxItem] = []
+    /// The open tab's value, controlled. The first tab's when it's empty.
+    pub value: Option<view str> = .None
+    pub default_value: view str = ""
+    /// Whether Left and Right wrap from the last tab to the first.
+    pub loops: bool = true
+    pub disabled: bool = false
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// What happened to the tabs in this run of the view.
+pub struct TabsEvents {
+    /// Another tab was opened. Reasons: `list-navigation`, `item-press` (a click) or `imperative`.
+    pub changed: Option<Change<str>> = .None
+}
+
+/// A row of tabs, one open at a time. Left and Right open the one beside it, Home and End the
+/// first and last; the view draws what `value` says is open.
+@derive(Copy)
+pub struct Tabs {
+    pub root: Root
+    pub props: TabsProps
+}
+
+priv struct TabsState {
+    value: Value<str>
+    /// Where the open tab was found last. Each read checks that the tab there is still the open
+    /// one.
+    at: Option<u64> = .None
+    /// The last run of the view that drew a tab.
+    items_run: u64 = 0
+}
+
+/// Draws a row of tabs in `rect`.
+///
+/// ```
+/// let pages = btui.tabs(mut f, rect, items: all_pages, value: .Some(app.page))
+/// if pages.changed is .Some(change) { app.page = change.value.clone() }
+/// ```
+pub fn tabs(mut f: Frame, rect: Rect, props: TabsProps) -> TabsEvents {
+    Tabs.root(mut f, props) { mut f, tabs => tabs.list(mut f, rect) }
+}
+
+/// Starts tabs whose parts `body` draws.
+pub fn Tabs.root(mut f: Frame, props: TabsProps, body: (mut Frame, Tabs) -> ()) -> TabsEvents {
+    let root = f.open_root(
+        "tabs",
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            auto_focus: props.auto_focus
+            tab_index: props.tab_index
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+    )
+    let tabs = Tabs { root, props }
+    if f.describes(root) {
+        let value = tabs.value(mut f)
+        f.describe(root, "tabs", props.label, state: [state_text("value", value)], items: choice_items(props.items), actions: ["open"])
+    }
+    if f.call_for(root) is .Some(call) {
+        if call.action == "open" {
+            let next = call.args.get_cloned(0) ?? ""
+            if choice_index(props.items, next, .None) is .None {
+                f.answer_call("no tab \"$next\"")
+            } else {
+                let _ = tabs.open(mut f, next)
+                f.answer_call("")
+            }
+        }
+    }
+    body(mut f, tabs)
+    let state = tabs.take(mut f)
+    let changed = state.value.take_change()
+    f.put_state(root, move state)
+    TabsEvents { changed }
+}
+
+priv fn Tabs.take(tabs: Tabs, mut f: Frame) -> TabsState {
+    let first = tabs.props.default_value
+    f.take_state(tabs.root) { => TabsState { value: Value.new(first.to_owned()) } }
+}
+
+/// Where the open tab is: the value's, or the first when the tabs don't have it.
+priv fn Tabs.open_index(tabs: Tabs, mut state: TabsState) -> Option<u64> {
+    if tabs.props.items.is_empty() { return .None }
+    state.at = choice_index(tabs.props.items, state.value.get(tabs.props.value), state.at)
+    .Some(state.at ?? 0)
+}
+
+/// The open tab's value: the first tab's when none is open, and "" without tabs.
+pub fn Tabs.value(tabs: Tabs, mut f: Frame) -> str {
+    let state = tabs.take(mut f)
+    let at = tabs.open_index(mut state)
+    f.put_state(tabs.root, move state)
+    match at {
+        .Some(index) => tabs.props.items[index].value.clone()
+        .None => ""
+    }
+}
+
+/// Opens a tab. False when it's open already or the change was canceled.
+pub fn Tabs.open(tabs: Tabs, mut f: Frame, value: view str) -> bool {
+    let state = tabs.take(mut f)
+    let changed = tabs.change(mut f, mut state, value, "imperative", false)
+    f.put_state(tabs.root, move state)
+    changed
+}
+
+priv fn Tabs.change(tabs: Tabs, mut f: Frame, mut state: TabsState, value: view str, reason: view str, by_key: bool) -> bool {
+    let open: view str = match tabs.open_index(mut state) {
+        .Some(index) => tabs.props.items[index].value
+        .None => ""
+    }
+    if open == value { return false }
+    let cause = Cause { name: "value", reason, by_key, controlled: tabs.props.value is .Some(_) }
+    f.set_value(tabs.root, mut state.value, value.to_owned(), cause)
+}
+
+/// What a key does to the tabs, as `list` does with it. True when it took the key. The page keys,
+/// and any key with Ctrl or Alt, are the app's.
+pub fn Tabs.navigate(tabs: Tabs, mut f: Frame, key: Key) -> bool {
+    if key.ctrl || key.alt || key.name is .PageUp | .PageDown { return false }
+    let items = tabs.props.items
+    let state = tabs.take(mut f)
+    let at = tabs.open_index(mut state)
+    let next = choice_move(items.len(), at, key, .Horizontal, tabs.props.loops)
+    if next is .Some(index) {
+        let _ = tabs.change(mut f, mut state, items[index].value, "list-navigation", true)
+        if state.value.get(tabs.props.value) == items[index].value { state.at = next }
+    }
+    f.put_state(tabs.root, move state)
+    next is .Some(_)
+}
+
+priv fn Tabs.width_of_tab(tabs: Tabs, f: Frame, item: ListboxItem) -> i64 {
+    f.width(choice_label(item)) + f.spacing_of(tabs.root).padding * 2
+}
+
+/// The part that takes keys and clicks, drawn as the tabs that fit, in a row.
+pub fn Tabs.list(tabs: Tabs, mut f: Frame, rect: Rect) {
+    tabs.list_with(mut f, rect) { mut f, part =>
+        let column = part.rect.x
+        // In a rect with no rows there are no tabs to draw or to click.
+        if part.rect.rows > 0 {
+            for item in tabs.props.items {
+                let width = tabs.width_of_tab(f, item)
+                if column + width > part.rect.x + part.rect.columns { break }
+                tabs.item(mut f, Rect { x: column, y: part.rect.y, columns: width, rows: 1 }, item)
+                column += width
+            }
+        }
+    }
+}
+
+/// The part that takes keys and clicks, drawn by `body`.
+pub fn Tabs.list_with(tabs: Tabs, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let part = f.open_part(tabs.root, rect, name: "list", focusable: true, keys: true, mouse: true)
+    if part.hears is .Keys {
+        if tabs.navigate(mut f, f.event_key()) { f.take_event() }
+    }
+    body(mut f, part)
+    if part.hears is .Mouse { tabs.point(mut f, part) }
+    part.close(mut f)
+}
+
+/// A body that draws no items keeps the click on a tab by its column.
+priv fn Tabs.point(tabs: Tabs, mut f: Frame, part: Part) {
+    let press = Press { disabled: tabs.props.disabled }
+    if !press.heard(f, part) { return }
+    let .Some(mouse) = f.event_mouse() else { return }
+    let state = tabs.take(mut f)
+    let column = part.rect.x
+    if state.items_run != f.runs {
+        for item in tabs.props.items {
+            let width = tabs.width_of_tab(f, item)
+            if column + width > part.rect.x + part.rect.columns { break }
+            if mouse.x >= column && mouse.x < column + width {
+                let _ = tabs.change(mut f, mut state, item.value, "item-press", true)
+                f.take_event()
+                break
+            }
+            column += width
+        }
+    }
+    f.put_state(tabs.root, move state)
+}
+
+/// One tab: a click opens it.
+pub fn Tabs.item(tabs: Tabs, mut f: Frame, rect: Rect, item: ListboxItem) {
+    tabs.item_with(mut f, rect, item) { mut f, part =>
+        let pad = f.spacing_of(tabs.root).padding
+        let at = f.spaces_in(part.rect, part.rect.x, part.rect.y, pad, part.style)
+        at = f.write_in(part.rect, at, part.rect.y, choice_label(item), part.style)
+        let _ = f.spaces_in(part.rect, at, part.rect.y, pad, part.style)
+    }
+}
+
+/// One tab, drawn by `body`.
+pub fn Tabs.item_with(tabs: Tabs, mut f: Frame, rect: Rect, item: ListboxItem, body: (mut Frame, Part) -> ()) {
+    let state = tabs.take(mut f)
+    state.items_run = f.runs
+    let at = tabs.open_index(mut state)
+    f.put_state(tabs.root, move state)
+    let open = at is .Some(index) && tabs.props.items[index].value == item.value
+    let theme = f.theme_of(tabs.root)
+    let chosen = if open { theme.active } else { theme.muted }
+    let style = if tabs.props.disabled {
+        merge_styles(chosen, theme.disabled)
+    } else if open && tabs.root.focus_within {
+        merge_styles(chosen, theme.highlight)
+    } else {
+        chosen
+    }
+    let part = f.open_part(tabs.root, rect, name: "item", press: !tabs.props.disabled, style: style)
+    if part.hears is .Press {
+        let held = tabs.take(mut f)
+        let _ = tabs.change(mut f, mut held, item.value, "item-press", true)
+        f.put_state(tabs.root, move held)
+        f.take_event()
+    }
+    body(mut f, part)
+    part.close(mut f)
+}
