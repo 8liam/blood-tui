@@ -4,7 +4,7 @@ btui is a library for terminal apps in [Blood](https://github.com/anomalyco/bloo
 
 <!-- planned: guides/agents.md ../reference/components.md ../reference/behaviors.md ../reference/app.md
 ../reference/drawing.md ../reference/cells.md ../reference/text.md ../reference/utilities.md
-../reference/prompts.md ../reference/cli.md ../reference/agent.md -->
+../reference/prompts.md ../reference/agent.md -->
 
 ## Start
 

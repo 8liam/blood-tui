@@ -285,7 +285,7 @@ The default theme uses the terminal's own palette, so it follows a light or a da
 
 The theme's roles are `primary`, `success`, `destructive`, `muted`, `highlight`, `selected`, `code`, `link`, `heading`, `border`, `found`, `disabled`, `hover`, `active`, `warning`, `info`, `selection`, `focus_border` and `surface`. `found` is `match` in tui, which is a keyword in Blood.
 
-`btui.classic()` has a `theme` and `glyphs` for the plain look tui had before 0.5: inverse highlights and `[●]` switches.
+`btui.classic()` has a `theme` and `glyphs` for the plain look tui had before 0.5: inverse highlights and `[●]` switches. Pass them as `theme: classic.theme` and `glyphs: classic.glyphs.changes()`.
 
 One component changes only itself with `look` and `style`. [Customizing components](../guides/customizing.md) shows both.
 
