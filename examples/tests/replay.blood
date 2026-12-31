@@ -107,13 +107,24 @@ priv fn drawn<S: std.Storable>(mut app: btui.TestApp<S>) -> Vec<str> {
     out
 }
 
-priv fn unescape(source: view str) -> str {
+/// How long an escape like `\u001b` is.
+priv const ESCAPE: u64 = 6
+
+/// The code that hex digits write.
+priv fn code_of(digits: view str) -> u32 fails { std.Malformed } {
+    let bytes = std.bytes.of_str(digits)
+    let at: u64 = 0
+    let code = try { std.bytes.parse_u64(bytes, 16, mut at)? } catch { std.Overflow => fail std.Malformed { at }, _ => ? }
+    code.to_u32()
+}
+
+priv fn unescape(source: view str) -> str fails { std.Malformed } {
     let out = ""
     let rest = source
     while rest.len() > 0 {
-        if rest.starts_with("\\u001b") {
-            out.push("\u{1b}")
-            rest = rest[6..]
+        if rest.starts_with("\\u") && rest.len() >= ESCAPE {
+            out.push_scalar(code_of(rest[2..ESCAPE])?)
+            rest = rest[ESCAPE..]
         } else if rest.starts_with("\\r") {
             out.push("\r")
             rest = rest[2..]
@@ -138,7 +149,7 @@ priv fn act<S: std.Storable>(mut app: btui.TestApp<S>, action: str) fails { std.
     } else if name == "type" {
         app.type_text(rest)
     } else if name == "input" {
-        app.input(unescape(rest))
+        app.input(unescape(rest)?)
     } else if name == "click" {
         app.click(number(parts[1])?, number(parts[2])?)
     } else if name == "wheel" {

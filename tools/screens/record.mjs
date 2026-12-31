@@ -64,7 +64,7 @@ Object.defineProperty(process.stdout, "columns", { value: script.columns })
 Object.defineProperty(process.stdout, "rows", { value: script.rows })
 process.argv = [process.argv[0], join(upstream, "examples", `${first}.ts`), ...script.args]
 
-const screens = { app: null, options: null, columns: script.columns, rows: script.rows, graphics: script.graphics }
+const screens = { app: null, options: null, columns: script.columns, rows: script.rows, graphics: script.graphics, ownInput: false }
 globalThis.recordedScreens = screens
 const SHIM = `
 export * from ${JSON.stringify(REAL)}
@@ -74,6 +74,11 @@ export function runApp(options) {
   const rows = options.rows ?? recorded.rows
   const app = createTestApp({ ...options, colors: "truecolor", columns: recorded.columns, rows, graphics: recorded.graphics })
   recorded.app = app
+  // An example with an input of its own hears the terminal through it.
+  if (options.input) {
+    recorded.ownInput = true
+    options.input.on("data", (chunk) => app.input(new TextDecoder().decode(chunk)))
+  }
   return { ...app, redraw: () => app.frame.redraw(), stop: () => process.exit(0), exit: (code) => process.exit(code) }
 }`
 registerHooks({
@@ -110,7 +115,14 @@ const actions = {
   start: () => {},
   press: (...keys) => keys.forEach((key) => app.press(key)),
   type: (...words) => app.type(words.join(" ")),
-  input: (...pieces) => app.input(JSON.parse(`"${pieces.join(" ")}"`)),
+  input: (...pieces) => {
+    const data = JSON.parse(`"${pieces.join(" ")}"`)
+    if (screens.ownInput) {
+      process.stdin.emit("data", Buffer.from(data))
+    } else {
+      app.input(data)
+    }
+  },
   click: (x, y) => app.click(Number(x), Number(y)),
   wheel: (x, y, way) => app.wheel(Number(x), Number(y), way),
   resize: (columns, rows, width, height) => {
