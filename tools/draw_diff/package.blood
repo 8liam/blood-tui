@@ -1,0 +1,8 @@
+/// Answers tools/draw_diff/run.mjs, which compares btui's drawing, motion and game helpers with
+/// upstream's.
+Package {
+    name: "draw_diff"
+    entry: "draw_diff.main"
+    deps: [Dep { name: "btui", allow_ffi: true }]
+    caps: [.Fs, .Stdio, .Env]
+}

@@ -1,0 +1,359 @@
+/// Reads the cases run.mjs wrote and prints one line of answers for each.
+namespace draw_diff
+
+priv const SCREEN_COLUMNS: i64 = 24
+priv const SCREEN_ROWS: i64 = 8
+priv const CANONICAL_NAN: u64 = 0x7ff8_0000_0000_0000
+
+priv const MAX_CODE_POINT: u32 = 0x10_ffff
+
+/// The case the view answers, and its answer.
+priv struct Probe {
+    line: str = ""
+    out: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+/// A line of a case, read part by part.
+priv struct Case {
+    parts: Vec<str>
+    at: u64 = 0
+}
+
+priv fn Case.text_part(mut case: Case) -> str {
+    case.at += 1
+    case.parts[case.at - 1].clone()
+}
+
+priv fn Case.int(mut case: Case) -> i64 {
+    std.num.parse_i64(case.text_part()) ?? 0
+}
+
+priv fn Case.real(mut case: Case) -> f64 {
+    std.f64.from_bits(std.num.parse_u64_radix(case.text_part(), 16) ?? CANONICAL_NAN)
+}
+
+priv fn Case.text(mut case: Case) -> str {
+    let part = case.text_part()
+    if part == "-" { return "" }
+    let bytes: Vec<u8> = []
+    bytes.push_hex_decoded(part) catch { _ => return part }
+    std.text.from_utf8_lossy(bytes)
+}
+
+priv fn Case.rect(mut case: Case) -> btui.Rect {
+    let x = case.int()
+    let y = case.int()
+    let columns = case.int()
+    btui.Rect { x, y, columns, rows: case.int() }
+}
+
+priv fn Case.body(mut case: Case) -> btui.Body {
+    let x = case.real()
+    let y = case.real()
+    let columns = case.real()
+    btui.Body { x, y, columns, rows: case.real() }
+}
+
+priv fn Case.values(mut case: Case) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for _ in 0..case.int() { out.push(case.real()) }
+    out
+}
+
+priv fn Case.optional(mut case: Case) -> Option<f64> {
+    if case.int() == 1 { .Some(case.real()) } else { .None }
+}
+
+priv fn Case.art(mut case: Case) -> Vec<str> {
+    let out: Vec<str> = []
+    for _ in 0..case.int() { out.push(case.text()) }
+    out
+}
+
+priv fn put_real(mut out: std.bytes.Bytes, value: f64) {
+    let bits = if value.is_nan() { CANONICAL_NAN } else if value == 0.0 { 0 } else { value.to_bits() }
+    out.push_hex(bits, 16, .Lower)
+}
+
+priv fn put_text(mut out: std.bytes.Bytes, text: view str) {
+    if text.is_empty() { out.push_byte('-') }
+    for byte in std.bytes.of_str(text) { out.push_hex(byte.to_u64(), 2, .Lower) }
+}
+
+priv fn put_flag(mut out: std.bytes.Bytes, flag: bool) {
+    out.push_byte(if flag { '1' } else { '0' })
+}
+
+priv fn put_number(mut out: std.bytes.Bytes, value: i64) {
+    out.push_i64(value)
+    out.push_byte(' ')
+}
+
+/// The least digits a code takes in hex.
+priv fn put_code(mut out: std.bytes.Bytes, value: u32) {
+    let width: u64 = 1
+    while width < 8 && value.to_u64() >> (width * 4) != 0 { width += 1 }
+    out.push_hex(value.to_u64(), width, .Lower)
+}
+
+priv fn put_screen(mut out: std.bytes.Bytes, f: btui.Frame) {
+    for row in 0..f.cells.rows {
+        for column in 0..f.cells.columns {
+            let at = (row * f.cells.columns + column).to_u64()
+            let char = f.cells.chars[at]
+            // A cluster's number is its place in a table. The row's text says what it is.
+            if char > MAX_CODE_POINT { out.push_byte('c') } else { put_code(mut out, char) }
+            out.push_byte('/')
+            out.push_u64(f.cells.widths[at].to_u64())
+            out.push_byte('/')
+            let id = f.cells.styles[at]
+            if id & btui.PACKED != 0 {
+                put_code(mut out, id)
+            } else {
+                out.push_i64(f.styles.foregrounds[id.to_u64()])
+                out.push_byte('.')
+                out.push_i64(f.styles.backgrounds[id.to_u64()])
+            }
+            if column + 1 < f.cells.columns { out.push_byte(',') }
+        }
+        out.push_byte(';')
+        put_text(mut out, f.cells.row_text(row))
+        out.push_byte(';')
+    }
+}
+
+priv fn canvas(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
+    let canvas = btui.Canvas.new(if case.int() == 1 { .Braille } else { .Blocks })
+    let columns = case.int()
+    canvas.resize(columns, case.int())
+    for _ in 0..case.int() {
+        let call = case.int()
+        let x = case.real()
+        let y = case.real()
+        let across = case.real()
+        let down = case.real()
+        let color = case.int()
+        match call {
+            0 => canvas.set(x, y, color)
+            1 => canvas.line(x, y, across, down, color)
+            2 => canvas.rect(x, y, across, down, color)
+            3 => canvas.circle(x, y, across, color)
+            _ => { if x > 40.0 { canvas.clear(color) } }
+        }
+    }
+    btui.draw_canvas(mut f, case.rect(), canvas)
+    put_screen(mut out, f)
+}
+
+priv fn chart(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
+    let lines: Vec<Vec<f64>> = []
+    for _ in 0..case.int() { lines.push(case.values()) }
+    let min = case.optional()
+    let max = case.optional()
+    let rect = case.rect()
+    let chart = btui.Chart.new()
+    let first = btui.Style { fg: .Index(1) }
+    let second = btui.Style { fg: .Index(2) }
+    let third = btui.Style { fg: .Index(3) }
+    let none: [f64] = []
+    let series: [btui.ChartSeries; 3] = [
+        btui.ChartSeries { values: if lines.len() > 0 { lines[0].view_of() } else { none }, style: .Some(first) }
+        btui.ChartSeries { values: if lines.len() > 1 { lines[1].view_of() } else { none }, style: .Some(second) }
+        btui.ChartSeries { values: if lines.len() > 2 { lines[2].view_of() } else { none }, style: .Some(third) }
+    ]
+    chart.draw(mut f, rect, series: series[..lines.len()], min: min, max: max)
+    put_screen(mut out, f)
+}
+
+priv fn bars(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
+    let min = case.optional() ?? 0.0
+    let max = case.optional()
+    let rect = case.rect()
+    btui.draw_sparkline(mut f, rect, case.values(), min: min, max: max)
+    let bar = case.rect()
+    btui.draw_meter(mut f, bar, case.real())
+    put_screen(mut out, f)
+}
+
+priv fn shader(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
+    let a = case.real()
+    let b = case.real()
+    let c = case.real()
+    f.time = case.real()
+    btui.draw_shader(mut f, case.rect()) { x, y, time => btui.rgb(a * x + time * c, b * y, a * y + c * x) }
+    put_screen(mut out, f)
+}
+
+priv fn image(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
+    let width = case.int()
+    let height = case.int()
+    let seed = case.int()
+    let length = std.num.max(0, width * height * 4 - case.int()).to_u64()
+    let pixels: Vec<u8> = Vec.from_fn(length) { at => ((at * seed.to_u64() + (at >> 3) * 31) & 255).to_u8() }
+    let image = btui.Image.new(pixels, width, height)
+    btui.draw_image(mut f, case.rect(), mut image)
+    put_screen(mut out, f)
+}
+
+priv fn sprite(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
+    let char = case.text()
+    let sprite = btui.Sprite.new(case.art(), [
+        ("a", btui.Paint { char: .Some("█"), style: btui.Style { fg: .Rgb(0xff_0000) } })
+        ("@", btui.Paint { char: .Some(char), style: btui.Style { bg: .Index(3) } })
+    ])
+    let x = case.real()
+    let y = case.real()
+    if case.int() == 1 {
+        let clip = case.rect()
+        btui.draw_sprite(mut f, sprite, x, y, .Some(clip))
+    } else {
+        btui.draw_sprite(mut f, sprite, x, y)
+    }
+    put_number(mut out, sprite.columns)
+    put_number(mut out, sprite.rows)
+    put_screen(mut out, f)
+}
+
+priv fn tiles() -> Vec<(str, btui.Tile)> {
+    [
+        ("#", btui.Tile { solid: true, style: btui.Style { fg: .Rgb(0x88_8888) } })
+        (".", btui.Tile { char: .Some(" ") })
+        ("a", btui.Tile { char: .Some("界") })
+        ("*", btui.Tile { style: btui.Style { bg: .Index(4) } })
+        (" ", btui.Tile { char: .Some("_") })
+    ]
+}
+
+priv fn tilemap(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
+    let map = btui.Tilemap.new(case.art(), tiles())
+    let camera = btui.Camera {}
+    camera.x = case.real()
+    camera.y = case.real()
+    btui.draw_tilemap(mut f, map, case.rect(), camera)
+    let x = case.real()
+    let y = case.real()
+    let columns = case.int()
+    camera.follow(x, y, columns, case.int(), map)
+    put_real(mut out, camera.x)
+    out.push_byte(' ')
+    put_real(mut out, camera.y)
+    out.push_byte(' ')
+    put_screen(mut out, f)
+}
+
+priv fn body(mut case: Case, mut out: std.bytes.Bytes) {
+    let map = btui.Tilemap.new(case.art(), tiles())
+    let body = case.body()
+    let other = case.body()
+    for _ in 0..case.int() {
+        let dx = case.real()
+        put_number(mut out, btui.move_body(map, mut body, dx, case.real()).to_i64())
+        put_real(mut out, body.x)
+        out.push_byte(' ')
+        put_real(mut out, body.y)
+        out.push_byte(' ')
+    }
+    let key = case.text()
+    put_flag(mut out, btui.overlaps(body, other))
+    out.push_byte(' ')
+    put_flag(mut out, btui.touches(map, other, key))
+    out.push_byte(' ')
+    put_number(mut out, map.find(key).len().to_i64())
+    put_text(mut out, map.get(other.x, other.y))
+    out.push_byte(' ')
+    put_flag(mut out, map.solid(other.x, other.y))
+}
+
+priv fn motion(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
+    let value = case.real()
+    let stiffness = case.real()
+    let damping = case.real()
+    let mass = case.real()
+    let spring = btui.Spring.new(value, stiffness: stiffness, damping: damping, mass: mass, precision: case.real())
+    let easing: fn(f64) -> f64 = match case.int() {
+        0 => btui.ease_linear
+        1 => btui.ease_in
+        2 => btui.ease_out
+        _ => btui.ease_in_out
+    }
+    let start = case.real()
+    let transition = btui.Transition.new(start, duration: case.real(), easing: .Some(easing))
+    let rate = case.real()
+    let fixed = btui.FixedStep.new(rate: rate, most: case.real())
+    f.time = 0.0
+    for step in 0..case.int() {
+        if case.int() == 0 {
+            let target = case.real()
+            spring.to(target)
+            transition.to(target)
+        }
+        f.time += case.real()
+        if step > 0 { out.push_byte(' ') }
+        put_real(mut out, spring.update(mut f))
+        out.push_byte(' ')
+        put_real(mut out, spring.velocity)
+        out.push_byte(' ')
+        put_flag(mut out, spring.moving)
+        out.push_byte(' ')
+        put_real(mut out, transition.update(mut f))
+        out.push_byte(' ')
+        put_flag(mut out, transition.moving)
+        out.push_byte(' ')
+        put_real(mut out, fixed.update(mut f) { _ => {} })
+        out.push_byte(' ')
+        out.push_u64(fixed.ticks)
+    }
+}
+
+priv fn box(mut case: Case, mut out: std.bytes.Bytes) {
+    let cells = btui.Cells.new(SCREEN_COLUMNS, SCREEN_ROWS)
+    cells.ambiguous_width = case.int()
+    let border: btui.Border = match case.int() {
+        0 => .Rounded
+        1 => .Single
+        2 => .Double
+        3 => .Heavy
+        _ => .Ascii
+    }
+    let title = case.text()
+    let inside = btui.draw_box(mut cells, case.rect(), border: border, title: title, style: 1, title_style: .Some(2))
+    put_number(mut out, inside.x)
+    put_number(mut out, inside.y)
+    put_number(mut out, inside.columns)
+    put_number(mut out, inside.rows)
+    for row in 0..cells.rows {
+        put_text(mut out, cells.row_text(row))
+        out.push_byte(' ')
+    }
+    for style in cells.styles { out.push_u64(style.to_u64()) }
+}
+
+priv fn view(mut probe: Probe, mut f: btui.Frame) {
+    probe.out.clear()
+    if probe.line.is_empty() { return }
+    let case = Case { parts: probe.line.split(" ") }
+    match case.int() {
+        0 => canvas(mut case, mut f, mut probe.out)
+        1 => chart(mut case, mut f, mut probe.out)
+        2 => bars(mut case, mut f, mut probe.out)
+        3 => shader(mut case, mut f, mut probe.out)
+        4 => image(mut case, mut f, mut probe.out)
+        5 => sprite(mut case, mut f, mut probe.out)
+        6 => tilemap(mut case, mut f, mut probe.out)
+        7 => body(mut case, mut probe.out)
+        8 => motion(mut case, mut f, mut probe.out)
+        _ => box(mut case, mut probe.out)
+    }
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let cases = std.sys.Fs.read_text(std.os.args()[0])?
+    let out = std.bytes.Bytes.new()
+    let app = btui.test_app(Probe {}, view, columns: SCREEN_COLUMNS, rows: SCREEN_ROWS)
+    for line in cases.lines() {
+        app.update { probe => probe.line = line.clone() }
+        out.push_str(std.text.from_utf8_lossy(app.state().out))
+        out.push_byte('\n')
+    }
+    std.sys.Stdio.write_out(out)?
+}
