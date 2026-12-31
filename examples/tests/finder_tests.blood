@@ -1,0 +1,9 @@
+namespace examples.finder
+
+test "finder draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("finder")?
+        let app = btui.test_app(new_app(), view, columns: recording.columns, rows: recording.rows, theme: theme())
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}

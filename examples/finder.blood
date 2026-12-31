@@ -1,0 +1,730 @@
+// Ported from vercel-labs/tui examples/finder.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.finder
+
+// The colors: a near-black page, a raised surface, three greys, one accent and one status color.
+priv const PAGE: u32 = 0x0a0a0a
+priv const SURFACE: u32 = 0x141414
+priv const TINT: u32 = 0x212121
+priv const WHITE: u32 = 0xffffff
+priv const TEXT: u32 = 0xededed
+priv const GREY: u32 = 0xa1a1a1
+priv const FAINT: u32 = 0x6b6b6b
+priv const FAINTER: u32 = 0x4a4a4a
+priv const ACCENT: u32 = 0x3291ff
+priv const GREEN: u32 = 0x3ecf8e
+/// The caret at its dimmest.
+priv const CARET: u32 = 0x2a2a2a
+
+/// The commands: each one's name, its shortcut, and what the finder says once it ran.
+priv const COMMANDS: [(str, str, str, str); 40] = [
+    ("Open deployment logs", "ctrl+l", "Opened deployment logs", "production"),
+    ("Run dev server", "ctrl+r", "Dev server started", "localhost:3000"),
+    ("Deploy preview", "ctrl+shift+d", "Preview started", "tui-web → preview"),
+    ("Add domain", "", "Domain added", "tui-web"),
+    ("Deploy to production", "ctrl+d", "Deployment started", "tui-web → production"),
+    ("Deploy to staging", "", "Deployment started", "tui-web → staging"),
+    ("Redeploy last build", "", "Redeploy started", "tui-web → production"),
+    ("Roll back production", "", "Rolled back", "tui-web → production"),
+    ("Promote to production", "", "Promoted", "tui-web → production"),
+    ("Cancel build", "", "Build canceled", "tui-web"),
+    ("Inspect build output", "", "Opened build output", "tui-web"),
+    ("Open project settings", "ctrl+,", "Opened settings", "tui-web"),
+    ("Edit environment variables", "", "Opened environment variables", "tui-web"),
+    ("Pull environment variables", "", "Pulled .env.local", "tui-web"),
+    ("Link project", "", "Project linked", "tui-web"),
+    ("Switch team", "", "Switched team", "tui"),
+    ("Switch project", "ctrl+k", "Switched project", "tui-docs"),
+    ("Invite member", "", "Invitation sent", "tui"),
+    ("Create token", "", "Token created", "tui"),
+    ("Verify domain", "", "Domain verified", "tui-web"),
+    ("Renew certificate", "", "Certificate renewed", "tui-web"),
+    ("Purge cache", "", "Cache purged", "tui-web"),
+    ("Purge image cache", "", "Image cache purged", "tui-web"),
+    ("Run tests", "ctrl+t", "Tests started", "tui-web"),
+    ("Run type check", "", "Type check started", "tui-web"),
+    ("Run linter", "", "Linter started", "tui-web"),
+    ("Format changed files", "", "Formatted", "0 changes"),
+    ("Build all packages", "ctrl+b", "Build started", "tui-web"),
+    ("Clean build cache", "", "Build cache cleaned", "tui-web"),
+    ("Install dependencies", "", "Installing", "tui-web"),
+    ("Update dependencies", "", "Updating", "tui-web"),
+    ("Open usage", "", "Opened usage", "tui"),
+    ("Open analytics", "", "Opened analytics", "tui-web"),
+    ("Open runtime logs", "", "Opened runtime logs", "tui-web"),
+    ("Create cron job", "", "Cron job created", "tui-web"),
+    ("Create feature flag", "", "Flag created", "tui-web"),
+    ("Add redirect", "", "Redirect added", "tui-web"),
+    ("Add webhook", "", "Webhook added", "tui-web"),
+    ("Copy deployment URL", "ctrl+u", "Copied", "tui-sdk.dev"),
+    ("Toggle maintenance mode", "", "Maintenance mode on", "tui-web"),
+]
+
+// What the monorepo is made of.
+priv const APPS: [str; 6] = ["web", "docs", "dash", "api", "admin", "site"]
+priv const PACKAGES: [str; 10] = ["ui", "core", "config", "db", "auth", "email", "cli", "sdk", "flags", "kit"]
+priv const SERVICES: [str; 4] = ["builds", "edge", "ingest", "hooks"]
+priv const FEATURES: [str; 36] = [
+    "deployments", "domains", "projects", "teams", "billing", "usage", "logs", "analytics", "settings",
+    "tokens", "members", "integrations", "storage", "functions", "routes", "builds", "previews",
+    "environments", "secrets", "webhooks", "invoices", "alerts", "checks", "firewall", "cache", "images",
+    "cron", "flags", "audit", "search", "onboarding", "notifications", "comments", "releases", "regions",
+    "certificates",
+]
+priv const ROUTE_FILES: [str; 6] = ["page.tsx", "layout.tsx", "loading.tsx", "error.tsx", "actions.ts", "route.ts"]
+priv const PARTS: [str; 16] = [
+    "table", "row", "form", "card", "list", "header", "dialog", "filters", "toolbar", "skeleton", "empty",
+    "badge", "menu", "chart", "tabs", "item",
+]
+priv const LIB_FILES: [str; 8] = [
+    "index.ts", "queries.ts", "schema.ts", "types.ts", "utils.ts", "client.ts", "cache.ts", "errors.ts",
+]
+priv const SERVICE_FILES: [str; 8] = [
+    "handler.ts", "worker.ts", "queue.ts", "store.ts", "router.ts", "metrics.ts", "config.ts", "retry.ts",
+]
+/// The files worked on lately, by folder and name.
+priv const RECENT: [(str, str); 13] = [
+    ("apps/web/app/deployments/", "page.tsx"),
+    ("apps/web/lib/", "deploy.ts"),
+    ("packages/ui/src/", "deploy-button.tsx"),
+    ("apps/web/", "middleware.ts"),
+    ("apps/web/lib/", "domains.ts"),
+    ("", "vercel.json"),
+    ("apps/web/app/", "layout.tsx"),
+    ("packages/ui/src/", "header.tsx"),
+    ("services/builds/src/", "deploy-hook.ts"),
+    ("", "package.json"),
+    ("", "pnpm-workspace.yaml"),
+    ("", "turbo.json"),
+    ("", "README.md"),
+]
+
+/// How many entries the finder searches: the monorepo's files and the commands.
+priv const SIZE: u64 = 12480
+/// How many of each group are listed at once.
+priv const MOST_COMMANDS: u64 = 4
+priv const MOST_FILES: u64 = 6
+/// The search row, the results with a row above and below, the key hints, and a row of padding at
+/// each end. Closed on what ran, the finder is one row and its padding.
+priv const FULL: i64 = 19
+priv const CLOSED: i64 = 3
+/// Left alone, the finder opens itself once, after this many milliseconds.
+priv const OPENS_AT: f64 = 700.0
+/// How long the caret takes to dim and light up again.
+priv const BLINK: f64 = 1100.0
+
+/// What the finder lists: a file of the project, or a command to run.
+priv struct Entry {
+    value: str
+    label: str
+    /// Drawn dim at the row's right: a file's folder, or a command's shortcut.
+    hint: str
+    /// What's searched, in lower case: a file's whole path, or a command's name.
+    low: str
+    /// Where the label starts in `low`.
+    base: u64 = 0
+    /// What the finder says once it's picked.
+    done: str
+    detail: str
+}
+
+/// A match, by its index in its group.
+@derive(Copy)
+priv struct Hit {
+    index: u64
+    score: i64
+}
+
+/// Entries that are listed together, and the ones that match.
+priv struct Group {
+    label: str
+    entries: Vec<Entry>
+    /// How many are listed.
+    most: u64
+    /// Every match, for the next query to narrow.
+    matched: Vec<u64> = []
+    /// The best of them, best first.
+    best: Vec<Hit> = []
+}
+
+/// A row of the results: a group's name, one of its entries, or the space between two groups.
+@derive(Copy)
+priv enum Row {
+    Gap
+    Heading { group: u64 }
+    Entry { group: u64, index: u64 }
+}
+
+priv struct App {
+    groups: Vec<Group>
+    /// How many entries there are.
+    size: u64
+    open: bool = false
+    /// Whether the finder has opened yet.
+    opened: bool = false
+    query: str = ""
+    /// The value of the entry the keys are on.
+    at: str = ""
+    rows: Vec<Row> = []
+    /// How long the last search took, in milliseconds, measured.
+    took: f64 = 0.0
+    /// The entry that was run last, shown where the finder was.
+    ran: Option<Entry> = .None
+    // How far the finder has opened, how tall it is, and where its highlight is in rows.
+    veil: btui.Transition
+    tall: btui.Transition
+    bar: btui.Transition
+    /// Set by a key, so the caret is lit from the frame after it.
+    touched: bool = true
+    touched_at: f64 = 0.0
+}
+
+priv fn command(row: (str, str, str, str)) -> Entry {
+    let (label, hint, done, detail) = row
+    Entry { value: "command:$label", label: label.clone(), hint: hint.clone(), low: std.text.lower(label), done: done.clone(), detail: detail.clone() }
+}
+
+priv fn file(folder: str, name: str) -> Entry {
+    Entry {
+        value: "file:$folder$name"
+        label: name.clone()
+        hint: folder.clone()
+        low: std.text.lower("$folder$name")
+        base: folder.len()
+        done: "Opened $name"
+        detail: folder.clone()
+    }
+}
+
+/// The folder and the name of every file of the monorepo.
+priv fn all_files() -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for app in APPS {
+        for feature in FEATURES {
+            for name in ROUTE_FILES {
+                out.push(("apps/$app/app/$feature/", name.clone()))
+                out.push(("apps/$app/app/$feature/[id]/", name.clone()))
+            }
+            for part in PARTS { out.push(("apps/$app/components/$feature/", "$feature-$part.tsx")) }
+            for name in LIB_FILES { out.push(("apps/$app/lib/$feature/", name.clone())) }
+        }
+    }
+    for package in PACKAGES {
+        for feature in FEATURES {
+            for name in LIB_FILES {
+                out.push(("packages/$package/src/$feature/", name.clone()))
+                out.push(("packages/$package/test/$feature/", name.replace(".ts", ".test.ts")))
+            }
+        }
+    }
+    for service in SERVICES {
+        for feature in FEATURES {
+            for name in SERVICE_FILES { out.push(("services/$service/src/$feature/", name.clone())) }
+        }
+    }
+    out
+}
+
+/// The monorepo's files: the ones worked on lately, then an even pick of the rest, the same every
+/// run.
+priv fn monorepo(count: u64) -> Vec<Entry> {
+    let files: Vec<Entry> = []
+    for (folder, name) in RECENT { files.push(file(folder, name)) }
+    let all = all_files()
+    let wanted = std.num.min(all.len(), count - files.len())
+    for index in 0..all.len() {
+        if (index + 1) * wanted / all.len() > index * wanted / all.len() { files.push(file(all[index].0, all[index].1)) }
+    }
+    files
+}
+
+priv fn new_app() -> App {
+    let commands: Vec<Entry> = []
+    for row in COMMANDS { commands.push(command(row)) }
+    let files = monorepo(SIZE - commands.len())
+    let size = commands.len() + files.len()
+    App {
+        groups: [
+            Group { label: "Commands", entries: commands, most: MOST_COMMANDS },
+            Group { label: "Files", entries: files, most: MOST_FILES },
+        ]
+        size
+        veil: btui.Transition.new(0.0, duration: 180.0)
+        tall: btui.Transition.new(CLOSED.to_f64(), duration: 160.0)
+        bar: btui.Transition.new(0.0, duration: 140.0)
+    }
+}
+
+// The search
+
+/// Whether a word starts after this character.
+priv fn breaks(byte: u8) -> bool {
+    byte == ' ' || byte == '/' || byte == '-' || byte == '.' || byte == '_' || byte == '['
+}
+
+/// Where the query is whole in an entry: in its label if it's there, or in its path.
+priv fn whole_at(entry: Entry, query: str) -> Option<u64> {
+    let labeled = btui.find_match(entry.low, query, entry.base)
+    if labeled is .Some(_) { labeled } else { btui.find_match(entry.low, query) }
+}
+
+/// Where each of the query's letters is, in order, or nothing when one is missing.
+priv fn letters_at(entry: Entry, query: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let from: u64 = 0
+    let letters: [u8] = query
+    for letter in letters {
+        let at = std.text.find_byte_in(entry.low, from, entry.low.len(), letter)
+        if at == entry.low.len() { return [] }
+        out.push(at)
+        from = at + 1
+    }
+    out
+}
+
+/// How well a query matches an entry, higher is better: the query whole in the label, then whole in
+/// the path, then its letters in order. A word's start and a short label rank first.
+priv fn score(entry: Entry, query: str) -> Option<i64> {
+    let length = entry.low.len().to_i64()
+    if whole_at(entry, query) is .Some(at) {
+        let labeled = at >= entry.base
+        let starts = at == 0 || at == entry.base || breaks(entry.low.byte(at - 1))
+        let into = if labeled { at - entry.base } else { at }
+        let tier = if labeled { 3000 } else { 2000 }
+        return .Some(tier + if starts { 500 } else { 0 } - std.num.min(200, into.to_i64() * 4) - length)
+    }
+    let letters = letters_at(entry, query)
+    if letters.is_empty() { return .None }
+    let span = (letters[letters.len() - 1] + 1 - letters[0]).to_i64()
+    .Some(1000 - std.num.min(600, span) - length)
+}
+
+/// Finds a query in a group. With `narrow`, only what matched the last query is tested: a longer
+/// query matches no more than the one it adds to.
+priv fn Group.find(mut group: Group, query: str, narrow: bool) {
+    let before = std.mem.replace(mut group.matched, [])
+    let count = if narrow { before.len() } else { group.entries.len() }
+    group.best.clear()
+    for candidate in 0..count {
+        let index = if narrow { before[candidate] } else { candidate }
+        let found: Option<i64> = if query.is_empty() { .Some(0) } else { score(group.entries[index], query) }
+        let .Some(value) = found else { continue }
+        group.matched.push(index)
+        // Ties keep the list's order.
+        group.best.insert_top_k(Hit { index, score: value }, group.most) { a, b => a.score > b.score }
+    }
+}
+
+priv fn search(mut app: App, f: btui.Frame, query: str) {
+    let before = f.now()
+    let low = std.text.lower(query)
+    let narrow = !app.query.is_empty() && low.starts_with(std.text.lower(app.query))
+    for index in 0..app.groups.len() { app.groups[index].find(low, narrow) }
+    app.took = f.now() - before
+    app.query = query.clone()
+
+    app.rows.clear()
+    app.at = ""
+    for group in 0..app.groups.len() {
+        if app.groups[group].best.is_empty() { continue }
+        if !app.rows.is_empty() { app.rows.push(.Gap) }
+        app.rows.push(.Heading { group })
+        for hit in app.groups[group].best { app.rows.push(.Entry { group, index: hit.index }) }
+    }
+    // The highlight starts on the best match, under its heading; only the arrows slide it.
+    if app.rows.len() > 1 && app.entry(app.rows[1]) is .Some(first) { app.at = first.value.clone() }
+    app.bar.set(if app.rows.is_empty() { 0.0 } else { 1.0 })
+    app.touched = true
+}
+
+priv fn App.entry(app: App, row: Row) -> Option<view Entry> {
+    match row {
+        .Entry { group, index } => .Some(app.groups[group].entries[index])
+        _ => .None
+    }
+}
+
+/// The row of an entry, by its value.
+priv fn App.row_of(app: App, value: str) -> Option<u64> {
+    for index in 0..app.rows.len() {
+        if app.entry(app.rows[index]) is .Some(entry) && entry.value == value { return .Some(index) }
+    }
+    .None
+}
+
+priv fn App.results(app: App) -> Vec<btui.ListboxItem> {
+    let out: Vec<btui.ListboxItem> = []
+    for row in app.rows {
+        if app.entry(row) is .Some(entry) { out.push(.{ value: entry.value.clone(), label: entry.label.clone() }) }
+    }
+    out
+}
+
+priv fn show(mut app: App, f: btui.Frame) {
+    app.opened = true
+    app.open = true
+    app.ran = .None
+    search(mut app, f, "")
+    app.tall.set(FULL.to_f64())
+    app.veil.to(1.0)
+}
+
+/// It closes in one frame: the page under it is whole again in the frame the finder goes.
+priv fn hide(mut app: App) {
+    app.open = false
+    app.veil.set(0.0)
+    if app.ran is .Some(_) { app.tall.set(CLOSED.to_f64()) }
+}
+
+priv fn run(mut app: App, value: str) {
+    let .Some(row) = app.row_of(value) else { return }
+    app.ran = app.entry(app.rows[row]).cloned()
+    hide(mut app)
+}
+
+// The page behind the finder
+
+/// The project's home: what's live, what shipped lately, and where it's served.
+priv const DEPLOYS: [(str, str, str, str); 7] = [
+    ("Cache headers on route handlers", "main", "Production", "2m"),
+    ("Deployments table keeps its sort", "main", "Production", "41m"),
+    ("Domain form validates apex records", "domains-form", "Preview", "1h"),
+    ("Upgrade tui-cli to 4.2", "main", "Production", "3h"),
+    ("Skeleton rows for the usage chart", "usage-chart", "Preview", "5h"),
+    ("Move flags to the edge config", "edge-flags", "Preview", "1d"),
+    ("Trim the middleware matcher", "main", "Production", "2d"),
+]
+priv const ENVIRONMENTS: [(str, str); 3] = [("Production", "main"), ("Preview", "every branch"), ("Development", "local")]
+priv const USAGE: [(str, str); 3] = [("Requests", "1,284,902"), ("Build minutes", "312"), ("Data transfer", "48.2 GB")]
+/// How much of the page's ink the open finder takes.
+priv const SHADE: f64 = 0.55
+
+/// One color on the way to another, `amount` from 0 to 1.
+priv fn mix(from: u32, to: u32, amount: f64) -> u32 {
+    let share = std.num.clamp(amount, 0.0, 1.0)
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let a = ((from >> shift) & 0xff).to_f64()
+        let b = ((to >> shift) & 0xff).to_f64()
+        out = out | ((a + (b - a) * share + 0.5).to_u32() << shift)
+    }
+    out
+}
+
+/// A whole number with a comma between its thousands.
+priv fn grouped(value: u64) -> str {
+    let digits = "$value"
+    let out = ""
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+/// Text that ends at the column `right`.
+priv fn flush(mut f: btui.Frame, right: i64, y: i64, value: view str, style: btui.Style) {
+    f.text(right - f.width(value), y, value, style)
+}
+
+/// A color of the page, dimmed by `shade`.
+priv fn ink(shade: f64, color: u32) -> btui.Style { .{ fg: .Rgb(mix(color, PAGE, shade * SHADE)), bg: .Rgb(PAGE) } }
+
+/// The project's home, dimmed by `shade` while the finder is over it.
+priv fn draw_project(mut f: btui.Frame, size: u64, shade: f64) {
+    let (normal, grey, faint, fainter) = (ink(shade, TEXT), ink(shade, GREY), ink(shade, FAINT), ink(shade, FAINTER))
+    f.paint(f.rect, normal)
+    let left = 2
+    let right = f.rect.columns - 2
+
+    f.text(left, 1, "tui-web", btui.Style { bold: true, ..ink(shade, WHITE) })
+    flush(mut f, right, 1, "tui / tui-web", faint)
+    f.text(left, 2, "tui-sdk.dev", faint)
+
+    f.text(left, 8, "Production", faint)
+    f.text(left, 9, "✓", ink(shade, GREEN))
+    f.text(left + 2, 9, "Ready", btui.Style { bold: true, ..normal })
+    f.text(left + 10, 9, "Cache headers on route handlers", grey)
+    flush(mut f, right, 9, "2m ago", faint)
+
+    f.text(left, 12, "Recent deployments", faint)
+    let y = 13
+    for (title, branch, environment, age) in DEPLOYS {
+        f.text(left, y, title, if y == 13 { normal } else { grey })
+        f.text(left + 40, y, branch, faint)
+        f.text(left + 56, y, environment, faint)
+        flush(mut f, right, y, age, faint)
+        y += 1
+    }
+
+    f.text(left, 22, "Environments", faint)
+    y = 23
+    for (name, branch) in ENVIRONMENTS {
+        f.text(left, y, name, grey)
+        f.text(left + 56, y, branch, faint)
+        y += 1
+    }
+
+    f.text(left, 28, "Usage this month", faint)
+    y = 29
+    for (name, amount) in USAGE {
+        f.text(left, y, name, grey)
+        flush(mut f, right, y, amount, grey)
+        y += 1
+    }
+
+    let last = f.rect.rows - 2
+    f.text(left, last, "/ search    q quit", fainter)
+    flush(mut f, right, last, "${grouped(size)} items indexed", fainter)
+}
+
+// The finder
+
+/// The finder's ground, `alpha` of the way from the page's color to its own, and what's drawn on it.
+@derive(Copy)
+priv struct Sheet {
+    rect: btui.Rect
+    alpha: f64
+    /// The columns its text starts and ends at.
+    left: i64
+    right: i64
+}
+
+priv fn Sheet.new(rect: btui.Rect, alpha: f64) -> Sheet {
+    Sheet { rect, alpha, left: rect.x + 4, right: rect.x + rect.columns - 3 }
+}
+
+priv fn Sheet.ground(sheet: Sheet) -> u32 { mix(PAGE, SURFACE, sheet.alpha) }
+
+/// A color as it comes in with the sheet.
+priv fn Sheet.on(sheet: Sheet, color: u32) -> btui.Style { sheet.over(sheet.ground(), color) }
+
+priv fn Sheet.over(sheet: Sheet, bg: u32, color: u32) -> btui.Style {
+    .{ fg: .Rgb(mix(bg, color, sheet.alpha)), bg: .Rgb(bg) }
+}
+
+/// What the search row says at its right: how much is searched, or what was found and how fast.
+priv fn tally(app: App) -> str {
+    if app.query.is_empty() { return "${grouped(app.size)} items" }
+    let total: u64 = 0
+    for group in app.groups { total += group.matched.len() }
+    let out = if total == 1 { "1 result" } else { "${grouped(total)} results" }
+    out.push(" · ")
+    std.text.push_f64(mut out, app.took, if app.took < 1.0 { 2 } else { 1 })
+    out.push(" ms")
+    out
+}
+
+/// The search row: a mark, what's typed and the caret, and the tally.
+priv fn draw_search(mut app: App, mut f: btui.Frame, sheet: Sheet) {
+    let y = sheet.rect.y + 1
+    let count = tally(app)
+    let room = sheet.right - f.width(count) - 2 - sheet.left
+    f.text(sheet.rect.x + 2, y, "›", sheet.on(FAINT))
+    flush(mut f, sheet.right, y, count, sheet.on(FAINT))
+    if app.query.is_empty() {
+        f.text(sheet.left + 1, y, "Search files and commands", sheet.on(FAINT))
+    } else {
+        f.text_in(btui.Rect { x: sheet.left, y, columns: room, rows: 1 }, sheet.left, y, app.query, sheet.on(WHITE))
+    }
+    if !app.open { return }
+    // The caret: lit after a key, then easing between the accent and the surface.
+    if app.touched {
+        app.touched = false
+        app.touched_at = f.time
+    }
+    let lit = 0.5 + 0.5 * ((f.time - app.touched_at) / BLINK * std.f64.TAU).cos()
+    let caret = sheet.left + std.num.min(room, f.width(app.query))
+    f.text(caret, y, "▏", sheet.on(mix(CARET, ACCENT, lit * lit * (3.0 - 2.0 * lit))))
+    f.animate()
+}
+
+/// Restyles the cells of a text that a query matched. The text is what's searched from `start` to
+/// `end`, drawn at the column `x`.
+priv fn mark(mut f: btui.Frame, clip: btui.Rect, x: i64, start: u64, end: u64, found: [u64], style: btui.Style) {
+    let id = f.styles.style(style)
+    for at in found {
+        if at < start || at >= end { continue }
+        let column = x + (at - start).to_i64()
+        if clip.contains(column, clip.y) { f.cells.styles[(clip.y * f.cells.columns + column).to_u64()] = id }
+    }
+}
+
+/// Where a query is in an entry, letter by letter: the match its score is for.
+priv fn found_in(entry: Entry, query: str) -> Vec<u64> {
+    let .Some(at) = whole_at(entry, query) else { return letters_at(entry, query) }
+    let out: Vec<u64> = []
+    for index in at..at + query.len() { out.push(index) }
+    out
+}
+
+/// An entry's row. `cover` is how much of the highlight is on it: its tint follows the slide.
+priv fn draw_entry(mut f: btui.Frame, sheet: Sheet, y: i64, entry: Entry, query: str, cover: f64) {
+    let bg = mix(sheet.ground(), mix(PAGE, TINT, sheet.alpha), cover)
+    f.paint(btui.Rect { x: sheet.rect.x + 1, y, columns: sheet.rect.columns - 2, rows: 1 }, sheet.over(bg, TEXT))
+    if cover > 0.02 { f.text(sheet.rect.x + 2, y, "▎", sheet.over(bg, mix(bg, ACCENT, cover))) }
+    let clip = btui.Rect { x: sheet.left, y, columns: sheet.right - sheet.left, rows: 1 }
+    let found = found_in(entry, query)
+    f.text_in(clip, sheet.left, y, entry.label, sheet.over(bg, mix(GREY, TEXT, cover)))
+    mark(mut f, clip, sheet.left, entry.base, entry.low.len(), found, btui.Style { bold: true, ..sheet.over(bg, WHITE) })
+    // The folder or the shortcut, flush right; a folder too long loses its start.
+    let space = std.num.max(0, clip.columns - f.width(entry.label) - 3).to_u64()
+    let from = entry.hint.len().saturating_sub(space)
+    let x = sheet.right - (entry.hint.len() - from).to_i64()
+    f.text_in(clip, x, y, entry.hint[from..], sheet.over(bg, mix(FAINT, GREY, cover * 0.5)))
+    if entry.base > 0 { mark(mut f, clip, x, from, entry.base, found, sheet.over(bg, TEXT)) }
+    if from > 0 { f.text_in(clip, x, y, "…", sheet.over(bg, FAINT)) }
+}
+
+/// The groups of results, with the highlight where it has slid to.
+priv fn draw_results(mut app: App, mut f: btui.Frame, sheet: Sheet) {
+    let top = sheet.rect.y + 3
+    let room = sheet.rect.rows - 6
+    let lit = app.bar.update(mut f, .Some(btui.ease_in_out))
+    if app.rows.is_empty() && room > 0 { f.text(sheet.left, top, "No files or commands match", sheet.on(FAINT)) }
+    let query = std.text.lower(app.query)
+    for index in 0..std.num.min(room, app.rows.len().to_i64()) {
+        let y = top + index
+        match app.rows[index.to_u64()] {
+            .Gap => {}
+            .Heading { group } => {
+                let end = f.write(sheet.left, y, app.groups[group].label, sheet.on(FAINT))
+                f.text(end + 2, y, grouped(app.groups[group].matched.len()), sheet.on(FAINTER))
+            }
+            .Entry { group, index: at } => {
+                let cover = std.f64.max(0.0, 1.0 - (index.to_f64() - lit).abs())
+                draw_entry(mut f, sheet, y, app.groups[group].entries[at], query, cover)
+            }
+        }
+    }
+}
+
+/// The finder's surface and everything on it: the search row, the results, and the key hints.
+priv fn draw_finder(mut app: App, mut f: btui.Frame, sheet: Sheet) {
+    f.paint(sheet.rect, sheet.on(TEXT))
+    draw_search(mut app, mut f, sheet)
+    draw_results(mut app, mut f, sheet)
+    if sheet.rect.rows < FULL { return }
+    let x = sheet.left
+    for hint in ["↑↓ navigate", "enter run", "esc close"] {
+        x = f.write(x, sheet.rect.y + sheet.rect.rows - 2, hint, sheet.on(FAINTER)) + 4
+    }
+}
+
+/// What ran, on one line where the finder closes to.
+priv fn draw_ran(app: App, mut f: btui.Frame, sheet: Sheet) {
+    let .Some(ran) = app.ran else { return }
+    let y = sheet.rect.y + 1
+    f.paint(sheet.rect, sheet.on(TEXT))
+    f.text(sheet.rect.x + 2, y, "✓", sheet.on(GREEN))
+    f.text(sheet.left, y, ran.done, btui.Style { bold: true, ..sheet.on(WHITE) })
+    flush(mut f, sheet.right, y, ran.detail, sheet.on(FAINT))
+}
+
+/// The finder's own keys, inside its dialog: the ones the search field leaves. The arrows move the
+/// results' highlight while the field keeps the focus.
+priv fn finder_keys(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let root = f.open_root("finder-keys", agent: .Hidden)
+    let part = f.open_part(root, rect, name: "keys", keys: true, layer: .Some(.{}))
+    if part.hears is .Keys && f.event_key().name is .Escape {
+        hide(mut app)
+        f.take_event()
+    }
+    search_field(mut app, mut f, btui.Rect { x: rect.x + 4, y: rect.y + 1, columns: rect.columns - 8, rows: 1 })
+    if !app.rows.is_empty() { result_list(mut app, mut f, part) }
+    part.close(mut f)
+}
+
+priv fn search_field(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let input = btui.input(mut f, rect, id: "search", label: "Search", value: .Some(app.query), submits: true)
+    // The caret is drawn with the surface.
+    f.cursor = .None
+    if input.changed is .Some(change) { search(mut app, f, change.value) }
+    if input.submitted is .Some(_) { run(mut app, app.at.clone()) }
+}
+
+/// The results take the clicks and the arrows here; their rows are drawn over them afterwards.
+priv fn result_list(mut app: App, mut f: btui.Frame, part: btui.Part) {
+    let items = app.results()
+    let moves = part.hears is .Keys && f.event_key().name is .Up | .Down | .PageUp | .PageDown
+    if moves { app.touched = true }
+    let list = btui.Listbox.root(mut f, id: "results", label: "Results", items: items, highlighted: .Some(app.at)) { mut f, list =>
+        if moves && list.navigate(mut f, f.event_key()) { f.take_event() }
+        let y = part.rect.y + 3
+        let next: u64 = 0
+        for row in app.rows {
+            if row is .Entry { .. } {
+                if y < part.rect.y + part.rect.rows - 3 {
+                    list.item_with(mut f, btui.Rect { x: part.rect.x + 1, y, columns: part.rect.columns - 2, rows: 1 }, items[next]) { _, _ => {} }
+                }
+                next += 1
+            }
+            y += 1
+        }
+    }
+    if list.highlighted is .Some(change) {
+        if app.row_of(change.value) is .Some(row) { app.bar.to(row.to_f64()) }
+        app.at = change.value
+    }
+    if list.changed is .Some(change) { run(mut app, change.value) }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.is_drawing() {
+        if !app.opened {
+            if f.time >= OPENS_AT { show(mut app, f) } else { f.redraw_after(OPENS_AT - f.time) }
+        }
+        let shade = app.veil.update(mut f)
+        app.tall.update(mut f)
+        draw_project(mut f, app.size, shade)
+    }
+    let columns = std.num.min(64, f.rect.columns - 4)
+    let rows = std.num.min((app.tall.value + 0.5).to_i64(), f.rect.rows - 5)
+    let rect = btui.Rect { x: (f.rect.columns - columns) / 2, y: 4, columns, rows }
+    let dialog = btui.Dialog.root(mut f, id: "finder", label: "Finder", open: .Some(app.open)) { mut f, dialog =>
+        dialog.content(mut f, rect) { mut f, _ => finder_keys(mut app, mut f, rect) }
+    }
+    if dialog.open_changed is .Some(change) && !change.value { hide(mut app) }
+    // Only while the finder is closed: an open dialog keeps its keys.
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if !f.is_drawing() { return }
+
+    let shown = app.veil.value
+    // Once something ran, the results fade out, then it fades in.
+    let ran = app.ran is .Some(_)
+    if ran && shown <= 0.5 {
+        draw_ran(app, mut f, Sheet.new(rect, 1.0 - shown * 2.0))
+    } else if ran {
+        draw_finder(mut app, mut f, Sheet.new(rect, shown * 2.0 - 1.0))
+    } else if shown > 0.0 || app.open {
+        // Also on the frame it opens in, when it's still the page's color: the dialog's own ground
+        // never shows.
+        draw_finder(mut app, mut f, Sheet.new(rect, shown))
+    }
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+    } else if btui.matches_shortcut(key, "/") || btui.matches_shortcut(key, "ctrl+p") {
+        show(mut app, f)
+    } else {
+        return false
+    }
+    true
+}
+
+priv fn theme() -> btui.Theme {
+    btui.Theme {
+        muted: .{ fg: .Rgb(FAINT), bg: .Rgb(SURFACE) }
+        border: .{ fg: .Rgb(SURFACE), bg: .Rgb(SURFACE) }
+        ..btui.default_theme()
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, theme: theme())?
+        ()
+    }
+}
