@@ -1,0 +1,84 @@
+// Ported from vercel-labs/tui packages/tui/test/width.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+test "a code point is narrow, wide or zero columns" {
+    assert code_point_width(0x41) == 1
+    assert code_point_width(0x6f22) == 2
+    assert code_point_width(0x1_f600) == 2
+    assert code_point_width(0x200b) == 0
+    assert code_point_width(0x0301) == 0
+    // A control character is drawn as one symbol.
+    assert code_point_width(0x1b) == 1
+}
+
+test "ambiguous code points take the width asked for, one by default" {
+    assert code_point_width(0x00b1) == 1
+    assert code_point_width(0x00b1, 2) == 2
+    assert code_point_width(0x6f22, 2) == 2
+}
+
+test "pictographic and regional indicator checks" {
+    assert is_pictographic(0x2764)
+    assert is_pictographic(0x1_f600)
+    assert !is_pictographic(0x41)
+    assert is_regional_indicator(0x1_f1ef)
+    assert is_regional_indicator(0x1_f1f5)
+    assert !is_regional_indicator(0x41)
+    assert !is_regional_indicator(0x1_f600)
+}
+
+test "the width tables say which Unicode version they were built from" {
+    let parts = UNICODE_VERSION.split(".")
+    assert parts.len() == 3
+    for part in parts {
+        assert part.len() > 0
+        for at in 0..part.len() {
+            assert std.text.is_ascii_digit(part.byte(at))
+        }
+    }
+}
+
+/// Whether `point` is in `ranges`, for points asked for in order: `at` is where the last one was.
+priv fn in_ranges(ranges: [u32], mut at: u64, point: u32) -> bool {
+    while at + 1 < ranges.len() && ranges[at + 1] < point {
+        at += 2
+    }
+    at + 1 < ranges.len() && ranges[at] <= point
+}
+
+/// How many of the code points from `first` to `last` differ from the ranges.
+priv fn wrong_points(first: u32, last: u32) -> u64 {
+    let ambiguous: u64 = 0
+    let wide: u64 = 0
+    let zero: u64 = 0
+    let flags: u64 = 0
+    let wrong: u64 = 0
+    for point in first..=last {
+        let is_ambiguous = in_ranges(AMBIGUOUS_RANGES, mut ambiguous, point)
+        let is_wide = in_ranges(WIDE_RANGES, mut wide, point)
+        let is_zero = in_ranges(ZERO_WIDTH_RANGES, mut zero, point)
+        let flag = in_ranges(PICTOGRAPHIC_RANGES, mut flags, point)
+        let width: i64 = if is_zero { 0 } else if is_wide { 2 } else { 1 }
+        let asked: i64 = if is_ambiguous { 2 } else { width }
+        if code_point_width(point) != width || code_point_width(point, 2) != asked || is_pictographic(point) != flag {
+            wrong += 1
+        }
+    }
+    wrong
+}
+
+test "every astral code point gets its width and flag from the tables" {
+    assert wrong_points(0x1_0000, 0x10_ffff) == 0
+}
+
+test "every code point of the basic plane gets its width and flag from the tables" {
+    assert wrong_points(0, 0xffff) == 0
+}
+
+test "a number past the last code point is narrow, and an odd ambiguous width is held in range" {
+    assert code_point_width(0x11_0000) == 1
+    assert code_point_width(std.u32.MAX) == 1
+    assert !is_pictographic(std.u32.MAX)
+    assert code_point_width(0x00b1, std.i64.MAX) == 3
+    assert code_point_width(0x00b1, std.i64.MIN) == 0
+}

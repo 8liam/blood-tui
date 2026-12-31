@@ -1,0 +1,45 @@
+// Ported from vercel-labs/tui packages/tui/src/text/width.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const WIDTH_AMBIGUOUS: u8 = 3
+priv const WIDTH_KIND_MASK: u8 = 3
+priv const WIDTH_PICTOGRAPHIC: u8 = 4
+priv const LAST_CODE_POINT: u32 = 0x10_ffff
+/// The most columns an ambiguous-width character is ever given.
+priv const MAX_AMBIGUOUS_WIDTH: i64 = 3
+
+/// What the tables say about a code point: its kind in 2 bits, and `WIDTH_PICTOGRAPHIC`.
+@inline
+priv fn width_entry(code_point: u32) -> u8 {
+    if code_point > LAST_CODE_POINT { return 1 }
+    let point = code_point.to_u64()
+    let block = WIDTH_STAGES[point >> 8].to_u64()
+    let pair = WIDTH_BLOCKS[(block << 7) | ((point & 0xff) >> 1)]
+    if point & 1 == 0 { pair & 0xf } else { pair >> 4 }
+}
+
+@inline
+priv fn entry_width(entry: u8, ambiguous: i64) -> i64 {
+    let kind = entry & WIDTH_KIND_MASK
+    if kind != WIDTH_AMBIGUOUS { return kind.to_i64() }
+    if ambiguous < 0 { return 0 }
+    if ambiguous > MAX_AMBIGUOUS_WIDTH { MAX_AMBIGUOUS_WIDTH } else { ambiguous }
+}
+
+/// Columns a code point takes on its own: 0, 1 or 2. Control characters take 1, because they're
+/// drawn as visible symbols. `ambiguous` is how wide East Asian Ambiguous characters are: 1, like
+/// most terminals and libraries, unless the terminal is set for CJK. It is held to 0 to 3.
+pub fn code_point_width(code_point: u32, ambiguous: i64 = 1) -> i64 {
+    entry_width(width_entry(code_point), ambiguous)
+}
+
+/// Whether a code point is an Extended_Pictographic, which a variation selector or a joiner can
+/// turn into an emoji.
+pub fn is_pictographic(code_point: u32) -> bool {
+    width_entry(code_point) & WIDTH_PICTOGRAPHIC != 0
+}
+
+/// Whether a code point is one of the 26 letters that make a flag in pairs.
+pub fn is_regional_indicator(code_point: u32) -> bool {
+    code_point >= 0x1_f1e6 && code_point <= 0x1_f1ff
+}
