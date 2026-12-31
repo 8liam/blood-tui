@@ -1,0 +1,109 @@
+// Ported from vercel-labs/tui packages/tui/test/cli.test.ts and cli-commands.test.ts (Apache-2.0).
+// Rewritten in Blood.
+//
+// What `init` writes, built by the real compiler. btui is taken from this checkout in place of its
+// repository, so nothing is downloaded.
+namespace launcher
+
+priv const APP_LIMIT_NS: i64 = 10_000_000_000
+priv const CTRL_C: str = "\u{3}"
+
+/// A program that leaves its first argument in a file and ends with 3.
+priv const ARGUMENTS_APP: str = "namespace arguments
+
+pub fn main() {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        let _ = try std.sys.write_text(\"arguments\", std.text.join(std.os.args(), \",\"))
+        std.sys.Process.exit(3)
+    }
+}
+"
+
+/// A workspace with btui and what `init` wrote, and the environment these tests run in.
+priv fn generated(root: str) -> Machine needs { Host, std.sys.Env, std.sys.Stdio.CaptureControl } fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
+    let outer = std.sys.Fs.resolve(root)?
+    let base = std.path.join(outer, "workspace")
+    std.sys.Fs.make_dir_all(base)?
+    let copy = std.sys.command("/bin/cp")
+    for arg in ["-R", "btui", base.clone()] { std.sys.arg(mut copy, arg) }
+    let _ = std.sys.Process.run(copy)?
+    // The test runner tells its children which compiler and store it has, and a project has its own.
+    // Its cache goes with the directory.
+    let env = std.sys.Env.snapshot().set("TMPDIR", outer)?.set("XDG_CACHE_HOME", std.path.join(outer, "cache"))?
+    for (name, _) in std.sys.Env.vars() {
+        if name.starts_with("BLOOD_") { env = env.unset(name) }
+    }
+    let machine = Machine { cwd: base.clone(), env: env }
+    assert cli(machine, ["init", "first-app"]).code == 0
+    let project = std.path.join(base, "first-app")
+    let manifest = std.path.join(project, "package.blood")
+    let kept: Vec<str> = []
+    for line in std.sys.Fs.read_text(manifest)?.split("\n") {
+        // The workspace has btui itself and names the compiler.
+        if !line.contains("source: .Git") && !line.contains("toolchain:") { kept.push(line.clone()) }
+    }
+    std.sys.write_text(manifest, std.text.join(kept, "\n"))?
+    std.sys.write_text(std.path.join(base, "workspace.blood"), "Workspace {
+    toolchain: \"$BLOOD_VERSION\"
+    members: [\"btui\", \"first-app\"]
+}
+")?
+    Machine { cwd: project, ..machine }
+}
+
+/// Runs an app in a pseudo-terminal until it says hello, presses Ctrl+C, and gives its exit code.
+priv fn hello_then_quit(program: str) -> Option<u32> needs { pty.PtySys, std.os.Libc } fails { std.sys.IoError } {
+    let app = pty.Pty.spawn(program, [], pty.SpawnOptions.new(pty.WinSize.new(24, 80)))?
+    let screen = Screen.new(80, 24)
+    let greeted = false
+    let start = std.perf.now_ns()
+    while std.perf.now_ns() - start < APP_LIMIT_NS.to_u64() && !app.is_eof() {
+        let printed = std.bytes.Bytes.new()
+        if (try app.read_within(mut printed, std.time.Duration { ns: APP_LIMIT_NS })) is .Err(_) { break }
+        screen.write(printed.view_of())
+        if !greeted && screen.row(0).contains("Hello from btui") {
+            greeted = true
+            if (try app.write_all(CTRL_C)) is .Err(_) { break }
+        }
+    }
+    let status = pty.Pty.close(move app)
+    if greeted { status.code() } else { .None }
+}
+
+test "the generated app runs on Node.js" {
+    provide { Bench, pty.PtySys } {
+        let root = std.test.TempDir.with_prefix("btui-real")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = generated(root.path())?
+        assert cli(machine, ["build", "--dev"]).code == 0
+        assert hello_then_quit(std.path.join(machine.cwd, "app"))? == .Some(130)
+    }
+}
+
+test "the generated app builds with npx scriptc build" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-real")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = generated(root.path())?
+        let blood = find_blood(machine)?
+        assert run_blood(machine, blood, ["build", "app.main", "-o", "./app", "--dev"])? == 0
+        assert is_executable(std.path.join(machine.cwd, "app"))
+        assert run_blood(machine, blood, ["test"])? == 0
+    }
+}
+
+test "init, check, build, and run work end to end" {
+    provide { Bench, pty.PtySys } {
+        let root = std.test.TempDir.with_prefix("btui-real")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = generated(root.path())?
+        std.sys.write_text(std.path.join(machine.cwd, "arguments.blood"), ARGUMENTS_APP)?
+        let check = cli(machine, ["check"])
+        assert check.code == 0 && check.out.contains("ok: check")
+        assert cli(machine, ["build"]).code == 0
+        let app = std.path.join(machine.cwd, "app")
+        assert is_executable(app) && hello_then_quit(app)? == .Some(130)
+        assert cli(machine, ["run", "arguments.blood", "--", "hello", "--dev"]).code == 3
+        assert std.sys.Fs.read_text(std.path.join(machine.cwd, "arguments"))? == "hello,--dev"
+    }
+}

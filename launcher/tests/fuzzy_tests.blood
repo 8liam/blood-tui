@@ -1,0 +1,35 @@
+// Ported from vercel-labs/tui packages/tui/test/fuzzy.test.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv fn places(text: view str, query: view str) -> Vec<u64> fails { std.NotFound } {
+    let .Some(found) = fuzzy_match(text, query) else { fail std.NotFound {} }
+    found.positions
+}
+
+priv fn score_of(text: view str, query: view str) -> f64 fails { std.NotFound } {
+    let .Some(found) = fuzzy_match(text, query) else { fail std.NotFound {} }
+    found.score
+}
+
+test "an empty query matches with no positions; a missing character does not match" {
+    assert places("Agent chat", "")? == []
+    assert score_of("Agent chat", "")? == 0.0
+    assert fuzzy_match("Globe", "xyz") is .None
+    // A query longer than the text.
+    assert fuzzy_match("Globe", "globeo") is .None
+}
+
+test "a match is a case-insensitive subsequence, at the indexes it takes" {
+    assert places("Globe", "gLo")? == [0, 1, 2]
+    assert places("Agent chat", "AGCH")? == [0, 1, 6, 7]
+    assert places("a cat chat", "chat")? == [6, 7, 8, 9]
+}
+
+test "word starts and consecutive characters score higher" {
+    // The first word matches best.
+    assert score_of("Shader", "sha")? > score_of("Smooth and aligned", "sha")?
+    // A word start scores higher.
+    assert score_of("x chat", "chat")? > score_of("xchat", "chat")?
+    // Consecutive characters score higher.
+    assert score_of("xx ab", "ab")? > score_of("xx axb", "ab")?
+}

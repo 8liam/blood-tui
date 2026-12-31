@@ -1,0 +1,74 @@
+// Ported from vercel-labs/tui packages/tui/test/launcher.test.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+/// Compiles `table` and `trace` to scripts that draw as those examples do and stay, and nothing
+/// else.
+priv const PREVIEW_BLOOD: str = "#!/bin/sh
+case \"$$2\" in
+  examples.table.main) screen='table\\033[2;1HStep         Status    Took\\033[3;1Hunit tests   failed    12 s' ;;
+  examples.trace.main) screen='trace GET /\\033[2;1Hedge         ████' ;;
+  *) echo 'no such example' >&2; exit 1 ;;
+esac
+{ echo '#!/bin/sh'; echo \"printf '\\\\033[2J\\\\033[H$$screen'\"; echo 'exec sleep 20'; } > \"$$4\"
+chmod +x \"$$4\"
+"
+priv const PREVIEW_LIMIT_MS: f64 = 10000.0
+priv const PREVIEW_STEP_NS: i64 = 10_000_000
+
+/// Steps the launcher as its loop does until `ready`, or for ten seconds. Gives the screen.
+priv fn wait_for(
+    mut app: btui.TestApp<Launcher>, mut runner: PreviewRunner, builds: ExampleBuilds, ready: str -> bool,
+) -> str needs { Host, pty.PtySys, std.sys.Clock } {
+    let start = std.perf.now_ns().to_f64() / NS_PER_MS
+    loop {
+        let now = std.perf.now_ns().to_f64() / NS_PER_MS
+        app.update({ mut l => { let _ = runner.step(mut l.previews, builds, now) } })
+        let screen = shown(mut app)
+        if ready(screen) || now - start > PREVIEW_LIMIT_MS { return screen }
+        std.sys.Clock.sleep(std.time.Duration { ns: PREVIEW_STEP_NS })
+    }
+}
+
+test "the preview pane shows the selected example running" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live,
+        std.sys.Clock.Live, std.os.Libc, pty.PtySys,
+    } {
+        let root = std.test.TempDir.with_prefix("btui-preview")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = Machine { home: .Some(checkout(root.path())?), ..bench(root.path(), "here")? }
+        write_script(machine.value(BLOOD_OVERRIDE), PREVIEW_BLOOD)?
+        let builds = ExampleBuilds.new(machine)?
+        let runner = PreviewRunner.new(machine.clone())
+        defer PreviewRunner.close(move runner)
+        let app = mount(120, 40, LauncherOptions { preview: true })
+        app.type_text("table")
+        // The pane has the example's name and nothing about whether it runs yet.
+        assert shown(mut app).contains("╭─ Table ─")
+        let table = wait_for(mut app, mut runner, builds, { screen => has_pair(screen, "unit tests", "failed") })
+        assert has_pair(table, "│Step", "Status") && has_pair(table, "unit tests", "failed")
+        assert table.contains("╭─ Table ─") && !table.contains("live") && !table.contains("starting")
+        assert table.contains("btui init my-app --example table")
+        // An example's header row is left out: the pane starts with the row under it. Until the next
+        // example draws, the pane keeps the last frame of the one before, with its name: the name
+        // and the picture change together.
+        app.press("escape")
+        app.type_text("trace")
+        let between = shown(mut app)
+        assert between.contains("╭─ Table ─") && has_pair(between, "unit tests", "failed")
+        let trace = wait_for(mut app, mut runner, builds, { screen => screen.contains("│edge") })
+        assert has_pair(trace, "│edge", "█") && trace.contains("╭─ Trace ─")
+        assert !trace.contains("│trace GET")
+        // One that can't be built says that it showed nothing.
+        app.press("escape")
+        app.type_text("hello")
+        let hello = wait_for(mut app, mut runner, builds, { screen => screen.contains("It drew nothing") })
+        assert hello.contains("It drew nothing here.") && hello.contains("╭─ Hello ─")
+        // Closed, it starts no example again, whatever is drawn after.
+        app.update({ mut l => close_previews(mut l) })
+        app.press("down")
+        let closed = wait_for(mut app, mut runner, builds, { _ => true })
+        assert !closed.contains("╭─") && closed.contains("Uses ")
+        assert runner.descriptor() is .None
+    }
+}

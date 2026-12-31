@@ -1,0 +1,184 @@
+// Ported from vercel-labs/tui packages/tui/test/cli.test.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+test "init writes app.ts and package.json" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "here", [])?
+        let ran = cli(machine, ["init", "fresh"])
+        assert ran.code == 0
+        let project = std.path.join(machine.cwd, "fresh")
+        let app = std.sys.Fs.read_text(std.path.join(project, "app.blood"))?
+        assert app.contains("namespace app\n") && app.contains("btui.run(App {}, view)")
+        assert std.sys.Fs.read_text(std.path.join(project, "app_tests.blood"))?.contains("btui.test_app(")
+        let manifest = read_manifest(project) ?? .{}
+        assert manifest == Manifest { name: .Some("fresh"), entry: .Some("app.main"), toolchain: .Some(BLOOD_VERSION.clone()) }
+        let text = std.sys.Fs.read_text(std.path.join(project, "package.blood"))?
+        assert text.contains("source: .Git { url: \"$REPOSITORY\", branch: \"$BRANCH\", path: \"btui\" }")
+        assert ran.out.contains("Created app.blood, app_tests.blood, package.blood in fresh\n")
+        assert ran.out.contains("cd fresh\n") && ran.out.contains("blood pkg lock") && ran.out.contains("btui run")
+    }
+}
+
+test "the parent's restore gives a stopped app's cursor shape back" {
+    assert restore_bytes(true) == "${restore_bytes(false)}\u{1b}[0 q"
+    assert !restore_bytes(false).contains(" q")
+}
+
+test "init refuses to overwrite an existing file" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "here", [("existing/app.blood", "// kept\n")])?
+        let ran = cli(machine, ["init", "existing"])
+        assert ran.code != 0 && ran.err.contains("refusing to overwrite app.blood")
+        let project = std.path.join(machine.cwd, "existing")
+        assert std.sys.Fs.read_text(std.path.join(project, "app.blood"))? == "// kept\n"
+        assert std.sys.Fs.list(project)?.len() == 1
+    }
+}
+
+test "--help lists the commands" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let ran = cli(bench(root.path(), "here")?, ["--help"])
+        assert ran.code == 0
+        for name in ["init", "build", "run", "check", "doctor", "examples", "<example>", "--version"] {
+            assert ran.out.contains(name)
+        }
+    }
+}
+
+test "a command has its own help" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "here")?
+        for (command, option) in [
+            ("build", "--no-strip"), ("run", "-- <args>"), ("check", "--no-lint"), ("doctor", "--json")
+            ("init", "--example"), ("examples", "<name>")
+        ] {
+            let ran = cli(machine, [command.clone(), "--help"])
+            assert ran.code == 0 && ran.out.contains(option)
+            assert !ran.out.contains("Choose an example")
+        }
+        assert calls(machine).is_empty()
+    }
+}
+
+test "--version prints the package version" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let ran = cli(bench(root.path(), "here")?, ["--version"])
+        assert ran.code == 0 && ran.out == "btui $VERSION\n"
+        // The version is written once more in the manifests of the tool and of the library.
+        for package in ["launcher", "btui"] {
+            assert std.sys.Fs.read_text("$package/package.blood")?.contains("version: \"$VERSION\"")
+        }
+    }
+}
+
+test "init --example copies an example" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = Machine { home: .Some(checkout(root.path())?), ..bench(root.path(), "here", [])? }
+        let ran = cli(machine, ["init", "from-example", "--example", "hello"])
+        assert ran.code == 0
+        let project = std.path.join(machine.cwd, "from-example")
+        let app = std.sys.Fs.read_text(std.path.join(project, "app.blood"))?
+        assert app == "namespace app\n\nfn view() { btui.scroll_area() }\n"
+        assert std.sys.Fs.exists(std.path.join(project, "package.blood"))?
+        // A shared module comes along, with the ones it needs and no others.
+        assert cli(machine, ["init", "fish", "--example=koi.blood"]).code == 0
+        let fish = std.path.join(machine.cwd, "fish")
+        assert std.sys.Fs.read_text(std.path.join(fish, "app.blood"))?.contains("{ shared.pixels.plot(app.size()) }")
+        assert std.sys.Fs.read_text(std.path.join(fish, "shared/pixels.blood"))?.starts_with("namespace shared.pixels\n")
+        assert std.sys.Fs.list(std.path.join(fish, "shared"))?.len() == 2
+    }
+}
+
+test "init --example refuses an unknown name" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = Machine { home: .Some(checkout(root.path())?), ..bench(root.path(), "here", [])? }
+        for name in ["nope", "../hello", "shared/pixels"] {
+            let ran = cli(machine, ["init", "unknown", "--example", name.clone()])
+            assert ran.code != 0 && ran.err.contains("no example named \"$name\"")
+        }
+        assert !std.sys.Fs.exists(std.path.join(machine.cwd, "unknown"))?
+    }
+}
+
+test "tui <example> runs one directly" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let home = checkout(root.path())?
+        let machine = with_env(Machine { home: .Some(home), ..bench(root.path(), "here")? }, "FAKE_OUT", "1")?
+        let ran = cli(machine, ["agent"])
+        assert ran.code == 7 && ran.out.is_empty() && ran.err == "Building agent\n"
+        let call = last_call(machine)
+        assert call.len() == 5 && call[1] == "examples.agent.main" && call[4] == "--dev"
+        assert std.sys.Fs.exists(machine.value("FAKE_RAN"))?
+        assert !std.sys.Fs.exists(call[3])?
+    }
+}
+
+test "an unknown example name fails" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let ran = cli(Machine { home: .Some(checkout(root.path())?), ..bench(root.path(), "here")? }, ["nope"])
+        assert ran.code != 0 && ran.err.contains("unknown command or example \"nope\"")
+    }
+}
+
+test "npx tui without a terminal prints the examples" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = Machine { home: .Some(checkout(root.path())?), ..bench(root.path(), "here")? }
+        let ran = cli(machine, [])
+        assert ran.code == 0 && ran.out.starts_with("btui examples\n\nGraphics\n  earth  A lit Earth")
+        assert ran.out.contains("\nApps\n") && ran.out.contains("\n  hello  A chat with an input")
+        assert !has_control(ran.out) && ran.out.contains("btui <name>")
+        // Nor in a terminal that takes no escape sequences.
+        std.sys.Stdio.Capture.set_tty(true)
+        assert cli(with_env(Machine { tty: true, ..machine }, "TERM", "dumb")?, []).out == ran.out
+    }
+}
+
+test "the launcher lists examples and picks one" {
+    let app = mount(120, 50)
+    let screen = shown(mut app)
+    assert has_pair(screen, "Hello", "The smallest chat")
+    assert screen.contains("A lit Earth with clouds, city lights")
+    app.press("down")
+    app.press("enter")
+    assert app.state().choice == .Some(.Run(fixture_examples()[1].name.clone()))
+}
+
+test "the launcher quits with q" {
+    let app = mount(80, 20)
+    app.press("q")
+    assert app.state().choice == .Some(.Quit)
+}
+
+test "the launcher runs a chosen example and returns to the list" {
+    let events: Vec<str> = []
+    let mounts: u64 = 0
+    let runs: Vec<str> = []
+    launcher_loop({ mut session =>
+        mounts += 1
+        session.selected = "hello"
+        events.push("mount $mounts after ${session.shown}")
+        session.shown += 1
+        if mounts == 1 { .Run("hello") } else { .Quit }
+    }, { name => runs.push(name.clone()) })
+    assert events == ["mount 1 after 0", "mount 2 after 1"] && runs == ["hello"]
+}

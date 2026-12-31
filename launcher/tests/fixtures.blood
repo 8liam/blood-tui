@@ -1,0 +1,96 @@
+// What the launcher's tests share: the catalog as a list, and ways to read a screen.
+namespace launcher
+
+/// Every example in the catalog, in the launcher's order, with a source like an example's.
+priv fn fixture_examples() -> Vec<ExampleInfo> {
+    let found: Vec<ExampleInfo> = []
+    for entry in CATALOG {
+        let info = describe(entry.name)
+        read_facts(mut info, FIXTURE_SOURCE)
+        found.push(info)
+    }
+    sort_examples(mut found)
+    found
+}
+
+priv const FIXTURE_SOURCE: str = "namespace examples.earth
+
+// btui.not_this() is in a comment.
+priv fn view(mut app: App, mut f: btui.Frame) {
+    btui.split(f.rect, .Rows, [1, 0])
+    btui.draw_meter(mut f, f.rect, 0.5)
+    btui.draw_shader(mut f, btui.Rect {}, btui.hex(\"#000000\"))
+}
+
+fn main() fails { btui.TerminalError } { provide { btui.Live } { btui.run(App {}, view)? } }
+"
+
+priv fn fixture_place(name: str) -> i64 {
+    let place: i64 = 0
+    for example in fixture_examples() {
+        place += 1
+        if example.name == name { return place }
+    }
+    0
+}
+
+priv fn mount(columns: i64, rows: i64, move options: LauncherOptions = .{}) -> btui.TestApp<Launcher> {
+    btui.test_app(Launcher.new(fixture_examples(), move options), launcher_view, columns: columns, rows: rows, mouse: .Motion)
+}
+
+priv fn shown(mut app: btui.TestApp<Launcher>) -> str { std.text.join(app.screen(), "\n") }
+
+/// The row of the screen that has `text` on it, or -1.
+priv fn row_with(mut app: btui.TestApp<Launcher>, text: str) -> i64 {
+    let lines = app.screen()
+    for i in 0..lines.len() {
+        if lines[i].contains(text) { return i.to_i64() }
+    }
+    -1
+}
+
+/// Whether a row has `first`, then only spaces, then `second`.
+priv fn has_pair(screen: str, first: str, second: str) -> bool {
+    for line in screen.lines_views() {
+        let at: u64 = 0
+        while (try line.find_from(first, at)).ok() is .Some(found) {
+            at = found + first.len()
+            if line[at..].starts_with(" ") && line[at..].trim_start().starts_with(second) { return true }
+        }
+    }
+    false
+}
+
+/// Whether the footer's count has the selection on the `place`th example, counted from 1.
+priv fn is_placed(screen: str, place: i64) -> bool {
+    let count = "$place/${CATALOG.len()}"
+    for line in screen.lines_views() {
+        for word in line.split_whitespace() {
+            if word == count { return true }
+        }
+    }
+    false
+}
+
+priv fn is_placed_on(screen: str, name: str) -> bool { is_placed(screen, fixture_place(name)) }
+
+priv fn has_block(text: str) -> bool {
+    text.contains("▀") || text.contains("▄") || text.contains("█")
+}
+
+priv fn is_running(app: btui.TestApp<Launcher>) -> bool { app.state().choice is .None }
+
+priv fn picked(app: btui.TestApp<Launcher>) -> str {
+    match app.state().choice {
+        .Some(.Run(name)) => name.clone()
+        .Some(.Quit) => "(quit)"
+        .None => "(running)"
+    }
+}
+
+/// A row as text, without the spaces after it.
+pub fn Screen.row(screen: Screen, index: i64) -> str {
+    let out = ""
+    for column in 0..screen.columns { out.push(screen.texts[index_of(screen, column, index)]) }
+    out.trim_end()
+}

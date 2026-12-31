@@ -1,0 +1,641 @@
+// Ported from vercel-labs/tui packages/tui/test/cli-commands.test.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+test "build maps to scriptc build with release defaults" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "default")?
+        let ran = cli(machine, ["build", "app.blood"])
+        assert ran.code == 0
+        assert last_call(machine) == ["build", "app.main", "-o", "./app", "--release"]
+        // A declaration names the same program.
+        assert cli(machine, ["build", "app.main"]).code == 0
+        assert last_call(machine) == ["build", "app.main", "-o", "./app", "--release"]
+    }
+}
+
+test "build names a project entry without its control characters" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "control", [("ap\u{1b}p.blood", "namespace app\n")])?
+        let ran = cli(machine, ["build", "ap\u{1b}p.blood"])
+        assert ran.code == 0 && !has_control(ran.err)
+        assert ran.err.contains("Building app.blood to ./app\n")
+        let missing = cli(machine, ["build", "no\u{1b}[2J\u{9b}.blood", "--dev"])
+        assert missing.code == 1 && missing.err == "btui: could not find no[2J.blood\n"
+        let option = cli(machine, ["build", "--ev\u{1b}il"])
+        assert option.code == 1 && option.err == "btui: unknown option --evil\n"
+    }
+}
+
+test "build keeps control characters out of the compiler's output" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let echoed = "path \u{1b}]8;;http://evil\u{7}link\u{1b}]8;;\u{7}\u{9b}2J\tdone\n"
+        let ran = cli(with_env(bench(root.path(), "output")?, "FAKE_ECHO", echoed)?, ["build", "app.blood"])
+        assert ran.code == 0 && ran.out == "path link2J\tdone\n"
+        assert !has_control(ran.err, true) && ran.err.ends_with("\tdone\n")
+    }
+}
+
+test "build --json keeps a compiler value's control characters as escapes" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let echoed = "{\"file\":\"a\u{9b}.blood\",\"message\":\"bad\u{7f}del\"}\n"
+        let ran = cli(with_env(bench(root.path(), "json")?, "FAKE_ECHO", echoed)?, ["build", "app.blood", "--json"])
+        assert ran.code == 0 && !has_control(ran.out)
+        assert std.json.Value.parse(ran.out)? == std.json.Value.parse(echoed)?
+        assert !ran.err.contains("Building")
+    }
+}
+
+test "build on a terminal keeps a filename's escape sequences out of the output" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        std.sys.Stdio.Capture.set_tty(true)
+        let machine = Machine { tty: true, ..bench(root.path(), "terminal")? }
+        let echoed = "hiding \u{1b}[8msecret\u{1b}[0m and \u{1b}[31mred\u{1b}[0m\n"
+        let ran = cli(with_env(machine, "FAKE_ECHO", echoed)?, ["build", "app.blood"])
+        assert ran.code == 0 && ran.out == "hiding secret and red\n"
+    }
+}
+
+test "build passes dev, speed, size, strip, defines, and json" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "flags")?
+        // Blood has no defines. A dev build has its symbols already.
+        assert cli(machine, ["build", "--dev", "--no-strip", "-o", "dist/app", "--json"]).code == 0
+        assert last_call(machine) == ["build", "app.main", "-o", "dist/app", "--dev", "--json"]
+        assert cli(machine, ["build", "--speed"]).code == 0
+        assert last_call(machine) == ["build", "app.main", "-o", "./app", "--release", "--opt", "3"]
+        assert cli(machine, ["build", "--size", "--out=small"]).code == 0
+        assert last_call(machine) == ["build", "app.main", "-o", "small", "--release", "--opt", "z"]
+        assert cli(machine, ["build", "--no-strip"]).code == 0
+        assert last_call(machine) == ["build", "app.main", "-o", "./app", "--release", "--symbols"]
+    }
+}
+
+test "build refuses two optimization modes" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "conflict")?
+        let ran = cli(machine, ["build", "--dev", "--release"])
+        assert ran.code == 1 && ran.err.contains("choose one of --release, --dev, --speed, and --size")
+        assert calls(machine).is_empty()
+    }
+}
+
+test "build adds .exe to an explicit output for a Windows target" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "windows")?
+        assert cli(machine, ["build", "-o", "custom", "--target", "x86_64-windows-gnu"]).code == 0
+        assert after(last_call(machine), "-o") == "custom.exe"
+        assert after(last_call(machine), "--target") == "x86_64-windows-gnu"
+    }
+}
+
+test "build finds src/index.ts when no entry is given" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "entry", [("src/main.blood", "// The app.\nnamespace tool.start\n")])?
+        assert cli(machine, ["build"]).code == 0
+        assert last_call(machine) == ["build", "tool.start.main", "-o", "./main", "--release"]
+        // What package.blood names comes first.
+        std.sys.write_text(std.path.join(machine.cwd, "package.blood"), "Package {
+    // entry: \"wrong.main\"
+    name: \"tool\"
+    deps: [Dep { name: \"btui\", entry: \"other.main\" }]
+    entry: \"tool.main\"
+}
+")?
+        assert cli(machine, ["build"]).code == 0
+        assert last_call(machine) == ["build", "tool.main", "-o", "./tool", "--release"]
+    }
+}
+
+test "build explains a missing entry, and builds a project with no module type" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let ran = cli(bench(root.path(), "empty", [])?, ["build"])
+        assert ran.code == 1 && ran.err.contains("could not find an entry (checked entry in package.blood, app.blood,")
+        // The manifest that names no entry is enough when a file has the usual name.
+        assert cli(bench(root.path(), "plain")?, ["build"]).code == 0
+        let nameless = cli(bench(root.path(), "nameless", [("app.blood", "fn main() {}\n")])?, ["build"])
+        assert nameless.code == 1 && nameless.err.contains("app.blood has no namespace line")
+    }
+}
+
+test "run and check do not require a module type" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-run")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "plain")?
+        assert cli(with_env(machine, "FAKE_OUT", "1")?, ["run"]).code == 7
+        assert cli(machine, ["check"]).code == 0
+    }
+}
+
+test "check maps to scriptc coverage" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-check")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "check")?
+        let ran = cli(machine, ["check"])
+        assert ran.code == 0 && ran.err == "Linting with blood lint\n"
+        assert calls(machine) == [["check"], ["lint"]]
+        assert cli(machine, ["check", "app.blood", "--no-lint"]).code == 0
+        assert last_call(machine) == ["check", "app.blood"]
+        assert cli(machine, ["check", "--json"]).code == 0
+        assert last_call(machine) == ["check", "--json"]
+        assert cli(machine, ["check", "gone.blood"]).err == "btui: could not find gone.blood\n"
+    }
+}
+
+test "check keeps control characters out of the compiler's output" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-check")?
+        defer std.test.TempDir.close_quiet(move root)
+        let echoed = "coverage \u{1b}[31mred\u{1b}[0m\u{9b}2J\n"
+        let ran = cli(with_env(bench(root.path(), "output")?, "FAKE_ECHO", echoed)?, ["check", "--no-lint"])
+        assert ran.code == 0 && ran.out == "coverage red2J\n"
+    }
+}
+
+test "check --json keeps a compiler value's control characters as escapes" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-check")?
+        defer std.test.TempDir.close_quiet(move root)
+        let echoed = "{\"file\":\"b\u{9b}.blood\",\"message\":\"bad\u{7f}del\"}\n"
+        let ran = cli(with_env(bench(root.path(), "json")?, "FAKE_ECHO", echoed)?, ["check", "app.blood", "--json"])
+        assert ran.code == 0 && !has_control(ran.out)
+        assert std.json.Value.parse(ran.out)? == std.json.Value.parse(echoed)?
+    }
+}
+
+test "check propagates a failing coverage result" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-check")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_env(bench(root.path(), "fail")?, "FAKE_EXIT", "3")?
+        assert cli(machine, ["check"]).code == 3
+        assert calls(machine) == [["check"]]
+    }
+}
+
+// Upstream runs the project's own tsc. The compiler here is never the project's.
+test "check runs the package's tsc entry, not a .bin shim" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-check")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "tools & | ^ \"project")?
+        let tools = std.path.join(std.sys.Fs.resolve(root.path())?, "tools")
+        std.sys.Fs.make_dir_all(tools)?
+        std.sys.Fs.rename(machine.value(BLOOD_OVERRIDE), std.path.join(tools, "blood"))?
+        let planted = std.path.join(machine.cwd, "bin")
+        std.sys.Fs.make_dir_all(planted)?
+        let marker = std.path.join(machine.cwd, "shim-ran")
+        write_script(std.path.join(planted, "blood"), "#!/bin/sh\necho yes > \"$marker\"\n")?
+        write_script(std.path.join(machine.cwd, "blood"), "#!/bin/sh\necho yes > \"$marker\"\n")?
+        // A link outside the project to a tool inside it is no way in either.
+        let linked = std.path.join(std.sys.Fs.resolve(root.path())?, "linked")
+        std.sys.Fs.symlink(planted, linked)?
+        let path = "${machine.cwd}:$planted:$linked:.:bin:$tools:/usr/bin:/bin"
+        let ran = cli(with_env(with_env(machine, BLOOD_OVERRIDE, "")?, "PATH", path)?, ["check"])
+        assert ran.code == 0 && calls(machine) == [["check"], ["lint"]]
+        assert !std.sys.Fs.exists(marker)?
+    }
+}
+
+test "typecheckCommand never returns a shell command" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-check")?
+        defer std.test.TempDir.close_quiet(move root)
+        let name = "a & touch pwned; $$(touch pwned) \"b\".blood"
+        let machine = bench(root.path(), "typecheck & | ^ \"project", [(name.clone(), "namespace app\n")])?
+        assert cli(machine, ["check", name.clone(), "--no-lint"]).code == 0
+        assert last_call(machine) == ["check", name.clone()]
+        assert !std.sys.Fs.exists(std.path.join(machine.cwd, "pwned"))?
+    }
+}
+
+test "init does not write through a temporary entry swapped during placement" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-init")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "outside", [("victim", "original")])?
+        let victim = std.path.join(machine.cwd, "victim")
+        let target = std.path.join(std.sys.Fs.resolve(root.path())?, "temp-swap")
+        let failed = scaffolded(Machine { cwd: target.clone(), ..machine }, .None, { name, temporary =>
+            if name == "app.blood" {
+                let _ = try std.sys.Fs.remove(std.path.join(target, temporary))
+                let _ = try std.sys.Fs.symlink(victim, std.path.join(target, temporary))
+            }
+        })
+        assert failed.contains("refusing to write through app.blood")
+        assert std.sys.Fs.read_text(victim)? == "original"
+        assert std.sys.Fs.list(target)?.is_empty()
+    }
+}
+
+test "init keeps writing inside the target when its path is replaced" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-init")?
+        defer std.test.TempDir.close_quiet(move root)
+        let base = std.sys.Fs.resolve(root.path())?
+        let target = std.path.join(base, "target")
+        let moved = std.path.join(base, "moved")
+        let outside = std.path.join(base, "outside")
+        std.sys.Fs.make_dir_all(outside)?
+        let failed = scaffolded(Machine { cwd: target.clone(), ..bench(root.path(), "here")? }, .None, { name, _ =>
+            if name == "app.blood" {
+                let _ = try std.sys.Fs.rename(target, moved)
+                let _ = try std.sys.Fs.symlink(outside, target)
+            }
+        })
+        assert failed == "" && std.sys.Fs.list(outside)?.is_empty()
+        assert std.sys.Fs.exists(std.path.join(moved, "app.blood"))?
+        assert std.sys.Fs.exists(std.path.join(moved, "package.blood"))?
+    }
+}
+
+test "init writes into a real shared directory" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-init")?
+        defer std.test.TempDir.close_quiet(move root)
+        let target = std.path.join(std.sys.Fs.resolve(root.path())?, "real-shared")
+        std.sys.Fs.make_dir_all(std.path.join(target, "shared"))?
+        let machine = Machine { cwd: target.clone(), home: .Some(checkout(root.path())?), ..bench(root.path(), "here")? }
+        assert scaffolded(machine, .Some("koi"), { _, _ => }) == ""
+        assert std.sys.Fs.exists(std.path.join(target, "shared/pixels.blood"))?
+    }
+}
+
+test "init refuses an existing file inside a real shared directory" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-init")?
+        defer std.test.TempDir.close_quiet(move root)
+        let target = std.path.join(std.sys.Fs.resolve(root.path())?, "conflict")
+        let taken = std.path.join(target, "shared/pixels.blood")
+        std.sys.Fs.make_dir_all(std.path.join(target, "shared"))?
+        std.sys.write_text(taken, "keep")?
+        let machine = Machine { cwd: target.clone(), home: .Some(checkout(root.path())?), ..bench(root.path(), "here")? }
+        assert scaffolded(machine, .Some("koi"), { _, _ => }) == "refusing to overwrite shared/pixels.blood"
+        assert std.sys.Fs.read_text(taken)? == "keep"
+        assert std.sys.Fs.list(target)?.len() == 1
+    }
+}
+
+test "init refuses an example whose shared directory leaves the project" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-init")?
+        defer std.test.TempDir.close_quiet(move root)
+        let base = std.sys.Fs.resolve(root.path())?
+        let target = std.path.join(base, "leaves")
+        let outside = std.path.join(base, "outside")
+        std.sys.Fs.make_dir_all(target)?
+        std.sys.Fs.make_dir_all(outside)?
+        std.sys.Fs.symlink(outside, std.path.join(target, "shared"))?
+        let machine = Machine { cwd: target.clone(), home: .Some(checkout(root.path())?), ..bench(root.path(), "here")? }
+        let ran = cli(machine, ["init", ".", "--example", "koi"])
+        assert ran.code == 1 && ran.err.contains("refusing to write through shared: it is a symbolic link")
+        assert std.sys.Fs.list(outside)?.is_empty() && std.sys.Fs.list(target)?.len() == 1
+        // Nor is a link followed when it's the project itself.
+        let link = std.path.join(base, "link")
+        std.sys.Fs.symlink(outside, link)?
+        assert cli(machine, ["init", link]).err.contains("it is not a directory")
+        assert std.sys.Fs.list(outside)?.is_empty()
+    }
+}
+
+test "init never writes app.ts through a link that appears before the rename" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-init")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "outside", [("victim", "original")])?
+        let victim = std.path.join(machine.cwd, "victim")
+        for attempt in 0..3u64 {
+            let target = std.path.join(std.sys.Fs.resolve(root.path())?, "race-$attempt")
+            let failed = scaffolded(Machine { cwd: target.clone(), ..machine.clone() }, .None, { name, _ =>
+                if name == "app.blood" { let _ = try std.sys.Fs.symlink(victim, std.path.join(target, "app.blood")) }
+            })
+            assert failed == "" && std.sys.Fs.read_text(victim)? == "original"
+            assert std.sys.Fs.read_text(std.path.join(target, "app.blood"))? == APP
+        }
+    }
+}
+
+test "init refuses a shared link that appears before the rename" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-init")?
+        defer std.test.TempDir.close_quiet(move root)
+        let base = std.sys.Fs.resolve(root.path())?
+        let target = std.path.join(base, "shared-race")
+        let outside = std.path.join(base, "outside")
+        std.sys.Fs.make_dir_all(outside)?
+        let machine = Machine { cwd: target.clone(), home: .Some(checkout(root.path())?), ..bench(root.path(), "here")? }
+        let failed = scaffolded(machine, .Some("koi"), { name, _ =>
+            if name == "shared" { let _ = try std.sys.Fs.symlink(outside, std.path.join(target, "shared")) }
+        })
+        assert failed == "refusing to overwrite shared" && std.sys.Fs.list(outside)?.is_empty()
+    }
+}
+
+test "run ignores a project output symlink planted during the build" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-run")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_env(bench(root.path(), "race", [("app.blood", "namespace app\n"), ("victim", "original")])?, "FAKE_OUT", "1")?
+        let victim = std.path.join(machine.cwd, "victim")
+        machine = with_env(with_env(machine, "FAKE_PLANT", std.path.join(machine.cwd, "app"))?, "FAKE_PLANT_TARGET", victim)?
+        assert cli(machine, ["run", "app.blood", "--", "alpha"]).code == 7
+        assert std.sys.Fs.read_text(machine.value("FAKE_RAN"))? == "alpha\n"
+        assert std.sys.Fs.read_text(victim)? == "original"
+        let out = after(last_call(machine), "-o")
+        assert out.starts_with(machine.value("TMPDIR")) && out.contains("btui-run-") && out.ends_with("/app")
+    }
+}
+
+test "run builds a dev executable and forwards program arguments" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-run")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_env(bench(root.path(), "run")?, "FAKE_OUT", "1")?
+        assert cli(machine, ["run", "app.blood", "--", "alpha", "--dev", "a b; $$HOME"]).code == 7
+        assert std.sys.Fs.read_text(machine.value("FAKE_RAN"))? == "alpha\n--dev\na b; $$HOME\n"
+        let call = last_call(machine)
+        assert call[0] == "build" && call[1] == "app.main" && call[4] == "--dev"
+        // The private directory is gone.
+        assert !std.sys.Fs.exists(std.path.parent(after(call, "-o"))?)?
+        let both = cli(machine, ["run", "--release", "--speed"])
+        assert both.code == 1 && both.err.contains("choose one of --release, --dev, and --speed")
+    }
+}
+
+test "run names the built program without its control characters" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-run")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_env(bench(root.path(), "control", [("ap\u{1b}p.blood", "namespace app\n")])?, "FAKE_OUT", "1")?
+        let ran = cli(machine, ["run", "ap\u{1b}p.blood"])
+        assert ran.code == 7 && !has_control(ran.err)
+        assert ran.err.contains("Running ") && ran.err.ends_with("/app\n")
+    }
+}
+
+test "run keeps control characters out of the compiler's output" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-run")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_env(with_env(bench(root.path(), "output")?, "FAKE_OUT", "1")?, "FAKE_ECHO", "compile \u{9b}2Jok\n")?
+        let ran = cli(machine, ["run", "app.blood"])
+        assert ran.code == 7 && !has_control(ran.err) && ran.err.contains("compile 2Jok\n")
+    }
+}
+
+test "run stops before running when the build fails" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-run")?
+        defer std.test.TempDir.close_quiet(move root)
+        let ran = cli(with_env(bench(root.path(), "fails")?, "FAKE_EXIT", "4")?, ["run"])
+        assert ran.code == 4 && !ran.err.contains("Running")
+        // A build that says it worked and wrote nothing is told apart from one that did.
+        let empty = cli(bench(root.path(), "empty")?, ["run"])
+        assert empty.code == 1 && empty.err.contains("the build did not write ")
+    }
+}
+
+/// A machine whose PATH starts with a clang that says it's version 18.1.0.
+priv fn with_clang(root: str, machine: Machine, before: str = "") -> Machine needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let tools = std.path.join(std.sys.Fs.resolve(root)?, "tools")
+    std.sys.Fs.make_dir_all(tools)?
+    write_script(std.path.join(tools, "clang"), "#!/bin/sh\necho \"clang version 18.1.0\"\n")?
+    with_env(machine, "PATH", "$before$tools:${machine.value("PATH")}")?
+}
+
+/// What `doctor` says about one thing: "ok", or what's wrong.
+priv fn finding(report: DoctorReport, name: str) -> str {
+    for found in report.findings {
+        if found.name == name { return if found.ok { "ok" } else { found.detail.clone() } }
+    }
+    "missing"
+}
+
+test "doctor --json reports the compiler, toolchain, and project" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_clang(root.path(), bench(root.path(), "doctor")?)?
+        machine = with_env(with_env(machine, "TERM", "xterm-kitty")?, "COLORTERM", "truecolor")?
+        let ran = cli(Machine { columns: 90, rows: 30, ..machine.clone() }, ["doctor", "--json"])
+        let report = std.json.Value.parse(ran.out)?
+        assert ran.code == 0 && report.get("ok")?.as_bool() == .Some(true)
+        assert json_text(report, "btui", "version") == VERSION
+        assert json_text(report, "blood", "installed") == "0.0.28"
+        assert json_text(report, "blood", "expected") == "0.0.28"
+        assert json_text(report, "blood", "path") == machine.value(BLOOD_OVERRIDE)
+        assert json_text(report, "toolchain", "clang") == "clang 18.1.0"
+        assert json_text(report, "project", "name") == "bench"
+        assert json_text(report, "project", "entry") == "app.blood"
+        assert json_text(report, "terminal", "term") == "xterm-kitty"
+        assert json_text(report, "terminal", "colors") == "truecolor"
+        let terminal = report.get("terminal")?
+        assert terminal.get("columns")?.as_i64() == .Some(90)
+        assert terminal.get("graphics")?.as_bool() == .Some(true)
+        assert terminal.get("passthrough")?.as_bool() == .Some(false)
+    }
+}
+
+test "doctor reports whether tmux passes images on" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_clang(root.path(), bench(root.path(), "tmux")?)?
+        let tmux = std.path.join(std.sys.Fs.resolve(root.path())?, "tools/tmux")
+        write_script(tmux, "#!/bin/sh\nif [ \"$$1\" = display-message ]; then echo xterm-kitty; else echo on; fi\n")?
+        machine = with_env(with_env(machine, "TERM", "tmux-256color")?, "TMUX", "/tmp/tmux,1,0")?
+        let ran = cli(machine, ["doctor"])
+        assert has_pair(ran.out, "Images", "kitty graphics through tmux")
+        write_script(tmux, "#!/bin/sh\nif [ \"$$1\" = display-message ]; then echo xterm-kitty; else echo off; fi\n")?
+        assert cli(machine, ["doctor"]).out.contains("tmux passes no images on")
+    }
+}
+
+test "doctor prints a project name without its control characters" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "control")?
+        std.sys.write_text(std.path.join(machine.cwd, "package.blood"), "Package { name: \"evil\u{1b}[31mred\u{9b}\u{7f}\", toolchain: \"0.0.28\" }\n")?
+        let ran = cli(machine, ["doctor"])
+        assert !has_control(ran.out)
+        assert has_pair(ran.out, "Project", "evil[31mred (toolchain 0.0.28, entry: app.blood)")
+    }
+}
+
+test "doctor --json escapes the control characters JSON leaves raw" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "json-control")?
+        let name = "evil\u{9b}31mred\u{7f}"
+        std.sys.write_text(std.path.join(machine.cwd, "package.blood"), "Package { name: \"$name\" }\n")?
+        let ran = cli(machine, ["doctor", "--json"])
+        assert !has_control(ran.out)
+        assert json_text(std.json.Value.parse(ran.out)?, "project", "name") == name
+    }
+}
+
+test "doctor keeps control characters out of an unknown option" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let ran = cli(bench(root.path(), "option")?, ["doctor", "--ev\u{1b}il\u{9b}2J"])
+        assert ran.code == 1 && ran.err == "btui: unknown option --evil2J\n"
+    }
+}
+
+test "doctor keeps control characters out of TERM and COLORTERM" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_env(bench(root.path(), "terminal")?, "TERM", "xterm\u{1b}]0;pwn\u{7}")?
+        let ran = cli(with_env(machine, "COLORTERM", "true\u{9b}color")?, ["doctor"])
+        assert !has_control(ran.out) && has_pair(ran.out, "Terminal", "xterm]0;pwn, truecolor")
+    }
+}
+
+test "the output writer drops escape sequences and keeps lines" {
+    assert safe_output("\u{1b}[8mhidden\u{1b}[0m \u{1b}[41mred\u{1b}[0m\u{1b}]0;title\u{7}\u{9b}2J\tok\n") == "hidden red2J\tok\n"
+    // One cut between two reads is still left out whole.
+    let filter = OutputFilter {}
+    assert filter.keep("a\u{1b}") == "a" && filter.keep("[3") == "" && filter.keep("1mb") == "b"
+}
+
+test "doctor fails when the compiler override is missing" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let ran = cli(with_env(bench(root.path(), "missing")?, BLOOD_OVERRIDE, "/no/such/blood")?, ["doctor", "--json"])
+        let report = std.json.Value.parse(ran.out)?
+        assert ran.code == 1 && report.get("ok")?.as_bool() == .Some(false)
+        assert report.get("blood")?.get("path")? is .Null
+        assert json_text(report, "blood", "error").contains("BTUI_BLOOD points to \"/no/such/blood\"")
+    }
+}
+
+test "doctor reports a linker that SCRIPTC_LINKER names but cannot find" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_clang(root.path(), bench(root.path(), "linker")?)?
+        for named in ["/no/missing-linker", "missing-linker"] {
+            let report = doctor_report(with_env(machine, "BLOOD_CC", named)?)
+            assert finding(report, "toolchain") == "BLOOD_CC points to \"$named\", which was not found."
+        }
+    }
+}
+
+test "doctor never runs a tool planted in the project directory" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let project = bench(root.path(), "planted")?
+        let marker = std.path.join(project.cwd, "planted-ran")
+        let inside = std.path.join(project.cwd, "tools")
+        std.sys.Fs.make_dir_all(inside)?
+        for directory in [project.cwd.clone(), inside.clone()] {
+            write_script(std.path.join(directory, "clang"), "#!/bin/sh\necho yes > '$marker'\necho \"clang version 9.9.9\"\n")?
+        }
+        let machine = with_clang(root.path(), project, "${project.cwd}:$inside:.:")?
+        let report = doctor_report(machine)
+        assert !std.sys.Fs.exists(marker)?
+        assert report.clang == .Some("clang 18.1.0") && report.ok()
+    }
+}
+
+test "doctor rejects a compiler that cannot run" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "broken")?
+        let cases: Vec<(str, u32)> = [
+            ("#!/bin/sh\necho 0.0.28\n", 0o644)
+            ("#!/nonexistent/interpreter\n", 0o755)
+            ("this is not an executable\n", 0o755)
+            ("#!/bin/sh\nexit 1\n", 0o755)
+        ]
+        for i in 0..cases.len() {
+            let (text, mode) = cases[i].clone()
+            let path = std.path.join(machine.cwd, "broken-$i")
+            write_script(path, text, mode)?
+            let report = doctor_report(with_env(machine, BLOOD_OVERRIDE, path)?)
+            assert finding(report, "blood").contains("did not run") && !report.ok()
+        }
+    }
+}
+
+test "dev and test say when they arrive" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "here")?
+        // Blood has both already, so the message says where.
+        for (name, instead) in [("dev", "btui run"), ("test", "blood test")] {
+            let ran = cli(machine, [name.clone()])
+            assert ran.code == 1 && ran.err.contains("Run \"$instead\" instead.")
+        }
+    }
+}
+
+test "a misspelled command gets a suggestion" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let ran = cli(bench(root.path(), "here")?, ["biuld"])
+        assert ran.code == 1 && ran.err.contains("Did you mean \"build\"?")
+    }
+}
+
+test "examples lists the examples, and a name runs one" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-cli")?
+        defer std.test.TempDir.close_quiet(move root)
+        let home = checkout(root.path())?
+        let machine = with_env(Machine { home: .Some(home), ..bench(root.path(), "here")? }, "FAKE_OUT", "1")?
+        let list = cli(machine, ["examples"])
+        assert list.code == 0 && list.out.starts_with("btui examples\n") && !has_control(list.out)
+        assert cli(machine, ["examples", "agent"]).code == 7
+        assert last_call(machine)[1] == "examples.agent.main"
+        assert cli(machine, ["examples", "nope"]).err.contains("no example named \"nope\"")
+        // Without a checkout the message says how to name one.
+        assert cli(Machine { home: .None, ..machine }, ["examples"]).err.contains("Set BTUI_HOME")
+    }
+}
+
+test "the checkout is found from the executable, and never from the project" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-home")?
+        defer std.test.TempDir.close_quiet(move root)
+        let home = checkout(root.path())?
+        let machine = bench(root.path(), "here")?
+        std.sys.Fs.make_dir_all(std.path.join(home, "btui"))?
+        std.sys.Fs.make_dir_all(std.path.join(home, "build"))?
+        std.sys.write_text(std.path.join(home, "btui/package.blood"), "Package { name: \"btui\" }\n")?
+        std.sys.write_text(std.path.join(home, "build/btui"), "")?
+        assert find_home(machine.env, std.path.join(home, "build/btui")) == .Some(home.clone())
+        assert find_home(machine.env, std.path.join(machine.cwd, "app.blood")) == .None
+        assert find_home(machine.env.clone().set("BTUI_HOME", home)?, "/usr/bin/true") == .Some(home)
+    }
+}

@@ -1,0 +1,649 @@
+// Ported from vercel-labs/tui packages/tui/test/launcher.test.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+const DARK_REPLY: str = "\u{1b}]11;rgb:0a0a/0a0a/0a0a\u{1b}\\"
+const LIGHT_REPLY: str = "\u{1b}]11;rgb:ffff/ffff/ffff\u{1b}\\"
+const BRIEF_MOST: i64 = 27
+const FRAME_MS: f64 = 16.0
+
+test "the examples are listed group by group, in name order within each" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, std.sys.SystemProcess } {
+        let folder = std.test.TempDir.with_prefix("btui-list")?
+        defer std.test.TempDir.close_quiet(move folder)
+        for entry in CATALOG { std.sys.write_text(example_file(folder.path(), entry.name), "namespace x\n")? }
+        std.sys.write_text(folder.join("package.blood"), "Package { name: \"examples\" }\n")?
+        std.sys.write_text(folder.join("disk_tests.blood"), "namespace x\n")?
+        std.sys.write_text(folder.join("notes.md"), "notes\n")?
+        std.sys.write_text(folder.join("extra.blood"), "namespace x\n")?
+        let examples = list_examples(folder.path())?
+        assert examples.len() == CATALOG.len() + 1
+        let groups: Vec<str> = []
+        for i in 0..examples.len() {
+            let example = examples[i].clone()
+            if groups.is_empty() || groups[groups.len() - 1] != example.group {
+                groups.push(example.group.clone())
+            } else {
+                assert examples[i - 1].name < example.name
+            }
+            if example.name == "extra" { continue }
+            assert !example.description.is_empty()
+            assert btui.width_of(example.brief) > 0 && btui.width_of(example.brief) <= BRIEF_MOST
+        }
+        // A file the catalog doesn't know is still listed, last.
+        assert groups == ["Graphics", "Dashboards", "Apps", "Components", "Prompts", "Input", "Agents", "Games", "More"]
+        assert examples[examples.len() - 1].name == "extra"
+    }
+}
+
+test "the launcher shows groups, a detail pane, and where the selection is" {
+    let app = mount(120, 50)
+    let screen = shown(mut app)
+    assert screen.contains("Fast terminal apps in Blood")
+    assert screen.contains("v$VERSION · ${CATALOG.len()} examples")
+    assert screen.contains("GRAPHICS")
+    assert screen.contains("DASHBOARDS")
+    // The placeholder starts past the caret's cell, so the caret covers none of its letters.
+    assert screen.contains("\n /   Type to filter")
+    let first = describe("earth")
+    assert screen.contains(first.description[..30])
+    assert screen.contains("examples/earth.blood · 10 lines")
+    assert screen.contains("btui earth")
+    assert screen.contains("btui init my-app --example earth")
+    // What the example calls in the library, with what every example calls last.
+    assert screen.contains("Uses draw_meter, draw_shader, hex, split, run")
+    assert has_pair(screen, "↑↓ browse", "enter run")
+    assert has_pair(screen, "enter run", "esc quit")
+    assert is_placed(screen, 1)
+    app.close()
+}
+
+test "arrows, Page Down, Home and End move the selection" {
+    let app = mount(120, 30)
+    app.press("down")
+    app.press("down")
+    assert is_placed(shown(mut app), 3)
+    app.press("up")
+    assert is_placed(shown(mut app), 2)
+    app.press("end")
+    let screen = shown(mut app)
+    assert is_placed(screen, CATALOG.len().to_i64())
+    assert screen.contains("btui shooter")
+    app.press("home")
+    app.press("pagedown")
+    assert !is_placed(shown(mut app), 1)
+    app.press("home")
+    app.press("up")
+    assert is_placed(shown(mut app), 1)
+    app.press("enter")
+    assert picked(app) == "earth"
+    app.close()
+}
+
+test "the list scrolls to keep the selection and its group's name on the screen" {
+    let app = mount(120, 30)
+    for _ in 0..9 { app.press("down") }
+    let screen = shown(mut app)
+    assert is_placed(screen, 10)
+    assert has_pair(screen, "Dashboard", "A live dashboard")
+    assert screen.contains("DASHBOARDS")
+    app.press("end")
+    assert shown(mut app).contains("GAMES")
+    assert !shown(mut app).contains("GRAPHICS")
+    app.close()
+}
+
+test "typing filters the list, and matches letters that aren't next to each other" {
+    let app = mount(120, 40)
+    app.type_text("glo")
+    let screen = shown(mut app)
+    assert screen.contains("/ glo")
+    assert screen.contains("1 match")
+    assert has_pair(screen, "Globe", "A globe in braille dots")
+    assert !screen.contains("GRAPHICS")
+    assert !screen.contains("Fireworks")
+    for _ in 0..3 { app.press("backspace") }
+    assert shown(mut app).contains("GRAPHICS")
+    app.type_text("agch")
+    assert shown(mut app).contains(" ▌ Agent chat")
+    app.press("enter")
+    assert picked(app) == "agent-chat"
+    app.close()
+}
+
+test "a filter puts a title's match before a match in a description" {
+    let app = mount(120, 40)
+    app.type_text("chat")
+    let row = row_with(mut app, "Chat  ")
+    assert row >= 0
+    assert row < row_with(mut app, "Hello  ")
+    assert shown(mut app).contains("Agent chat")
+    // The letters matched in a title are drawn in the theme's primary color.
+    assert app.cell(3, row).fg == .Index(4)
+    app.close()
+}
+
+test "a filter with no match says so, and Escape clears it before it quits" {
+    let app = mount(120, 40)
+    app.type_text("zzzz")
+    let screen = shown(mut app)
+    assert screen.contains("No examples match.")
+    assert screen.contains("0/0")
+    assert screen.contains("esc clear")
+    app.press("enter")
+    assert is_running(app)
+    app.press("escape")
+    assert shown(mut app).contains("GRAPHICS")
+    assert shown(mut app).contains("esc quit")
+    app.press("escape")
+    assert picked(app) == "(quit)"
+    app.close()
+}
+
+test "q quits only while the filter is empty" {
+    let app = mount(120, 40)
+    app.type_text("sq")
+    assert is_running(app)
+    assert shown(mut app).contains("/ sq")
+    app.press("ctrl+u")
+    app.press("q")
+    assert picked(app) == "(quit)"
+    app.close()
+}
+
+test "Ctrl+C quits with a filter typed" {
+    let app = mount(120, 40)
+    app.type_text("glo")
+    app.press("ctrl+c")
+    assert picked(app) == "(quit)"
+    app.close()
+}
+
+test "a narrow terminal gets one column with no detail pane" {
+    let app = mount(60, 20)
+    let screen = shown(mut app)
+    assert has_pair(screen, "Earth", "A lit Earth with clouds")
+    assert !screen.contains("btui earth")
+    assert screen.contains("\n  Fast terminal apps in Blood,\n")
+    assert screen.contains("\n  compiled to a small native executable\n")
+    assert is_placed(screen, 1)
+    app.press("down")
+    app.press("enter")
+    assert picked(app) == fixture_examples()[1].name
+    app.close()
+}
+
+test "a short terminal drops the wordmark, then the filter line and the footer" {
+    let short = mount(100, 16)
+    assert has_pair(shown(mut short), "  btui", "v$VERSION · ${CATALOG.len()} examples")
+    assert !has_block(shown(mut short))
+    assert shown(mut short).contains("Type to filter")
+    short.close()
+    let tiny = mount(40, 5)
+    let screen = shown(mut tiny)
+    assert !screen.contains("Type to filter")
+    assert !screen.contains("browse")
+    assert screen.contains("Earth")
+    tiny.type_text("glo")
+    tiny.press("enter")
+    assert picked(tiny) == "globe"
+    tiny.close()
+    let none = mount(8, 2)
+    assert shown(mut none).contains("Earth")
+    none.close()
+}
+
+test "the launcher draws at every size without leaving the screen" {
+    let sizes: [(i64, i64); 9] = [(1, 1), (12, 3), (30, 8), (59, 23), (60, 24), (95, 30), (96, 17), (96, 18), (300, 100)]
+    for (columns, rows) in sizes {
+        let app = mount(columns, rows)
+        app.type_text("a")
+        app.press("down")
+        app.press("escape")
+        app.press("end")
+        assert app.screen().len().to_i64() == rows
+        app.close()
+    }
+}
+
+test "the selection's mark and fill move with it at once" {
+    let app = mount(120, 30)
+    app.input(DARK_REPLY)
+    let row = row_with(mut app, "Earth  ")
+    assert app.cell(1, row).text == "▌"
+    assert app.cell(3, row).bg == btui.hex("#002f62")
+    app.press("down")
+    // The frame the key draws has the mark on the new row and nothing left on the old one.
+    assert app.cell(1, row).text == " "
+    assert app.cell(3, row).bg == .Default
+    assert app.cell(1, row + 1).text == "▌"
+    assert app.cell(3, row + 1).bg == btui.hex("#002f62")
+    for x in 0i64..44 { assert !has_block(app.cell(x, row).text) }
+    app.close()
+}
+
+// Upstream's wordmark is its font's letters. This one is the project's own, in the same places.
+test "the wordmark is Geist Pixel's letters where there are rows for them" {
+    // The left column is 45 columns beside the preview, and the whole screen without it.
+    assert header_for(45, 40).mark == .Large
+    assert header_for(45, 30).mark == .Small
+    assert header_for(80, 24).mark == .Small
+    assert header_for(60, 20).mark == .Small
+    assert header_for(40, 15).mark == .Text
+    assert header_for(45, 40).tagline == ["Fast terminal apps in Blood,", "compiled to a small native executable"]
+    // Too long for one line, it breaks at its comma, not before its last words.
+    assert header_for(60, 20).tagline == header_for(45, 40).tagline
+    assert header_for(80, 24).tagline == ["Fast terminal apps in Blood, compiled to a small native executable"]
+    assert header_for(45, 40).rows == 16
+    assert header_for(80, 24).rows == 10
+    let app = mount(140, 40)
+    let lines = app.screen()
+    // The b's stem, the t's bar and the feet, two pixels to a cell.
+    assert btui.truncate(lines[1], 36, "").trim_end() == "  ██                             ▄▄"
+    assert btui.truncate(lines[4], 36, "").trim_end() == "  ████████▄  ███████  ██     ██  ██"
+    assert btui.truncate(lines[8], 36, "").trim_end() == "  ██     ██    ██     ██     ██  ██"
+    assert btui.truncate(lines[9], 36, "").trim_end() == "  ████████▀     ████  ▀████████  ██"
+    // The tagline and the version are under it, starting at its left edge.
+    assert lines[12].starts_with("  Fast terminal apps in Blood,")
+    assert lines[13].starts_with("  compiled to a small native executable")
+    assert lines[14].starts_with("  v$VERSION · ${CATALOG.len()} examples")
+    // The right column starts at the top of the screen, beside the wordmark.
+    assert lines[1].ends_with(" Earth")
+    app.close()
+    let low = mount(100, 30)
+    let small = low.screen()
+    assert btui.truncate(small[1], 22, "").trim_end() == "  █      ▄         ▄"
+    assert btui.truncate(small[2], 22, "").trim_end() == "  █▄▄▄  ▄█▄▄ ▄   ▄ ▄"
+    assert btui.truncate(small[5], 22, "").trim_end() == "  ▀▀▀▀    ▀▀  ▀▀▀▀ ▀"
+    low.close()
+}
+
+test "the wordmark's light crosses it once, then the launcher draws only on a change" {
+    let app = mount(140, 40)
+    let _ = app.screen()
+    assert app.state().animating
+    let lit: i64 = 0
+    for _ in 0..120 {
+        app.advance(FRAME_MS)
+        for x in 2i64..35 {
+            if app.cell(x, 4).fg == .Index(4) { lit += 1 }
+        }
+    }
+    assert lit > 0
+    assert !app.state().animating
+    assert app.cell(4, 4).text == "█"
+    assert app.cell(4, 4).fg == .Default
+    app.close()
+}
+
+test "the colors are Geist's for a dark or a light background, once the terminal says which" {
+    assert background_of("11;rgb:1010/1212/1616") == .Some(.Dark)
+    assert background_of("11;rgb:ffff/ffff/ffff") == .Some(.Light)
+    assert background_of("11;rgb:ff/ff/ff") == .Some(.Light)
+    assert background_of("10;rgb:ffff/ffff/ffff") is .None
+    assert background_of("11;?") is .None
+    let app = mount(120, 30)
+    let row = row_with(mut app, "Earth  ")
+    // Until then, the terminal's own palette and attributes.
+    assert app.cell(3, row).bg == .Default
+    assert app.cell(3, row).fg == .Default
+    assert app.cell(3, row).bold
+    assert app.cell(1, row).fg == .Index(4)
+    assert !app.cell(3, row + 1).dim
+    assert app.cell(16, row + 1).dim
+    app.input(DARK_REPLY)
+    assert app.cell(3, row).bg == btui.hex("#002f62")
+    assert app.cell(3, row).fg == btui.hex("#ededed")
+    assert app.cell(1, row).fg == btui.hex("#0071f6")
+    assert app.cell(3, row - 1).fg == btui.hex("#ff518d")
+    assert app.cell(3, row + 1).fg == btui.hex("#ededed")
+    assert app.cell(16, row + 1).fg == btui.hex("#a1a1a1")
+    assert !app.cell(16, row + 1).dim
+    app.input(LIGHT_REPLY)
+    assert app.cell(3, row).bg == btui.hex("#e0efff")
+    assert app.cell(3, row).fg == btui.hex("#171717")
+    assert app.cell(1, row).fg == btui.hex("#0070f7")
+    assert app.cell(3, row - 1).fg == btui.hex("#c41562")
+    assert app.cell(16, row + 1).fg == btui.hex("#4c4c4c")
+    app.close()
+    // A terminal with few colors keeps its own.
+    let few = mount(120, 30, .{ colors: .Ansi16 })
+    few.input(DARK_REPLY)
+    assert few.cell(3, row).bg == .Default
+    assert few.cell(1, row).fg == .Index(4)
+    few.close()
+}
+
+test "the wheel scrolls the list and leaves the selection where it is" {
+    let app = mount(120, 30)
+    let first = row_with(mut app, "GRAPHICS")
+    let at = first.to_u64()
+    let top = app.screen()[at].clone()
+    for _ in 0..3 { app.wheel(10, first + 4, true) }
+    // Three rows up: the group's name and two examples are off the top.
+    assert app.screen()[at].trim().starts_with("Fluid")
+    assert !shown(mut app).contains("GRAPHICS")
+    assert is_placed(shown(mut app), 1)
+    assert shown(mut app).contains("btui earth")
+    // It stops at the list's end, and at its start.
+    for _ in 0..200 { app.wheel(10, first + 4, true) }
+    assert has_pair(shown(mut app), "Shooter", "A first-person shooter")
+    assert !app.screen()[at + 1].contains("Shooter")
+    for _ in 0..200 { app.wheel(10, first + 4, false) }
+    assert app.screen()[at] == top
+    // Over the preview pane, the header or the footer it does nothing.
+    let before = shown(mut app)
+    app.wheel(80, first + 4, true)
+    app.wheel(10, 1, true)
+    app.wheel(10, 29, true)
+    assert shown(mut app) == before
+    // A key brings the list back to the selection.
+    for _ in 0..30 { app.wheel(10, first + 4, true) }
+    assert !has_pair(shown(mut app), "Earth", "A lit Earth")
+    app.press("down")
+    assert is_placed_on(shown(mut app), "fireworks")
+    assert shown(mut app).contains("▌ Fireworks")
+    app.close()
+}
+
+priv fn set_clock(mut app: btui.TestApp<Launcher>, ms: f64) {
+    app.update { mut l => l.clock = .Some(ms) }
+}
+
+test "a click selects a row, and a second click soon after runs it" {
+    let app = mount(120, 30, .{ clock: .Some(0.0) })
+    let fluid = row_with(mut app, "Fluid  ")
+    let group = row_with(mut app, "GRAPHICS")
+    app.click(20, fluid)
+    assert is_placed_on(shown(mut app), "fluid")
+    assert shown(mut app).contains("▌ Fluid")
+    assert is_running(app)
+    // A second click long after the first is a click of its own.
+    set_clock(mut app, 2000.0)
+    app.click(20, fluid)
+    assert is_running(app)
+    // A click on another row selects it instead.
+    set_clock(mut app, 2100.0)
+    app.click(5, fluid + 1)
+    assert shown(mut app).contains("▌ Globe")
+    assert is_running(app)
+    // Clicks on a group's name, the preview pane and the footer do nothing.
+    app.click(5, group)
+    app.click(80, fluid)
+    app.click(5, 29)
+    assert is_placed_on(shown(mut app), "globe")
+    assert is_running(app)
+    app.click(5, fluid + 1)
+    set_clock(mut app, 2250.0)
+    app.click(5, fluid + 1)
+    assert picked(app) == "globe"
+    app.close()
+}
+
+test "a click selects the row the wheel scrolled to" {
+    let app = mount(120, 30)
+    let first = row_with(mut app, "GRAPHICS")
+    for _ in 0..12 { app.wheel(10, first + 2, true) }
+    let row = row_with(mut app, "Graph  ")
+    app.click(4, row)
+    assert shown(mut app).contains("▌ Graph")
+    assert is_placed_on(shown(mut app), "graph")
+    // The list stays where the wheel left it.
+    assert row_with(mut app, "Graph  ") == row
+    app.close()
+}
+
+test "the launcher fits each size, and a resize while it runs" {
+    let app = mount(140, 40)
+    app.press("down")
+    app.press("down")
+    let sizes: [(i64, i64); 6] = [(140, 40), (100, 30), (80, 24), (60, 20), (40, 15), (140, 40)]
+    for (columns, rows) in sizes {
+        app.resize(columns, rows)
+        let lines = app.screen()
+        assert lines.len().to_i64() == rows
+        let screen = std.text.join(lines, "\n")
+        // The selection is kept and on the screen, with its mark.
+        assert has_pair(screen, "▌ Fluid", "Ink in a fluid, stirred")
+        assert is_placed_on(screen, "fluid")
+        // Two panes from 96 columns, one below; the wordmark only where there are rows for it.
+        assert screen.contains("btui fluid") == (columns >= 96)
+        assert has_block(std.text.join(lines.slice(0, 6), "")) == (rows >= 20)
+        assert screen.contains("Type to filter")
+        assert screen.contains("↑↓ browse")
+        // Nothing is drawn over anything else: each example's title starts its own row.
+        for line in lines {
+            if (try line.find("  ▌")).ok() is .Some(at) { assert line[..at].trim().is_empty() }
+        }
+    }
+    assert shown(mut app).contains("Fast terminal apps in Blood,")
+    app.close()
+}
+
+test "the launcher comes back where it was left" {
+    let first = mount(120, 40)
+    first.type_text("glo")
+    first.press("enter")
+    assert picked(first) == "globe"
+    let session = first.state().session.clone()
+    assert session == (LauncherSession { selected: "globe", query: "glo", shown: 1 })
+    first.close()
+    let second = mount(120, 40, .{ session })
+    let screen = shown(mut second)
+    assert screen.contains("/ glo")
+    assert screen.contains("1/1")
+    // The wordmark's light is for the first showing only.
+    assert !second.state().animating
+    second.close()
+    let third = mount(120, 40, .{ session: .{ selected: "hello", shown: 1 } })
+    third.press("enter")
+    assert picked(third) == "hello"
+    third.close()
+
+    let seen: Vec<str> = []
+    let ran: Vec<str> = []
+    launcher_loop(
+        { mut session =>
+            seen.push("${session.selected}|${session.shown}")
+            session.selected = "table"
+            session.shown += 1
+            if seen.len() == 1 { .Run("table") } else { .Quit }
+        },
+        { name => ran.push(name.clone()) },
+    )
+    assert seen == ["|0", "table|1"]
+    assert ran == ["table"]
+}
+
+test "a fuzzy match takes letters in order and scores close ones higher" {
+    assert fuzzy_match("Globe", "xyz") is .None
+    assert fuzzy_match("Globe", "eb") is .None
+    assert places("Agent chat", "agch")? == [0, 1, 6, 7]
+    assert places("Globe", "GLO")? == [0, 1, 2]
+    assert places("anything", "")? == []
+    assert score_of("Shader", "sha")? > score_of("Smooth and aligned", "sha")?
+    // The best place to start isn't always the first.
+    assert places("a cat chat", "chat")? == [6, 7, 8, 9]
+}
+
+test "an example's header rows come from the manifest" {
+    // One row unless the manifest says otherwise; none where the first row is content.
+    assert describe("dashboard").header == 1
+    assert describe("logs").header == 2
+    assert describe("table").header == 0
+    assert describe("not-in-the-manifest").header == 1
+}
+
+test "a screen counts as painted once something shows on it" {
+    let screen = Screen.new(10, 3)
+    // Switching screens, clearing and moving the cursor show nothing yet.
+    screen.write("\u{1b}[?1049h\u{1b}[2J\u{1b}[H\u{1b}[?25l   ")
+    assert screen.writes > 0
+    assert !screen.painted
+    screen.write("\u{1b}[44m\u{1b}[2J")
+    assert screen.painted
+    let text = Screen.new(10, 3)
+    text.write("\u{1b}[2Jhi")
+    assert text.painted
+}
+
+/// Shows a screen in a test app, one column in and one row down, from its row `top`.
+priv struct Shown {
+    screen: Screen
+    rows: i64
+    top: i64
+}
+
+priv fn show_screen(mut app: Shown, mut f: btui.Frame) {
+    app.screen.draw(mut f.cells, mut f.styles, btui.Rect { x: 3, y: 1, columns: 24, rows: app.rows }, app.top)
+}
+
+test "a screen keeps what a renderer writes to a terminal" {
+    let styles = btui.Styles.new()
+    let cells = btui.Cells.new(24, 4)
+    let bold = styles.style(fg: btui.hex("#3366cc"), bg: .Index(4), bold: true, underline: true)
+    let _ = cells.write(0, 0, "Plain text")
+    let _ = cells.write(2, 1, "bold 日本 👩‍💻", bold)
+    let _ = cells.write(0, 3, "▀", btui.Styles.rgb(0xff0000, 0x0000ff))
+    let renderer = btui.Renderer.new(colors: .Truecolor)
+    let screen = Screen.new(24, 4)
+    assert screen.writes == 0
+    renderer.render(cells, styles)
+    let bytes = renderer.bytes().to_vec()
+    // In pieces, as a pipe delivers them: a sequence or a character can be cut anywhere.
+    let at: u64 = 0
+    while at < bytes.len() {
+        let next = std.num.min(bytes.len(), at + 7)
+        screen.write(bytes.view_range(at, next))
+        at = next
+    }
+    assert screen.painted
+    assert screen.row(0) == "Plain text"
+    assert screen.row(1) == "  bold 日本 👩‍💻"
+    assert screen.row(3) == "▀"
+
+    let app = btui.test_app(Shown { screen: screen.clone(), rows: 4, top: 0 }, show_screen, columns: 30, rows: 6)
+    assert app.screen()[1] == "   Plain text"
+    assert app.screen()[2] == "     bold 日本 👩‍💻"
+    let cell = app.cell(5, 2)
+    assert cell.text == "b"
+    assert cell.fg == btui.hex("#3366cc")
+    assert cell.bg == .Index(4)
+    assert (cell.bold, cell.underline, cell.dim) == (true, true, false)
+    assert app.cell(3, 4).fg == btui.hex("#ff0000")
+    assert app.cell(3, 4).bg == btui.hex("#0000ff")
+    app.close()
+
+    // Drawn from its second row, the screen's first row is left out.
+    let below = btui.test_app(Shown { screen: screen.clone(), rows: 3, top: 1 }, show_screen, columns: 30, rows: 6)
+    assert below.screen()[1] == "     bold 日本 👩‍💻"
+    assert below.cell(3, 3).fg == btui.hex("#ff0000")
+    assert below.screen()[4] == ""
+    below.close()
+
+    // The next frame changes two cells: the screen takes the difference.
+    let _ = cells.write(0, 0, "Plane")
+    renderer.render(cells, styles)
+    screen.write(renderer.bytes())
+    assert screen.row(0) == "Plane text"
+}
+
+/// A ten-column screen that took `first` and then `second`, a cluster at either end whole.
+priv fn screen_written(first: str, second: str) -> Screen {
+    let screen = Screen.new(10, 2)
+    screen.write(first)
+    screen.write(second)
+    screen.end()
+    screen
+}
+
+const TEN: btui.Rect = btui.Rect { x: 0, y: 0, columns: 10, rows: 2 }
+
+test "a screen takes both halves of a wide character it writes over" {
+    // Writing over either half of 中 leaves a space where the other half was.
+    assert screen_written("中B", "\u{1b}[1GA").row(0) == "A B"
+    assert screen_written("中B", "\u{1b}[1;2HA").row(0) == " AB"
+    // Its cluster goes with it when the wide character is one of several code points.
+    assert screen_written("👩‍💻B", "\u{1b}[1GA").row(0) == "A B"
+    assert screen_written("👩‍💻B", "\u{1b}[1;2HA").row(0) == " AB"
+    // A wide character written over another's left half clears the right half too.
+    assert screen_written("A中Z", "\u{1b}[1G中").row(0) == "中 Z"
+
+    // Erasing one half erases the other: what's left never keeps half a character.
+    assert screen_written("中B", "\u{1b}[1;2H\u{1b}[1X").row(0) == "  B"
+    assert screen_written("A中B", "\u{1b}[1;2H\u{1b}[1X").row(0) == "A  B"
+    assert screen_written("中中B", "\u{1b}[1;3H\u{1b}[1K").row(0) == "    B"
+    assert screen_written("中B", "\u{1b}[1;2H\u{1b}[K").row(0) == ""
+
+    // The cells it draws to keep each character's width: a lone half leaves stale cells behind.
+    let cells = btui.Cells.new(10, 2)
+    let styles = btui.Styles.new()
+    let _ = cells.write(0, 0, "XXXXXXXXXX")
+    screen_written("中B", "\u{1b}[1;2HA").draw(mut cells, mut styles, TEN)
+    assert cells.row_text(0) == " AB       "
+    assert (cells.widths[0], cells.widths[1], cells.widths[2]) == (1, 1, 1)
+}
+
+/// 中 in bold red, then `second`, drawn onto a row of unstyled cells: a style left behind shows.
+priv fn erased_into(second: str) -> (str, u32, u32) {
+    let cells = btui.Cells.new(10, 2)
+    let styles = btui.Styles.new()
+    let _ = cells.write(0, 0, "XXXXXXXXXX")
+    screen_written("\u{1b}[1;41m中\u{1b}[0mB", second).draw(mut cells, mut styles, TEN)
+    (cells.row_text(0), cells.styles[0], cells.styles[1])
+}
+
+test "a screen erases the styles of both halves of a wide character" {
+    // Either half erased is both: the half not named loses its bold red background with its text.
+    assert erased_into("\u{1b}[1;2H\u{1b}[1X") == ("  B       ", 0, 0)
+    assert erased_into("\u{1b}[1;1H\u{1b}[1X") == ("  B       ", 0, 0)
+    // The background the erasing happens in covers both cells, as it covers any other cell.
+    let (_, first, second) = erased_into("\u{1b}[1;2H\u{1b}[44m\u{1b}[1X")
+    assert first != 0
+    assert second == first
+}
+
+test "a wide character on a one-column screen keeps the cluster below it" {
+    // One column wide, a wide character always wraps, so it writes over the row below its own: the
+    // row after that keeps what it had.
+    let screen = Screen.new(1, 3)
+    screen.write("\u{1b}[3;1He\u{301}")
+    screen.end()
+    assert screen.row(2) == "e\u{301}"
+    screen.write("\u{1b}[1;1H中")
+    screen.end()
+    assert screen.row(0) == ""
+    assert screen.row(1) == "中"
+    assert screen.row(2) == "e\u{301}"
+}
+
+priv fn three_rows(screen: Screen) -> (str, str, str) { (screen.row(0), screen.row(1), screen.row(2)) }
+
+test "a screen moves, erases, wraps and scrolls as a terminal does" {
+    let screen = Screen.new(10, 3)
+    screen.write("one\ntwo\r\nthree")
+    assert three_rows(screen) == ("one", "two", "three")
+    screen.write("\nfour")
+    assert three_rows(screen) == ("two", "three", "four")
+    screen.write("\u{1b}[1;1H\u{1b}[K\u{1b}[2;3H\u{1b}[1K\u{1b}[3;1Hab\u{1b}[5Gcd\u{1b}[A!")
+    assert three_rows(screen) == ("", "   ee !", "aburcd")
+    screen.write("\u{1b}[2J\u{1b}[H0123456789ab")
+    assert (screen.row(0), screen.row(1)) == ("0123456789", "ab")
+    // Modes, titles, links and the clipboard are left out, with what follows kept.
+    screen.write("\u{1b}[?1049h\u{1b}[?25l\u{1b}]0;title\u{7}\u{1b}]8;;https://example.com\u{1b}\\link\u{1b}]8;;\u{1b}\\")
+    screen.write("\u{1b}[>1u\u{1b}[?2026h\u{1b}_Gpayload\u{1b}\\!")
+    assert screen.row(0) == "link!"
+    // A sequence that never ends is dropped when the app does.
+    screen.write("\u{1b}[2;1Hend\u{1b}[38;2;1")
+    screen.end()
+    assert screen.row(1) == "end"
+}
+
+test "a hostile stream leaves the screen whole" {
+    let screen = Screen.new(4, 2)
+    screen.write(b"\x1b[999999999999999999;99999999999999999999H\x1b[99999999999999999999Sx")
+    screen.write(b"\xff\xc3\xe4\xb8")
+    screen.write(b"\xad\x1b[;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;m\x1b[-5A\x1b[38;5m\x1b[48;2;1m")
+    screen.write("ok")
+    screen.end()
+    assert screen.row(0).contains("ok") || screen.row(1).contains("ok")
+}

@@ -1,0 +1,155 @@
+// What the commands' tests share: a project in a temporary directory, a compiler that only records
+// how it was called, and a way to run the command line and read what it printed.
+namespace launcher
+
+/// The system for real, with the output kept for the test to read.
+priv layer Bench = {
+    std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv, std.sys.Random.Live, std.os.Libc, std.sys.Stdio.Capture,
+}
+
+priv const EXECUTABLE: u32 = 0o755
+
+/// Writes what it was called with to `$FAKE_LOG`, one argument on a line. `FAKE_OUT` makes a build
+/// write a program that records its own arguments in `$FAKE_RAN` and ends with 7, `FAKE_PLANT` makes
+/// it leave a link in the project, `FAKE_ECHO` is what it prints, and `FAKE_EXIT` is its exit code.
+priv const FAKE_BLOOD: str = "#!/bin/sh
+if [ \"$$1\" = \"-V\" ]; then echo \"blood 0.0.28 (fake)\"; exit 0; fi
+out=''
+last=''
+echo --- >> \"$$FAKE_LOG\"
+for arg in \"$$@\"; do
+  printf '%s\\n' \"$$arg\" >> \"$$FAKE_LOG\"
+  if [ \"$$last\" = -o ]; then out=\"$$arg\"; fi
+  last=\"$$arg\"
+done
+if [ \"$$1\" = build ] && [ -n \"$$FAKE_PLANT\" ]; then ln -s \"$$FAKE_PLANT_TARGET\" \"$$FAKE_PLANT\"; fi
+if [ \"$$1\" = build ] && [ -n \"$$FAKE_OUT\" ]; then
+  printf '#!/bin/sh\\nprintf \"%%s\\\\n\" \"$$@\" > \"$$FAKE_RAN\"\\nexit 7\\n' > \"$$out\"
+  chmod +x \"$$out\"
+fi
+if [ -n \"$$FAKE_ECHO\" ]; then printf '%s' \"$$FAKE_ECHO\"; printf '%s' \"$$FAKE_ECHO\" >&2; fi
+exit \"$${FAKE_EXIT:-0}\"
+"
+
+priv fn write_script(path: str, text: str, mode: u32 = EXECUTABLE) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(path, text)?
+    let file = std.sys.Fs.open(path, .Read)?
+    let changed = try std.sys.set_file_mode(file, mode)
+    std.sys.close_quiet(move file)
+    changed?
+}
+
+priv fn only_app() -> Vec<(str, str)> { [("app.blood", "namespace app\n")] }
+
+/// A project called `name` under `root` with one app, the fake compiler beside it, and an
+/// environment that has nothing of the computer's but its own tools.
+priv fn bench(
+    root: str, name: str, files: Vec<(str, str)> = only_app(),
+) -> Machine needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.NotFound } {
+    let base = std.sys.Fs.resolve(root)?
+    let directory = std.path.join(base, name)
+    std.sys.Fs.make_dir_all(directory)?
+    std.sys.write_text(std.path.join(directory, "package.blood"), "Package {\n    name: \"bench\"\n}\n")?
+    for (path, text) in files {
+        let target = std.path.join(directory, path)
+        std.sys.Fs.make_dir_all(std.path.parent(target)?)?
+        std.sys.write_text(target, text)?
+    }
+    let fake = std.path.join(base, "fake-blood")
+    write_script(fake, FAKE_BLOOD)?
+    Machine {
+        cwd: directory
+        env: std.sys.EnvMap.from([
+            ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+            ("HOME", base.clone())
+            ("TMPDIR", base.clone())
+            (BLOOD_OVERRIDE, fake)
+            ("FAKE_LOG", std.path.join(base, "calls"))
+            ("FAKE_RAN", std.path.join(base, "ran"))
+        ])?
+    }
+}
+
+/// The machine with one variable set to something else.
+priv fn with_env(machine: Machine, name: str, value: str) -> Machine fails { std.Malformed } {
+    Machine { env: machine.env.clone().set(name, value)?, ..machine.clone() }
+}
+
+/// The arguments of each call of the fake compiler.
+priv fn calls(machine: Machine) -> Vec<Vec<str>> needs { std.sys.Fs } {
+    let found: Vec<Vec<str>> = []
+    for line in (std.sys.Fs.read_text(machine.value("FAKE_LOG")) ?? "").trim_end().split("\n") {
+        if line == "---" { found.push([]) } else if !found.is_empty() { found[found.len() - 1].push(line.clone()) }
+    }
+    found
+}
+
+priv fn last_call(machine: Machine) -> Vec<str> needs { std.sys.Fs } {
+    let all = calls(machine)
+    if all.is_empty() { [] } else { all[all.len() - 1].clone() }
+}
+
+/// The argument after `flag` in a call.
+priv fn after(args: Vec<str>, flag: str) -> str {
+    for i in 1..args.len() {
+        if args[i - 1] == flag { return args[i].clone() }
+    }
+    ""
+}
+
+priv struct Ran { code: u8, out: str, err: str }
+
+/// Runs the command line and gives what it printed.
+priv fn cli(machine: Machine, args: Vec<str>) -> Ran needs { Host, std.sys.Stdio.CaptureControl } {
+    std.sys.Stdio.Capture.clear_stdout()
+    std.sys.Stdio.Capture.clear_stderr()
+    let code = command_line(machine, args.clone(), { _ => .Ok(0) })
+    Ran { code, out: std.sys.Stdio.Capture.stdout_text() ?? "", err: std.sys.Stdio.Capture.stderr_text() ?? "" }
+}
+
+/// Whether text has anything a terminal acts on besides line ends, and tabs when they're allowed.
+priv fn has_control(text: str, tabs: bool = false) -> bool {
+    for code in text.chars() {
+        if is_control(code) && code != '\n' && !(tabs && code == '\t') { return true }
+    }
+    false
+}
+
+/// A string in a JSON object, or "" when it isn't one.
+priv fn json_text(value: std.json.Value, object: str, key: str) -> str {
+    let Some(inner) = value.get_view(object) else { return "" }
+    let Some(found) = inner.get_view(key) else { return "" }
+    found.as_str() ?? ""
+}
+
+/// A checkout of btui with examples like the real ones, for the commands that need one.
+priv fn checkout(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let home = std.path.join(std.sys.Fs.resolve(root)?, "checkout")
+    let examples = std.path.join(home, "examples")
+    std.sys.Fs.make_dir_all(std.path.join(examples, "shared"))?
+    std.sys.write_text(std.path.join(examples, "package.blood"), "Package { name: \"examples\" }\n")?
+    for name in ["earth", "hello", "agent", "koi"] {
+        std.sys.write_text(example_file(examples, name), "namespace examples.$name\n\nfn view() { btui.scroll_area() }\n")?
+    }
+    std.sys.write_text(example_file(examples, "koi"), "namespace examples.koi
+
+fn view() { examples.shared.pixels.plot(examples.koi.size()) }
+")?
+    std.sys.write_text(std.path.join(examples, "shared/pixels.blood"), "namespace examples.shared.pixels
+
+pub fn plot(_size: i64) { examples.shared.color.mix() }
+")?
+    std.sys.write_text(std.path.join(examples, "shared/color.blood"), "namespace examples.shared.color\n")?
+    std.sys.write_text(std.path.join(examples, "shared/unused.blood"), "namespace examples.shared.unused\n")?
+    home
+}
+
+/// Writes a project as `init` does, with something done before each file is put in place.
+priv fn scaffolded(
+    machine: Machine, example: Option<str>, before_rename: (str, str) -> (),
+) -> str needs { std.sys.Fs, std.sys.Random, std.os.Libc } {
+    match (try scaffold(machine.cwd, examples_directory(machine), example, before_rename)) {
+        .Ok(_) => ""
+        .Err(error) => error.message
+    }
+}
