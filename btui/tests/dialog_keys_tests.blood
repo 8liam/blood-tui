@@ -87,6 +87,89 @@ test "a disabled dialog's parts take no keys or clicks, and Escape still closes 
     app.close()
 }
 
+// A dialog with an input in it
+
+priv struct NameApp {
+    /// Opens a dialog behind that takes every key.
+    behind: bool = false
+    /// The key the dialog in front takes for itself.
+    takes: str = ""
+    typed: Vec<str> = []
+    front: Vec<str> = []
+    back: Vec<str> = []
+    closes: Vec<str> = []
+    keys: Vec<str> = []
+}
+
+priv fn heard_name(key: Key) -> str { if key.name is .Char { key.text.clone() } else { key.base.clone() } }
+
+priv fn name_view(mut app: NameApp, mut f: Frame) {
+    let rect = f.rect
+    if app.behind {
+        let _ = Dialog.root(mut f, id: "back", default_open: true, keys: true) { mut f, dialog =>
+            dialog.content(mut f, rect) { mut f, part =>
+                if f.first_key(part) is .Some(key) {
+                    app.back.push(heard_name(key))
+                    f.take_event()
+                }
+            }
+        }
+    }
+    let events = Dialog.root(mut f, id: "front", default_open: true, keys: true) { mut f, dialog =>
+        dialog.content(mut f, rect) { mut f, part =>
+            if f.first_key(part) is .Some(key) {
+                let name = heard_name(key)
+                if name == app.takes { f.take_event() }
+                app.front.push(name)
+            }
+            let first = Rect { rows: 1, ..part.rect }
+            let typed = Input.root(mut f, id: "name") { mut f, input => input.field(mut f, first) }
+            if typed.changed is .Some(change) { app.typed.push(change.value.clone()) }
+            let _ = button(mut f, Rect { y: first.y + 1, ..first }, id: "next")
+        }
+    }
+    if events.open_changed is .Some(change) { app.closes.push("${change.value} ${change.reason}") }
+}
+
+priv fn name_keys(key: Key, mut app: NameApp, mut _: Frame) -> bool {
+    app.keys.push(heard_name(key))
+    true
+}
+
+priv fn name_app(move state: NameApp) -> TestApp<NameApp> {
+    test_app(state, name_view, columns: 24, rows: 8, keys: .Some(name_keys))
+}
+
+test "a dialog sees every key before its parts, and leaves unhandled keys to them" {
+    let app = name_app(NameApp { takes: "y" })
+    assert app.focused() == "name/field"
+    app.press("x")
+    // The input took the key the dialog left.
+    assert app.state().typed == ["x"]
+    app.press("y")
+    // The dialog took the key before the input.
+    assert app.state().typed == ["x"]
+    assert app.state().front == ["x", "y"]
+    // Nothing reaches the app through an open dialog.
+    assert app.state().keys.is_empty()
+    app.close()
+}
+
+test "only the topmost open dialog's keys see a key" {
+    let app = name_app(NameApp { behind: true })
+    assert app.focused() == "name/field"
+    app.press("x")
+    assert app.state().typed == ["x"]
+    assert app.state().back.is_empty()
+    app.press("tab")
+    assert app.focused() == "next/content"
+    app.press("escape")
+    assert app.state().closes == ["false escape-key"]
+    assert app.state().front == ["x", "tab", "escape"]
+    assert app.state().back.is_empty()
+    app.close()
+}
+
 // Layers of their own
 
 priv struct MenusApp {
