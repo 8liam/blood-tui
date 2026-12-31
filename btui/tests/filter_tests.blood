@@ -346,3 +346,14 @@ test "drawMatches leaves a wide match that straddles the left clip unstyled" {
     // The skipped character's visible half is not highlighted.
     assert marks == ".........."
 }
+
+test "a table of many rows moves by key without searching them all" {
+    let rows: Vec<TableRow> = [ TableRow { value: "$i", cells: ["row $i"] } for i in 0..200_000 ]
+    let app = test_app(RunsApp { columns: name_column(), rows }, runs_view, columns: 20, rows: 4)
+    app.press("end")
+    assert app.screen()[1..] == ["row 199997", "row 199998", "row 199999"]
+    app.press("up")
+    app.press("pageup")
+    assert app.screen()[1] == "row 199988"
+    app.close()
+}
