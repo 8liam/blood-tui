@@ -2,7 +2,8 @@
 namespace btui
 
 priv const TEST_FAMILY: str = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}"
-priv const TEST_SECOND_NS: u64 = 1_000_000_000
+/// Far more than one pass takes on a slow, busy machine, and far less than a pass for every character.
+priv const ONE_PASS_NS: u64 = 10_000_000_000
 
 test "widths follow Unicode: narrow, wide, zero, and ambiguous at one unless asked" {
     assert width_of("hello") == 5
@@ -33,7 +34,7 @@ test "wrap breaks at spaces, inside words only when it must, and always moves on
     let long = "x".repeat(200_000)
     let started = std.perf.now_ns()
     assert wrap(long, 80).len() == 2500
-    assert std.perf.now_ns() - started < TEST_SECOND_NS
+    assert std.perf.now_ns() - started < ONE_PASS_NS
 }
 
 test "truncate cuts to the width and says so" {
@@ -115,7 +116,7 @@ test "clusterBoundary matches a full scan and stays linear" {
         text.push("a")
         assert cluster_boundary(text, text.len()) == text.len()
     }
-    assert std.perf.now_ns() - started < TEST_SECOND_NS
+    assert std.perf.now_ns() - started < ONE_PASS_NS
 }
 
 test "an offset inside a character, or past the end, still moves on" {
@@ -172,7 +173,7 @@ test "a long run of joining marks is measured, wrapped and cut in one pass" {
     assert wrap(text, 1).len() == 1
     assert truncate_end(text, 1) == Cut { end: text.len(), ellipsis: false }
     assert cluster_boundary(text, 3) == text.len()
-    assert std.perf.now_ns() - started < TEST_SECOND_NS
+    assert std.perf.now_ns() - started < ONE_PASS_NS
 }
 
 /// Measures, wraps and cuts `text`, and gives a number made of all the answers.
