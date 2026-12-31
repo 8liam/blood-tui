@@ -38,7 +38,7 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: updateImage | done | `btui.update_image` |  |
 | btui: drawShader | done | `btui.draw_shader` |  |
 | btui: rgb | done | `btui.rgb` |  |
-| btui: Shade | missing |  |  |
+| btui: Shade | done | `btui.draw_shader` | a closure from a cell to a color |
 | btui: createFilter | done | `btui.Filter.new` |  |
 | btui: drawMatches | done | `btui.draw_matches` |  |
 | btui: Filter | done | `btui.Filter` |  |
@@ -88,12 +88,12 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: MouseButton | done | `btui.MouseButton` |  |
 | btui: createKeymap | done | `btui.Keymap.new` |  |
 | btui: drawHelp | done | `btui.draw_help` |  |
-| btui: DrawHelpOptions | missing |  |  |
+| btui: DrawHelpOptions | done | `btui.HelpOptions` |  |
 | btui: KeyBinding | done | `btui.KeyBinding` |  |
-| btui: KeyHelpEntry | missing |  |  |
+| btui: KeyHelpEntry | done | `btui.KeyHelp` |  |
 | btui: Keymap | done | `btui.Keymap` |  |
-| btui: KeymapOptions | missing |  |  |
-| btui: bindTerminal | missing |  |  |
+| btui: KeymapOptions | done | `btui.Keymap.new` | its arguments |
+| btui: bindTerminal | done | `btui.Terminal.open` |  |
 | btui: MouseOptions | done | `btui.MouseMode` |  |
 | btui: PixelSize | done | `btui.PixelSize` |  |
 | btui: SignalName | done | `btui.SignalName` |  |
@@ -150,18 +150,18 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: CommitDetails | done | `btui.Commit` | returned from the part instead of passed to a callback |
 | btui: Controllable | done | `btui.Value` |  |
 | btui: controllable | done | `btui.Value.new` |  |
-| btui: definePrimitive | missing |  |  |
+| btui: definePrimitive | done | `btui.Frame.open_root` | `open_root`, `open_part` and the state box are what a component is made of; docs/PORTING.md shows one |
 | btui: LayerOptions | done | `btui.LayerOptions` |  |
 | btui: Part | done | `btui.Part` |  |
-| btui: PartFunction | missing |  |  |
+| btui: PartFunction | not applicable |  | a component's part is a plain method |
 | btui: PartOptions | done | `btui.PartOptions` |  |
 | btui: PartProps | done | `btui.PartOptions` |  |
 | btui: PrimitiveContext | done | `btui.Root` | what the context held is on the root and the frame |
-| btui: RootFunction | missing |  |  |
+| btui: RootFunction | not applicable |  | a component's root is a plain function |
 | btui: RootProps | done | `btui.RootProps` |  |
-| btui: capturePointer | missing |  |  |
-| btui: installPointerCapture | missing |  |  |
-| btui: releasePointer | missing |  |  |
+| btui: capturePointer | done | `btui.Frame.capture_pointer` |  |
+| btui: installPointerCapture | not applicable |  | the loop always has the pointer capture |
+| btui: releasePointer | done | `btui.Frame.release_pointer` |  |
 | btui: createCollection | missing |  |  |
 | btui: CollectionEntry | missing |  |  |
 | btui: CollectionGroup | missing |  |  |
@@ -172,18 +172,18 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: DismissAttempt | missing |  |  |
 | btui: DismissOptions | missing |  |  |
 | btui: DismissReason | missing |  |  |
-| btui: createDrag | missing |  |  |
+| btui: createDrag | done | `btui.Drag` |  |
 | btui: DragOptions | done | `btui.DragOptions` |  |
 | btui: DragSample | done | `btui.DragSample` |  |
-| btui: createFocusTrap | missing |  |  |
-| btui: FocusTrapConfig | missing |  |  |
-| btui: FocusTrapLayerOptions | missing |  |  |
-| btui: FocusTrapOptions | missing |  |  |
+| btui: createFocusTrap | done | `btui.FocusTrap` |  |
+| btui: FocusTrapConfig | done | `btui.FocusTrap` |  |
+| btui: FocusTrapLayerOptions | done | `btui.FocusTrap.layer` |  |
+| btui: FocusTrapOptions | done | `btui.FocusTrap` |  |
 | btui: createGridNavigation | missing |  |  |
 | btui: GridCell | missing |  |  |
 | btui: GridNavigationOptions | missing |  |  |
 | btui: createInputHistory | done | `btui.InputHistory.new` |  |
-| btui: InputHistoryOptions | missing |  |  |
+| btui: InputHistoryOptions | done | `btui.InputHistory.keys` | its arguments |
 | btui: createList | missing |  |  |
 | btui: createListSource | missing |  |  |
 | btui: createListViewState | missing |  |  |
@@ -208,17 +208,17 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: PositionedRect | missing |  |  |
 | btui: Side | missing |  |  |
 | btui: createPress | done | `btui.Press` |  |
-| btui: PressOptions | missing |  |  |
+| btui: PressOptions | done | `btui.Press` |  |
 | btui: cellOfValue | done | `btui.cell_of_value` |  |
-| btui: createRange | missing |  |  |
+| btui: createRange | done | `btui.Range` |  |
 | btui: fractionOfValue | done | `btui.fraction_of_value` |  |
 | btui: rangeKey | done | `btui.range_key` |  |
 | btui: snapToStep | done | `btui.snap_to_step` |  |
 | btui: stepValue | done | `btui.step_value` |  |
-| btui: valueAtCellValue | missing |  |  |
+| btui: valueAtCellValue | done | `btui.value_at_cell` |  |
 | btui: RangeOptions | done | `btui.RangeOptions` |  |
 | btui: RangeOrientation | done | `btui.RangeOrientation` |  |
-| btui: createResize | missing |  |  |
+| btui: createResize | done | `btui.Resize` |  |
 | btui: ResizeEdge | done | `btui.ResizeEdge` |  |
 | btui: ResizeOptions | done | `btui.ResizeOptions` |  |
 | btui: anchoredOffset | missing |  |  |
@@ -233,9 +233,9 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: Selection | missing |  |  |
 | btui: SelectionMode | missing |  |  |
 | btui: SelectionOptions | missing |  |  |
-| btui: createMultilineEditing | missing |  |  |
-| btui: createTextEditing | missing |  |  |
-| btui: MultilineEditingState | missing |  |  |
+| btui: createMultilineEditing | done | `btui.edit_multiline` |  |
+| btui: createTextEditing | done | `btui.edit_text` |  |
+| btui: MultilineEditingState | done | `btui.TextEditingState` |  |
 | btui: textIndexAt | done | `btui.text_index_at` |  |
 | btui: textRowOf | done | `btui.text_row_of` |  |
 | btui: TextEditReason | done | `btui.TextEditReason` |  |
@@ -267,9 +267,9 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: TextMark | done | `btui.TextMark` |  |
 | btui: createMarkdown | done | `btui.Markdown.new` |  |
 | btui: drawLines | done | `btui.draw_lines` |  |
-| btui: Line | missing |  |  |
+| btui: Line | done | `btui.draw_lines` | `Vec<Span>` |
 | btui: MarkdownOptions | done | `btui.MarkdownOptions` |  |
-| btui: MarkdownTableOptions | missing |  |  |
+| btui: MarkdownTableOptions | done | `btui.MarkdownOptions` |  |
 | btui: Span | done | `btui.Span` |  |
 | btui: CheckboxGroup | done | `btui.CheckboxGroup` |  |
 | btui: CheckboxGroupProps | done | `btui.CheckboxGroupProps` |  |

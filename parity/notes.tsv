@@ -31,3 +31,126 @@ export	btui	PrimitiveContext	done	btui.Root	what the context held is on the root
 export	btui	PointerCaptureOptions	done	btui.CaptureOptions	
 export	btui	createPress	done	btui.Press	
 export	btui	unicodeVersion	done	btui.UNICODE_VERSION	
+# Members of the core and the finished behaviors
+prop	AppOptions.view	done	btui.run	the second argument, as a view of the app's own state
+prop	AppOptions.keys	done	btui.Frame.unhandled_key	asked for in the view
+prop	AppOptions.onFocusChange	done	btui.Frame.window_focus	asked for in the view
+prop	AppOptions.output	done	btui.AppOptions.streams	`.Memory` stands in for both
+prop	AppOptions.input	done	btui.AppOptions.streams	`.Memory` stands in for both
+prop	Frame.copy	done	btui.Frame.copy_text	`copy` is a keyword
+prop	Frame.held	done	btui.Frame.is_held	
+prop	Frame.pointer	done	btui.Frame.pointer_x	`pointer_x` and `pointer_y`
+prop	Part.frame	na		the frame is the first argument of the body: a part can't hold it
+prop	Part.state	na		a component's body is handed the component, whose methods are its state and API, and the caller still has the props
+prop	Part.props	na		a component's body is handed the component, whose methods are its state and API, and the caller still has the props
+prop	Part.api	na		a component's body is handed the component, whose methods are its state and API, and the caller still has the props
+prop	Part.theme	done	btui.Frame.theme_of	
+prop	Part.glyphs	done	btui.Frame.glyphs_of	
+prop	Part.spacing	done	btui.Frame.spacing_of	
+prop	Part.raised	done	btui.Part.root	`part.root.raised` and `part.root.focus_within`
+prop	Part.focusWithin	done	btui.Part.root	`part.root.raised` and `part.root.focus_within`
+prop	Part.value	na		an item part's body closure already has the item
+prop	Part.label	na		an item part's body closure already has the item
+prop	PartOptions.keysFirst	done	btui.LayerOptions.keys_first	for a layer; `Frame.first_key` is the prop
+prop	PartOptions.present	na		a part that isn't drawn isn't opened: an `if` around it
+prop	PartOptions.trap	done	btui.PartOptions.layer	
+prop	PartOptions.decorate	na		a part's body is a closure, so what draws before or after it is written there
+prop	PartOptions.draw	na		a part's body is a closure, so what draws before or after it is written there
+prop	PartProps.value	na		a part's own props are arguments of its method
+prop	PartProps.label	na		a part's own props are arguments of its method
+prop	PartProps.disabled	na		a part's own props are arguments of its method
+prop	RootProps.theme	done	btui.Look	
+prop	RootProps.glyphs	done	btui.Look	
+prop	RootProps.spacing	done	btui.Look	
+prop	RootProps.onFocus	done	btui.Frame.focus_gained	asked for in the view
+prop	RootProps.onBlur	done	btui.Frame.focus_lost	asked for in the view
+prop	ChangeDetails.reason	done	btui.Change	
+prop	ChangeDetails.source	done	btui.Change	
+prop	ChangeDetails.key	done	btui.Change	
+prop	ChangeDetails.cancel	done	btui.Change.cancel	
+prop	ChangeDetails.canceled	na		only the view that cancels a change hears it, so nothing is left to ask
+prop	CommitDetails.reason	done	btui.Commit	
+prop	CommitDetails.source	done	btui.Commit	
+prop	CommitDetails.key	done	btui.Commit	
+prop	Controllable.get	done	btui.Value.get	
+prop	Controllable.set	done	btui.Frame.set_value	it returns false when the change was canceled
+prop	Controllable.canceled	done	btui.Frame.set_value	it returns false when the change was canceled
+prop	PointerCaptureOptions.onCancel	done	btui.Hear	`Hear.CaptureEnd`
+prop	PointerCaptureOptions.cancelOnEscape	done	btui.CaptureOptions	
+prop	PointerCaptureOptions.button	done	btui.CaptureOptions	
+prop	PrimitiveContext.id	done	btui.Frame.id_of	
+prop	PrimitiveContext.theme	done	btui.Frame.theme_of	
+prop	PrimitiveContext.redraw	done	btui.Frame.redraw	
+prop	PrimitiveContext.generation	done	btui.Frame.generation	
+prop	PrimitiveContext.props	na		a component is a set of functions over its own props, so there is no context to hand them through
+prop	PrimitiveContext.items	na		a component is a set of functions over its own props, so there is no context to hand them through
+prop	PrimitiveContext.labelOf	na		a component is a set of functions over its own props, so there is no context to hand them through
+prop	PrimitiveContext.isDisabled	na		a component is a set of functions over its own props, so there is no context to hand them through
+prop	PrimitiveContext.press	na		a component is a set of functions over its own props, so there is no context to hand them through
+prop	DrawHelpOptions.separator	done	btui.HelpOptions	
+prop	DrawHelpOptions.style	done	btui.HelpOptions	
+prop	DrawHelpOptions.empty	done	btui.HelpOptions	
+prop	KeyHelpEntry.action	done	btui.KeyHelp	
+prop	KeyHelpEntry.keys	done	btui.KeyHelp	
+prop	KeyHelpEntry.description	done	btui.KeyHelp	
+prop	KeyHelpEntry.scope	done	btui.KeyHelp	
+prop	KeymapOptions.bindings	done	btui.Keymap.new	
+prop	KeymapOptions.disabledScopes	done	btui.Keymap.set_scope_enabled	
+prop	MouseOptions.motion	done	btui.MouseMode	
+prop	SplitSizeOptions.cells	done	btui.SplitSize	
+prop	SplitSizeOptions.percent	done	btui.SplitSize	
+prop	SplitSizeOptions.min	done	btui.SplitSize	
+prop	SplitSizeOptions.max	done	btui.SplitSize	
+prop	SplitSizeOptions.grow	done	btui.SplitSize	
+prop	StyleInput.fg	done	btui.Style	
+prop	StyleInput.bg	done	btui.Style	
+prop	StyleInput.bold	done	btui.Style	
+prop	StyleInput.dim	done	btui.Style	
+prop	StyleInput.italic	done	btui.Style	
+prop	StyleInput.underline	done	btui.Style	
+prop	StyleInput.inverse	done	btui.Style	
+prop	StyleInput.strikethrough	done	btui.Style	
+prop	StyleInput.link	done	btui.Style	
+prop	MarkdownTableOptions.border	done	btui.MarkdownOptions	
+prop	FocusTrapConfig.modal	done	btui.FocusTrap	
+prop	FocusTrapConfig.initialFocus	done	btui.FocusTrap	
+prop	FocusTrapConfig.finalFocus	done	btui.FocusTrap	
+prop	FocusTrapConfig.restoreFocus	done	btui.FocusTrap	
+prop	FocusTrapOptions.modal	done	btui.FocusTrap	
+prop	FocusTrapOptions.initialFocus	done	btui.FocusTrap	
+prop	FocusTrapOptions.finalFocus	done	btui.FocusTrap	
+prop	FocusTrapOptions.restoreFocus	done	btui.FocusTrap	
+prop	InputHistoryOptions.entries	done	btui.InputHistory.keys	arguments and results of one call
+prop	InputHistoryOptions.read	done	btui.InputHistory.keys	arguments and results of one call
+prop	InputHistoryOptions.write	done	btui.InputHistory.keys	arguments and results of one call
+prop	InputHistoryOptions.atEdge	done	btui.InputHistory.keys	arguments and results of one call
+prop	MultilineEditingState.goal	done	btui.TextEditingState.goal	
+prop	PressOptions.disabled	done	btui.Press	
+prop	PressOptions.space	done	btui.Press	
+prop	PressOptions.onPress	done	btui.Press.keys	it returns whether the key pressed
+export	btui	Shade	done	btui.draw_shader	a closure from a cell to a color
+export	btui	DrawHelpOptions	done	btui.HelpOptions	
+export	btui	KeyHelpEntry	done	btui.KeyHelp	
+export	btui	KeymapOptions	done	btui.Keymap.new	its arguments
+export	btui	bindTerminal	done	btui.Terminal.open	
+export	btui	definePrimitive	done	btui.Frame.open_root	`open_root`, `open_part` and the state box are what a component is made of; docs/PORTING.md shows one
+export	btui	RootFunction	na		a component's root is a plain function
+export	btui	PartFunction	na		a component's part is a plain method
+export	btui	capturePointer	done	btui.Frame.capture_pointer	
+export	btui	releasePointer	done	btui.Frame.release_pointer	
+export	btui	installPointerCapture	na		the loop always has the pointer capture
+export	btui	createDrag	done	btui.Drag	
+export	btui	createRange	done	btui.Range	
+export	btui	createResize	done	btui.Resize	
+export	btui	valueAtCellValue	done	btui.value_at_cell	
+export	btui	Line	done	btui.draw_lines	`Vec<Span>`
+export	btui	MarkdownTableOptions	done	btui.MarkdownOptions	
+export	btui	createFocusTrap	done	btui.FocusTrap	
+export	btui	FocusTrapConfig	done	btui.FocusTrap	
+export	btui	FocusTrapOptions	done	btui.FocusTrap	
+export	btui	FocusTrapLayerOptions	done	btui.FocusTrap.layer	
+export	btui	InputHistoryOptions	done	btui.InputHistory.keys	its arguments
+export	btui	PressOptions	done	btui.Press	
+export	btui	createTextEditing	done	btui.edit_text	
+export	btui	createMultilineEditing	done	btui.edit_multiline	
+export	btui	MultilineEditingState	done	btui.TextEditingState	

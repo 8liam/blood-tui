@@ -78,8 +78,11 @@ def interface_members(text: str, name: str) -> list[str]:
     found = re.search(rf"^(?:export )?interface {name}(?:<[^{{]*>)?(?: extends [^{{]*?)? ?\{{\n(.*?)^\}}", text, re.S | re.M)
     if not found:
         return []
-    body = re.sub(r"/\*.*?\*/", "", found.group(1), flags=re.S)
-    return re.findall(r"^  (?:readonly )?(\w+)\??(?:<[^>]*>)?[:(]", body, re.M)
+    member = r"^  (?:readonly )?(\w+)\??(?:<[^>]*>)?[:(][^\n]*$"
+    # What upstream marks internal isn't part of its API.
+    body = re.sub(rf"  /\*\*(?:(?!\*/).)*?@internal.*?\*/\n{member[1:]}", "", found.group(1), flags=re.S | re.M)
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+    return re.findall(member, body, re.M)
 
 
 def component_parts() -> list[str]:
@@ -186,6 +189,17 @@ def notes() -> dict[tuple[str, str], tuple[str, str, str]]:
 
 # Matching
 
+# Upstream's names that Blood keeps for itself.
+KEYWORDS = {"loop": "loops", "type": "kind", "match": "found"}
+# The fields a component returns in place of the callbacks it takes upstream.
+CALLBACKS = {
+    "onValueChange": ("changed",), "onValuesChange": ("changed",), "onCheckedChange": ("changed",), "onOffsetChange": ("changed",),
+    "onOpenChange": ("open_changed",), "onExpandedChange": ("expanded_changed",), "onSelectedValuesChange": ("selected_changed",),
+    "onHighlight": ("highlighted",), "onSubmit": ("submitted",), "onCancel": ("canceled",), "onPress": ("pressed",),
+    "onValueCommit": ("committed",), "onKey": ("key",),
+}
+EVENTS_OF = {"TextareaProps": "Input"}
+
 
 class Matcher:
     def __init__(self) -> None:
@@ -236,7 +250,15 @@ class Matcher:
     def match_prop(self, key: str) -> str:
         owner, name = key.split(".")
         members = self.symbols.get(owner, set())
-        return f"btui.{owner}.{snake(name)}" if snake(name) in members else ""
+        for wanted in (snake(name), KEYWORDS.get(name, snake(name))):
+            if wanted in members:
+                return f"btui.{owner}.{wanted}"
+        # A callback prop is a field of what the component returns.
+        events = f"{EVENTS_OF.get(owner, owner.removesuffix('Props'))}Events"
+        for wanted in CALLBACKS.get(name, ()):
+            if wanted in self.symbols.get(events, set()):
+                return f"btui.{events}.{wanted}"
+        return ""
 
     def match_example(self, key: str) -> str:
         name = key.replace("-", "_")

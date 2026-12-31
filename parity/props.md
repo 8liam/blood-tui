@@ -11,15 +11,15 @@ Written by `tools/parity.py`. Don't edit it.
 | RendererOptions.colors | done | `btui.RendererOptions.colors` |  |
 | RendererOptions.inline | done | `btui.RendererOptions.inline` |  |
 | RendererOptions.plain | done | `btui.RendererOptions.plain` |  |
-| StyleInput.fg | missing |  |  |
-| StyleInput.bg | missing |  |  |
-| StyleInput.bold | missing |  |  |
-| StyleInput.dim | missing |  |  |
-| StyleInput.italic | missing |  |  |
-| StyleInput.underline | missing |  |  |
-| StyleInput.inverse | missing |  |  |
-| StyleInput.strikethrough | missing |  |  |
-| StyleInput.link | missing |  |  |
+| StyleInput.fg | done | `btui.Style` |  |
+| StyleInput.bg | done | `btui.Style` |  |
+| StyleInput.bold | done | `btui.Style` |  |
+| StyleInput.dim | done | `btui.Style` |  |
+| StyleInput.italic | done | `btui.Style` |  |
+| StyleInput.underline | done | `btui.Style` |  |
+| StyleInput.inverse | done | `btui.Style` |  |
+| StyleInput.strikethrough | done | `btui.Style` |  |
+| StyleInput.link | done | `btui.Style` |  |
 | ChartOptions.series | done | `btui.ChartOptions.series` |  |
 | ChartOptions.min | done | `btui.ChartOptions.min` |  |
 | ChartOptions.max | done | `btui.ChartOptions.max` |  |
@@ -57,25 +57,25 @@ Written by `tools/parity.py`. Don't edit it.
 | Mouse.button | done | `btui.Mouse.button` |  |
 | Mouse.x | done | `btui.Mouse.x` |  |
 | Mouse.y | done | `btui.Mouse.y` |  |
-| DrawHelpOptions.separator | missing |  |  |
-| DrawHelpOptions.style | missing |  |  |
-| DrawHelpOptions.empty | missing |  |  |
+| DrawHelpOptions.separator | done | `btui.HelpOptions` |  |
+| DrawHelpOptions.style | done | `btui.HelpOptions` |  |
+| DrawHelpOptions.empty | done | `btui.HelpOptions` |  |
 | KeyBinding.keys | done | `btui.KeyBinding.keys` |  |
 | KeyBinding.action | done | `btui.KeyBinding.action` |  |
 | KeyBinding.description | done | `btui.KeyBinding.description` |  |
 | KeyBinding.when | done | `btui.KeyBinding.when` |  |
 | KeyBinding.scope | done | `btui.KeyBinding.scope` |  |
-| KeyHelpEntry.action | missing |  |  |
-| KeyHelpEntry.keys | missing |  |  |
-| KeyHelpEntry.description | missing |  |  |
-| KeyHelpEntry.scope | missing |  |  |
+| KeyHelpEntry.action | done | `btui.KeyHelp` |  |
+| KeyHelpEntry.keys | done | `btui.KeyHelp` |  |
+| KeyHelpEntry.description | done | `btui.KeyHelp` |  |
+| KeyHelpEntry.scope | done | `btui.KeyHelp` |  |
 | Keymap.handle | done | `btui.Keymap.handle` |  |
 | Keymap.help | done | `btui.Keymap.help` |  |
 | Keymap.setScopeEnabled | done | `btui.Keymap.set_scope_enabled` |  |
 | Keymap.isScopeEnabled | done | `btui.Keymap.is_scope_enabled` |  |
-| KeymapOptions.bindings | missing |  |  |
-| KeymapOptions.disabledScopes | missing |  |  |
-| MouseOptions.motion | missing |  |  |
+| KeymapOptions.bindings | done | `btui.Keymap.new` |  |
+| KeymapOptions.disabledScopes | done | `btui.Keymap.set_scope_enabled` |  |
+| MouseOptions.motion | done | `btui.MouseMode` |  |
 | PixelSize.width | done | `btui.PixelSize.width` |  |
 | PixelSize.height | done | `btui.PixelSize.height` |  |
 | TerminalInput.isTTY | missing |  |  |
@@ -97,7 +97,6 @@ Written by `tools/parity.py`. Don't edit it.
 | TerminalOptions.onRestore | missing |  |  |
 | TerminalOptions.keyEvents | done | `btui.TerminalOptions.key_events` |  |
 | TerminalOptions.keyDelays | done | `btui.TerminalOptions.key_delays` |  |
-| TerminalOptions.onSignalStart | missing |  |  |
 | TerminalOptions.onSignal | missing |  |  |
 | TerminalOptions.mouse | done | `btui.TerminalOptions.mouse` |  |
 | TerminalOptions.plain | done | `btui.TerminalOptions.plain` |  |
@@ -120,8 +119,6 @@ Written by `tools/parity.py`. Don't edit it.
 | Frame.theme | done | `btui.Frame.theme` |  |
 | Frame.background | done | `btui.Frame.background` |  |
 | Frame.tint | done | `btui.Frame.tint` |  |
-| Frame.surfaces | missing |  |  |
-| Frame.surfaceUsed | missing |  |  |
 | Frame.glyphs | done | `btui.Frame.glyphs` |  |
 | Frame.spacing | done | `btui.Frame.spacing` |  |
 | Frame.rect | done | `btui.Frame.rect` |  |
@@ -131,61 +128,28 @@ Written by `tools/parity.py`. Don't edit it.
 | Frame.time | done | `btui.Frame.time` |  |
 | Frame.delta | done | `btui.Frame.delta` |  |
 | Frame.fps | done | `btui.Frame.fps` |  |
-| Frame.held | missing |  |  |
-| Frame.copy | missing |  |  |
+| Frame.held | done | `btui.Frame.is_held` |  |
+| Frame.copy | done | `btui.Frame.copy_text` | `copy` is a keyword |
 | Frame.animate | done | `btui.Frame.animate` |  |
 | Frame.capturePointer | done | `btui.Frame.capture_pointer` |  |
 | Frame.releasePointer | done | `btui.Frame.release_pointer` |  |
-| Frame.captureKey | missing |  |  |
-| Frame.dragBounds | done | `btui.Frame.drag_bounds` |  |
-| Frame.captureEnd | missing |  |  |
-| Frame.captureId | missing |  |  |
-| Frame.pointerRoot | missing |  |  |
-| Frame.animating | missing |  |  |
-| Frame.pointer | missing |  |  |
-| Frame.graphics | done | `btui.Frame.graphics` |  |
-| Frame.graphicsOut | done | `btui.Frame.graphics_out` |  |
+| Frame.pointer | done | `btui.Frame.pointer_x` | `pointer_x` and `pointer_y` |
 | Frame.mouse | done | `btui.Frame.mouse` |  |
-| Frame.wheelRows | done | `btui.Frame.wheel_rows` |  |
-| Frame.regions | missing |  |  |
-| Frame.owner | missing |  |  |
-| Frame.blocked | missing |  |  |
-| Frame.keysHandler | missing |  |  |
-| Frame.keysHandlerOwner | missing |  |  |
-| Frame.focusables | missing |  |  |
-| Frame.focused | missing |  |  |
-| Frame.serial | missing |  |  |
-| Frame.once | missing |  |  |
-| Frame.generation | done | `btui.Frame.generation` |  |
-| Frame.seen | missing |  |  |
-| Frame.suffixes | missing |  |  |
-| Frame.trapDepth | missing |  |  |
-| Frame.trapIds | missing |  |  |
-| Frame.agents | missing |  |  |
-| Frame.privateParts | missing |  |  |
-| Frame.layers | missing |  |  |
-| Frame.keysFirstAllowed | missing |  |  |
-| Frame.redraw | done | `btui.Frame.redraw` |  |
 | Frame.focus | done | `btui.Frame.focus` |  |
-| Frame.focusComponent | missing |  |  |
-| Frame.beginFocusTransaction | missing |  |  |
-| Frame.endFocusTransaction | missing |  |  |
-| Frame.focusHooks | missing |  |  |
-| Frame.focusTransaction | missing |  |  |
-| PointerCaptureOptions.onCancel | missing |  |  |
-| PointerCaptureOptions.cancelOnEscape | missing |  |  |
-| PointerCaptureOptions.button | missing |  |  |
-| SplitSizeOptions.cells | missing |  |  |
-| SplitSizeOptions.percent | missing |  |  |
-| SplitSizeOptions.min | missing |  |  |
-| SplitSizeOptions.max | missing |  |  |
-| SplitSizeOptions.grow | missing |  |  |
+| PointerCaptureOptions.onCancel | done | `btui.Hear` | `Hear.CaptureEnd` |
+| PointerCaptureOptions.cancelOnEscape | done | `btui.CaptureOptions` |  |
+| PointerCaptureOptions.button | done | `btui.CaptureOptions` |  |
+| SplitSizeOptions.cells | done | `btui.SplitSize` |  |
+| SplitSizeOptions.percent | done | `btui.SplitSize` |  |
+| SplitSizeOptions.min | done | `btui.SplitSize` |  |
+| SplitSizeOptions.max | done | `btui.SplitSize` |  |
+| SplitSizeOptions.grow | done | `btui.SplitSize` |  |
 | AppAgent.serve | missing |  |  |
 | AppAgent.listen | missing |  |  |
-| AppOptions.view | missing |  |  |
-| AppOptions.keys | missing |  |  |
-| AppOptions.output | missing |  |  |
-| AppOptions.input | missing |  |  |
+| AppOptions.view | done | `btui.run` | the second argument, as a view of the app's own state |
+| AppOptions.keys | done | `btui.Frame.unhandled_key` | asked for in the view |
+| AppOptions.output | done | `btui.AppOptions.streams` | `.Memory` stands in for both |
+| AppOptions.input | done | `btui.AppOptions.streams` | `.Memory` stands in for both |
 | AppOptions.colors | done | `btui.AppOptions.colors` |  |
 | AppOptions.theme | done | `btui.AppOptions.theme` |  |
 | AppOptions.glyphs | done | `btui.AppOptions.glyphs` |  |
@@ -194,7 +158,7 @@ Written by `tools/parity.py`. Don't edit it.
 | AppOptions.fps | done | `btui.AppOptions.fps` |  |
 | AppOptions.heldKeys | done | `btui.AppOptions.held_keys` |  |
 | AppOptions.graphicsPassthrough | done | `btui.AppOptions.graphics_passthrough` |  |
-| AppOptions.onFocusChange | missing |  |  |
+| AppOptions.onFocusChange | done | `btui.Frame.window_focus` | asked for in the view |
 | AppOptions.keyDelays | done | `btui.AppOptions.key_delays` |  |
 | AppOptions.mouse | done | `btui.AppOptions.mouse` |  |
 | AppOptions.wheelRows | done | `btui.AppOptions.wheel_rows` |  |
@@ -222,7 +186,7 @@ Written by `tools/parity.py`. Don't edit it.
 | Theme.link | done | `btui.Theme.link` |  |
 | Theme.heading | done | `btui.Theme.heading` |  |
 | Theme.border | done | `btui.Theme.border` |  |
-| Theme.match | missing |  |  |
+| Theme.match | done | `btui.Theme.found` |  |
 | Theme.disabled | done | `btui.Theme.disabled` |  |
 | Theme.hover | done | `btui.Theme.hover` |  |
 | Theme.active | done | `btui.Theme.active` |  |
@@ -255,17 +219,17 @@ Written by `tools/parity.py`. Don't edit it.
 | Spacing.padding | done | `btui.Spacing.padding` |  |
 | Spacing.indent | done | `btui.Spacing.indent` |  |
 | Spacing.columnGap | done | `btui.Spacing.column_gap` |  |
-| ChangeDetails.reason | missing |  |  |
-| ChangeDetails.source | missing |  |  |
-| ChangeDetails.key | missing |  |  |
-| ChangeDetails.cancel | missing |  |  |
-| ChangeDetails.canceled | missing |  |  |
-| CommitDetails.reason | missing |  |  |
-| CommitDetails.source | missing |  |  |
-| CommitDetails.key | missing |  |  |
-| Controllable.get | missing |  |  |
-| Controllable.set | missing |  |  |
-| Controllable.canceled | missing |  |  |
+| ChangeDetails.reason | done | `btui.Change` |  |
+| ChangeDetails.source | done | `btui.Change` |  |
+| ChangeDetails.key | done | `btui.Change` |  |
+| ChangeDetails.cancel | done | `btui.Change.cancel` |  |
+| ChangeDetails.canceled | not applicable |  | only the view that cancels a change hears it, so nothing is left to ask |
+| CommitDetails.reason | done | `btui.Commit` |  |
+| CommitDetails.source | done | `btui.Commit` |  |
+| CommitDetails.key | done | `btui.Commit` |  |
+| Controllable.get | done | `btui.Value.get` |  |
+| Controllable.set | done | `btui.Frame.set_value` | it returns false when the change was canceled |
+| Controllable.canceled | done | `btui.Frame.set_value` | it returns false when the change was canceled |
 | LayerOptions.modal | done | `btui.LayerOptions.modal` |  |
 | LayerOptions.modalRule | missing |  |  |
 | LayerOptions.initialFocus | done | `btui.LayerOptions.initial_focus` |  |
@@ -278,62 +242,59 @@ Written by `tools/parity.py`. Don't edit it.
 | LayerOptions.escape | done | `btui.LayerOptions.escape` |  |
 | LayerOptions.outsidePress | done | `btui.LayerOptions.outside_press` |  |
 | LayerOptions.keysFirst | done | `btui.LayerOptions.keys_first` |  |
-| Part.frame | missing |  |  |
+| Part.frame | not applicable |  | the frame is the first argument of the body: a part can't hold it |
 | Part.rect | done | `btui.Part.rect` |  |
-| Part.state | missing |  |  |
-| Part.api | missing |  |  |
-| Part.props | missing |  |  |
-| Part.theme | missing |  |  |
-| Part.glyphs | missing |  |  |
-| Part.spacing | missing |  |  |
+| Part.state | not applicable |  | a component's body is handed the component, whose methods are its state and API, and the caller still has the props |
+| Part.api | not applicable |  | a component's body is handed the component, whose methods are its state and API, and the caller still has the props |
+| Part.props | not applicable |  | a component's body is handed the component, whose methods are its state and API, and the caller still has the props |
+| Part.theme | done | `btui.Frame.theme_of` |  |
+| Part.glyphs | done | `btui.Frame.glyphs_of` |  |
+| Part.spacing | done | `btui.Frame.spacing_of` |  |
 | Part.style | done | `btui.Part.style` |  |
-| Part.raised | missing |  |  |
+| Part.raised | done | `btui.Part.root` | `part.root.raised` and `part.root.focus_within` |
 | Part.focused | done | `btui.Part.focused` |  |
-| Part.focusWithin | missing |  |  |
-| Part.value | missing |  |  |
-| Part.label | missing |  |  |
-| Part.core | missing |  |  |
-| Part.trapped | missing |  |  |
-| Part.drew | missing |  |  |
+| Part.focusWithin | done | `btui.Part.root` | `part.root.raised` and `part.root.focus_within` |
+| Part.value | not applicable |  | an item part's body closure already has the item |
+| Part.label | not applicable |  | an item part's body closure already has the item |
 | PartOptions.focusable | done | `btui.PartOptions.focusable` |  |
 | PartOptions.keys | done | `btui.PartOptions.keys` |  |
-| PartOptions.keysFirst | missing |  |  |
+| PartOptions.keysFirst | done | `btui.LayerOptions.keys_first` | for a layer; `Frame.first_key` is the prop |
 | PartOptions.style | done | `btui.PartOptions.style` |  |
-| PartOptions.present | missing |  |  |
+| PartOptions.present | not applicable |  | a part that isn't drawn isn't opened: an `if` around it |
 | PartOptions.press | done | `btui.PartOptions.press` |  |
 | PartOptions.mouse | done | `btui.PartOptions.mouse` |  |
 | PartOptions.wheel | done | `btui.PartOptions.wheel` |  |
-| PartOptions.trap | missing |  |  |
+| PartOptions.trap | done | `btui.PartOptions.layer` |  |
 | PartOptions.fill | done | `btui.PartOptions.fill` |  |
-| PartOptions.decorate | missing |  |  |
-| PartOptions.draw | missing |  |  |
+| PartOptions.decorate | not applicable |  | a part's body is a closure, so what draws before or after it is written there |
+| PartOptions.draw | not applicable |  | a part's body is a closure, so what draws before or after it is written there |
 | PartOptions.disabled | done | `btui.PartOptions.disabled` |  |
 | PartOptions.acceptsTab | done | `btui.PartOptions.accepts_tab` |  |
-| PartProps.value | missing |  |  |
-| PartProps.label | missing |  |  |
-| PartProps.disabled | missing |  |  |
-| PrimitiveContext.id | missing |  |  |
-| PrimitiveContext.props | missing |  |  |
-| PrimitiveContext.generation | missing |  |  |
-| PrimitiveContext.theme | missing |  |  |
-| PrimitiveContext.items | missing |  |  |
-| PrimitiveContext.labelOf | missing |  |  |
-| PrimitiveContext.isDisabled | missing |  |  |
-| PrimitiveContext.press | missing |  |  |
-| PrimitiveContext.redraw | missing |  |  |
+| PartProps.value | not applicable |  | a part's own props are arguments of its method |
+| PartProps.label | not applicable |  | a part's own props are arguments of its method |
+| PartProps.disabled | not applicable |  | a part's own props are arguments of its method |
+| PrimitiveContext.id | done | `btui.Frame.id_of` |  |
+| PrimitiveContext.props | not applicable |  | a component is a set of functions over its own props, so there is no context to hand them through |
+| PrimitiveContext.generation | done | `btui.Frame.generation` |  |
+| PrimitiveContext.theme | done | `btui.Frame.theme_of` |  |
+| PrimitiveContext.items | not applicable |  | a component is a set of functions over its own props, so there is no context to hand them through |
+| PrimitiveContext.labelOf | not applicable |  | a component is a set of functions over its own props, so there is no context to hand them through |
+| PrimitiveContext.isDisabled | not applicable |  | a component is a set of functions over its own props, so there is no context to hand them through |
+| PrimitiveContext.press | not applicable |  | a component is a set of functions over its own props, so there is no context to hand them through |
+| PrimitiveContext.redraw | done | `btui.Frame.redraw` |  |
 | RootProps.id | done | `btui.RootProps.id` |  |
 | RootProps.label | done | `btui.RootProps.label` |  |
 | RootProps.agent | done | `btui.RootProps.agent` |  |
-| RootProps.theme | missing |  |  |
-| RootProps.glyphs | missing |  |  |
-| RootProps.spacing | missing |  |  |
+| RootProps.theme | done | `btui.Look` |  |
+| RootProps.glyphs | done | `btui.Look` |  |
+| RootProps.spacing | done | `btui.Look` |  |
 | RootProps.style | done | `btui.RootProps.style` |  |
 | RootProps.autoFocus | done | `btui.RootProps.auto_focus` |  |
 | RootProps.tabIndex | done | `btui.RootProps.tab_index` |  |
 | RootProps.focusable | done | `btui.RootProps.focusable` |  |
 | RootProps.disabled | done | `btui.RootProps.disabled` |  |
-| RootProps.onFocus | missing |  |  |
-| RootProps.onBlur | missing |  |  |
+| RootProps.onFocus | done | `btui.Frame.focus_gained` | asked for in the view |
+| RootProps.onBlur | done | `btui.Frame.focus_lost` | asked for in the view |
 | CollectionGroup.type | missing |  |  |
 | CollectionGroup.label | missing |  |  |
 | CollectionGroup.items | missing |  |  |
@@ -371,14 +332,14 @@ Written by `tools/parity.py`. Don't edit it.
 | DragSample.stepX | done | `btui.DragSample.step_x` |  |
 | DragSample.stepY | done | `btui.DragSample.step_y` |  |
 | DragSample.key | missing |  |  |
-| FocusTrapConfig.modal | missing |  |  |
-| FocusTrapConfig.initialFocus | missing |  |  |
-| FocusTrapConfig.finalFocus | missing |  |  |
-| FocusTrapConfig.restoreFocus | missing |  |  |
-| FocusTrapOptions.initialFocus | missing |  |  |
-| FocusTrapOptions.finalFocus | missing |  |  |
-| FocusTrapOptions.restoreFocus | missing |  |  |
-| FocusTrapOptions.modal | missing |  |  |
+| FocusTrapConfig.modal | done | `btui.FocusTrap` |  |
+| FocusTrapConfig.initialFocus | done | `btui.FocusTrap` |  |
+| FocusTrapConfig.finalFocus | done | `btui.FocusTrap` |  |
+| FocusTrapConfig.restoreFocus | done | `btui.FocusTrap` |  |
+| FocusTrapOptions.initialFocus | done | `btui.FocusTrap` |  |
+| FocusTrapOptions.finalFocus | done | `btui.FocusTrap` |  |
+| FocusTrapOptions.restoreFocus | done | `btui.FocusTrap` |  |
+| FocusTrapOptions.modal | done | `btui.FocusTrap` |  |
 | GridCell.row | missing |  |  |
 | GridCell.column | missing |  |  |
 | GridNavigationOptions.rows | missing |  |  |
@@ -388,10 +349,10 @@ Written by `tools/parity.py`. Don't edit it.
 | GridNavigationOptions.wrapRow | missing |  |  |
 | GridNavigationOptions.page | missing |  |  |
 | GridNavigationOptions.isDisabled | missing |  |  |
-| InputHistoryOptions.entries | missing |  |  |
-| InputHistoryOptions.read | missing |  |  |
-| InputHistoryOptions.write | missing |  |  |
-| InputHistoryOptions.atEdge | missing |  |  |
+| InputHistoryOptions.entries | done | `btui.InputHistory.keys` | arguments and results of one call |
+| InputHistoryOptions.read | done | `btui.InputHistory.keys` | arguments and results of one call |
+| InputHistoryOptions.write | done | `btui.InputHistory.keys` | arguments and results of one call |
+| InputHistoryOptions.atEdge | done | `btui.InputHistory.keys` | arguments and results of one call |
 | ListBehaviorOptions.source | missing |  |  |
 | ListBehaviorOptions.highlighted | missing |  |  |
 | ListBehaviorOptions.selected | missing |  |  |
@@ -463,9 +424,9 @@ Written by `tools/parity.py`. Don't edit it.
 | PositionedRect.side | missing |  |  |
 | PositionedRect.align | missing |  |  |
 | PositionedRect.clipped | missing |  |  |
-| PressOptions.disabled | missing |  |  |
-| PressOptions.onPress | missing |  |  |
-| PressOptions.space | missing |  |  |
+| PressOptions.disabled | done | `btui.Press` |  |
+| PressOptions.onPress | done | `btui.Press.keys` | it returns whether the key pressed |
+| PressOptions.space | done | `btui.Press` |  |
 | RangeOptions.min | done | `btui.RangeOptions.min` |  |
 | RangeOptions.max | done | `btui.RangeOptions.max` |  |
 | RangeOptions.step | done | `btui.RangeOptions.step` |  |
@@ -511,7 +472,7 @@ Written by `tools/parity.py`. Don't edit it.
 | SelectionOptions.set | missing |  |  |
 | SelectionOptions.current | missing |  |  |
 | SelectionOptions.selectable | missing |  |  |
-| MultilineEditingState.goal | missing |  |  |
+| MultilineEditingState.goal | done | `btui.TextEditingState.goal` |  |
 | TextEditingState.value | done | `btui.TextEditingState.value` |  |
 | TextEditingState.cursor | done | `btui.TextEditingState.cursor` |  |
 | TextEditingState.anchor | done | `btui.TextEditingState.anchor` |  |
@@ -532,13 +493,13 @@ Written by `tools/parity.py`. Don't edit it.
 | TreeCollectionOptions.generation | missing |  |  |
 | DialogProps.open | done | `btui.DialogProps.open` |  |
 | DialogProps.defaultOpen | done | `btui.DialogProps.default_open` |  |
-| DialogProps.onOpenChange | missing |  |  |
+| DialogProps.onOpenChange | done | `btui.DialogEvents.open_changed` |  |
 | DialogProps.title | done | `btui.DialogProps.title` |  |
 | DialogProps.keys | done | `btui.DialogProps.keys` |  |
 | DialogProps.dismissible | done | `btui.DialogProps.dismissible` |  |
 | FormField.name | done | `btui.FormField.name` |  |
 | FormField.label | done | `btui.FormField.label` |  |
-| FormField.type | missing |  |  |
+| FormField.type | done | `btui.FormField.kind` |  |
 | FormField.defaultValue | done | `btui.FormField.default_value` |  |
 | FormField.placeholder | done | `btui.FormField.placeholder` |  |
 | FormField.description | done | `btui.FormField.description` |  |
@@ -554,14 +515,14 @@ Written by `tools/parity.py`. Don't edit it.
 | FormProps.fields | done | `btui.FormProps.fields` |  |
 | FormProps.values | done | `btui.FormProps.values` |  |
 | FormProps.defaultValues | done | `btui.FormProps.default_values` |  |
-| FormProps.onValuesChange | missing |  |  |
-| FormProps.onSubmit | missing |  |  |
-| FormProps.onCancel | missing |  |  |
+| FormProps.onValuesChange | done | `btui.FormEvents.changed` |  |
+| FormProps.onSubmit | done | `btui.FormEvents.submitted` |  |
+| FormProps.onCancel | done | `btui.FormEvents.canceled` |  |
 | InputProps.value | done | `btui.InputProps.value` |  |
 | InputProps.defaultValue | done | `btui.InputProps.default_value` |  |
-| InputProps.onValueChange | missing |  |  |
+| InputProps.onValueChange | done | `btui.InputEvents.changed` |  |
 | InputProps.placeholder | done | `btui.InputProps.placeholder` |  |
-| InputProps.onSubmit | missing |  |  |
+| InputProps.onSubmit | done | `btui.InputEvents.submitted` |  |
 | InputProps.disabled | done | `btui.InputProps.disabled` |  |
 | InputProps.readOnly | done | `btui.InputProps.read_only` |  |
 | InputProps.selectable | done | `btui.InputProps.selectable` |  |
@@ -572,7 +533,7 @@ Written by `tools/parity.py`. Don't edit it.
 | InputProps.marks | done | `btui.InputProps.marks` |  |
 | InputProps.suggestion | done | `btui.InputProps.suggestion` |  |
 | InputProps.history | done | `btui.InputProps.history` |  |
-| InputProps.onKey | missing |  |  |
+| InputProps.onKey | done | `btui.InputEvents.key` |  |
 | ListboxItem.value | done | `btui.ListboxItem.value` |  |
 | ListboxItem.label | done | `btui.ListboxItem.label` |  |
 | ListboxProps.items | missing |  |  |
@@ -601,29 +562,29 @@ Written by `tools/parity.py`. Don't edit it.
 | ScrollAreaProps.stickToEnd | missing |  |  |
 | ScrollAreaProps.wheelRows | missing |  |  |
 | ScrollAreaProps.wheelAsArrows | missing |  |  |
-| TextareaProps.onSubmit | missing |  |  |
+| TextareaProps.onSubmit | done | `btui.InputEvents.submitted` |  |
 | TextareaProps.submitShortcut | done | `btui.TextareaProps.submit_shortcut` |  |
 | TextMark.start | done | `btui.TextMark.start` |  |
 | TextMark.end | done | `btui.TextMark.end` |  |
 | TextMark.style | done | `btui.TextMark.style` |  |
 | MarkdownOptions.tables | done | `btui.MarkdownOptions.tables` |  |
-| MarkdownTableOptions.border | missing |  |  |
+| MarkdownTableOptions.border | done | `btui.MarkdownOptions` |  |
 | Span.text | done | `btui.Span.text` |  |
 | Span.style | done | `btui.Span.style` |  |
 | CheckboxGroupProps.items | done | `btui.CheckboxGroupProps.items` |  |
 | CheckboxGroupProps.value | done | `btui.CheckboxGroupProps.value` |  |
 | CheckboxGroupProps.defaultValue | done | `btui.CheckboxGroupProps.default_value` |  |
-| CheckboxGroupProps.onValueChange | missing |  |  |
+| CheckboxGroupProps.onValueChange | done | `btui.CheckboxGroupEvents.changed` |  |
 | CheckboxGroupProps.highlighted | done | `btui.CheckboxGroupProps.highlighted` |  |
 | CheckboxGroupProps.defaultHighlighted | done | `btui.CheckboxGroupProps.default_highlighted` |  |
-| CheckboxGroupProps.onHighlight | missing |  |  |
-| CheckboxGroupProps.loop | missing |  |  |
-| CheckboxGroupProps.onSubmit | missing |  |  |
+| CheckboxGroupProps.onHighlight | done | `btui.CheckboxGroupEvents.highlighted` |  |
+| CheckboxGroupProps.loop | done | `btui.CheckboxGroupProps.loops` |  |
+| CheckboxGroupProps.onSubmit | done | `btui.CheckboxGroupEvents.submitted` |  |
 | TabsProps.items | done | `btui.TabsProps.items` |  |
 | TabsProps.value | done | `btui.TabsProps.value` |  |
 | TabsProps.defaultValue | done | `btui.TabsProps.default_value` |  |
-| TabsProps.onValueChange | missing |  |  |
-| TabsProps.loop | missing |  |  |
+| TabsProps.onValueChange | done | `btui.TabsEvents.changed` |  |
+| TabsProps.loop | done | `btui.TabsProps.loops` |  |
 | TableColumn.label | missing |  |  |
 | TableColumn.width | missing |  |  |
 | TableColumn.align | missing |  |  |
@@ -669,15 +630,15 @@ Written by `tools/parity.py`. Don't edit it.
 | TreeRow.expanded | missing |  |  |
 | TreeRow.disabled | missing |  |  |
 | ButtonProps.disabled | done | `btui.ButtonProps.disabled` |  |
-| ButtonProps.onPress | missing |  |  |
+| ButtonProps.onPress | done | `btui.ButtonEvents.pressed` |  |
 | RadioGroupProps.items | done | `btui.RadioGroupProps.items` |  |
 | RadioGroupProps.value | done | `btui.RadioGroupProps.value` |  |
 | RadioGroupProps.defaultValue | done | `btui.RadioGroupProps.default_value` |  |
-| RadioGroupProps.onValueChange | missing |  |  |
+| RadioGroupProps.onValueChange | done | `btui.RadioGroupEvents.changed` |  |
 | RadioGroupProps.highlighted | done | `btui.RadioGroupProps.highlighted` |  |
 | RadioGroupProps.defaultHighlighted | done | `btui.RadioGroupProps.default_highlighted` |  |
-| RadioGroupProps.onHighlight | missing |  |  |
-| RadioGroupProps.loop | missing |  |  |
+| RadioGroupProps.onHighlight | done | `btui.RadioGroupEvents.highlighted` |  |
+| RadioGroupProps.loop | done | `btui.RadioGroupProps.loops` |  |
 | RadioGroupProps.disabled | done | `btui.RadioGroupProps.disabled` |  |
 | SelectProps.items | missing |  |  |
 | SelectProps.value | missing |  |  |
@@ -694,7 +655,7 @@ Written by `tools/parity.py`. Don't edit it.
 | SelectProps.disabled | missing |  |  |
 | SliderProps.value | done | `btui.SliderProps.value` |  |
 | SliderProps.defaultValue | done | `btui.SliderProps.default_value` |  |
-| SliderProps.onValueChange | missing |  |  |
+| SliderProps.onValueChange | done | `btui.SliderEvents.changed` |  |
 | SliderProps.min | done | `btui.SliderProps.min` |  |
 | SliderProps.max | done | `btui.SliderProps.max` |  |
 | SliderProps.step | done | `btui.SliderProps.step` |  |
@@ -703,7 +664,7 @@ Written by `tools/parity.py`. Don't edit it.
 | SliderProps.disabled | done | `btui.SliderProps.disabled` |  |
 | SwitchProps.checked | done | `btui.SwitchProps.checked` |  |
 | SwitchProps.defaultChecked | done | `btui.SwitchProps.default_checked` |  |
-| SwitchProps.onCheckedChange | missing |  |  |
+| SwitchProps.onCheckedChange | done | `btui.SwitchEvents.changed` |  |
 | SwitchProps.disabled | done | `btui.SwitchProps.disabled` |  |
 | AgentAction.ref | missing |  |  |
 | AgentAction.component | done | `btui.AgentAction.component` |  |
