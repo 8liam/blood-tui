@@ -1,0 +1,420 @@
+// Ported from vercel-labs/tui examples/rollout.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.rollout
+
+// A cluster as a city seen from above and to one side: nine nodes, each a slab with four pods on
+// it, a cube apiece. A rolling deploy goes from node to node: each old pod sinks into its slab
+// and a new one rises in its place.
+priv const WHITE: u32 = 0xffffff
+priv const BLACK: u32 = 0x000000
+priv const DIM: u32 = 0x7d848e
+priv const GREEN: u32 = 0x3ddc84
+priv const RED: u32 = 0xff5f52
+priv const BACK: u32 = 0x06080b
+priv const GROUND: u32 = 0x0d1116
+priv const STREET_LINE: u32 = 0x1b2129
+priv const TRACK: u32 = 0x1a1f26
+
+// Sizes are in the city's own units: one is a pixel across and `Layout.tilt` of a pixel down the
+// picture.
+priv const TILT: f64 = 0.6
+priv const SLAB: f64 = 3.0
+priv const TALL: f64 = 19.0
+/// Nodes along each side of the city, and pods on a node.
+priv const SIDE: i64 = 3
+priv const NODE_PODS: i64 = 4
+/// Where the city's far corner is in the picture.
+priv const ORIGIN_X: f64 = 90.0
+priv const ORIGIN_Y: f64 = 36.0
+
+/// When the deploy reaches each node, in seconds: the first is done before the first frame. They
+/// are by the node's place in the grid, nearest row last.
+priv const REACH: [f64; 9] = [-1.2, -0.45, 0.95, 0.35, 1.55, 2.95, 2.15, 3.55, 4.15]
+/// The pod that comes up failing, by node and pod, and how long before it's replaced.
+priv const BAD_NODE: i64 = 4
+priv const BAD_POD: i64 = 2
+priv const BAD_FOR: f64 = 1.25
+priv const PODS: i64 = SIDE * SIDE * NODE_PODS
+/// When the last pod is up.
+priv const DONE: f64 = 5.0
+/// How long an old pod takes to sink, in seconds.
+priv const SINK: f64 = 0.22
+
+/// How the city is laid out in the picture.
+@derive(Copy)
+priv struct Layout {
+    /// A window much wider than tall, as a pane of a split is, has the city flatter and the whole
+    /// height, with the numbers in the corners it leaves.
+    wide: bool = false
+    /// A pod's side, the gap between pods, a node's side and a street's width: smaller in a window
+    /// under 176 pixels across.
+    pod: f64 = 9.0
+    gap: f64 = 3.0
+    node: f64 = 27.0
+    street: f64 = 5.0
+    tilt: f64 = TILT
+    pod_tall: f64 = TALL
+    origin_x: f64 = ORIGIN_X
+    origin_y: f64 = ORIGIN_Y
+    /// How far the ground reaches past the city.
+    around: i64 = 10
+    /// The row of the picture the ground stops above.
+    floor: i64 = std.i64.MAX
+}
+
+priv struct App {
+    picture: examples.shared.Picture
+    layout: Layout = Layout {}
+    now: f64 = 0.0
+    /// Which pixels a shadow has darkened this frame, so two shadows don't darken one twice.
+    shadowed: Vec<bool> = []
+}
+
+@derive(Copy, Eq)
+priv enum Kind {
+    Old
+    New
+    Failing
+}
+
+/// A block's top, left side and right side.
+@derive(Copy)
+priv struct Faces {
+    top: u32
+    left: u32
+    right: u32
+}
+
+priv fn Kind.faces(kind: Kind) -> Faces {
+    match kind {
+        .Old => Faces { top: 0x8e949d, left: 0x5d636c, right: 0x3e434b }
+        .New => Faces { top: 0x66f2a6, left: 0x2fbf70, right: 0x1c8a4e }
+        .Failing => Faces { top: 0xff8a7e, left: 0xd63c30, right: 0x96261e }
+    }
+}
+
+/// A pod at a moment: how tall it stands, which version it is, and how fresh.
+@derive(Copy)
+priv struct Pod {
+    tall: f64
+    kind: Kind = .Old
+    fresh: f64 = 0.0
+    ready: bool = false
+}
+
+/// A box standing on the city: its far corner, its side, the height it starts at and its own.
+@derive(Copy)
+priv struct Block {
+    x: f64
+    y: f64
+    side: f64
+    base: f64
+    tall: f64
+}
+
+/// How far the deploy is.
+@derive(Copy)
+priv struct Progress {
+    ready: i64 = 0
+    failing: bool = false
+}
+
+priv fn new_app() -> App { App { picture: examples.shared.Picture.new() } }
+
+priv fn Layout.of(p: examples.shared.Picture) -> Layout {
+    let width = p.width.to_f64()
+    let height = p.height.to_f64()
+    let wide = height < width * 0.7
+    let small = width < 176.0
+    let layout = Layout { wide }
+    if small {
+        layout.pod = 8.0
+        layout.gap = 2.0
+        layout.street = 4.0
+    }
+    layout.node = layout.pod * 2.0 + layout.gap * 3.0
+    if wide || small { layout.origin_x = examples.shared.round(width / 2.0) }
+    if small { layout.origin_y = ORIGIN_Y - 3.0 }
+    if wide {
+        layout.pod_tall = std.f64.max(10.0, std.f64.min(TALL, examples.shared.round(height / 5.0)))
+        layout.origin_y = SLAB + layout.pod_tall + 2.0
+        // The near corner's slab ends just over the bar along the bottom.
+        let room = height - 5.0 - SLAB - layout.origin_y
+        layout.tilt = std.f64.max(0.2, std.f64.min(TILT, room / (layout.span() * 2.0)))
+        layout.around = 6
+        layout.floor = p.height - 4
+    }
+    layout
+}
+
+/// The city's side.
+priv fn Layout.span(layout: Layout) -> f64 {
+    SIDE.to_f64() * layout.node + (SIDE - 1).to_f64() * layout.street
+}
+
+/// A point of the city in the picture: `x` to the right and down, `y` to the left and down.
+priv fn Layout.screen_x(layout: Layout, x: f64, y: f64) -> f64 { layout.origin_x + (x - y) }
+priv fn Layout.screen_y(layout: Layout, x: f64, y: f64, z: f64) -> f64 { layout.origin_y + (x + y) * layout.tilt - z }
+
+/// The rows a diamond with this side covers, `dx` from its middle, when its far corner is at `top`.
+priv fn Layout.diamond(layout: Layout, top: f64, side: f64, dx: f64) -> (i64, i64) {
+    let lean = (dx + 0.5).abs() * layout.tilt
+    (
+        examples.shared.round(top + lean).to_i64(),
+        examples.shared.round(top + side * 2.0 * layout.tilt - lean).to_i64(),
+    )
+}
+
+/// Draws a block: its top a diamond, its two near sides under it. `lit` whitens it, for the flash
+/// of a pod just up.
+priv fn draw_block(mut app: App, block: Block, faces: Faces, lit: f64 = 0.0) {
+    if block.tall <= 0.3 { return }
+    let nx = app.layout.screen_x(block.x, block.y)
+    let ny = app.layout.screen_y(block.x, block.y, block.base + block.tall)
+    let down = examples.shared.round(block.tall).to_i64()
+    let side = block.side.to_i64()
+    for dx in -side..side {
+        let px = examples.shared.round(nx + dx.to_f64()).to_i64()
+        if px < 0 || px >= app.picture.width { continue }
+        let (from, to) = app.layout.diamond(ny, block.side, dx.to_f64())
+        for py in from..to {
+            // The top is a touch lighter along its far edges.
+            let edge = if py == from { 0.22 } else { 0.0 }
+            app.picture.put(px, py, examples.shared.mix(faces.top, WHITE, std.f64.min(1.0, edge + lit)))
+        }
+        let face = if dx < 0 { faces.left } else { faces.right }
+        for step in 0..down {
+            app.picture.put(px, to + step, examples.shared.mix(side_color(face, step, down), WHITE, lit * 0.7))
+        }
+    }
+}
+
+/// A block's side `step` pixels down it: it darkens toward the ground, and has a light line under
+/// its top edge.
+priv fn side_color(face: u32, step: i64, down: i64) -> u32 {
+    if step == 0 { return examples.shared.mix(face, WHITE, 0.18) }
+    examples.shared.mix(face, BLACK, (step.to_f64() / std.num.max(1, down).to_f64()) * 0.32)
+}
+
+/// The shadow a block throws across the slab it stands on, away from the light.
+priv fn draw_shadow(mut app: App, block: Block) {
+    let side = block.side.to_i64()
+    for step in 1..=examples.shared.round(block.tall * 0.55).to_i64() {
+        let x = block.x + step.to_f64()
+        let y = block.y + step.to_f64() * 0.25
+        let nx = app.layout.screen_x(x, y)
+        let ny = app.layout.screen_y(x, y, block.base)
+        for dx in -side..side {
+            let px = examples.shared.round(nx + dx.to_f64()).to_i64()
+            let (from, to) = app.layout.diamond(ny, block.side, dx.to_f64())
+            for py in from..to { darken(mut app, px, py) }
+        }
+    }
+}
+
+priv fn darken(mut app: App, x: i64, y: i64) {
+    if x < 0 || y < 0 || x >= app.picture.width || y >= app.picture.height { return }
+    let at = (y * app.picture.width + x).to_u64()
+    if app.shadowed[at] { return }
+    app.shadowed[at] = true
+    app.picture.put(x, y, BLACK, 0.42)
+}
+
+/// A spring let go at 0: from 0 up past 1 and back to rest there.
+priv fn spring(time: f64) -> f64 {
+    if time <= 0.0 { return 0.0 }
+    1.0 - (-9.0 * time).exp() * (15.0 * time).cos()
+}
+
+priv fn ease(value: f64) -> f64 {
+    let t = examples.shared.unit(value)
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// A pod at this moment.
+priv fn pod_at(app: App, node: i64, index: i64) -> Pod {
+    let full = app.layout.pod_tall
+    // Its turn comes a little after its node's: the four go one after another.
+    let at = app.now - REACH[node.to_u64()] - index.to_f64() * 0.13
+    if at < 0.0 { return Pod { tall: full } }
+    if at < SINK { return Pod { tall: full * (1.0 - ease(at / SINK)) } }
+    let up = at - SINK
+    let bad = node == BAD_NODE && index == BAD_POD
+    if bad && up < BAD_FOR {
+        // Up, failing, and then down again.
+        let sink = ease((up - (BAD_FOR - 0.25)) / 0.25)
+        return Pod { tall: full * spring(up) * (1.0 - sink), kind: .Failing, fresh: std.f64.max(0.0, 1.0 - up * 4.0) }
+    }
+    let since = if bad { up - BAD_FOR } else { up }
+    Pod { tall: full * spring(since), kind: .New, fresh: std.f64.max(0.0, 1.0 - since * 3.2), ready: since > 0.3 }
+}
+
+/// The ground: a wide dark plate with the streets' lines on it, fading at its edges.
+priv fn draw_ground(mut app: App) {
+    let around = app.layout.around
+    let end = app.layout.span().to_i64() + around
+    for y in -around..end {
+        for x in -around..end {
+            let px = examples.shared.round(app.layout.screen_x(x.to_f64(), y.to_f64())).to_i64()
+            let py = examples.shared.round(app.layout.screen_y(x.to_f64(), y.to_f64(), 0.0)).to_i64()
+            let line = (x + around) % 8 == 0 || (y + around) % 8 == 0
+            let color = if line { STREET_LINE } else { GROUND }
+            let edge = std.num.min(std.num.min(x + around, y + around), std.num.min(end - x, end - y))
+            let far = examples.shared.unit(edge.to_f64() / 9.0)
+            if py < app.layout.floor { app.picture.put(px, py, color, far) }
+            if py + 1 < app.layout.floor { app.picture.put(px, py + 1, color, far * 0.6) }
+        }
+    }
+}
+
+/// The nodes, from the far corner to the near one, so what's nearer covers what's behind it.
+priv fn draw_city(mut app: App) -> Progress {
+    let progress = Progress {}
+    for sum in 0..=(SIDE - 1) * 2 {
+        for row in 0..SIDE {
+            let column = sum - row
+            if column >= 0 && column < SIDE { draw_node(mut app, row, column, mut progress) }
+        }
+    }
+    progress
+}
+
+priv fn draw_node(mut app: App, row: i64, column: i64, mut progress: Progress) {
+    let layout = app.layout
+    let node = row * SIDE + column
+    let x = column.to_f64() * (layout.node + layout.street)
+    let y = row.to_f64() * (layout.node + layout.street)
+    // The node's slab: lit along its rim while the deploy is on it.
+    let turn = app.now - REACH[node.to_u64()]
+    let busy = if turn > 0.0 && turn < 1.1 { ((turn / 1.1) * std.f64.PI).sin() } else { 0.0 }
+    let slab = Faces {
+        top: examples.shared.mix(0x232a33, GREEN, busy * 0.3)
+        left: examples.shared.mix(0x161b22, GREEN, busy * 0.25)
+        right: 0x0f1318
+    }
+    draw_block(mut app, Block { x, y, side: layout.node, base: 0.0, tall: SLAB }, slab)
+    for index in 0..NODE_PODS {
+        let tall = pod_at(app, node, index).tall
+        draw_shadow(mut app, pod_block(layout, x, y, index, tall))
+    }
+    for index in 0..NODE_PODS {
+        let pod = pod_at(app, node, index)
+        draw_pod(mut app, pod, pod_block(layout, x, y, index, pod.tall), node, index)
+        if pod.ready { progress.ready += 1 }
+        if pod.kind == .Failing { progress.failing = true }
+    }
+}
+
+/// Where a pod stands on the node whose far corner is at `x`, `y`.
+priv fn pod_block(layout: Layout, x: f64, y: f64, index: i64, tall: f64) -> Block {
+    Block {
+        x: x + layout.gap + (index % 2).to_f64() * (layout.pod + layout.gap)
+        y: y + layout.gap + (index / 2).to_f64() * (layout.pod + layout.gap)
+        side: layout.pod
+        base: SLAB
+        tall
+    }
+}
+
+priv fn draw_pod(mut app: App, pod: Pod, block: Block, node: i64, index: i64) {
+    let now = app.now
+    // Once every pod is up, a band of light crosses the city, again and again.
+    let band = (block.x + block.y) / 90.0 - ((now - DONE) * 0.9) % 1.6
+    let sweep = if now > DONE && pod.kind == .New { 0.5 * std.f64.max(0.0, 1.0 - band.abs() * 5.0) } else { 0.0 }
+    // A failing pod blinks.
+    let blink = if pod.kind == .Failing { 0.25 + 0.25 * (now * 22.0).sin() } else { 0.0 }
+    draw_block(mut app, block, pod.kind.faces(), std.f64.min(1.0, pod.fresh * 0.8 + blink + sweep))
+    // A new pod's light: a small bright dot on its left side.
+    if pod.kind == .New && pod.tall > 6.0 {
+        let near = block.y + block.side
+        let x = examples.shared.round(app.layout.screen_x(block.x, near) + 2.0)
+        let y = examples.shared.round(app.layout.screen_y(block.x, near, SLAB + pod.tall) + 4.0)
+        let phase = now * 6.0 + (node * 2).to_f64() + index.to_f64()
+        app.picture.plot(x, y, 0xeafff2, 0.5 + 0.5 * phase.sin())
+    }
+}
+
+/// The two versions and an arrow between them, which is drawn: the font has letters and digits
+/// only. Returns where they end.
+priv fn draw_versions(mut p: examples.shared.Picture, x: f64, base: f64, done: bool) -> f64 {
+    let from = p.label(x, base, "v41", if done { DIM } else { WHITE })
+    let arrow = from + 4.0
+    p.box(arrow, base + 7.0, 9.0, 1.0, DIM)
+    p.plot(arrow + 7.0, base + 6.0, DIM)
+    p.plot(arrow + 7.0, base + 8.0, DIM)
+    p.plot(arrow + 6.0, base + 5.0, DIM)
+    p.plot(arrow + 6.0, base + 9.0, DIM)
+    p.label(from + 17.0, base, "v42", GREEN)
+}
+
+/// The deploy's progress as a bar: what's ready, and the pod that fails.
+priv fn draw_bar(mut p: examples.shared.Picture, x: f64, y: f64, across: f64, down: f64, progress: Progress) {
+    let ready = examples.shared.round((across * progress.ready.to_f64()) / PODS.to_f64())
+    p.box(x, y, across, down, TRACK)
+    p.box(x, y, ready, down, GREEN)
+    if progress.failing { p.box(x + ready, y, (across / PODS.to_f64()).ceil(), down, RED) }
+}
+
+/// The words for how the deploy is going, and their color.
+priv fn state_of(progress: Progress) -> (str, u32) {
+    if progress.failing { return ("1 pod failing", RED) }
+    if progress.ready == PODS { return ("rolled out", GREEN) }
+    ("rolling", DIM)
+}
+
+/// A corner each: the name, the state, the versions and the count; the bar along the bottom.
+priv fn draw_corners(mut p: examples.shared.Picture, progress: Progress) {
+    let width = p.width.to_f64()
+    let height = p.height.to_f64()
+    let _ = p.label(2.0, 0.0, "tui-web", WHITE)
+    let (state, color) = state_of(progress)
+    // The far corner's pods leave less room up here than the long form of the state takes.
+    if progress.failing { state = "1 failing" }
+    let _ = p.label(width - examples.shared.measure(state).to_f64() - 2.0, 0.0, state, color)
+    let base = height - examples.shared.FONT_HEIGHT.to_f64() - 3.0
+    let to = draw_versions(mut p, 2.0, base, progress.ready == PODS)
+    // The count sits beside the versions: the corner is the frame rate's.
+    let _ = p.label(to + 8.0, base, "${progress.ready}/$PODS", WHITE)
+    draw_bar(mut p, 0.0, height - 2.0, width, 2.0, progress)
+}
+
+/// The header, and under the city the deploy's progress.
+priv fn draw_header(mut p: examples.shared.Picture, progress: Progress) {
+    let width = p.width.to_f64()
+    let height = p.height.to_f64()
+    let line = examples.shared.FONT_HEIGHT.to_f64()
+    let after = p.label(3.0, 1.0, "tui-web", WHITE)
+    let _ = p.label(after + 4.0, 1.0, "rollout", DIM)
+    let base = height - line * 2.0 - 8.0
+    let _ = draw_versions(mut p, 3.0, base, progress.ready == PODS)
+    let (state, color) = state_of(progress)
+    let _ = p.label(width - examples.shared.measure(state).to_f64() - 3.0, base, state, color)
+    let bar = height - line - 3.0
+    let end = p.label(3.0, bar, "${progress.ready}/$PODS", WHITE)
+    let left = p.label(end + 4.0, bar, "pods", DIM) + 6.0
+    // The bar stops short of the corner, which is the frame rate's.
+    let room = width - left - 4.0 - examples.shared.measure("60 fps").to_f64() - 6.0
+    draw_bar(mut p, left, bar + 4.0, room, 6.0, progress)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
+    if f.cells.muted { return }
+    if app.picture.resize(f) {
+        app.layout = Layout.of(app.picture)
+        app.shadowed = Vec.filled((app.picture.width * app.picture.height).to_u64(), false)
+    }
+    app.now = f.time / 1000.0
+    app.picture.clear(BACK)
+    std.slice.fill(mut app.shadowed.view_of_mut(), false)
+    draw_ground(mut app)
+    let progress = draw_city(mut app)
+    if app.layout.wide { draw_corners(mut app.picture, progress) } else { draw_header(mut app.picture, progress) }
+    app.picture.present(mut f)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0)?
+        ()
+    }
+}
