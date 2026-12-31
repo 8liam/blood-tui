@@ -1,0 +1,17 @@
+// Ported from vercel-labs/tui packages/tui/test/theme.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+test "a style is the same id however it's asked for, and a malformed color is the default" {
+    let styles = Styles.new()
+    let blue = styles.style(.{ fg: hex("#3291ff"), bold: true })
+    assert styles.style(.{ fg: hex("#3291FF"), bold: true }) == blue
+    assert styles.style(.{ fg: hex("#3291ff") }) != blue
+    assert styles.style(.{ fg: hex("#12xx56") }) == 0
+    assert styles.style(.{ fg: hex("#fff") }) == 0
+    assert styles.style() == 0
+    let length = styles.foregrounds.len()
+    for _ in 0..100 {
+        assert styles.style(.{ fg: hex("#3291ff"), bold: true }) == blue
+    }
+    assert styles.foregrounds.len() == length
+}

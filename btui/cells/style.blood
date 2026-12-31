@@ -1,0 +1,254 @@
+// Ported from vercel-labs/tui packages/tui/src/cells/style.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The terminal's own color, in a style's columns.
+pub const DEFAULT_COLOR: i64 = -1
+/// Set in a style's column when the rest of it is `0xrrggbb` and not a palette index.
+pub const RGB: i64 = 0x100_0000
+/// A style id with this bit has its two colors in it, 5 bits a channel: see `Styles.rgb`.
+pub const PACKED: u32 = 0x8000_0000
+/// The most styles a table keeps: an app that draws content in ever-new colors, like truecolor
+/// text that never repeats, would otherwise grow it for as long as it runs.
+pub const MOST_STYLES: u64 = 0x1_0000
+/// The most URLs kept at once. The oldest one makes way for a new one past that.
+pub const MOST_LINKS: u64 = 0x1_0000
+priv const RGB_MASK: u32 = 0xff_ffff
+priv const HEX_COLOR_LENGTH: u64 = 7
+
+/// What makes a style: its two colors, its attributes and its link.
+@derive(Copy, Eq, Hash)
+priv struct StyleKey {
+    fg: i64
+    bg: i64
+    attributes: u8
+    link: u32
+}
+
+priv const DEFAULT_STYLE: StyleKey = StyleKey { fg: DEFAULT_COLOR, bg: DEFAULT_COLOR, attributes: 0, link: 0 }
+
+/// Every style a program draws with, each kept once: cells hold a style's id, and the renderer
+/// writes a style only where it changes. Style 0 is the terminal's default. Asking for a style it
+/// has allocates nothing, so a view can ask for its styles every frame.
+///
+/// The columns are read by id: `foregrounds[id]`. An id with `PACKED` set isn't in them.
+pub struct Styles {
+    /// Each style's text color: `DEFAULT_COLOR`, a palette index, or `RGB | 0xrrggbb`.
+    pub foregrounds: Vec<i64>
+    /// Each style's background, as `foregrounds` has it.
+    pub backgrounds: Vec<i64>
+    /// Each style's attribute bits: `BOLD | DIM`.
+    pub attributes: Vec<u8>
+    /// Each style's link handle, or 0: see `Styles.link_url`.
+    pub links: Vec<u32>
+    priv ids: Map<StyleKey, u32>
+    /// Counts the tables started over: every id from before one is a style of another table.
+    priv starts: u64
+    /// The URLs kept, by their handle less one, around and around.
+    priv urls: Vec<str>
+    priv handles: Map<str, u32>
+    /// The newest handle. Handles only go up, so an old one never opens another URL.
+    priv newest: u32
+    /// A URL without its control characters, while it's looked up.
+    priv clean: std.bytes.Bytes
+}
+
+/// A table with only the terminal's default style in it.
+pub fn Styles.new() -> Styles {
+    let styles = Styles {
+        foregrounds: []
+        backgrounds: []
+        attributes: []
+        links: []
+        ids: Map.new()
+        starts: 0
+        urls: []
+        handles: Map.new()
+        newest: 0
+        clean: std.bytes.Bytes.new()
+    }
+    let _ = styles.id_of(DEFAULT_STYLE)
+    styles
+}
+
+/// How many times the table started over, as it does when it fills: ids from before a start are
+/// gone. Link handles stay.
+pub fn Styles.generation(styles: Styles) -> u64 {
+    styles.starts
+}
+
+/// How many URLs are kept.
+pub fn Styles.link_count(styles: Styles) -> u64 {
+    styles.urls.len()
+}
+
+/// A full table starts over: an app that asks for a style for every color it shows would grow it
+/// without end.
+priv fn Styles.make_room(mut styles: Styles) {
+    if styles.foregrounds.len() < MOST_STYLES { return }
+    styles.foregrounds.clear()
+    styles.backgrounds.clear()
+    styles.attributes.clear()
+    styles.links.clear()
+    styles.ids.clear()
+    styles.starts += 1
+    let _ = styles.id_of(DEFAULT_STYLE)
+}
+
+priv fn Styles.id_of(mut styles: Styles, key: StyleKey) -> u32 {
+    if styles.ids.get_cloned(key) is .Some(known) { return known }
+    let id = styles.foregrounds.len().to_u32()
+    styles.foregrounds.push(key.fg)
+    styles.backgrounds.push(key.bg)
+    styles.attributes.push(key.attributes)
+    styles.links.push(key.link)
+    styles.ids.insert(key, id)
+    id
+}
+
+/// A color as a column holds it.
+priv fn color_code(color: Color) -> i64 {
+    match color {
+        .Unset | .Default => DEFAULT_COLOR
+        .Index(index) => index.to_i64()
+        .Rgb(value) => RGB | (value & RGB_MASK).to_i64()
+    }
+}
+
+priv fn attribute_bits(style: Style) -> u8 {
+    let bits: u8 = 0
+    if style.bold { bits |= BOLD }
+    if style.dim { bits |= DIM }
+    if style.italic { bits |= ITALIC }
+    if style.underline { bits |= UNDERLINE }
+    if style.inverse { bits |= INVERSE }
+    if style.strikethrough { bits |= STRIKETHROUGH }
+    bits & ~style.off
+}
+
+/// The id of a style, the same one however often it's asked for until the table starts over.
+pub fn Styles.style(mut styles: Styles, move style: Style = .{}) -> u32 {
+    styles.make_room()
+    styles.id_of(StyleKey {
+        fg: color_code(style.fg)
+        bg: color_code(style.bg)
+        attributes: attribute_bits(style)
+        link: style.link
+    })
+}
+
+/// The style of two colors and nothing else, each `0xrrggbb` or -1 for the terminal's default:
+/// what a canvas draws each cell with, without a style to read.
+pub fn Styles.colors(mut styles: Styles, fg: i64, bg: i64) -> u32 {
+    styles.make_room()
+    let mask = RGB_MASK.to_i64()
+    styles.id_of(StyleKey {
+        fg: if fg < 0 { DEFAULT_COLOR } else { RGB | (fg & mask) }
+        bg: if bg < 0 { DEFAULT_COLOR } else { RGB | (bg & mask) }
+        attributes: 0
+        link: 0
+    })
+}
+
+/// The handle of a URL, for `Style.link`, or 0 when there's nothing in it to open. Control
+/// characters would end the link's escape sequence early, so they're left out, and URLs that are
+/// the same without them share a handle. A handle outlives the styles that use it: it stays good
+/// until `MOST_LINKS` newer URLs have come, and then opens nothing.
+pub fn Styles.link(mut styles: Styles, url: view str) -> u32 {
+    let bytes: [u8] = url
+    styles.clean.clear()
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < bytes.len() {
+        let next = scalar_at(bytes, at)
+        if is_control(next.code) {
+            styles.clean.push_bytes(bytes[from..at])
+            from = next.end
+        }
+        at = next.end
+    }
+    styles.clean.push_bytes(bytes[from..])
+    if styles.clean.is_empty() { return 0 }
+    if styles.handles.lookup_bytes(styles.clean.view_of()) is .Some(known) { return known }
+    styles.keep_link()
+}
+
+/// Gives the URL in `clean` a new handle, in place of the oldest one when there are too many.
+priv fn Styles.keep_link(mut styles: Styles) -> u32 {
+    if styles.newest == std.u32.MAX { return 0 }
+    let url = styles.clean.to_str() catch { std.Malformed { .. } => return 0 }
+    let slot = styles.newest.to_u64() % MOST_LINKS
+    styles.newest += 1
+    if slot < styles.urls.len() {
+        let oldest = std.mem.replace(mut styles.urls[slot], url.clone())
+        let _ = styles.handles.remove(oldest)
+    } else {
+        styles.urls.push(url.clone())
+    }
+    styles.handles.insert(url, styles.newest)
+    styles.newest
+}
+
+/// The URL a handle from `link` opens, or "" for none.
+pub fn Styles.link_url(styles: Styles, handle: u32) -> view str {
+    if handle == 0 || handle > styles.newest || (styles.newest - handle).to_u64() >= MOST_LINKS {
+        return ""
+    }
+    styles.urls[(handle - 1).to_u64() % MOST_LINKS]
+}
+
+/// A channel's 8 bits as one of 32 levels. A threshold off its own range is held to it, and one
+/// that isn't a number raises the level by nothing.
+priv fn channel_level(color: u32, shift: u32, threshold: f64) -> u32 {
+    let raise: f64 = if threshold >= 1.0 { 1.0 } else if threshold > 0.0 { threshold } else { 0.0 }
+    let channel = (color >> shift) & 0xff
+    let raised = ((channel * 31).to_f64() / 255.0 + raise).to_u32()
+    if raised > 31 { 31 } else { raised }
+}
+
+priv fn packed_levels(color: u32, threshold: f64) -> u32 {
+    (channel_level(color, 16, threshold) << 10)
+        | (channel_level(color, 8, threshold) << 5)
+        | channel_level(color, 0, threshold)
+}
+
+/// The style of two colors, each `0xrrggbb`, kept in the id itself at 32 levels a channel: for
+/// colors that change every frame, like a shader's, since it never adds a style. Each color's
+/// channels round up from its threshold, 0 to 1, of the way between two levels: 0.5, the default,
+/// rounds to the nearest, and a dither varies it from cell to cell.
+pub fn Styles.rgb(fg: u32, bg: u32, fg_threshold: f64 = 0.5, bg_threshold: f64 = 0.5) -> u32 {
+    PACKED | (packed_levels(fg, fg_threshold) << 15) | packed_levels(bg, bg_threshold)
+}
+
+/// A color of 5 bits a channel, `0bRRRRRGGGGGBBBBB`, as `0xrrggbb`.
+priv fn unpack_color(value: u32) -> u32 {
+    let red = (value >> 10) & 0x1f
+    let green = (value >> 5) & 0x1f
+    let blue = value & 0x1f
+    (((red << 3) | (red >> 2)) << 16) | (((green << 3) | (green >> 2)) << 8) | (blue << 3) | (blue >> 2)
+}
+
+/// A packed style id's color, `0xrrggbb`: its text's, or its background's.
+pub fn packed_color(id: u32, background: bool) -> u32 {
+    unpack_color(if background { id } else { id >> 15 })
+}
+
+/// The color `#rrggbb` names, in either case. Anything else is the terminal's default.
+pub fn hex(text: view str) -> Color {
+    let bytes: [u8] = text
+    if bytes.len() != HEX_COLOR_LENGTH || bytes[0] != '#' { return .Default }
+    let value: u32 = 0
+    for at in 1..HEX_COLOR_LENGTH {
+        let byte = bytes[at]
+        let digit = if byte >= '0' && byte <= '9' {
+            byte - '0'
+        } else if byte >= 'a' && byte <= 'f' {
+            byte - 'a' + 10
+        } else if byte >= 'A' && byte <= 'F' {
+            byte - 'A' + 10
+        } else {
+            return .Default
+        }
+        value = (value << 4) | digit.to_u32()
+    }
+    .Rgb(value)
+}
