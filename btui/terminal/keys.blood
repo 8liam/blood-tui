@@ -45,6 +45,9 @@ priv const LAST_CONTROL: f64 = 31.0
 /// Its lower case is two characters, `i` and a combining dot: no other character's is.
 priv const CAPITAL_I_DOT: u32 = 0x130
 priv const COMBINING_DOT: u32 = 0x307
+/// A capital sigma's lower case is another letter at the end of a word.
+priv const CAPITAL_SIGMA: u32 = 0x3a3
+priv const FINAL_SIGMA: u32 = 0x3c2
 
 /// The keypad's characters, from code 57399.
 priv const KEYPAD_TEXT: str = "0123456789./*-+"
@@ -894,7 +897,48 @@ priv fn LowerScan.next(mut scan: LowerScan, text: str) -> Option<u32> {
         scan.pending = COMBINING_DOT
         return .Some('i')
     }
+    if scalar == CAPITAL_SIGMA && ends_word(text, scan.at - size, scan.at) { return .Some(FINAL_SIGMA) }
     .Some(lower_scalar(scalar))
+}
+
+/// Whether the letter `text[from..to]` is a word's last and not its first, as Unicode decides on a
+/// sigma: a letter comes before it and none after, whatever marks are between.
+priv fn ends_word(text: view str, from: u64, to: u64) -> bool {
+    let bytes: [u8] = text
+    let at = from
+    let follows = false
+    while at > 0 && !follows {
+        let scalar = code_before(bytes, 0, at)
+        if !is_word_mark(scalar) {
+            if !has_case(scalar) { return false }
+            follows = true
+        }
+        at -= 1
+        while at > 0 && is_continuation(bytes[at]) { at -= 1 }
+    }
+    if !follows { return false }
+    at = to
+    while at < bytes.len() {
+        let next = scalar_at(bytes, at)
+        if !is_word_mark(next.code) { return !has_case(next.code) }
+        at = next.end
+    }
+    true
+}
+
+/// Whether a letter has an upper and a lower case.
+priv fn has_case(scalar: u32) -> bool {
+    let .Some(c) = std.text.Char.check(scalar) else { return false }
+    std.text.lower_char(c) != c || std.text.upper_char(c) != c
+}
+
+/// Whether a character is skipped to find a sigma's neighbors: a mark, or punctuation that a word
+/// can have inside it.
+priv fn is_word_mark(scalar: u32) -> bool {
+    match scalar {
+        '\'' | '.' | ':' | '^' | '`' | 0xa8 | 0xad | 0xaf | 0xb4 | 0xb7 | 0xb8 | 0x2018 | 0x2019 | 0x2024 | 0x2027 => true
+        _ => scalar >= 0x80 && code_point_width(scalar) == 0
+    }
 }
 
 priv fn same_lower(a: str, b: str) -> bool {

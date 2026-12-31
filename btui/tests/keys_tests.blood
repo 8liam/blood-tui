@@ -628,3 +628,15 @@ test "reading ordinary keys and matching shortcuts allocates nothing once warm" 
     assert after == before
     assert matched == 202
 }
+
+test "a capital sigma at the end of a word is a final sigma, as toLowerCase has it" {
+    assert same_lower("ΟΣ", "ος")
+    assert same_lower("Σ", "σ")
+    assert same_lower("ΟΣΑ", "οσα")
+    assert same_lower("ΑΣ.", "ας.")
+    assert same_lower("ΑΣ.Β", "ασ.β")
+    assert same_lower("Α\u{301}Σ\u{301}", "α\u{301}ς\u{301}")
+    assert same_lower("ΑΣ ΣΑ", "ας σα")
+    assert same_lower(".Σ", ".σ")
+    assert same_lower("1Σ", "1σ")
+}
