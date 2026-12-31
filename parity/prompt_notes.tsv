@@ -1,4 +1,4 @@
-# Notes from the prompts' cases in tools/pty_check.py, in the form of notes.tsv.
+# Notes from the prompts' cases in tools/pty_check.py and from tools/prompt_diff.py, in the form of notes.tsv.
 test	plain	a prompt's plain lines go to the stream it's given	done	tools/pty_check.py#a prompt's plain lines go to the stream it's given	
 test	plain	a dumb terminal draws plain frames while reading keys raw	done	tools/pty_check.py#a dumb terminal draws plain frames while reading keys raw	
 test	plain	a multiline paste into text from a tty can't answer the next confirm	done	tools/pty_check.py#a multiline paste into text from a tty can't answer the next confirm	
@@ -8,15 +8,19 @@ test	plain	a dumb terminal sanitizes a spinner's ending text on a tty output	don
 test	plain	an answered prompt lets the process exit while stdin stays open	done	tools/pty_check.py#an answered prompt lets the process exit while stdin stays open	
 test	plain	a closed stdin is a clear error, not a canceled prompt	done	tools/pty_check.py#a closed stdin is a clear error, not a canceled prompt	
 prop	TextOptions.message	done	btui/prompt/text_prompt.blood#text	the first argument
+prop	SelectOptions.message	done	btui/prompt/select_prompt.blood#select	the first argument
+prop	MultiselectOptions.message	done	btui/prompt/multiselect_prompt.blood#multiselect	the first argument
 prop	ConfirmOptions.message	done	btui/prompt/confirm_prompt.blood#confirm	the first argument
 prop	SpinnerOptions.message	done	btui/prompt/live_line.blood#spinner	the first argument
 prop	ProgressOptions.message	done	btui/prompt/live_line.blood#progress	the first argument
+prop	SelectOptions.items	done	btui/prompt/select_prompt.blood#select	the second argument
+prop	MultiselectOptions.items	done	btui/prompt/multiselect_prompt.blood#multiselect	the second argument
 prop	ProgressOptions.max	done	btui/prompt/live_line.blood#progress	the second argument
 prop	PromptOptions.theme	done	btui.prompt.TextOptions.theme	each prompt's options have it, and `LineOptions` for the spinner and progress
 prop	PromptOptions.output	done	btui.prompt.TextOptions.streams	`.Stderr` keeps stdout for data
-prop	PromptOptions.input	partial	btui.prompt.TextOptions.streams	Keys and lines come from stdin, or from `.Memory` in a test. An app that types for itself runs the prompt's app form with `btui.start`
+prop	PromptOptions.input	partial	btui.prompt.TextOptions.streams	Keys and lines come from stdin, or from `.Memory` in a test. An app that types for itself runs the prompt's app form with `btui.start`, as examples/prompts.blood does
 export	btui.prompt	PromptOptions	done	btui.TextOptions	each prompt has its own struct of options
 export	btui.prompt	SpinnerOptions	done	btui.LineOptions	the message, and progress's max, are arguments
 export	btui.prompt	ProgressOptions	done	btui.LineOptions	the message, and progress's max, are arguments
-prop	MultiselectOptions.message	done	btui/prompt/multiselect_prompt.blood#multiselect	the first argument
-prop	MultiselectOptions.items	done	btui/prompt/multiselect_prompt.blood#multiselect	the second argument
+example	prompt	done	examples/prompt.blood	compared under a pseudo-terminal and on a pipe by tools/prompt_diff.py
+example	prompts	done	examples/prompts.blood	compared under a pseudo-terminal and on a pipe by tools/prompt_diff.py. When a pipe ends before its last answer, the port says so and exits with 1, as prompts on standard input do; upstream's example reads through a stream of its own, which can't tell, and exits with 0. Keys pressed during a spinner don't hold its script back

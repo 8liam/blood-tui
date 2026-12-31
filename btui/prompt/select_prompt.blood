@@ -13,3 +13,85 @@ pub struct SelectOptions {
     /// Where it draws: stdout, or stderr to keep stdout for data.
     pub streams: btui.TerminalStreams = .Stdout
 }
+
+/// The app a select prompt runs, for an app or a test that draws it itself.
+pub struct SelectPrompt {
+    priv message: str
+    priv items: Vec<btui.ListboxItem>
+    priv default_value: str
+    priv shown: i64
+    priv status: PromptStatus
+    priv value: str
+    /// What the chosen item was drawn as.
+    priv chosen: str
+}
+
+pub fn select_prompt(message: view str, items: [btui.ListboxItem], options: SelectOptions = .{}) -> SelectPrompt {
+    SelectPrompt {
+        message: message.to_owned()
+        items: items.to_vec()
+        default_value: options.default_value.to_owned()
+        shown: shown_rows(items.len(), options.visible)
+        status: .Asking
+        value: ""
+        chosen: ""
+    }
+}
+
+/// The rows it takes: the question's, and one for each item shown.
+pub fn SelectPrompt.rows(p: SelectPrompt) -> i64 { 1 + p.shown }
+
+pub fn SelectPrompt.status(p: SelectPrompt) -> PromptStatus { p.status }
+
+/// The chosen item's value, once it's answered.
+pub fn SelectPrompt.answer(p: SelectPrompt) -> Option<str> {
+    if p.status is .Done { .Some(p.value.clone()) } else { .None }
+}
+
+/// Draws it, and takes its keys. It stops the app once it's answered or canceled.
+pub fn SelectPrompt.draw(mut p: SelectPrompt, mut f: btui.Frame) {
+    let x = heading(mut f, p.status, p.message)
+    if p.status != .Asking {
+        f.text(x, 0, p.chosen, f.theme.muted)
+        return
+    }
+    let list = btui.Rect { x: 1, y: 1, columns: std.num.max(1, f.rect.columns - 1), rows: p.shown }
+    let events = btui.listbox(
+        mut f,
+        list,
+        id: "choices",
+        label: p.message,
+        items: p.items,
+        default_highlighted: p.default_value,
+    )
+    if events.changed is .Some(change) {
+        p.value = change.value.clone()
+        p.chosen = p.value.clone()
+        for item in p.items {
+            if item.value == p.value { p.chosen = item_text(item).to_owned() }
+        }
+        p.status = .Done
+        f.stop()
+    }
+    if takes_cancel(mut f) { p.status = .Canceled }
+}
+
+/// Asks for one of a list of items below the cursor: the arrow keys and typed letters move, Enter
+/// picks. Gives the item's value, or `None` when it's canceled with Ctrl+C or Escape.
+///
+/// ```
+/// let template = btui.prompt.select("Template", items)?
+/// ```
+pub fn select(
+    message: view str,
+    items: [btui.ListboxItem],
+    options: SelectOptions = .{},
+) -> Option<str> needs { btui.Live } fails { btui.TerminalError } {
+    if !options.streams.input_is_terminal() {
+        let lines = open_lines(options.streams)
+        return .Some(select_lines(mut lines, message, items, options.default_value)?)
+    }
+    let prompt = select_prompt(message, items, options)
+    let rows = prompt.rows()
+    ask(move prompt, rows, options.theme, options.streams) { mut p, mut f => p.draw(mut f) }?.answer()
+}

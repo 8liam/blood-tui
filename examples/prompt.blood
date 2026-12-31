@@ -1,0 +1,53 @@
+// Ported from vercel-labs/tui examples/prompt.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.prompt
+
+priv const CANCELED: u8 = 130
+priv const COPY_MS: f64 = 600.0
+priv const INSTALL_MS: f64 = 40.0
+priv const PACKAGES: i64 = 20
+
+/// What's wrong with a project's name, if anything.
+priv fn check_name(value: view str) -> Option<str> {
+    for char in value.chars() {
+        let fine = (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') || char == '-'
+        if !fine { return .Some("Use lowercase letters, digits, and -") }
+    }
+    .None
+}
+
+fn main() -> u8 fails { btui.TerminalError, std.sys.IoError } {
+    provide { btui.Live, std.sys.SystemStdio } {
+        let templates: Vec<btui.ListboxItem> = [
+            .{ value: "app", label: "App" },
+            .{ value: "api", label: "API" },
+            .{ value: "library", label: "Library" },
+        ]
+        let steps: Vec<btui.ListboxItem> = [
+            .{ value: "lint", label: "Lint" },
+            .{ value: "test", label: "Test" },
+            .{ value: "types", label: "Types" },
+        ]
+        let asked = btui.prompt.text("Project name", placeholder: "my-app", validate: .Some(check_name))?
+        let .Some(name) = asked else { return CANCELED }
+        if name.is_empty() { name = "my-app" }
+        let .Some(template) = btui.prompt.select("Template", templates)? else { return CANCELED }
+        let .Some(checks) = btui.prompt.multiselect("Checks", steps, default_values: ["test"])? else { return CANCELED }
+        let .Some(install) = btui.prompt.confirm("Install dependencies?")? else { return CANCELED }
+
+        btui.prompt.spinner("Copying the template") { mut spin =>
+            spin.wait(COPY_MS)
+            spin.stop("Created $name from the $template template, with ${checks.len()} checks")
+        }?
+        if install {
+            btui.prompt.progress("Installing", PACKAGES.to_f64()) { mut bar =>
+                for done in 1..PACKAGES + 1 {
+                    bar.wait(INSTALL_MS)
+                    bar.update(done.to_f64(), "Installing package $done of $PACKAGES")
+                }
+                bar.stop("Installed $PACKAGES packages")
+            }?
+        }
+        std.sys.Stdio.write_out("Done.\n")?
+        0
+    }
+}

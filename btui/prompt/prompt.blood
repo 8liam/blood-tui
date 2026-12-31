@@ -1,6 +1,6 @@
 // Ported from vercel-labs/tui packages/tui/src/prompt/prompt.ts (Apache-2.0). Rewritten in Blood.
-/// Questions asked in the rows below the cursor, as a command does: `btui.prompt.text`, `confirm`
-/// and `multiselect`, with `spinner` and `progress` for the work in between. The answers stay in the
+/// Questions asked in the rows below the cursor, as a command does: `btui.prompt.text`, `confirm`,
+/// `select` and `multiselect`, with `spinner` and `progress` for the work in between. The answers stay in the
 /// terminal's scrollback.
 ///
 /// A question gives `None` when it's canceled with Ctrl+C or Escape. When the input isn't a terminal,

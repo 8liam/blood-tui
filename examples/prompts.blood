@@ -1,0 +1,217 @@
+// Ported from vercel-labs/tui examples/prompts.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.prompts
+
+// A command that asks three questions and then works, all below the cursor: what the terminal
+// already shows stays above, and each answer stays where it was given. Answer them yourself, or
+// wait: after a pause a script types the answers, as if you did.
+
+priv const CANCELED: u8 = 130
+/// How long the script waits for someone to answer, and between its own keys.
+priv const IDLE_MS: f64 = 6000.0
+priv const PACE_MS: f64 = 110.0
+priv const SLOW_PACE_MS: f64 = 500.0
+priv const TEXT_WAIT_MS: f64 = 900.0
+priv const LIST_WAIT_MS: f64 = 700.0
+priv const CONFIRM_WAIT_MS: f64 = 1100.0
+/// After the script's own answers, the result stays a moment for whoever is watching.
+priv const LAST_LOOK_MS: i64 = 5000
+
+priv const CREATE_MS: f64 = 1600.0
+priv const PACKAGE_MS: f64 = 80.0
+priv const DATABASE_MS: f64 = 1400.0
+priv const BUILD_MS: f64 = 1600.0
+priv const FILE_MS: f64 = 60.0
+priv const PACKAGES: i64 = 24
+priv const FILES: i64 = 36
+priv const NS_PER_MS: f64 = 1000000.0
+
+/// What the script types into a prompt, how long it waits first, and between two keys.
+priv struct Script {
+    keys: Vec<str>
+    wait: f64
+    pace: f64 = PACE_MS
+}
+
+/// Whoever answers: a script, until someone presses a key.
+priv struct Answers {
+    theme: btui.Theme
+    interactive: bool
+    /// When someone last pressed a key, and whether anyone has.
+    touched: f64 = -1e9
+    answered: bool = false
+}
+
+priv fn now_ms() -> f64 { std.perf.now_ns().to_f64() / NS_PER_MS }
+
+priv fn new_answers(interactive: bool) -> Answers {
+    let theme = btui.default_theme()
+    theme.primary = .{ fg: .Rgb(0x3291ff), bold: true }
+    theme.success = .{ fg: .Rgb(0x3ecf8e), bold: true }
+    theme.destructive = .{ fg: .Rgb(0xff6166), bold: true }
+    Answers { theme, interactive }
+}
+
+/// Runs a prompt that `script` answers while nobody else does. Someone's key makes it wait, and start
+/// its answer over once they stop.
+priv fn Answers.ask<P: std.Storable>(
+    mut answers: Answers,
+    move prompt: P,
+    rows: i64,
+    script: Script,
+    view: (mut P, mut btui.Frame) -> (),
+) -> P needs { btui.Live } fails { btui.TerminalError } {
+    let app = btui.start(move prompt, view, rows: .Some(rows), theme: answers.theme)?
+    let at: u64 = 0
+    let due = now_ms() + script.wait
+    while app.is_running() {
+        let left: Option<f64> = if at < script.keys.len() { .Some(std.num.max(0.0, due - now_ms())) } else { .None }
+        if app.step(view, left) {
+            answers.touched = now_ms()
+            answers.answered = true
+        }
+        if at >= script.keys.len() || now_ms() < due { continue }
+        let idle = now_ms() - answers.touched
+        if idle < IDLE_MS {
+            at = 0
+            due = now_ms() + IDLE_MS - idle
+        } else {
+            app.press(script.keys[at])
+            at += 1
+            due = now_ms() + script.pace
+        }
+    }
+    btui.Ended.state_or_exit(move btui.RunningApp.finish(move app, view))
+}
+
+/// Ctrl+U first: whatever someone left in the line goes before the script's answer.
+priv fn typing(answer: view str) -> Script {
+    let keys: Vec<str> = ["ctrl+u"]
+    for char in answer.chars() {
+        let key = ""
+        key.push_char(char)
+        keys.push(key)
+    }
+    keys.push("enter")
+    Script { keys, wait: TEXT_WAIT_MS }
+}
+
+priv fn moving_down(count: i64) -> Script {
+    let keys: Vec<str> = []
+    for _ in 0..count { keys.push("down") }
+    keys.push("enter")
+    Script { keys, wait: LIST_WAIT_MS, pace: SLOW_PACE_MS }
+}
+
+priv fn Answers.text(mut answers: Answers, message: view str, answer: view str, options: btui.prompt.TextOptions) -> Option<str> needs { btui.Live } fails { btui.TerminalError } {
+    let themed = btui.prompt.TextOptions { theme: answers.theme, ..options }
+    if !answers.interactive { return btui.prompt.text(message, themed)? }
+    let prompt = btui.prompt.text_prompt(message, options)
+    let rows = prompt.rows()
+    let done = answers.ask(move prompt, rows, typing(answer)) { mut p, mut f => p.draw(mut f, options.validate) }?
+    done.answer()
+}
+
+priv fn Answers.select(mut answers: Answers, message: view str, items: [btui.ListboxItem], down: i64) -> Option<str> needs { btui.Live } fails { btui.TerminalError } {
+    if !answers.interactive { return btui.prompt.select(message, items, theme: answers.theme)? }
+    let prompt = btui.prompt.select_prompt(message, items)
+    let rows = prompt.rows()
+    let done = answers.ask(move prompt, rows, moving_down(down)) { mut p, mut f => p.draw(mut f) }?
+    done.answer()
+}
+
+priv fn Answers.confirm(mut answers: Answers, message: view str) -> Option<bool> needs { btui.Live } fails { btui.TerminalError } {
+    if !answers.interactive { return btui.prompt.confirm(message, theme: answers.theme)? }
+    let prompt = btui.prompt.confirm_prompt(message)
+    let rows = prompt.rows()
+    let done = answers.ask(move prompt, rows, Script { keys: ["y"], wait: CONFIRM_WAIT_MS }) { mut p, mut f => p.draw(mut f) }?
+    done.answer()
+}
+
+/// A spinner for `ms` milliseconds, which ends with `ending`.
+priv fn Answers.work(answers: Answers, message: view str, ms: f64, ending: view str) needs { btui.Live } fails { btui.TerminalError } {
+    btui.prompt.spinner(message, theme: answers.theme) { mut spin =>
+        spin.wait(ms)
+        spin.stop(ending)
+    }?
+}
+
+/// A bar that takes `ms` milliseconds for each of `count`, and ends with `ending`.
+priv fn Answers.count(answers: Answers, message: view str, count: i64, ms: f64, ending: view str) needs { btui.Live } fails { btui.TerminalError } {
+    btui.prompt.progress(message, count.to_f64(), theme: answers.theme) { mut bar =>
+        for done in 1..count + 1 {
+            bar.wait(ms)
+            bar.update(done.to_f64(), "$done of $count")
+        }
+        bar.stop(ending)
+    }?
+}
+
+/// What's wrong with a project's name, if anything.
+priv fn check_name(value: view str) -> Option<str> {
+    for char in value.chars() {
+        let fine = (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') || char == '-'
+        if !fine { return .Some("Use lowercase letters, digits, and -") }
+    }
+    .None
+}
+
+priv fn label_of(items: [btui.ListboxItem], value: str) -> str {
+    for item in items {
+        if item.value == value { return item.label.clone() }
+    }
+    value.clone()
+}
+
+priv fn or_default(value: str, fallback: view str) -> str {
+    if value.is_empty() { fallback.to_owned() } else { value.clone() }
+}
+
+/// Asks everything and does the work. False when a question was canceled.
+priv fn run(mut answers: Answers) -> bool needs { btui.Live, std.sys.Stdio } fails { btui.TerminalError, std.sys.IoError } {
+    let templates: Vec<btui.ListboxItem> = [
+        .{ value: "app", label: "App" },
+        .{ value: "api", label: "API" },
+        .{ value: "library", label: "Library" },
+    ]
+    let regions: Vec<btui.ListboxItem> = [
+        .{ value: "na", label: "North America" },
+        .{ value: "eu", label: "Europe" },
+        .{ value: "ap", label: "Asia Pacific" },
+    ]
+    let asked = answers.text("Project name", "storefront", .{ placeholder: "my-app", validate: .Some(check_name) })?
+    let .Some(typed) = asked else { return false }
+    let name = or_default(typed, "my-app")
+    let .Some(template) = answers.select("Template", templates, 1)? else { return false }
+    let .Some(install) = answers.confirm("Install dependencies?")? else { return false }
+    answers.work("Creating $name", CREATE_MS, "Created $name (${label_of(templates, template)} template)")?
+    if install { answers.count("Installing", PACKAGES, PACKAGE_MS, "Installed $PACKAGES packages")? }
+
+    // The same again, for where it runs.
+    std.sys.Stdio.write_out("\n")?
+    let .Some(_) = answers.confirm("Use TypeScript?")? else { return false }
+    let .Some(place) = answers.select("Region", regions, 2)? else { return false }
+    let .Some(database) = answers.confirm("Add a database?")? else { return false }
+    if database {
+        let .Some(given) = answers.text("Database name", "orders", .{ placeholder: "main" })? else { return false }
+        let table = or_default(given, "main")
+        answers.work("Creating $table", DATABASE_MS, "Created database $table")?
+    }
+    let .Some(deploy) = answers.confirm("Deploy now?")? else { return false }
+    if deploy {
+        answers.work("Building", BUILD_MS, "Built in 1.6 s")?
+        answers.count("Uploading", FILES, FILE_MS, "Uploaded $FILES files to ${label_of(regions, place)}")?
+    }
+    std.sys.Stdio.write_out("\nDone. Next: cd $name\n")?
+    true
+}
+
+fn main() -> u8 fails { btui.TerminalError, std.sys.IoError } {
+    provide { btui.Live, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let streams: btui.TerminalStreams = .Stdout
+        let answers = new_answers(streams.input_is_terminal())
+        if answers.interactive { std.sys.Stdio.write_out("\u{1b}[2mAnswer, or wait and a script does.\u{1b}[0m\n\n")? }
+        if !run(mut answers)? { return CANCELED }
+        if answers.interactive && !answers.answered { std.tasks.sleep(std.time.millis(LAST_LOOK_MS)) ?? () }
+        0
+    }
+}

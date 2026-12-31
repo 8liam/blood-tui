@@ -41,6 +41,20 @@ priv fn confirm_app(move prompt: ConfirmPrompt) -> btui.TestApp<ConfirmPrompt> {
     btui.test_app(move prompt, { mut p, mut f => p.draw(mut f) }, rows: 1)
 }
 
+test "a select prompt shows its items, moves, and picks" {
+    let items = [item("next.js", "Next.js"), item("nuxt", "Nuxt"), item("sveltekit", "SvelteKit"), item("astro", "Astro")]
+    let prompt = select_prompt("Framework", items, visible: 3)
+    assert prompt.rows() == 4
+    let app = btui.test_app(move prompt, { mut p, mut f => p.draw(mut f) }, columns: 30, rows: 4)
+    assert app.screen() == ["? Framework", "  Next.js", "  Nuxt", "  SvelteKit"]
+    for _ in 0..3 { app.press("down") }
+    assert app.screen()[1..] == ["  Nuxt", "  SvelteKit", "  Astro"]
+    app.press("enter")
+    assert app.state().answer() == .Some("astro")
+    assert app.screen() == ["✔ Framework Astro", "", "", ""]
+    app.close()
+}
+
 test "a burst of keys with Enter doesn't answer a confirm; a lone Enter does" {
     let app = confirm_app(confirm_prompt("Install?"))
     app.input("abc\r")
