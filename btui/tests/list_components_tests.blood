@@ -165,3 +165,222 @@ test "a scroll area scrolls to either end and says where it is" {
     assert app.state().at_start
     app.close()
 }
+
+// Listboxes
+
+priv struct PickApp {
+    items: Vec<ListboxItem> = fruits()
+    value: Option<str> = .None
+    highlighted: Option<str> = .None
+    default_highlighted: str = ""
+    typeahead: bool = true
+    loops: bool = true
+    activation: Activation = .Manual
+    /// Whether every move of the highlight is canceled.
+    veto: bool = false
+    /// Where the list says the highlight is, and what it holds, at the end of a run.
+    hint: i64 = -1
+    stored: str = ""
+    seen: Vec<str> = []
+    picks: Vec<str> = []
+}
+
+priv fn fruits() -> Vec<ListboxItem> {
+    [
+        ListboxItem { value: "apple", label: "Apple" },
+        ListboxItem { value: "banana", label: "Banana" },
+        ListboxItem { value: "blueberry", label: "Blueberry" },
+        ListboxItem { value: "cherry", label: "Cherry" },
+    ]
+}
+
+priv fn text_view(text: Option<str>) -> Option<view str> {
+    match text {
+        .Some(value) => .Some(value)
+        .None => .None
+    }
+}
+
+priv fn pick_view(mut app: PickApp, mut f: Frame) {
+    let rect = f.rect
+    let hint = app.hint
+    let stored = ""
+    let events = Listbox.root(
+        mut f,
+        items: app.items,
+        value: text_view(app.value),
+        highlighted: text_view(app.highlighted),
+        default_highlighted: app.default_highlighted,
+        typeahead: app.typeahead,
+        loops: app.loops,
+        activation: app.activation,
+    ) { mut f, list =>
+        list.content(mut f, rect)
+        let state = f.take_state(list.root) { => first_list_state("", "", []) }
+        hint = state.list.known
+        f.put_state(list.root, move state)
+        stored = last_of(list.selected_values(mut f))
+    }
+    app.hint = hint
+    app.stored = stored.clone()
+    if events.highlighted is .Some(change) {
+        app.seen.push(change.value.clone())
+        if app.veto { change.cancel(mut f) }
+    }
+    if events.changed is .Some(change) { app.picks.push("${change.value} ${change.reason}") }
+}
+
+priv fn last_of(values: Vec<str>) -> str {
+    if values.is_empty() { "" } else { values[values.len() - 1].clone() }
+}
+
+test "a listbox moves its highlight with the arrows and picks with Enter" {
+    let app = test_app(PickApp {}, pick_view, columns: 20, rows: 4)
+    assert app.focused() == "listbox/content"
+    assert app.screen() == [" Apple", " Banana", " Blueberry", " Cherry"]
+    app.press("down")
+    app.press("down")
+    app.press("enter")
+    assert app.state().picks == ["blueberry item-press"]
+    app.press("end")
+    app.press("up")
+    app.press("enter")
+    assert app.state().picks == ["blueberry item-press", "blueberry item-press"]
+    app.close()
+}
+
+test "a listbox scrolls to keep the highlight in view" {
+    let app = test_app(PickApp {}, pick_view, columns: 20, rows: 2)
+    app.press("end")
+    assert app.screen() == [" Blueberry", " Cherry"]
+    app.press("home")
+    assert app.screen() == [" Apple", " Banana"]
+    app.close()
+}
+
+test "letters typed one after another find an item as one query" {
+    let app = test_app(PickApp {}, pick_view, columns: 20, rows: 4)
+    app.press("b")
+    assert app.state().seen == ["banana"]
+    app.press("l")
+    assert app.state().seen == ["banana", "blueberry"]
+    app.close()
+}
+
+test "a listbox follows its typeahead prop as it changes" {
+    let app = test_app(PickApp {}, pick_view, columns: 20, rows: 4)
+    app.press("c")
+    assert app.state().seen == ["cherry"]
+    app.update { mut state => state.typeahead = false }
+    app.press("b")
+    assert app.state().seen == ["cherry"]
+    app.close()
+}
+
+test "typeahead finds an item by its label, and one letter again moves on" {
+    let app = test_app(PickApp {}, pick_view, columns: 80)
+    app.type_text("b")
+    assert last_of(app.state().seen) == "banana"
+    app.type_text("b")
+    assert last_of(app.state().seen) == "blueberry"
+    app.type_text("c")
+    assert last_of(app.state().seen) == "cherry"
+    app.close()
+}
+
+test "a controlled listbox keeps its value until the owner changes it" {
+    let app = test_app(PickApp { value: .Some("apple") }, pick_view, columns: 80)
+    assert app.state().stored == "apple"
+    app.press("down")
+    app.press("enter")
+    assert app.state().picks == ["banana item-press"]
+    assert app.state().stored == "apple"
+    app.update { mut state => state.value = .Some("banana") }
+    app.settle()
+    assert app.state().stored == "banana"
+    app.close()
+}
+
+test "a listbox reads items changed in place on the next frame" {
+    let items: Vec<ListboxItem> = [ListboxItem { value: "a", label: "Alpha" }, ListboxItem { value: "b", label: "Beta" }]
+    let app = test_app(PickApp { items }, pick_view, columns: 10, rows: 2)
+    assert app.screen() == [" Alpha", " Beta"]
+    app.update { mut state => state.items[1] = ListboxItem { value: "b", label: "Bravo" } }
+    assert app.screen() == [" Alpha", " Bravo"]
+    app.close()
+}
+
+test "a listbox reads a middle value changed in place on the next arrow" {
+    let app = test_app(PickApp { items: numbered_items(2000, "item", "Item"), default_highlighted: "item-1000" }, pick_view, columns: 20, rows: 3)
+    app.press("down")
+    assert last_of(app.state().seen) == "item-1001"
+    app.update { mut state => state.items[1002] = ListboxItem { value: "changed", label: "Changed" } }
+    app.settle()
+    app.press("down")
+    assert last_of(app.state().seen) == "changed"
+    app.close()
+}
+
+test "a listbox keeps its hint as items move, and when its owner refuses the keys" {
+    let app = test_app(PickApp { items: numbered_items(2000, "item", "Item"), highlighted: .Some("item-1000") }, pick_view, columns: 20, rows: 3)
+    assert app.screen() == [" Item 998", " Item 999", " Item 1000"]
+    app.press("down")
+    assert app.screen() == [" Item 998", " Item 999", " Item 1000"]
+    assert app.state().hint == 1000
+    app.update { mut state =>
+        for at in 0..1000 { state.items.swap(at, 1000) }
+    }
+    assert app.screen() == [" Item 1000", " Item 0", " Item 1"]
+    assert app.state().hint == 0
+    app.update { mut state => state.highlighted = .Some("item-0") }
+    app.settle()
+    assert app.state().hint == 1
+    app.close()
+}
+
+test "a listbox reads loop from the current props" {
+    let app = test_app(PickApp {}, pick_view, columns: 20, rows: 4)
+    app.press("up")
+    assert last_of(app.state().seen) == "cherry"
+    app.update { mut state => state.loops = false }
+    app.settle()
+    app.press("down")
+    assert last_of(app.state().seen) == "cherry"
+    app.close()
+}
+
+test "a listbox wraps by default, and automatic activation picks as it moves" {
+    let app = test_app(PickApp { activation: .Automatic }, pick_view, columns: 80)
+    app.press("up")
+    assert app.state().seen == ["cherry"]
+    assert app.state().picks == ["cherry list-navigation"]
+    app.press("down")
+    assert last_of(app.state().seen) == "apple"
+    assert last_of(app.state().picks) == "apple list-navigation"
+    app.close()
+}
+
+test "canceling a highlight under automatic activation leaves the selection and highlight" {
+    let app = test_app(PickApp { activation: .Automatic, veto: true }, pick_view, columns: 80)
+    app.press("down")
+    assert last_of(app.state().seen) == "banana"
+    assert app.state().stored == ""
+    app.press("c")
+    assert last_of(app.state().seen) == "cherry"
+    assert app.state().stored == ""
+    assert app.cell(1, 0).inverse
+    assert !app.cell(1, 1).inverse
+    app.close()
+}
+
+test "a listbox of 100,000 items finds its rows without reading them all" {
+    let app = test_app(PickApp { items: numbered_items(100000, "item", "Item"), highlighted: .Some("item-50000") }, pick_view, columns: 20, rows: 3)
+    app.settle()
+    assert app.state().hint == 50000
+    // Two items with the highlighted value: a search from the top finds the first one.
+    app.update { mut state => state.items[0] = ListboxItem { value: "item-50000" } }
+    app.settle()
+    assert app.state().hint == 50000
+    assert app.screen() == [" Item 49998", " Item 49999", " Item 50000"]
+    app.close()
+}

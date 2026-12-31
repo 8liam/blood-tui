@@ -152,7 +152,7 @@ priv fn List.first_chosen<T: ListItem>(l: List, rows: [T], options: ListOptions)
 }
 
 /// The current row, worked out once in each run of the view.
-priv fn List.current_in<T: ListItem>(mut l: List, run: u64, rows: [T], options: ListOptions) -> i64 {
+priv fn current_in_run<T: ListItem>(mut l: List, run: u64, rows: [T], options: ListOptions) -> i64 {
     if l.at_run is .Some(last) && last == run && l.at < rows.len().to_i64() { return l.at }
     l.at = l.current(rows, options)
     l.at_run = .Some(run)
@@ -359,11 +359,11 @@ pub fn List.keys<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], 
 /// wheel moved the view away from it.
 pub fn List.settle<T: ListItem>(mut l: List, rows: [T], height: i64, options: ListOptions) -> i64 {
     let index = l.current(rows, options)
-    l.settle_on(index, rows.len().to_i64(), height, options)
+    settle_list(mut l, index, rows.len().to_i64(), height, options)
 }
 
 /// Settles the view when the current row is known.
-priv fn List.settle_on(mut l: List, index: i64, total: i64, height: i64, options: ListOptions) -> i64 {
+priv fn settle_list(mut l: List, index: i64, total: i64, height: i64, options: ListOptions) -> i64 {
     let visible = std.num.max(0, height)
     let next = anchored_offset(l.offset, l.shown_total, total, visible, options.anchor)
     if l.reveal || index != l.shown_index || visible != l.shown_rows {

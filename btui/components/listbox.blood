@@ -1,0 +1,379 @@
+// Ported from vercel-labs/tui packages/tui/src/components/listbox.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// An item without a value is no item: a place an app hasn't filled yet. The keys move past it.
+impl ListItem for ListboxItem {
+    fn value(item: ListboxItem) -> view str { item.value }
+    fn label(item: ListboxItem) -> view str { label_or(item.label, item.value) }
+    fn disabled(item: ListboxItem) -> bool { item.value.is_empty() }
+}
+
+@derive(Copy)
+pub struct ListboxProps {
+    pub id: view str = ""
+    pub label: view str = ""
+    /// The items to pick from, drawn by `content`.
+    pub items: [ListboxItem] = []
+    /// The chosen item's value, controlled.
+    pub value: Option<view str> = .None
+    pub default_value: view str = ""
+    /// The item the keys are on, controlled.
+    pub highlighted: Option<view str> = .None
+    pub default_highlighted: view str = ""
+    /// Whether moving past either end goes around.
+    pub loops: bool = true
+    /// Whether the selection follows the highlight, or waits for Enter or Space.
+    pub activation: Activation = .Manual
+    /// Whether it picks one item or many.
+    pub selection_mode: SelectionMode = .Single
+    /// The chosen items' values, in the items' order, controlled. In single mode the last one counts.
+    pub selected_values: Option<view Vec<str>> = .None
+    pub default_selected_values: [str] = []
+    /// Whether typed letters move to an item that starts with them. False leaves them to the app.
+    pub typeahead: bool = true
+    /// Whether Space picks the highlighted item. False leaves it to the app.
+    pub space_selects: bool = true
+    /// Turns the wheel into Up and Down for this list, moving the highlight.
+    pub wheel_as_arrows: bool = false
+    /// What the view keeps in place as its items change: the first row, or its distance from the
+    /// last row.
+    pub anchor: ScrollAnchor = .Top
+    /// Whether it leaves keys and clicks alone.
+    pub disabled: bool = false
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// What happened to a listbox in this run of the view, in the order the fields are in.
+pub struct ListboxEvents {
+    /// The keys moved to an item. Reasons: `list-navigation`, `item-press` or `imperative`.
+    pub highlighted: Option<Change<str>> = .None
+    /// An item was picked in single mode. Reasons: `item-press`, `list-navigation` (with automatic
+    /// activation) or `imperative`.
+    pub changed: Option<Change<str>> = .None
+    /// Items were picked or dropped in multiple mode, or in single mode with `selected_values`.
+    /// Reasons: `item-press`, `list-navigation`, `select-all` or `imperative`.
+    pub selected_values_changed: Option<Change<Vec<str>>> = .None
+}
+
+/// A list to pick one item from, or several with `selection_mode: .Multiple`, always visible. Up
+/// and Down, Home and End, the page keys and typed letters move the highlight; Enter or Space picks
+/// it, or toggles it in multiple mode. The wheel scrolls the view and leaves the highlight.
+@derive(Copy)
+pub struct Listbox {
+    pub root: Root
+    pub props: ListboxProps
+}
+
+/// What a listbox or a table keeps.
+priv struct ListState {
+    list: List
+    /// The last run of the view that drew an item as a part of its own.
+    items_run: u64 = 0
+}
+
+/// Draws a list in `rect`, an item a row.
+///
+/// ```
+/// let fruit = btui.listbox(mut f, rect, id: "fruits", items: app.fruits)
+/// if fruit.changed is .Some(change) { app.fruit = change.value.clone() }
+/// ```
+pub fn listbox(mut f: Frame, rect: Rect, props: ListboxProps) -> ListboxEvents {
+    Listbox.root(mut f, props) { mut f, list => list.content(mut f, rect) }
+}
+
+/// Starts a listbox whose parts `body` draws.
+pub fn Listbox.root(mut f: Frame, props: ListboxProps, body: (mut Frame, Listbox) -> ()) -> ListboxEvents {
+    let root = f.open_root(
+        "listbox",
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            auto_focus: props.auto_focus
+            tab_index: props.tab_index
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+    )
+    let list = Listbox { root, props }
+    if f.describes(root) {
+        let current = list.current(mut f)
+        let selected = list.selected_values(mut f)
+        f.describe(
+            root,
+            "listbox",
+            props.label,
+            state: describe_selection(current, move selected, props.selection_mode, props.disabled),
+            items: choice_items(props.items),
+            actions: ["select", "toggle", "highlight"],
+        )
+    }
+    if f.call_for(root) is .Some(call) { list.act(mut f, call) }
+    body(mut f, list)
+    let state = list.take(mut f)
+    let highlighted = state.list.highlighted.take_change()
+    let changed = state.list.value.take_change()
+    let selected_values_changed = state.list.selected_values.take_change()
+    f.put_state(root, move state)
+    ListboxEvents { highlighted, changed, selected_values_changed }
+}
+
+/// What agents read of a list with a selection.
+priv fn describe_selection(current: view str, move selected: Vec<str>, mode: SelectionMode, disabled: bool) -> Vec<AgentState> {
+    let first: view str = if selected.is_empty() { "" } else { selected[0] }
+    [
+        state_text("value", first),
+        state_text("highlighted", current),
+        AgentState { name: "selectedValues", value: .List(selected.clone()) },
+        state_text("selectionMode", mode.text()),
+        state_flag("disabled", disabled),
+    ]
+}
+
+priv fn Listbox.act(list: Listbox, mut f: Frame, call: AgentCall) {
+    let highlights = call.action == "highlight"
+    if !highlights && call.action != "select" && call.action != "toggle" { return }
+    if !highlights && list.props.disabled {
+        f.answer_call("it is disabled")
+        return
+    }
+    let value = call.args.get_cloned(0) ?? ""
+    if hinted_index(list.props.items, value, -1) < 0 {
+        f.answer_call("no item \"$value\"")
+        return
+    }
+    let _ = if highlights { list.highlight(mut f, value) } else if call.action == "select" { list.select(mut f, value) } else { list.toggle(mut f, value) }
+    f.answer_call("")
+}
+
+priv fn Listbox.take(list: Listbox, mut f: Frame) -> ListState {
+    let props = list.props
+    f.take_state(list.root) { => first_list_state(props.default_highlighted, props.default_value, props.default_selected_values) }
+}
+
+/// The keys start on the default highlight, or on what's chosen.
+priv fn first_list_state(highlighted: view str, value: view str, selected: [str]) -> ListState {
+    let chosen: view str = if !value.is_empty() || selected.is_empty() { value } else { selected[0] }
+    let at: view str = if highlighted.is_empty() { chosen } else { highlighted }
+    ListState { list: List.new(at, value, selected.to_vec()) }
+}
+
+priv fn Listbox.options(list: Listbox) -> ListOptions {
+    let props = list.props
+    ListOptions {
+        highlighted: props.highlighted
+        value: props.value
+        selected_values: props.selected_values
+        selection_mode: props.selection_mode
+        activation: props.activation
+        loops: props.loops
+        // The keys start on the first item, whether or not one is chosen.
+        resting: .Kept
+        typeahead: props.typeahead
+        space_selects: props.space_selects
+        anchor: props.anchor
+        wheel_as_arrows: props.wheel_as_arrows
+        disabled: props.disabled
+    }
+}
+
+/// The item the keys are on, or "" without items.
+pub fn Listbox.current(list: Listbox, mut f: Frame) -> str {
+    let state = list.take(mut f)
+    let at = state.list.current_value(list.props.items, list.options()).to_owned()
+    f.put_state(list.root, move state)
+    at
+}
+
+/// The selected values: at most one in single mode.
+pub fn Listbox.selected_values(list: Listbox, mut f: Frame) -> Vec<str> {
+    let state = list.take(mut f)
+    let values = state.list.selected(list.options())
+    f.put_state(list.root, move state)
+    values
+}
+
+/// Whether an item is selected.
+pub fn Listbox.is_selected(list: Listbox, mut f: Frame, value: view str) -> bool {
+    let state = list.take(mut f)
+    let selected = state.list.is_selected(value, list.options())
+    f.put_state(list.root, move state)
+    selected
+}
+
+/// Settles the view for `height` rows and gives the first row in view, for a body that draws items
+/// of its own.
+pub fn Listbox.settle(list: Listbox, mut f: Frame, height: i64) -> i64 {
+    let state = list.take(mut f)
+    let first = state.list.settle(list.props.items, height, list.options())
+    f.put_state(list.root, move state)
+    first
+}
+
+/// Moves the highlight to an item, and scrolls it into view. False when no item has the value, or
+/// the change was canceled.
+pub fn Listbox.highlight(list: Listbox, mut f: Frame, value: view str) -> bool {
+    let state = list.take(mut f)
+    let moved = state.list.highlight(mut f, list.root, list.props.items, value, list.options())
+    f.put_state(list.root, move state)
+    moved
+}
+
+/// Picks an item, dropping the rest of the selection.
+pub fn Listbox.select(list: Listbox, mut f: Frame, value: view str) -> bool {
+    let state = list.take(mut f)
+    let changed = state.list.select(mut f, list.root, list.props.items, value, list.options())
+    f.put_state(list.root, move state)
+    changed
+}
+
+/// Toggles an item in multiple mode; in single mode it picks or clears it.
+pub fn Listbox.toggle(list: Listbox, mut f: Frame, value: view str) -> bool {
+    let state = list.take(mut f)
+    let changed = state.list.toggle(mut f, list.root, list.props.items, value, list.options())
+    f.put_state(list.root, move state)
+    changed
+}
+
+/// What a key does in the list, as `content` does with it. True when it did something.
+pub fn Listbox.navigate(list: Listbox, mut f: Frame, key: Key) -> bool {
+    let state = list.take(mut f)
+    let took = state.list.keys(mut f, list.root, list.props.items, key, list.options())
+    f.put_state(list.root, move state)
+    took
+}
+
+/// Picks an item as a click does, with the modifiers held.
+priv fn Listbox.pick(list: Listbox, mut f: Frame, value: view str) {
+    let state = list.take(mut f)
+    let gesture = gesture_of(f.key)
+    let _ = state.list.pick(mut f, list.root, list.props.items, value, list.options(), gesture)
+    f.put_state(list.root, move state)
+}
+
+/// What a list does with the key or the wheel report its part hears, in a view `height` rows tall.
+priv fn hear_list<T: ListItem>(mut l: List, mut f: Frame, part: Part, rows: [T], height: i64, options: ListOptions) -> bool {
+    let step = f.wheel_rows
+    match part.hears {
+        .Keys => {
+            let key = f.event_key()
+            l.keys(mut f, part.root, rows, key, options)
+        }
+        .Wheel => {
+            let key = f.event_key()
+            l.wheel(mut f, part.root, rows, key, height, step, options)
+        }
+        _ => false
+    }
+}
+
+/// The part that takes keys, clicks and the wheel, drawn as the items, one a row.
+pub fn Listbox.content(list: Listbox, mut f: Frame, rect: Rect) {
+    list.content_with(mut f, rect) { mut f, part =>
+        let items = list.props.items
+        let options = list.options()
+        let state = list.take(mut f)
+        let current = current_in_run(mut state.list, f.runs, items, options)
+        let offset = settle_list(mut state.list, current, items.len().to_i64(), part.rect.rows, options)
+        let end = std.num.min(offset + part.rect.rows, items.len().to_i64())
+        for index in offset..std.num.max(offset, end) {
+            // The rows are drawn here, without a part each: a click finds its row by position.
+            let item = index.to_u64()
+            let row = ListRow { selected: state.list.is_selected(items[item].value, options), current: index == current }
+            let style = part_style(list.root, list_row_style(mut f, list.root, row))
+            draw_list_row(mut f, list.root, Rect { y: part.rect.y + index - offset, rows: 1, ..part.rect }, choice_label(items[item]), row.selected, style)
+        }
+        f.put_state(list.root, move state)
+    }
+}
+
+/// The part that takes keys, clicks and the wheel, drawn by `body`.
+pub fn Listbox.content_with(list: Listbox, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let items = list.props.items
+    let part = f.open_part(list.root, rect, name: "content", focusable: true, keys: true, mouse: true, wheel: true)
+    let state = list.take(mut f)
+    let took = hear_list(mut state.list, mut f, part, items, rect.rows, list.options())
+    f.put_state(list.root, move state)
+    if took { f.take_event() }
+    body(mut f, part)
+    // A body that draws no items keeps the click on a row by its position.
+    let after = list.take(mut f)
+    let pressed: Option<u64> = if after.items_run == f.runs { .None } else { choice_pressed(f, part, items.len(), after.list.offset) }
+    f.put_state(list.root, move after)
+    if pressed is .Some(index) && !list.props.disabled {
+        list.pick(mut f, items[index].value)
+        f.take_event()
+    }
+    part.close(mut f)
+}
+
+/// One item: a click on it picks it.
+pub fn Listbox.item(list: Listbox, mut f: Frame, rect: Rect, item: ListboxItem) {
+    list.item_with(mut f, rect, item) { mut f, part =>
+        let selected = list.is_selected(mut f, item.value)
+        draw_list_row(mut f, part.root, part.rect, choice_label(item), selected, part.style)
+    }
+}
+
+/// One item, drawn by `body`.
+pub fn Listbox.item_with(list: Listbox, mut f: Frame, rect: Rect, item: ListboxItem, body: (mut Frame, Part) -> ()) {
+    let options = list.options()
+    let state = list.take(mut f)
+    state.items_run = f.runs
+    let current = current_in_run(mut state.list, f.runs, list.props.items, options)
+    let row = ListRow {
+        selected: state.list.is_selected(item.value, options)
+        current: current >= 0 && list.props.items[current.to_u64()].value == item.value
+    }
+    f.put_state(list.root, move state)
+    let style = list_row_style(mut f, list.root, row)
+    let part = f.open_part(list.root, rect, name: "item", press: !list.props.disabled, style: style)
+    if part.hears is .Press {
+        list.pick(mut f, item.value)
+        f.take_event()
+    }
+    body(mut f, part)
+    part.close(mut f)
+}
+
+// A row of a list, a table or a tree
+
+@derive(Copy)
+priv struct ListRow {
+    selected: bool
+    /// Whether the keys are on it.
+    current: bool
+}
+
+/// A row's style, without the instance's own: chosen, disabled, the one the highlight is on, or
+/// that one while the list doesn't have the focus.
+priv fn list_row_style(mut f: Frame, root: Root, row: ListRow) -> Style {
+    let theme = f.theme_of(root)
+    let selected = if row.selected { theme.selected } else { Style {} }
+    if root.disabled { return merge_styles(selected, theme.disabled) }
+    if !row.current { return selected }
+    if root.focus_within { merge_styles(selected, theme.highlight) } else { f.resting(root, root.style, selected) }
+}
+
+/// How many columns one of a component's glyphs takes.
+priv fn glyph_width(f: Frame, root: Root, pick: fn(view Glyphs) -> view str) -> i64 {
+    f.width(pick(f.glyphs_of(root)))
+}
+
+/// Draws an item: the label cut to the row, and the theme's check mark at its end when it's chosen.
+priv fn draw_list_row(mut f: Frame, root: Root, rect: Rect, label: view str, selected: bool, style: Style) {
+    let pad = f.spacing_of(root).padding
+    let check = if selected { glyph_width(f, root, { glyphs => glyphs.check }) } else { 0 }
+    let mark = if check > 0 { check + 1 } else { 0 }
+    let room = std.num.max(0, rect.columns - pad * 2 - mark)
+    f.paint(rect, style)
+    let _ = f.cut_in(rect, rect.x + pad, rect.y, label, room, style)
+    if check > 0 { let _ = write_glyph(mut f, root, rect, rect.x + pad + room + 1, rect.y, { glyphs => glyphs.check }, style) }
+}

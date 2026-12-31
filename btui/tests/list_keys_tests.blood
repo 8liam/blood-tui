@@ -1,0 +1,63 @@
+// Ported from vercel-labs/tui packages/tui/test/list-keys.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// An app with one list, whose own keys record what the list left to it.
+priv struct ListKeysApp {
+    items: Vec<ListboxItem> = [
+        ListboxItem { value: "alpha", label: "Alpha" },
+        ListboxItem { value: "bravo", label: "Bravo" },
+        ListboxItem { value: "charlie", label: "Charlie" },
+    ]
+    typeahead: bool = false
+    space_selects: bool = false
+    keys: Vec<str> = []
+    heard: Vec<str> = []
+}
+
+priv fn left_to_app(key: Key, mut app: ListKeysApp, mut f: Frame) -> bool {
+    app.keys.push(if key.name is .Char { if key.text == " " { "space" } else { key.text.clone() } } else { "other" })
+    true
+}
+
+priv fn list_keys_app(move app: ListKeysApp, view: fn(mut ListKeysApp, mut Frame) -> ()) -> TestApp<ListKeysApp> {
+    test_app(app, view, columns: 24, rows: 4, keys: .Some(left_to_app))
+}
+
+priv fn keys_listbox(mut app: ListKeysApp, mut f: Frame) {
+    let rect = f.rect
+    let events = listbox(mut f, rect, items: app.items, typeahead: app.typeahead, space_selects: app.space_selects)
+    if events.highlighted is .Some(change) { app.heard.push(change.value.clone()) }
+    if events.changed is .Some(change) { app.heard.push("picked ${change.value}") }
+}
+
+test "a listbox leaves typed letters and Space to the app" {
+    let app = list_keys_app(ListKeysApp {}, keys_listbox)
+    app.press("b")
+    assert app.state().keys == ["b"]
+    assert app.state().heard.is_empty()
+    app.press("space")
+    assert app.state().keys == ["b", "space"]
+    assert app.state().heard.is_empty()
+    // The keys the list still owns work as before.
+    app.press("down")
+    app.press("enter")
+    assert app.state().heard == ["bravo", "bravo", "picked bravo"]
+    app.close()
+}
+
+test "a listbox can leave only Space to the app" {
+    let app = list_keys_app(ListKeysApp { typeahead: true }, keys_listbox)
+    app.press("b")
+    assert app.state().keys.is_empty()
+    app.press("space")
+    assert app.state().keys == ["space"]
+    app.close()
+}
+
+test "typeahead and Space are the list's unless set false" {
+    let app = list_keys_app(ListKeysApp { typeahead: true, space_selects: true }, keys_listbox)
+    app.press("c")
+    app.press("space")
+    assert app.state().keys.is_empty()
+    app.close()
+}
