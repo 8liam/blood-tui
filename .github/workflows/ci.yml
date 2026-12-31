@@ -57,6 +57,10 @@ jobs:
           python3 tools/check_docs.py
           python3 tools/api_docs.py check
 
+      # Written again from this machine's test results, which `blood test` has just stored.
+      - name: Check the parity tables
+        run: python3 tools/parity.py check --run
+
       - name: Take over a pseudo-terminal
         run: python3 tools/pty_check.py
 
