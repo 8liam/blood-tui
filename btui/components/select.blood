@@ -287,7 +287,7 @@ pub fn Select.content(select: Select, mut f: Frame, rect: Rect) {
                 // The rows are drawn here, without a part each: a click finds its row by position.
                 let at = index.to_u64()
                 if items[at].value.is_empty() { continue }
-                let look = ListRow { selected: index == chosen, current: index == current }
+                let look = select_row(items, items[at].value, chosen, current)
                 let line = Rect { y: part.rect.y + SELECT_FIELD + index - offset, rows: 1, ..part.rect }
                 draw_select_row(mut f, select.root, line, choice_label(items[at]), look.selected, part_style(select.root, select_style(f, select.root, look)))
             }
@@ -386,10 +386,7 @@ pub fn Select.item_with(select: Select, mut f: Frame, rect: Rect, item: ListboxI
     let chosen = select.chosen(mut state)
     let current = current_in_run(mut state.list, f.runs, items, select.options())
     f.put_state(select.root, move state)
-    let look = ListRow {
-        selected: chosen >= 0 && items[chosen.to_u64()].value == item.value
-        current: current >= 0 && items[current.to_u64()].value == item.value
-    }
+    let look = select_row(items, item.value, chosen, current)
     let style = select_style(f, select.root, look)
     let part = f.open_part(select.root, rect, name: "item", press: !select.props.disabled, style: style)
     if part.hears is .Press {
@@ -400,6 +397,14 @@ pub fn Select.item_with(select: Select, mut f: Frame, rect: Rect, item: ListboxI
     }
     body(mut f, part)
     part.close(mut f)
+}
+
+/// How the row of an item is drawn: items that repeat a value are all chosen or highlighted with it.
+priv fn select_row(items: [ListboxItem], value: view str, chosen: i64, current: i64) -> ListRow {
+    ListRow {
+        selected: chosen >= 0 && items[chosen.to_u64()].value == value
+        current: current >= 0 && items[current.to_u64()].value == value
+    }
 }
 
 /// The style of an item's row, without the instance's own.
