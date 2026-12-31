@@ -1,0 +1,1420 @@
+// Ported from vercel-labs/tui examples/ember.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.ember
+
+// A dark cave: fly through it, light every ember, and shoot the drones before they lunge. It
+// plays by itself until a key is held, and again after a while with none.
+priv const WHITE: u32 = 0xededed
+priv const GRAY: u32 = 0x8f8f8f
+priv const AMBER: u32 = 0xf5a623
+priv const BLUE: u32 = 0x52a8ff
+priv const GREEN: u32 = 0x3ecf8e
+priv const RED: u32 = 0xff5c5c
+priv const TEAL: u32 = 0x0ac7b4
+/// The same amber and teal, paler: what's hot, and a drone's shine.
+priv const PALE_AMBER: u32 = 0xffc65c
+priv const PALEST_AMBER: u32 = 0xfff3c4
+priv const PALE_TEAL: u32 = 0x7ae8dc
+priv const DARK_TEAL: u32 = 0x07776c
+priv const DARK_GRAY: u32 = 0x5c5c5c
+priv const INK: u32 = 0x0a0a0a
+
+priv const CAVE: [str; 22] = [
+    "################################################################################################################",
+    "##################################################        #####         ########################################",
+    "##########             ##############         ####        #####                    #############################",
+    "########     *          ####     ##            ###        #####                        #########################",
+    "########                                        #    *   #######       *               ####            #########",
+    "########                  *      d        *              #######                 d  *  ####                  ###",
+    "########                                                  ######                       ####              *    ##",
+    "##########                          #                     ######                      #####                   ##",
+    "##############           ###############                  #######              ###############      #####     ##",
+    "###############     *    ################            ################         ################  *   #####     ##",
+    "###############          ################            ################         ################      ####      ##",
+    "###############        #################            ############                    #########                 ##",
+    "###############        #######       ###             ##########                     ####               d      ##",
+    "###        ###         #######       ###    d                            d                *                   ##",
+    "##         ###              #     *  ####             *            *                                          ##",
+    "##         ###                       #####                             ########                               ##",
+    "##       #####           *           #####                 d            ######                 d              ##",
+    "##        ####                       #####     ##                                  *         ##          *    ##",
+    "##   @                           #########     ##                       *                    ##               ##",
+    "##          *                   ###############################                              ##              ###",
+    "###                  ###########################################                      #################     ####",
+    "################################################################################################################",
+]
+
+priv const ROCK: u32 = 0x1a1a1a
+priv const EDGE: u32 = 0x454545
+priv const WARM: u32 = 0x8a5a12
+/// The rock's edge in the dark and the same in an ember's light: a side, a top and a bottom.
+priv const EDGES: [(str, str); 3] = [("%", "w"), ("t", "T"), ("b", "B")]
+/// How far an ember lights the rock, in cells across.
+priv const GLOW: f64 = 7.5
+
+/// Pixel art, as its rows of pixels: each character is one of its colors.
+priv const SHIP: [str; 3] = ["gw   ", "awwbn", "gw   "]
+priv const SHIP_COLORS: [(u8, u32); 5] = [('g', GRAY), ('w', WHITE), ('b', BLUE), ('n', 0xc9c9c9), ('a', AMBER)]
+priv const DRONE: [str; 4] = [" ttt ", "tsest", "ttttt", " k k "]
+priv const EMBER: [str; 3] = [" x ", "xcx", " x "]
+priv const BOLT: [str; 1] = ["aaw"]
+priv const BOLT_COLORS: [(u8, u32); 2] = [('a', AMBER), ('w', PALEST_AMBER)]
+priv const PIXEL: [str; 1] = ["x"]
+priv const BLANK: u8 = 32
+/// The character the first pair of colors in a sprite is keyed by: `A`.
+priv const FIRST_KEY: u32 = 65
+
+/// What a particle is drawn with as it ages, from new to old, and where each of these is in the
+/// art's `ramps`.
+priv const FIRE_RAMP: [u32; 5] = [PALEST_AMBER, PALE_AMBER, AMBER, 0xa96c0b, 0x5c3a06]
+priv const ICE_RAMP: [u32; 5] = [0xd8fffa, PALE_TEAL, TEAL, DARK_TEAL, 0x043f3a]
+priv const HURT_RAMP: [u32; 4] = [WHITE, RED, 0xb03a3a, 0x5e1f1f]
+priv const DUST_RAMP: [u32; 4] = [GRAY, DARK_GRAY, 0x3d3d3d, 0x2a2a2a]
+priv const FIRE: u64 = 0
+priv const ICE: u64 = 1
+priv const HURT: u64 = 2
+priv const DUST: u64 = 3
+
+/// The most particles, scores that rise from a hit, and bolts there are at once.
+priv const MOST: u64 = 192
+priv const POPS: u64 = 6
+priv const BOLTS: u64 = 8
+/// How long a score rises, in seconds, and an age at which one is long gone.
+priv const POP_LIFE: f64 = 0.8
+priv const LONG_GONE: f32 = 9.0
+
+priv const ACCEL: f64 = 120.0
+priv const TOP_SPEED: f64 = 20.0
+priv const DRAG: f64 = 7.0
+priv const RELOAD: f64 = 0.15
+priv const BOLT_SPEED: f64 = 80.0
+priv const BOLT_LIFE: f64 = 0.5
+priv const SIGHT: f64 = 18.0
+/// How long a drone winds up before it lunges.
+priv const CHARGE: f64 = 1.0
+priv const SHIELD: i64 = 3
+priv const DRONE_HITS: i64 = 2
+/// How long the ship can't be hurt after a hit, in seconds.
+priv const SAFE: f64 = 1.5
+/// How many cells ahead of the ship the camera looks.
+priv const LEAD: f64 = 7.0
+/// How long without a key until the demo plays again, in seconds.
+priv const QUIET: f64 = 12.0
+/// The ticks between two charts of the drones' way to the ship.
+priv const TRACK_EVERY: i64 = 15
+/// How far away on a chart a cell with no way is.
+priv const NO_WAY: i64 = -1
+/// The four cells beside a cell.
+priv const SIDES: [(i64, i64); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+
+/// Pixel art, two pixels to a cell: `▀` in the upper pixel's color on the lower's. The second
+/// sprite is the same picture a pixel down, to draw a thing half a cell lower.
+priv struct Pixels {
+    top: btui.Sprite
+    low: btui.Sprite
+}
+
+/// Every picture of the game.
+priv struct Art {
+    ship: Pixels
+    ship_left: Pixels
+    drone: Pixels
+    /// A drone winding up to lunge: its eye goes amber, then its claws, then all of it.
+    warm: Pixels
+    hot: Pixels
+    mad: Pixels
+    struck: Pixels
+    unlit: Pixels
+    lit: Pixels
+    glow: Pixels
+    bolt: Pixels
+    bolt_left: Pixels
+    ramps: Vec<Vec<Pixels>>
+}
+
+/// A particle: where it is and how fast, in cells a second, how long it lasts, and its colors.
+@derive(Copy)
+priv struct Dot {
+    x: f32 = 0.0
+    y: f32 = 0.0
+    vx: f32 = 0.0
+    vy: f32 = 0.0
+    age: f32 = 0.0
+    life: f32 = 0.0
+    ramp: u64 = FIRE
+}
+
+/// A score that rises from a hit.
+priv struct Pop {
+    label: str = ""
+    x: f32 = 0.0
+    y: f32 = 0.0
+    age: f32 = LONG_GONE
+    color: u32 = AMBER
+}
+
+@derive(Copy)
+priv struct Ship {
+    box: btui.Body
+    /// Where it was a tick ago, to draw it between there and where it is.
+    from_x: f64
+    from_y: f64
+    vx: f64 = 0.0
+    vy: f64 = 0.0
+    /// 1 to the right, -1 to the left.
+    facing: f64 = 1.0
+    reload: f64 = 0.0
+    shield: i64 = SHIELD
+    /// Seconds left: of not being hurt again after a hit, and of being wrecked.
+    safe: f64 = 0.0
+    wrecked: f64 = 0.0
+}
+
+/// What a drone is doing.
+@derive(Copy, Eq)
+priv enum State {
+    /// Swaying at home, flying back there, or flying to the ship.
+    Patrol
+    Return
+    Hunt
+    /// Winding up, lunging, and resting after a lunge.
+    Charging
+    Lunge
+    Rest
+    /// Shattered.
+    Gone
+}
+
+@derive(Copy)
+priv struct Drone {
+    box: btui.Body
+    from_x: f64
+    from_y: f64
+    home_x: i64
+    home_y: i64
+    vx: f64
+    vy: f64 = 0.0
+    state: State = .Patrol
+    /// Seconds left in its state, of the flash a hit leaves, and before it may wind up again.
+    left: f64 = 0.0
+    struck: f64 = 0.0
+    calm: f64 = 0.0
+    hits: i64 = DRONE_HITS
+    /// How many cells its way to the ship is, or `NO_WAY`.
+    far: i64 = NO_WAY
+    /// Where it was half a second ago, and the seconds it flies another way after it got nowhere.
+    mark_x: f64
+    mark_y: f64
+    mark: f64 = 0.0
+    stray: f64 = 0.0
+}
+
+@derive(Copy)
+priv struct Bolt {
+    box: btui.Body = .{ columns: 3.0, rows: 0.5 }
+    from_x: f64 = 0.0
+    way: f64 = 1.0
+    left: f64 = 0.0
+}
+
+/// What the keys hold, or what the pilot of the demo does.
+@derive(Copy)
+priv struct Pad {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    fire: bool = false
+}
+
+/// Where the camera looks, which runs ahead of the ship.
+@derive(Copy)
+priv struct Look {
+    x: f64
+    y: f64
+    from_x: f64
+    from_y: f64
+}
+
+/// How far ahead of the ship the camera looks: `at` follows `to` on a spring that doesn't
+/// overshoot, and `to` turns only once a direction has been held for a moment.
+@derive(Copy)
+priv struct Lead {
+    at: f64 = LEAD
+    to: f64 = LEAD
+    v: f64 = 0.0
+    way: f64 = 0.0
+    held: f64 = 0.0
+}
+
+/// The next cell down a chart from a body's cell, and how far the body's own cell is.
+@derive(Copy)
+priv struct Goal {
+    x: i64
+    y: i64
+    far: i64
+}
+
+priv struct App {
+    map: btui.Tilemap
+    art: Art
+    start: btui.Point
+    embers: Vec<btui.Point>
+    ship: Ship
+    drones: Vec<Drone>
+    bolts: Vec<Bolt>
+    dots: Vec<Dot>
+    next_dot: u64 = 0
+    pops: Vec<Pop>
+    next_pop: u64 = 0
+    /// The random numbers' state: the same ones in every run, so the game plays the same way each
+    /// time.
+    seed: u32 = 7
+    pad: Pad = .{}
+    look: Look
+    lead: Lead = .{}
+    demo: bool = true
+    quiet: f64 = 0.0
+    clock: f64 = 0.0
+    score: i64 = 0
+    /// Seconds since the score last grew.
+    scored: f64 = 9.0
+    lit: u64 = 0
+    /// Seconds left of the cave being all lit, and of the screen shaking.
+    cleared: f64 = 0.0
+    shake: f64 = 0.0
+    turn: i64 = 0
+    /// The ticks the demo's pilot has faced a drone, or below 0, the ticks it still ignores them.
+    patience: f64 = 0.0
+    /// Where the ship's top left can be, with a cell to spare across, and where a drone's can.
+    fits: Vec<bool>
+    room: Vec<bool>
+    /// The pilot's chart: how many cells the ship is from the nearest unlit ember, from each cell
+    /// its top left can be in, and `NO_WAY` where it can't be.
+    chart: Vec<i64>
+    /// The drones' way to the ship, and each drone's way home.
+    trail: Vec<i64>
+    homes: Vec<Vec<i64>>
+    /// The cells a chart is still to grow from.
+    queue: Vec<u64>
+    steps: btui.FixedStep
+    camera: btui.Camera = .{}
+}
+
+priv fn new_app() -> App {
+    let map = new_map()
+    let start = map.find("@")[0]
+    let x = start.x.to_f64()
+    let y = start.y.to_f64()
+    let size = (map.columns * map.rows).to_u64()
+    let room = room_for(map, 5, 2)
+    let drones = new_drones(map)
+    let queue: Vec<u64> = Vec.filled(size, 0)
+    let homes: Vec<Vec<i64>> = []
+    for drone in drones {
+        let way: Vec<i64> = Vec.filled(size, NO_WAY)
+        chart_from(mut way, room, mut queue, map.columns, drone.home_y * map.columns + drone.home_x)
+        homes.push(way)
+    }
+    let app = App {
+        art: new_art()
+        start
+        embers: map.find("*")
+        ship: Ship { box: .{ x, y: y - 0.5, columns: 5.0, rows: 1.5 }, from_x: x, from_y: y - 0.5 }
+        drones
+        bolts: Vec.filled(BOLTS, Bolt {})
+        dots: Vec.filled(MOST, Dot {})
+        pops: []
+        look: Look { x, y, from_x: x, from_y: y }
+        fits: room_for(map, 6, 2)
+        room
+        chart: Vec.filled(size, NO_WAY)
+        // All 0 until the first chart is made, so every drone sets off after the ship at the start.
+        trail: Vec.filled(size, 0)
+        homes
+        queue
+        steps: btui.FixedStep.new()
+        map
+    }
+    for _ in 0..POPS { app.pops.push(Pop {}) }
+    survey(mut app)
+    app
+}
+
+priv fn new_drones(map: btui.Tilemap) -> Vec<Drone> {
+    let drones: Vec<Drone> = []
+    for at in map.find("d") {
+        let x = at.x.to_f64()
+        let y = at.y.to_f64()
+        drones.push(Drone {
+            box: .{ x, y, columns: 5.0, rows: 2.0 }
+            from_x: x
+            from_y: y
+            home_x: at.x
+            home_y: at.y
+            vx: if drones.len() % 2 == 0 { 5.0 } else { -5.0 }
+            mark_x: x
+            mark_y: y
+        })
+    }
+    drones
+}
+
+priv fn rock(char: str, fg: u32, bg: btui.Color = .Unset) -> btui.Tile {
+    btui.Tile { char: .Some(char.clone()), style: .{ fg: .Rgb(fg), bg }, solid: true }
+}
+
+/// A tile that's only a place: an ember, unlit and lit, where the player starts, and where a drone
+/// does.
+priv fn place() -> btui.Tile { btui.Tile { char: .Some(" ") } }
+
+/// The cave, with a pixel of edge on each side of the rock that's in the open.
+priv fn new_map() -> btui.Tilemap {
+    let map = btui.Tilemap.new(CAVE, [
+        ("#", rock("█", ROCK)),
+        ("%", rock("█", EDGE)),
+        ("t", rock("▀", EDGE, .Rgb(ROCK))),
+        ("b", rock("▄", EDGE, .Rgb(ROCK))),
+        ("w", rock("█", WARM)),
+        ("T", rock("▀", WARM, .Rgb(ROCK))),
+        ("B", rock("▄", WARM, .Rgb(ROCK))),
+        ("*", place()),
+        ("o", place()),
+        ("@", place()),
+        ("d", place()),
+    ])
+    for row in 0..map.rows {
+        for column in 0..map.columns {
+            let x = column.to_f64()
+            let y = row.to_f64()
+            if !map.solid(x, y) { continue }
+            let above = !map.solid(x, y - 1.0)
+            let below = !map.solid(x, y + 1.0)
+            if !map.solid(x - 1.0, y) || !map.solid(x + 1.0, y) || (above && below) {
+                map.set(x, y, "%")
+            } else if above || below {
+                map.set(x, y, if above { "t" } else { "b" })
+            }
+        }
+    }
+    map
+}
+
+/// The pixel at a place in some art, or a blank outside it.
+priv fn pixel_of(art: [str], x: i64, y: i64) -> u8 {
+    if y < 0 || y >= art.len().to_i64() || x >= art[y.to_u64()].len().to_i64() { return BLANK }
+    art[y.to_u64()].byte(x.to_u64())
+}
+
+priv fn color_of(colors: [(u8, u32)], key: u8) -> btui.Color {
+    for (known, color) in colors {
+        if known == key { return .Rgb(color) }
+    }
+    .Default
+}
+
+/// How a cell draws its upper and its lower pixel, either of which can be blank.
+priv fn paint_pair(colors: [(u8, u32)], above: u8, below: u8) -> btui.Paint {
+    if above == BLANK { return btui.Paint { char: .Some("▄"), style: .{ fg: color_of(colors, below) } } }
+    let bg: btui.Color = if below == BLANK { .Unset } else { color_of(colors, below) }
+    btui.Paint { char: .Some("▀"), style: .{ fg: color_of(colors, above), bg } }
+}
+
+/// Some art as a sprite of half the rows, `shift` pixels down.
+priv fn half(art: [str], colors: [(u8, u32)], shift: i64) -> btui.Sprite {
+    let palette: Vec<(str, btui.Paint)> = []
+    let pairs: Vec<(u8, u8)> = []
+    let lines: Vec<str> = []
+    let y = -shift
+    while y < art.len().to_i64() {
+        let line = ""
+        for x in 0..art[0].len().to_i64() {
+            let above = pixel_of(art, x, y)
+            let below = pixel_of(art, x, y + 1)
+            if above == BLANK && below == BLANK {
+                line.push(" ")
+                continue
+            }
+            let index = pairs.len()
+            if pairs.find_index({ pair => pair.0 == above && pair.1 == below }) is .Some(known) { index = known }
+            let key = std.text.from_scalar(std.text.Char(FIRST_KEY + index.to_u32()))
+            line.push(key)
+            if index == pairs.len() {
+                pairs.push((above, below))
+                palette.push((key, paint_pair(colors, above, below)))
+            }
+        }
+        lines.push(line)
+        y += 2
+    }
+    btui.Sprite.new(lines, palette)
+}
+
+priv fn pixels(art: [str], colors: [(u8, u32)]) -> Pixels {
+    Pixels { top: half(art, colors, 0), low: half(art, colors, 1) }
+}
+
+/// Some art, facing the other way.
+priv fn mirror(art: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for row in art {
+        let line = ""
+        for back in 1..=row.len() { line.push(std.text.from_scalar(std.text.Char(row.byte(row.len() - back).to_u32()))) }
+        out.push(line)
+    }
+    out
+}
+
+/// A pixel of each color.
+priv fn ramp(colors: [u32]) -> Vec<Pixels> {
+    let out: Vec<Pixels> = []
+    for color in colors { out.push(pixels(PIXEL, [('x', color)])) }
+    out
+}
+
+priv fn new_art() -> Art {
+    Art {
+        ship: pixels(SHIP, SHIP_COLORS)
+        ship_left: pixels(mirror(SHIP), SHIP_COLORS)
+        drone: pixels(DRONE, [('t', TEAL), ('s', PALE_TEAL), ('e', WHITE), ('k', DARK_TEAL)])
+        warm: pixels(DRONE, [('t', TEAL), ('s', PALE_TEAL), ('e', AMBER), ('k', DARK_TEAL)])
+        hot: pixels(DRONE, [('t', TEAL), ('s', AMBER), ('e', PALE_AMBER), ('k', AMBER)])
+        mad: pixels(DRONE, [('t', 0xd98a1f), ('s', PALE_AMBER), ('e', PALEST_AMBER), ('k', RED)])
+        struck: pixels(DRONE, [('t', WHITE), ('s', WHITE), ('e', WHITE), ('k', WHITE)])
+        unlit: pixels(EMBER, [('x', DARK_GRAY), ('c', GRAY)])
+        lit: pixels(EMBER, [('x', AMBER), ('c', PALEST_AMBER)])
+        glow: pixels(EMBER, [('x', PALE_AMBER), ('c', WHITE)])
+        bolt: pixels(BOLT, BOLT_COLORS)
+        bolt_left: pixels(mirror(BOLT), BOLT_COLORS)
+        ramps: [ramp(FIRE_RAMP), ramp(ICE_RAMP), ramp(HURT_RAMP), ramp(DUST_RAMP)]
+    }
+}
+
+/// Draws pixel art with its top left at a cell across and half a cell down, rounded.
+priv fn draw_pixels(mut f: btui.Frame, art: Pixels, x: f64, y: f64, clip: btui.Rect) {
+    let pixel = examples.shared.round(y * 2.0).to_i64()
+    let row = (pixel >> 1).to_f64()
+    if pixel & 1 == 0 {
+        btui.draw_sprite(mut f, art.top, x, row, .Some(clip))
+    } else {
+        btui.draw_sprite(mut f, art.low, x, row, .Some(clip))
+    }
+}
+
+/// -1, 0 or 1, by a number's sign.
+priv fn sign(value: f64) -> f64 { if value > 0.0 { 1.0 } else if value < 0.0 { -1.0 } else { 0.0 } }
+
+/// A number from 0 to 1.
+priv fn random(mut app: App) -> f64 {
+    app.seed = app.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+    app.seed.to_f64() / 4_294_967_296.0
+}
+
+/// Adds a particle, in place of the oldest.
+priv fn spark(mut app: App, x: f64, y: f64, vx: f64, vy: f64, life: f64, ramp: u64) {
+    app.dots[app.next_dot] = Dot {
+        x: x.to_f32()
+        y: y.to_f32()
+        vx: vx.to_f32()
+        vy: vy.to_f32()
+        life: life.to_f32()
+        ramp
+    }
+    app.next_dot = (app.next_dot + 1) % MOST
+}
+
+/// Particles in every direction from a point. A cell is two pixels tall, so they go half as fast
+/// down.
+priv fn burst(mut app: App, x: f64, y: f64, count: i64, speed: f64, life: f64, ramp: u64) {
+    for index in 0..count {
+        let angle = ((index.to_f64() + random(mut app)) / count.to_f64()) * std.f64.PI * 2.0
+        let pace = speed * (0.45 + 0.75 * random(mut app))
+        let lasts = life * (0.5 + 0.7 * random(mut app))
+        spark(mut app, x, y, angle.cos() * pace, angle.sin() * pace * 0.5, lasts, ramp)
+    }
+}
+
+priv fn pop(mut app: App, x: f64, y: f64, label: str, color: u32) {
+    app.pops[app.next_pop] = Pop { label: label.clone(), x: x.to_f32(), y: y.to_f32(), age: 0.0, color }
+    app.next_pop = (app.next_pop + 1) % POPS
+}
+
+/// Where a box of cells has room, by its top left.
+priv fn room_for(map: btui.Tilemap, columns: i64, rows: i64) -> Vec<bool> {
+    let open: Vec<bool> = []
+    for y in 0..map.rows {
+        for x in 0..map.columns { open.push(is_open(map, x, y, columns, rows)) }
+    }
+    open
+}
+
+priv fn is_open(map: btui.Tilemap, x: i64, y: i64, columns: i64, rows: i64) -> bool {
+    for down in 0..rows {
+        for across in 0..columns {
+            if map.solid((x + across).to_f64(), (y + down).to_f64()) { return false }
+        }
+    }
+    true
+}
+
+/// Fills a chart outward from the first `queued` cells of the queue, through the cells of `open`.
+priv fn spread(mut way: Vec<i64>, open: Vec<bool>, mut queue: Vec<u64>, columns: i64, queued: u64) {
+    let tail = queued
+    let head: u64 = 0
+    // Each cell is queued once, when it's first reached.
+    while head < tail {
+        let at = queue[head]
+        head += 1
+        for (across, down) in SIDES {
+            let to = at.to_i64() + across + down * columns
+            if to < 0 || to >= way.len().to_i64() { continue }
+            let cell = to.to_u64()
+            if !open[cell] || way[cell] != NO_WAY { continue }
+            way[cell] = way[at] + 1
+            queue[tail] = cell
+            tail += 1
+        }
+    }
+}
+
+/// Charts the way to one cell, when it's an open one.
+priv fn chart_from(mut way: Vec<i64>, open: Vec<bool>, mut queue: Vec<u64>, columns: i64, at: i64) {
+    if at < 0 || at >= open.len().to_i64() || !open[at.to_u64()] { return }
+    way[at.to_u64()] = 0
+    queue[0] = at.to_u64()
+    spread(mut way, open, mut queue, columns, 1)
+}
+
+/// How far a cell is on a chart.
+priv fn far_at(way: Vec<i64>, columns: i64, x: i64, y: i64) -> i64 {
+    let at = y * columns + x
+    if at < 0 || at >= way.len().to_i64() { NO_WAY } else { way[at.to_u64()] }
+}
+
+/// Charts the pilot's way to the unlit embers.
+priv fn survey(mut app: App) {
+    std.slice.fill(mut app.chart.view_of_mut(), NO_WAY)
+    let tail: u64 = 0
+    for ember in app.embers {
+        if app.map.get(ember.x.to_f64(), ember.y.to_f64()) != "*" { continue }
+        for part in 0i64..8 {
+            let at = (ember.y - part / 4) * app.map.columns + ember.x - 1 - part % 4
+            if at < 0 { continue }
+            let cell = at.to_u64()
+            if app.fits[cell] && app.chart[cell] == NO_WAY {
+                app.chart[cell] = 0
+                app.queue[tail] = cell
+                tail += 1
+            }
+        }
+    }
+    spread(mut app.chart, app.fits, mut app.queue, app.map.columns, tail)
+}
+
+/// Charts the drones' way to the ship, from the cell the ship is in.
+priv fn track(mut app: App) {
+    std.slice.fill(mut app.trail.view_of_mut(), NO_WAY)
+    let columns = app.map.columns
+    let at = app.ship.box.y.floor().to_i64() * columns + app.ship.box.x.floor().to_i64()
+    chart_from(mut app.trail, app.room, mut app.queue, columns, at)
+}
+
+/// The next cell down a chart from the cell a body is in.
+priv fn next(way: Vec<i64>, columns: i64, body: btui.Body) -> Goal {
+    let column = body.x.floor().to_i64()
+    let row = body.y.floor().to_i64()
+    let goal = Goal { x: column, y: row, far: far_at(way, columns, column, row) }
+    let best = goal.far
+    for (across, down) in SIDES {
+        if best <= 0 { break }
+        let far = far_at(way, columns, column + across, row + down)
+        if far >= 0 && far < best {
+            best = far
+            goal.x = column + across
+            goal.y = row + down
+        }
+    }
+    goal
+}
+
+/// Moves a body toward the goal, at most `speed` cells a second; it slides along what it hits.
+priv fn glide(map: btui.Tilemap, mut body: btui.Body, goal: Goal, speed: f64, seconds: f64) {
+    let reach = speed * seconds
+    let dx = (goal.x.to_f64() - body.x).clamp(-reach, reach)
+    let dy = (goal.y.to_f64() - body.y).clamp(-reach / 2.0, reach / 2.0)
+    let _ = btui.move_body(map, mut body, dx, dy)
+}
+
+/// Whether a drone's whole box has a straight, open way to the ship.
+priv fn aimed(app: App, body: btui.Body) -> bool {
+    let box = app.ship.box
+    clear(app.map, body.x + 2.5, body.y + 1.0, box.x + 2.5, box.y + 0.75)
+        && clear(app.map, body.x + 0.2, body.y + 0.2, box.x + 0.2, box.y + 0.1)
+        && clear(app.map, body.x + 4.8, body.y + 1.8, box.x + 4.8, box.y + 1.4)
+}
+
+/// Whether nothing solid is between two points.
+priv fn clear(map: btui.Tilemap, from_x: f64, from_y: f64, to_x: f64, to_y: f64) -> bool {
+    let steps = (std.f64.max((to_x - from_x).abs(), (to_y - from_y).abs()) * 2.0).ceil()
+    for step in 1..steps.to_i64() {
+        let part = step.to_f64() / steps
+        if map.solid(btui.lerp(from_x, to_x, part), btui.lerp(from_y, to_y, part)) { return false }
+    }
+    true
+}
+
+/// Which way to push to get to `to` from `from` at speed `v`, given how far the drag carries.
+priv fn steer(from: f64, to: f64, v: f64, slack: f64) -> f64 {
+    let off = to - from - v / DRAG
+    if off.abs() < slack { 0.0 } else { sign(off) }
+}
+
+/// The demo's pilot: it shoots a drone that sees it, and flies to the nearest unlit ember.
+priv fn pilot(mut app: App) {
+    app.pad = Pad {}
+    let target = nearest_target(app)
+    // A drone it can't get a shot at for a while, it leaves for a while.
+    app.patience = if target is .Some(_) || app.patience < 0.0 {
+        app.patience + 1.0
+    } else {
+        std.f64.max(0.0, app.patience - 0.25)
+    }
+    if app.patience > 90.0 { app.patience = -150.0 }
+    if target is .Some(index) {
+        let drone = app.drones[index].box
+        face(mut app, drone)
+        if app.patience >= 0.0 { return }
+    }
+    fly_to_ember(mut app)
+}
+
+/// The nearest drone the pilot can hit from about where it is; the others it flies on from.
+priv fn nearest_target(app: App) -> Option<u64> {
+    let box = app.ship.box
+    let target: Option<u64> = .None
+    let nearest = SIGHT
+    for index in 0..app.drones.len() {
+        let drone = app.drones[index]
+        let dx = (drone.box.x - box.x).abs()
+        let dy = (drone.box.y + 0.5 - box.y).abs()
+        if drone.state == .Gone || dx >= nearest || dy >= 4.0 { continue }
+        if clear(app.map, box.x + 2.5, box.y + 0.75, drone.box.x + 2.5, drone.box.y + 1.0) {
+            target = .Some(index)
+            nearest = dx
+        }
+    }
+    target
+}
+
+/// Fires at a drone in front of the ship, and while the pilot has patience, turns and lines up to
+/// it.
+priv fn face(mut app: App, drone: btui.Body) {
+    let box = app.ship.box
+    let way = sign(drone.x - box.x)
+    let dy = drone.y + 0.5 - box.y
+    app.pad.fire = dy > -0.9 && dy < 1.4 && way == app.ship.facing
+    if app.patience < 0.0 { return }
+    app.pad.y = steer(box.y, drone.y + 0.25, app.ship.vy, 0.3)
+    if way != app.ship.facing { app.pad.x = way }
+}
+
+/// The cell the ship is in, or the one beside it that it fits in and that's nearest an ember.
+priv fn cell_of_ship(app: App) -> Goal {
+    let left = app.ship.box.x.floor().to_i64()
+    let top = app.ship.box.y.floor().to_i64()
+    let cell = Goal { x: left, y: top, far: NO_WAY }
+    for down in [0i64, -1, 1] {
+        for across in [0i64, -1] { nearer(app, mut cell, left + across, top + down) }
+    }
+    cell
+}
+
+/// Makes another cell the goal when it's nearer an ember.
+priv fn nearer(app: App, mut goal: Goal, x: i64, y: i64) {
+    let far = far_at(app.chart, app.map.columns, x, y)
+    if far >= 0 && (goal.far < 0 || far < goal.far) { goal = Goal { x, y, far } }
+}
+
+priv fn fly_to_ember(mut app: App) {
+    let cell = cell_of_ship(app)
+    let to = cell
+    for (across, down) in SIDES { nearer(app, mut to, cell.x + across, cell.y + down) }
+    // Straight on while the way keeps getting shorter, so it flies at speed and brakes late.
+    let step_x = to.x - cell.x
+    let step_y = to.y - cell.y
+    for _ in 0..12 {
+        if to.far <= 0 { break }
+        let far = far_at(app.chart, app.map.columns, to.x + step_x, to.y + step_y)
+        if far < 0 || far >= to.far { break }
+        to = Goal { x: to.x + step_x, y: to.y + step_y, far }
+    }
+    app.pad.x = steer(app.ship.box.x, to.x.to_f64() + 0.5, app.ship.vx, 0.3)
+    app.pad.y = steer(app.ship.box.y, to.y.to_f64() + 0.25, app.ship.vy, 0.2)
+}
+
+/// Lights the rock's edge near an ember, or puts it out.
+priv fn glow(mut map: btui.Tilemap, ember: btui.Point, on: bool) {
+    for row in ember.y - 3..=ember.y + 3 {
+        for column in ember.x - 7..=ember.x + 7 {
+            let across = (column - ember.x).to_f64()
+            let down = ((row - ember.y) * 2).to_f64()
+            if std.f64.hypot(across, down) >= GLOW { continue }
+            for (dark, warm) in EDGES {
+                let from = if on { dark } else { warm }
+                if map.get(column.to_f64(), row.to_f64()) != from { continue }
+                map.set(column.to_f64(), row.to_f64(), if on { warm } else { dark })
+                break
+            }
+        }
+    }
+}
+
+/// Starts the cave again: with the score kept after it's all lit, or from nothing after a wreck.
+priv fn restart(mut app: App, keep: bool) {
+    for ember in app.embers {
+        glow(mut app.map, ember, false)
+        app.map.set(ember.x.to_f64(), ember.y.to_f64(), "*")
+    }
+    for drone in mut app.drones {
+        send_home(mut drone)
+        drone.calm = 0.0
+    }
+    for bolt in mut app.bolts { bolt.left = 0.0 }
+    let x = app.start.x.to_f64()
+    let y = app.start.y.to_f64()
+    let box = btui.Body { x, y: y - 0.5, columns: 5.0, rows: 1.5 }
+    app.ship = Ship { box, from_x: x, from_y: y - 0.5, reload: app.ship.reload, safe: SAFE }
+    app.lead = Lead { way: app.lead.way, held: app.lead.held }
+    app.look = Look { x: x + 2.5 + LEAD, y, from_x: x + 2.5 + LEAD, from_y: y }
+    app.lit = 0
+    app.cleared = 0.0
+    if !keep { app.score = 0 }
+    survey(mut app)
+}
+
+/// Puts a drone where it started, whole again.
+priv fn send_home(mut drone: Drone) {
+    drone.box.x = drone.home_x.to_f64()
+    drone.box.y = drone.home_y.to_f64()
+    drone.from_x = drone.box.x
+    drone.from_y = drone.box.y
+    drone.state = .Patrol
+    drone.hits = DRONE_HITS
+    drone.stray = 0.0
+}
+
+/// Breaks a drone up. It comes back in a while.
+priv fn shatter(mut app: App, index: u64) {
+    let x = app.drones[index].box.x + 2.5
+    let y = app.drones[index].box.y + 1.0
+    burst(mut app, x, y, 16, 26.0, 0.55, ICE)
+    burst(mut app, x, y, 8, 14.0, 0.4, FIRE)
+    app.drones[index].state = .Gone
+    app.drones[index].left = 7.0
+}
+
+priv fn tick(mut app: App, seconds: f64) {
+    app.clock += seconds
+    app.quiet += seconds
+    app.scored += seconds
+    app.shake = std.f64.max(0.0, app.shake - seconds)
+    if app.quiet > QUIET { app.demo = true }
+    app.ship.from_x = app.ship.box.x
+    app.ship.from_y = app.ship.box.y
+    app.look.from_x = app.look.x
+    app.look.from_y = app.look.y
+    move_dots(mut app, seconds)
+    for item in mut app.pops { item.age = (item.age.to_f64() + seconds).to_f32() }
+    if app.cleared > 0.0 {
+        celebrate(mut app, seconds)
+        if app.cleared <= 0.0 {
+            restart(mut app, true)
+            return
+        }
+    }
+    if app.ship.wrecked > 0.0 {
+        app.ship.wrecked -= seconds
+        if app.ship.wrecked <= 0.0 { restart(mut app, false) }
+    } else {
+        if app.demo { pilot(mut app) }
+        fly_ship(mut app, seconds)
+        if app.pad.fire && app.ship.reload == 0.0 { fire(mut app) }
+        if btui.touches(app.map, app.ship.box, "*") { light_embers(mut app) }
+    }
+    move_look(mut app, seconds)
+    for index in 0..app.bolts.len() {
+        if app.bolts[index].left > 0.0 { move_bolt(mut app, index, seconds) }
+    }
+    app.turn += 1
+    if app.turn % TRACK_EVERY == 0 { track(mut app) }
+    move_drones(mut app, seconds)
+    part_drones(mut app, seconds)
+}
+
+priv fn move_dots(mut app: App, seconds: f64) {
+    let slow = 1.0 - 2.5 * seconds
+    for index in 0..app.dots.len() {
+        let dot = app.dots[index]
+        let age = dot.age.to_f64() + seconds
+        dot.age = age.to_f32()
+        if age < dot.life.to_f64() {
+            dot.vx = (dot.vx.to_f64() * slow).to_f32()
+            dot.vy = (dot.vy.to_f64() * slow + 6.0 * seconds).to_f32()
+            dot.x = (dot.x.to_f64() + dot.vx.to_f64() * seconds).to_f32()
+            dot.y = (dot.y.to_f64() + dot.vy.to_f64() * seconds).to_f32()
+            if app.map.solid(dot.x.to_f64(), dot.y.to_f64()) { dot.life = 0.0 }
+        }
+        app.dots[index] = dot
+    }
+}
+
+/// Every ember is lit: sparks from each of them, until the cave starts again.
+priv fn celebrate(mut app: App, seconds: f64) {
+    app.cleared -= seconds
+    let index = (random(mut app) * app.embers.len().to_f64()).floor().to_u64()
+    if random(mut app) >= 0.5 { return }
+    let ember = app.embers[index]
+    burst(mut app, ember.x.to_f64() + 0.5, ember.y.to_f64() + 0.5, 6, 12.0, 0.6, FIRE)
+}
+
+/// Moves the ship by what the pad holds.
+priv fn fly_ship(mut app: App, seconds: f64) {
+    let pad = app.pad
+    app.ship.safe = std.f64.max(0.0, app.ship.safe - seconds)
+    app.ship.reload = std.f64.max(0.0, app.ship.reload - seconds)
+    if pad.x != 0.0 {
+        app.ship.facing = pad.x
+        app.ship.vx += pad.x * ACCEL * seconds
+        flame(mut app, pad.x)
+    } else {
+        app.ship.vx -= app.ship.vx * std.f64.min(1.0, DRAG * seconds)
+    }
+    if pad.y != 0.0 {
+        app.ship.vy += pad.y * ACCEL * 0.5 * seconds
+    } else {
+        app.ship.vy -= app.ship.vy * std.f64.min(1.0, DRAG * seconds)
+    }
+    app.ship.vx = app.ship.vx.clamp(-TOP_SPEED, TOP_SPEED)
+    app.ship.vy = app.ship.vy.clamp(-TOP_SPEED / 2.0, TOP_SPEED / 2.0)
+    let hit = btui.move_body(app.map, mut app.ship.box, app.ship.vx * seconds, app.ship.vy * seconds)
+    if hit & (btui.HIT_LEFT | btui.HIT_RIGHT) != 0 { app.ship.vx = 0.0 }
+    if hit & (btui.HIT_TOP | btui.HIT_BOTTOM) != 0 { app.ship.vy = 0.0 }
+}
+
+/// The engine's flame, behind the ship.
+priv fn flame(mut app: App, way: f64) {
+    if random(mut app) >= 0.6 { return }
+    let box = app.ship.box
+    let tail = if way > 0.0 { box.x - 0.5 } else { box.x + 5.5 }
+    let y = box.y + 0.5 + random(mut app) * 0.5
+    let vx = -way * (6.0 + 8.0 * random(mut app))
+    spark(mut app, tail, y, vx, 0.0, 0.22, FIRE)
+}
+
+/// Sends a bolt off, when one is left, and kicks the ship back.
+priv fn fire(mut app: App) {
+    app.ship.reload = RELOAD
+    let box = app.ship.box
+    let way = app.ship.facing
+    for bolt in mut app.bolts {
+        if bolt.left > 0.0 { continue }
+        // It starts inside the ship, which is in the open, so rock beside the ship stops it.
+        bolt.box.x = if way > 0.0 { box.x + 2.0 } else { box.x }
+        bolt.box.y = box.y + 0.5
+        bolt.from_x = bolt.box.x
+        bolt.way = way
+        bolt.left = BOLT_LIFE
+        app.ship.vx -= way * 2.0
+        break
+    }
+}
+
+/// Lights the embers the ship touches.
+priv fn light_embers(mut app: App) {
+    for index in 0..app.embers.len() {
+        let ember = app.embers[index]
+        let x = ember.x.to_f64()
+        let y = ember.y.to_f64()
+        let cell = btui.Body { x, y, columns: 1.0, rows: 1.0 }
+        if app.map.get(x, y) != "*" || !btui.overlaps(app.ship.box, cell) { continue }
+        app.map.set(x, y, "o")
+        glow(mut app.map, ember, true)
+        burst(mut app, x + 0.5, y + 0.5, 12, 16.0, 0.5, FIRE)
+        pop(mut app, x - 1.0, y - 1.5, "+50", AMBER)
+        app.score += 50
+        app.scored = 0.0
+        app.lit += 1
+    }
+    survey(mut app)
+    if app.lit == app.embers.len() {
+        app.cleared = 3.0
+        app.score += 500
+    }
+}
+
+/// Moves where the camera looks after the ship.
+priv fn move_look(mut app: App, seconds: f64) {
+    let box = app.ship.box
+    if app.pad.x != app.lead.way {
+        app.lead.way = app.pad.x
+        app.lead.held = 0.0
+    }
+    app.lead.held += seconds
+    if app.pad.x != 0.0 && app.lead.held > 0.25 { app.lead.to = app.pad.x * LEAD }
+    app.lead.v += (9.0 * (app.lead.to - app.lead.at) - 6.0 * app.lead.v) * seconds
+    app.lead.at += app.lead.v * seconds
+    app.look.x = box.x + 2.5 + app.lead.at
+    app.look.y += (box.y + 0.75 - app.look.y) * std.f64.min(1.0, 8.0 * seconds)
+}
+
+/// Moves a bolt a cell at a time, so it can't pass through a drone or a wall.
+priv fn move_bolt(mut app: App, index: u64, seconds: f64) {
+    app.bolts[index].left -= seconds
+    app.bolts[index].from_x = app.bolts[index].box.x
+    let way = app.bolts[index].way
+    let reach = BOLT_SPEED * seconds
+    while reach > 0.0 && app.bolts[index].left > 0.0 {
+        app.bolts[index].box.x += way * std.f64.min(1.0, reach)
+        reach -= 1.0
+        let box = app.bolts[index].box
+        let tip = if way > 0.0 { box.x + 2.5 } else { box.x + 0.5 }
+        if app.map.solid(tip, box.y) {
+            burst(mut app, tip - way, box.y + 0.25, 4, 10.0, 0.25, FIRE)
+            app.bolts[index].left = 0.0
+            return
+        }
+        for target in 0..app.drones.len() {
+            if app.drones[target].state == .Gone || !btui.overlaps(box, app.drones[target].box) { continue }
+            app.bolts[index].left = 0.0
+            strike(mut app, target, way, tip, box.y + 0.25)
+            return
+        }
+    }
+}
+
+/// A bolt hits a drone.
+priv fn strike(mut app: App, index: u64, way: f64, x: f64, y: f64) {
+    app.drones[index].hits -= 1
+    app.drones[index].struck = 0.09
+    let _ = btui.move_body(app.map, mut app.drones[index].box, way * 0.8, 0.0)
+    burst(mut app, x, y, 5, 12.0, 0.3, FIRE)
+    if app.drones[index].hits > 0 { return }
+    shatter(mut app, index)
+    app.score += 100
+    app.scored = 0.0
+    let box = app.drones[index].box
+    pop(mut app, box.x + 0.5, box.y - 0.5, "+100", TEAL)
+}
+
+priv fn move_drones(mut app: App, seconds: f64) {
+    let live = app.ship.wrecked <= 0.0 && app.cleared <= 0.0
+    let winding = app.drones.any { drone => drone.state == .Charging || drone.state == .Lunge }
+    for index in 0..app.drones.len() {
+        let drone = app.drones[index]
+        drone.from_x = drone.box.x
+        drone.from_y = drone.box.y
+        drone.left -= seconds
+        drone.struck -= seconds
+        drone.calm -= seconds
+        app.drones[index] = drone
+        if drone.state == .Gone {
+            come_back(mut app, index)
+            continue
+        }
+        let dx = app.ship.box.x + 2.5 - (drone.box.x + 2.5)
+        let dy = app.ship.box.y + 0.75 - (drone.box.y + 1.0)
+        let column = drone.box.x.floor().to_i64()
+        app.drones[index].far = far_at(app.trail, app.map.columns, column, drone.box.y.floor().to_i64())
+        match drone.state {
+            .Patrol | .Return | .Hunt => {
+                if seek(mut app, index, dx, dy, seconds, live, winding) { winding = true }
+            }
+            .Charging => wind_up(mut app, index, dx, dy, seconds, live)
+            .Lunge => lunge(mut app, index, seconds)
+            .Rest | .Gone => rest(mut app.drones[index])
+        }
+        if live && btui.overlaps(app.ship.box, app.drones[index].box) { meet_ship(mut app, index, dx, dy, seconds) }
+    }
+}
+
+/// Puts a shattered drone back where it started, once the ship is away from there.
+priv fn come_back(mut app: App, index: u64) {
+    let drone = app.drones[index]
+    if drone.left > 0.0 || (drone.home_x.to_f64() - app.ship.box.x).abs() <= 24.0 { return }
+    send_home(mut app.drones[index])
+    burst(mut app, drone.home_x.to_f64() + 2.5, drone.home_y.to_f64() + 1.0, 10, 10.0, 0.4, ICE)
+}
+
+/// A drone at home, on its way there, or after the ship. Gives whether it began to wind up.
+priv fn seek(mut app: App, index: u64, dx: f64, dy: f64, seconds: f64, live: bool, winding: bool) -> bool {
+    let drone = app.drones[index]
+    let body = drone.box
+    let near = live && drone.far >= 0 && drone.far < 26
+    // It winds up only with room beside it and a straight, open way to the ship.
+    let ready = near && !winding && drone.calm <= 0.0 && dx.abs() < 15.0 && dy.abs() < 5.0
+        && !app.map.solid(body.x - 0.6, body.y + 1.0) && !app.map.solid(body.x + 5.6, body.y + 1.0)
+        && aimed(app, body)
+    if ready {
+        app.drones[index].state = .Charging
+        app.drones[index].left = CHARGE
+        app.drones[index].stray = 0.0
+    } else if drone.stray > 0.0 {
+        app.drones[index].stray -= seconds
+        let _ = btui.move_body(app.map, mut app.drones[index].box, drone.vx * seconds, drone.vy * seconds)
+    } else if drone.state == .Patrol {
+        sway(app.map, mut app.drones[index], seconds)
+        if near { app.drones[index].state = .Hunt }
+    } else {
+        travel(mut app, index, seconds, live)
+    }
+    ready
+}
+
+/// A drone at home goes from side to side.
+priv fn sway(map: btui.Tilemap, mut drone: Drone, seconds: f64) {
+    let hit = btui.move_body(map, mut drone.box, drone.vx * seconds, 0.0)
+    let home = drone.home_x.to_f64()
+    if hit != 0 {
+        drone.vx = -drone.vx
+    } else if (drone.box.x - home).abs() > 6.0 {
+        drone.vx = if drone.box.x > home { -4.0 } else { 4.0 }
+    }
+}
+
+/// A drone follows its chart, to the ship or home.
+priv fn travel(mut app: App, index: u64, seconds: f64, live: bool) {
+    let drone = app.drones[index]
+    let columns = app.map.columns
+    let hunting = drone.state == .Hunt
+    let goal = if hunting { next(app.trail, columns, drone.box) } else { next(app.homes[index], columns, drone.box) }
+    let home = goal.far == 0 && drone.box.x == goal.x.to_f64() && drone.box.y == goal.y.to_f64()
+    if hunting && !(live && drone.far >= 0 && drone.far < 36) {
+        app.drones[index].state = .Return
+    } else if !hunting && live && drone.far >= 0 && drone.far < 26 {
+        app.drones[index].state = .Hunt
+    } else if !hunting && home {
+        app.drones[index].state = .Patrol
+        app.drones[index].vx = if index % 2 == 0 { 4.0 } else { -4.0 }
+    } else if goal.far < 0 {
+        app.drones[index].mark = 1.0
+    } else if !hunting || goal.far > 9 {
+        // A hunter stops some cells short, and waits there for its way to open.
+        glide(app.map, mut app.drones[index].box, goal, if hunting { 7.0 } else { 5.0 }, seconds)
+        app.drones[index].mark += seconds
+    }
+    if app.drones[index].mark >= 0.5 { check_mark(mut app, index) }
+}
+
+/// A drone that got nowhere in half a second goes another way for a moment, then tries again.
+priv fn check_mark(mut app: App, index: u64) {
+    let drone = app.drones[index]
+    if std.f64.hypot(drone.box.x - drone.mark_x, (drone.box.y - drone.mark_y) * 2.0) < 0.5 {
+        let angle = random(mut app) * std.f64.PI * 2.0
+        app.drones[index].vx = angle.cos() * 6.0
+        app.drones[index].vy = angle.sin() * 3.0
+        app.drones[index].stray = 0.4
+    }
+    set_mark(mut app.drones[index])
+}
+
+priv fn set_mark(mut drone: Drone) {
+    drone.mark_x = drone.box.x
+    drone.mark_y = drone.box.y
+    drone.mark = 0.0
+}
+
+/// A drone winds up, and lunges at the end of it.
+priv fn wind_up(mut app: App, index: u64, dx: f64, dy: f64, seconds: f64, live: bool) {
+    let drone = app.drones[index]
+    let since = CHARGE - drone.left
+    if !live || !aimed(app, drone.box) {
+        // The ship got behind rock: it gives the lunge up.
+        app.drones[index].state = .Hunt
+        app.drones[index].calm = 0.6
+    } else if since < 0.3 {
+        // It draws back from the ship first.
+        let _ = btui.move_body(app.map, mut app.drones[index].box, -sign(dx) * 5.0 * seconds, 0.0)
+    } else if drone.left <= 0.0 {
+        // Wound up, it lunges at where the ship is now.
+        let far = std.f64.max(1.0, std.f64.hypot(dx, dy * 2.0))
+        app.drones[index].vx = (dx / far) * 36.0
+        app.drones[index].vy = ((dy * 2.0) / far) * 18.0
+        app.drones[index].state = .Lunge
+        app.drones[index].left = 0.5
+    } else if random(mut app) < since * 0.4 {
+        let x = drone.box.x + random(mut app) * 5.0
+        let vy = -3.0 - 3.0 * random(mut app)
+        spark(mut app, x, drone.box.y + 2.0, 0.0, vy, 0.35, FIRE)
+    }
+}
+
+/// A lunging drone slides along the rock it hits, and stops when that takes all its speed.
+priv fn lunge(mut app: App, index: u64, seconds: f64) {
+    let drone = app.drones[index]
+    let hit = btui.move_body(app.map, mut drone.box, drone.vx * seconds, drone.vy * seconds)
+    if hit & (btui.HIT_LEFT | btui.HIT_RIGHT) != 0 { drone.vx = 0.0 }
+    if hit & (btui.HIT_TOP | btui.HIT_BOTTOM) != 0 { drone.vy = 0.0 }
+    let x = drone.box.x + 2.5
+    let y = drone.box.y + 1.0
+    if hit != 0 && random(mut app) < 0.4 { burst(mut app, x, y, 3, 8.0, 0.3, DUST) }
+    if random(mut app) < 0.5 { spark(mut app, x, y, 0.0, 0.0, 0.25, ICE) }
+    if drone.left <= 0.0 || drone.vx.abs() + drone.vy.abs() < 4.0 {
+        drone.state = .Rest
+        drone.left = 0.9
+    }
+    app.drones[index] = drone
+}
+
+/// A drone that has rested goes home.
+priv fn rest(mut drone: Drone) {
+    if drone.left > 0.0 { return }
+    drone.state = .Return
+    drone.calm = 0.4
+    set_mark(mut drone)
+}
+
+/// A drone and the ship are in the same place.
+priv fn meet_ship(mut app: App, index: u64, dx: f64, dy: f64, seconds: f64) {
+    if app.drones[index].state != .Lunge {
+        // Only a lunge hurts: the ship shoves aside a drone it flies into.
+        let across = if dx < 0.0 { 10.0 } else { -10.0 } * seconds
+        let down = if dy < 0.0 { 4.0 } else { -4.0 } * seconds
+        let _ = btui.move_body(app.map, mut app.drones[index].box, across, down)
+        return
+    }
+    if app.ship.safe != 0.0 { return }
+    // A lunge that gets to the ship takes a shield, and the drone with it.
+    shatter(mut app, index)
+    app.ship.shield -= 1
+    app.ship.safe = SAFE
+    app.ship.vx = sign(dx) * 18.0
+    app.shake = 0.3
+    let x = app.ship.box.x + 2.5
+    let y = app.ship.box.y + 0.75
+    burst(mut app, x, y, 12, 18.0, 0.45, HURT)
+    if app.ship.shield > 0 { return }
+    app.ship.wrecked = 2.0
+    burst(mut app, x, y, 24, 30.0, 0.8, FIRE)
+    burst(mut app, x, y, 12, 12.0, 0.9, DUST)
+}
+
+/// Two drones in the same place push each other apart.
+priv fn part_drones(mut app: App, seconds: f64) {
+    for index in 0..app.drones.len() {
+        for other in index + 1..app.drones.len() {
+            let one = app.drones[index]
+            let two = app.drones[other]
+            if !can_push(one) || !can_push(two) { continue }
+            if (one.box.x - two.box.x).abs() >= 6.0 || (one.box.y - two.box.y).abs() >= 2.5 { continue }
+            let way = if one.box.x <= two.box.x { -1.0 } else { 1.0 }
+            let _ = btui.move_body(app.map, mut app.drones[index].box, way * 2.0 * seconds, 0.0)
+            let _ = btui.move_body(app.map, mut app.drones[other].box, -way * 2.0 * seconds, 0.0)
+        }
+    }
+}
+
+priv fn can_push(drone: Drone) -> bool { drone.state != .Gone && drone.state != .Lunge }
+
+/// What's held: 1 for either of the first two keys, less 1 for either of the last two.
+priv fn axis(f: btui.Frame, up: (str, str), down: (str, str)) -> f64 {
+    let more: f64 = if f.is_held(up.0) || f.is_held(up.1) { 1.0 } else { 0.0 }
+    let less: f64 = if f.is_held(down.0) || f.is_held(down.1) { 1.0 } else { 0.0 }
+    more - less
+}
+
+/// Reads the held keys, which take the ship from the demo's pilot.
+priv fn read_keys(mut app: App, f: btui.Frame) {
+    let pad = Pad {
+        x: axis(f, ("right", "d"), ("left", "a"))
+        y: axis(f, ("down", "s"), ("up", "w"))
+        fire: f.is_held("space")
+    }
+    if pad.x != 0.0 || pad.y != 0.0 || pad.fire {
+        app.demo = false
+        app.quiet = 0.0
+    }
+    if !app.demo { app.pad = pad }
+}
+
+/// Where the cave is on the screen: the cells it's drawn in, and the map's top left.
+@derive(Copy)
+priv struct Stage {
+    window: btui.Rect
+    left: f64
+    top: f64
+}
+
+/// The cave sits in the middle of a screen bigger than it is.
+priv fn window_in(app: App, stage: btui.Rect) -> btui.Rect {
+    let columns = std.num.min(stage.columns, app.map.columns)
+    let rows = std.num.min(stage.rows, app.map.rows)
+    btui.Rect {
+        x: stage.x + ((stage.columns - columns) >> 1)
+        y: stage.y + ((stage.rows - rows) >> 1)
+        columns
+        rows
+    }
+}
+
+priv fn draw_cave(mut app: App, mut f: btui.Frame, window: btui.Rect) -> Stage {
+    let alpha = app.steps.alpha
+    let jolt = if app.shake > 0.0 { examples.shared.round((app.clock * 90.0).sin() * app.shake * 5.0) } else { 0.0 }
+    let x = btui.lerp(app.look.from_x, app.look.x, alpha) + jolt
+    let y = btui.lerp(app.look.from_y, app.look.y, alpha)
+    app.camera.follow(x, y, window.columns, window.rows, app.map)
+    btui.draw_tilemap(mut f, app.map, window, app.camera)
+    Stage { window, left: window.x.to_f64() - app.camera.x, top: window.y.to_f64() - app.camera.y }
+}
+
+priv fn draw_dots(app: App, mut f: btui.Frame, stage: Stage) {
+    for index in 0..app.dots.len() {
+        let dot = app.dots[index]
+        let age = dot.age.to_f64()
+        let life = dot.life.to_f64()
+        if age >= life { continue }
+        let count = app.art.ramps[dot.ramp].len()
+        let at = ((age / life) * count.to_f64()).floor().to_u64()
+        if at >= count { continue }
+        let x = stage.left + dot.x.to_f64()
+        draw_pixels(mut f, app.art.ramps[dot.ramp][at], x, stage.top + dot.y.to_f64(), stage.window)
+    }
+}
+
+priv fn ember_art(app: App, ember: btui.Point) -> view Pixels {
+    if app.map.get(ember.x.to_f64(), ember.y.to_f64()) != "o" { return app.art.unlit }
+    if (app.clock * 6.0 + ember.x.to_f64()).sin() > 0.4 { app.art.glow } else { app.art.lit }
+}
+
+priv fn draw_embers(app: App, mut f: btui.Frame, stage: Stage) {
+    for ember in app.embers {
+        let x = stage.left + ember.x.to_f64() - 1.0
+        draw_pixels(mut f, ember_art(app, ember), x, stage.top + ember.y.to_f64() - 0.25, stage.window)
+    }
+}
+
+/// How far a drone has wound up, 0 to 1.
+priv fn wound(drone: Drone) -> f64 { if drone.state == .Charging { 1.0 - drone.left / CHARGE } else { 0.0 } }
+
+/// A drone's colors, which turn as it winds up.
+priv fn drone_art(app: App, drone: Drone) -> view Pixels {
+    let wound = wound(drone)
+    if drone.struck > 0.0 { return app.art.struck }
+    if drone.state == .Lunge || wound > 0.7 { return app.art.mad }
+    if wound > 0.35 { return app.art.hot }
+    if wound > 0.0 { app.art.warm } else { app.art.drone }
+}
+
+priv fn draw_drones(app: App, mut f: btui.Frame, stage: Stage) {
+    for index in 0..app.drones.len() {
+        let drone = app.drones[index]
+        if drone.state == .Gone { continue }
+        // It trembles a pixel just before the lunge.
+        let trembles = wound(drone) > 0.7 && !app.map.solid(drone.box.x + 5.9, drone.box.y + 1.0)
+        let tremble = if trembles { ((app.turn >> 1) & 1).to_f64() } else { 0.0 }
+        let x = stage.left + btui.lerp(drone.from_x, drone.box.x, app.steps.alpha) + tremble
+        let y = stage.top + btui.lerp(drone.from_y, drone.box.y, app.steps.alpha)
+        draw_pixels(mut f, drone_art(app, drone), x, y, stage.window)
+    }
+}
+
+priv fn draw_bolts(app: App, mut f: btui.Frame, stage: Stage) {
+    for index in 0..app.bolts.len() {
+        let bolt = app.bolts[index]
+        if bolt.left <= 0.0 { continue }
+        let x = stage.left + btui.lerp(bolt.from_x, bolt.box.x, app.steps.alpha)
+        let y = stage.top + bolt.box.y
+        if bolt.way > 0.0 {
+            draw_pixels(mut f, app.art.bolt, x, y, stage.window)
+        } else {
+            draw_pixels(mut f, app.art.bolt_left, x, y, stage.window)
+        }
+    }
+}
+
+/// The ship, which blinks while it can't be hurt.
+priv fn draw_ship(app: App, mut f: btui.Frame, stage: Stage) {
+    let ship = app.ship
+    if ship.wrecked > 0.0 || (ship.safe != 0.0 && (app.clock * 40.0).sin() <= 0.0) { return }
+    let x = stage.left + btui.lerp(ship.from_x, ship.box.x, app.steps.alpha)
+    let y = stage.top + btui.lerp(ship.from_y, ship.box.y, app.steps.alpha)
+    if ship.facing > 0.0 {
+        draw_pixels(mut f, app.art.ship, x, y, stage.window)
+    } else {
+        draw_pixels(mut f, app.art.ship_left, x, y, stage.window)
+    }
+}
+
+priv fn draw_pops(app: App, mut f: btui.Frame, stage: Stage) {
+    for index in 0..app.pops.len() {
+        let age = app.pops[index].age.to_f64()
+        if age >= POP_LIFE { continue }
+        let x = examples.shared.round(stage.left + app.pops[index].x.to_f64()).to_i64()
+        let y = examples.shared.round(stage.top + app.pops[index].y.to_f64() - age * 3.0).to_i64()
+        let style = btui.Style { fg: .Rgb(app.pops[index].color), bold: true, dim: age > 0.55 }
+        f.text_in(stage.window, x, y, app.pops[index].label, style)
+    }
+}
+
+/// Writes a label in the middle of a row of the cave.
+priv fn middle(mut f: btui.Frame, window: btui.Rect, label: str, row: i64, style: btui.Style) {
+    f.text_in(window, window.x + ((window.columns - f.width(label)) >> 1), row, label, style)
+}
+
+/// What's going on, when it isn't just the game.
+priv fn draw_notice(app: App, mut f: btui.Frame, window: btui.Rect) {
+    let center = window.y + (window.rows >> 1)
+    if app.cleared > 0.0 {
+        middle(mut f, window, " cave lit  +500 ", center, .{ fg: .Rgb(INK), bg: .Rgb(AMBER), bold: true })
+    } else if app.ship.wrecked > 0.0 {
+        middle(mut f, window, " wrecked ", center, .{ fg: .Rgb(INK), bg: .Rgb(RED), bold: true })
+    } else if app.demo {
+        let row = window.y + window.rows - 1
+        middle(mut f, window, " demo · hold an arrow key to fly ", row, .{ fg: .Rgb(0xa1a1a1), bg: .Rgb(0x1c1c1c) })
+    }
+}
+
+/// The name, the shield, the embers lit, the score and the keys.
+priv fn draw_header(app: App, mut f: btui.Frame, window: btui.Rect, y: i64) {
+    let at = f.write(window.x + 1, y, "ember", .{ fg: .Rgb(AMBER), bold: true }) + 1
+    for pip in 0..SHIELD {
+        at = f.write(at, y, "▌", .{ fg: .Rgb(if pip < app.ship.shield { GREEN } else { 0x2e2e2e }) })
+    }
+    at = f.write(at + 1, y, "${app.lit}/${app.embers.len()}", .{ fg: .Rgb(GRAY) })
+    let score = ""
+    score.push_u64_pad_start(app.score.to_u64(), 5, std.text.Char(48))
+    let fresh = app.scored < 0.25
+    f.text(at + 2, y, score, .{ fg: .Rgb(if fresh { PALEST_AMBER } else { WHITE }), bold: true })
+    let keys = if window.columns < 60 { "arrows · space" } else { "arrows fly · space fire · r again" }
+    f.text(window.x + window.columns - f.width(keys) - 1, y, keys, f.theme.muted)
+}
+
+priv fn hear(mut app: App, mut f: btui.Frame, key: btui.Key) {
+    examples.shared.quit_on(mut f, key)
+    if btui.matches_shortcut(key, "r") {
+        restart(mut app, false)
+        app.steps.reset()
+        f.take_event()
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { hear(mut app, mut f, key) }
+    if f.cells.muted { return }
+    read_keys(mut app, f)
+    for _ in 0..app.steps.due(mut f) { tick(mut app, app.steps.seconds()) }
+    let (header, below) = btui.rows2(f.rect, 1, -1)
+    let window = window_in(app, below)
+    let stage = draw_cave(mut app, mut f, window)
+    draw_dots(app, mut f, stage)
+    draw_embers(app, mut f, stage)
+    draw_drones(app, mut f, stage)
+    draw_bolts(app, mut f, stage)
+    draw_ship(app, mut f, stage)
+    draw_pops(app, mut f, stage)
+    draw_notice(app, mut f, window)
+    draw_header(app, mut f, window, header.y)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0, held_keys: true)?
+        ()
+    }
+}

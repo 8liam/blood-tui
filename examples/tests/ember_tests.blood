@@ -1,0 +1,87 @@
+namespace examples.ember
+
+test "ember draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("ember")?
+        let app = btui.test_app(new_app(), view, columns: recording.columns, rows: recording.rows, fps: 60.0)
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}
+
+priv const STEP: f64 = 1000.0 / 60.0
+
+/// A game of its own, from its start.
+priv fn new_game() -> btui.TestApp<App> { btui.test_app(new_app(), view, columns: 75, rows: 18, fps: 60.0) }
+
+test "every drone starts where it fits" {
+    let app = new_app()
+    assert app.drones.len() > 0
+    for drone in app.drones { assert app.room[(drone.home_y * app.map.columns + drone.home_x).to_u64()] }
+}
+
+/// Where a drone last was, and how long it has flown about there.
+@derive(Copy)
+priv struct Mark {
+    x: f64
+    y: f64
+    seconds: f64 = 0.0
+}
+
+/// Whether any corner of a drone is in rock.
+priv fn in_rock(map: btui.Tilemap, box: btui.Body) -> bool {
+    map.solid(box.x + 0.001, box.y + 0.001) || map.solid(box.x + 4.999, box.y + 0.001)
+        || map.solid(box.x + 0.001, box.y + 1.999) || map.solid(box.x + 4.999, box.y + 1.999)
+}
+
+/// Whether a drone is on its way home, or to the ship and not yet near it.
+priv fn is_flying(drone: Drone) -> bool { drone.state == .Return || (drone.state == .Hunt && drone.far > 9) }
+
+test "no drone is in rock, or flies on the spot for a second, in two minutes of the demo" {
+    let app = new_game()
+    let marks: Vec<Mark> = []
+    for drone in app.state().drones { marks.push(Mark { x: drone.box.x, y: drone.box.y }) }
+    let worst: f64 = 0.0
+    let hurt: i64 = 0
+    let shield = app.state().ship.shield
+    for _ in 0..7200 {
+        app.advance(STEP)
+        if app.state().ship.shield < shield { hurt += 1 }
+        shield = app.state().ship.shield
+        for index in 0..marks.len() {
+            let drone = app.state().drones[index]
+            if drone.state == .Gone { continue }
+            assert !in_rock(app.state().map, drone.box)
+            let mark = marks[index]
+            let moved = std.f64.hypot(drone.box.x - mark.x, (drone.box.y - mark.y) * 2.0) > 1.0
+            if !is_flying(drone) || moved {
+                marks[index] = Mark { x: drone.box.x, y: drone.box.y }
+                continue
+            }
+            marks[index].seconds += 1.0 / 60.0
+            worst = std.f64.max(worst, marks[index].seconds)
+        }
+    }
+    assert worst <= 1.0
+    assert hurt <= 6
+}
+
+test "a bolt fired beside a wall one tile thick stops at it" {
+    let app = new_game()
+    let box = app.state().ship.box
+    // Rock in the cell to the right of the ship, with the open cave past it.
+    let column = box.x + 5.0
+    app.update { mut game =>
+        game.map.set(column, box.y, "#")
+        game.map.set(column, box.y + 1.0, "#")
+    }
+    assert !app.state().map.solid(column + 1.0, box.y + 1.0)
+    let fired: i64 = 0
+    for _ in 0..40 {
+        // Space, held: without key releases a press lasts half a second.
+        app.input(" ")
+        app.advance(STEP)
+        if app.state().ship.reload > 0.0 { fired += 1 }
+        for bolt in app.state().bolts { assert bolt.left <= 0.0 || bolt.box.x + 3.0 <= column }
+    }
+    assert fired > 0
+}
