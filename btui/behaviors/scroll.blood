@@ -1,0 +1,296 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/scroll.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What a view keeps in place as its content changes: the first row, or its distance from the
+/// last possible row.
+@derive(Copy, Eq, Show)
+pub enum ScrollAnchor {
+    Top
+    End
+}
+
+/// Rows a wheel report scrolls when a step isn't a count of rows.
+const WHEEL_STEP: i64 = 3
+
+/// An offset kept between the start and the last page of content.
+priv fn clamp_offset(offset: i64, rows: i64, total: i64) -> i64 {
+    std.num.max(0, std.num.min(offset, last_offset(rows, total)))
+}
+
+/// The first row of the last page of content.
+priv fn last_offset(rows: i64, total: i64) -> i64 {
+    std.num.max(0, total - std.num.max(0, rows))
+}
+
+/// Where a view's first row moves after its content changes. `.Top` keeps it; `.End` keeps its
+/// distance from the last possible row, so rows added above the view don't move it. A change to
+/// the viewport's height keeps the first row, clamped to the content.
+pub fn anchored_offset(offset: i64, previous_total: i64, total: i64, rows: i64, anchor: ScrollAnchor) -> i64 {
+    let moved = if anchor is .End && previous_total >= 0 { total - previous_total } else { 0 }
+    clamp_offset(offset + moved, rows, total)
+}
+
+/// The offset that shows row `index` in a view `rows` tall, moving `offset` as little as it can.
+pub fn scroll_into_view(offset: i64, index: i64, rows: i64, total: i64) -> i64 {
+    let next = if index < offset { index } else if index >= offset + rows { index - rows + 1 } else { offset }
+    clamp_offset(next, rows, total)
+}
+
+/// Where a key scrolls a view: arrows by a row, the page keys and Space by a page, Home and End to
+/// the ends. None when the key doesn't scroll it.
+pub fn scroll_by_key(offset: i64, key: Key, rows: i64, total: i64) -> Option<i64> {
+    let most = last_offset(rows, total)
+    let page = std.num.max(1, rows - 1)
+    let at = std.num.min(offset, most)
+    let next = match key.name {
+        .Down => at + 1
+        .Up => at - 1
+        .PageDown => at + page
+        .PageUp => at - page
+        .Home => 0
+        .End => most
+        .Char => if ctrl_letter(key, "n") { at + 1 } else if ctrl_letter(key, "p") { at - 1 } else if key.text == " " && !key.ctrl { at + page } else { return .None }
+        _ => { return .None }
+    }
+    .Some(clamp_offset(next, rows, total))
+}
+
+/// Where `ticks` wheel reports scroll a view: `step` rows each, kept between the start and the
+/// last page of content.
+pub fn wheel_offset(offset: i64, ticks: i64, rows: i64, total: i64, step: i64 = WHEEL_STEP) -> i64 {
+    // No step moves further than the content is long, however large it's set.
+    let size = if step > 0 { std.num.min(step, std.num.max(1, total)) } else { WHEEL_STEP }
+    clamp_offset(offset + ticks * size, rows, total)
+}
+
+/// The reports a vertical wheel moves a view: -1 up, 1 down, 0 for a horizontal one.
+priv fn wheel_steps(key: Key) -> i64 {
+    match key.mouse {
+        .Some(mouse) => match mouse.action {
+            .ScrollUp => -1
+            .ScrollDown => 1
+            _ => 0
+        }
+        .None => 0
+    }
+}
+
+/// The arrow key a wheel report stands for, for a component that takes the wheel as arrows.
+priv fn wheel_key(key: Key) -> Option<Key> {
+    let .Some(mouse) = key.mouse else { return .None }
+    let .Some(name) = arrow_of(mouse.action) else { return .None }
+    .Some(arrow_key(name))
+}
+
+/// How a `Scroll` works in this frame.
+@derive(Copy)
+pub struct ScrollOptions {
+    /// How many rows the content has.
+    pub total: i64 = 0
+    /// The first row in view, controlled.
+    pub offset: Option<i64> = .None
+    pub anchor: ScrollAnchor = .Top
+    /// Whether new content stays in view while the view is at the end.
+    pub stick_to_end: bool = false
+    /// Rows a wheel report scrolls it, over the step `wheel` is given.
+    pub wheel_rows: Option<i64> = .None
+    /// Turns the wheel into one-row moves.
+    pub wheel_as_arrows: bool = false
+    /// Whether scrolling to the row already drawn is still reported when the stored offset is
+    /// another: `stick_to_end` draws the end without storing it.
+    pub reports_stored: bool = true
+}
+
+/// A scrollbar's thumb, in rows of the view.
+@derive(Copy, Eq, Show)
+pub struct ScrollThumb {
+    pub top: i64
+    pub height: i64
+}
+
+/// What became of a scroll.
+@derive(Copy, Eq, Show)
+priv enum Scrolled {
+    /// The view was there already.
+    Still
+    /// The owner canceled it.
+    Refused
+    /// A controlled offset, until its owner passes the new row back.
+    Waiting
+    Moved
+}
+
+/// The view on content taller than its rect: the first row in view, the offset that keeps it
+/// there as the content changes, and the keys and wheel reports that move it. Keep it in a
+/// component's state. Changes wait in `offset`, as in any `Value`; they are named `offset`, with
+/// the reasons `keyboard`, `wheel`, `imperative` or `follow`.
+pub struct Scroll {
+    pub offset: Value<i64>
+    /// How many rows were in view when it was last drawn.
+    pub rows: i64 = 0
+    /// The first row drawn, kept across content changes by the anchor.
+    priv shown: i64 = 0
+    /// The content's row count when the first row was last derived.
+    priv shown_total: i64 = -1
+    /// At the end, with `stick_to_end`: the offset is the end's, however many rows there are.
+    priv sticking: bool = true
+    /// The offset last read, to follow its owner when it changes it.
+    priv given: Option<i64> = .None
+    /// The last offset reported as `follow`, so a clamp isn't reported again each frame.
+    priv reported: i64 = 0
+    /// The row the next settle must reveal, or -1.
+    priv reveal_at: i64 = -1
+}
+
+pub fn Scroll.new(offset: i64 = 0) -> Scroll {
+    Scroll { offset: Value.new(offset) }
+}
+
+/// The offset in force: the prop's, or the one stored.
+priv fn Scroll.held(s: Scroll, options: ScrollOptions) -> i64 {
+    options.offset ?? s.offset.stored
+}
+
+/// Tells the owner of a new offset. False when it canceled the change.
+priv fn Scroll.set_offset(mut s: Scroll, mut f: Frame, root: Root, options: ScrollOptions, next: i64, reason: view str, by_key: bool) -> bool {
+    f.set_value(root, mut s.offset, next, name: "offset", reason: reason, by_key: by_key, controlled: options.offset is .Some(_))
+}
+
+/// Moves the view because of its content, unless the owner has to pass the row back first.
+priv fn Scroll.follow(mut s: Scroll, mut f: Frame, root: Root, options: ScrollOptions, next: i64) {
+    let accepted = s.set_offset(mut f, root, options, next, "follow", false)
+    s.reported = next
+    if accepted && s.held(options) == next { s.shown = next }
+}
+
+/// Re-derives the first row after the content, the view's height, or a controlled offset changes,
+/// for a view `rows` tall, and returns it. Call it once in a draw.
+pub fn Scroll.settle(mut s: Scroll, mut f: Frame, root: Root, rows: i64, options: ScrollOptions) -> i64 {
+    s.rows = std.num.max(0, rows)
+    let total = options.total
+    let limit = last_offset(s.rows, total)
+    let raw = s.held(options)
+    if s.shown_total < 0 && !(options.stick_to_end && s.sticking) || s.given is .Some(last) && raw != last {
+        // The first look, or the owner of a controlled offset set it: the anchor doesn't move it.
+        let wanted = clamp_offset(raw, s.rows, total)
+        s.shown = wanted
+        s.reported = wanted
+        if wanted != raw { let _ = s.set_offset(mut f, root, options, wanted, "follow", false) }
+    } else if options.stick_to_end && s.sticking {
+        s.shown = limit
+    } else {
+        let next = anchored_offset(s.shown, s.shown_total, total, s.rows, options.anchor)
+        if next != s.shown { s.follow(mut f, root, options, next) }
+    }
+    s.shown_total = total
+    // The content can end above the row a stale offset names: draw a real row.
+    let clamped = clamp_offset(s.shown, s.rows, total)
+    if clamped != s.shown {
+        s.shown = clamped
+        if s.reported != clamped {
+            let _ = s.set_offset(mut f, root, options, clamped, "follow", false)
+            s.reported = clamped
+        }
+    }
+    if s.reveal_at >= 0 {
+        let next = scroll_into_view(s.shown, s.reveal_at, s.rows, total)
+        s.reveal_at = -1
+        if next != s.shown { s.follow(mut f, root, options, next) }
+    }
+    s.sticking = s.shown >= limit
+    s.given = .Some(s.held(options))
+    s.shown
+}
+
+/// The first row in view, settled at the last known height.
+pub fn Scroll.current(mut s: Scroll, mut f: Frame, root: Root, options: ScrollOptions) -> i64 {
+    let rows = s.rows
+    s.settle(mut f, root, rows, options)
+}
+
+/// Scrolls the view and says what became of it.
+priv fn scroll_view(mut s: Scroll, mut f: Frame, root: Root, options: ScrollOptions, offset: i64, reason: view str, by_key: bool) -> Scrolled {
+    let before = s.current(mut f, root, options)
+    let next = clamp_offset(offset, s.rows, options.total)
+    if next != before || options.reports_stored && next != s.held(options) {
+        // A veto leaves the view where it is.
+        if !s.set_offset(mut f, root, options, next, reason, by_key) { return .Refused }
+        s.reveal_at = -1
+        if s.held(options) != next { return .Waiting }
+    }
+    s.shown = next
+    s.reported = next
+    s.sticking = next >= last_offset(s.rows, options.total)
+    s.given = .Some(s.held(options))
+    s.reveal_at = -1
+    if next == before { .Still } else { .Moved }
+}
+
+/// Scrolls so `offset` is the first row in view, clamped to the content. False when the view
+/// didn't move: its owner canceled the change, or hasn't passed a controlled offset back yet.
+pub fn Scroll.scroll_to(mut s: Scroll, mut f: Frame, root: Root, offset: i64, options: ScrollOptions) -> bool {
+    scroll_view(mut s, mut f, root, options, offset, "imperative", false) is .Moved
+}
+
+/// Scrolls to the first row.
+pub fn Scroll.scroll_to_start(mut s: Scroll, mut f: Frame, root: Root, options: ScrollOptions) -> bool {
+    s.scroll_to(mut f, root, 0, options)
+}
+
+/// Scrolls to the last page: the newest row of a log.
+pub fn Scroll.scroll_to_end(mut s: Scroll, mut f: Frame, root: Root, options: ScrollOptions) -> bool {
+    s.scroll_to(mut f, root, options.total, options)
+}
+
+/// Reveals an item on the next settle, even when it didn't move the highlight.
+pub fn Scroll.reveal(mut s: Scroll, index: i64) {
+    s.reveal_at = std.num.max(-1, index)
+}
+
+/// Scrolls so an item is visible now, and returns the first row in view.
+pub fn Scroll.scroll_to_index(mut s: Scroll, mut f: Frame, root: Root, index: i64, options: ScrollOptions) -> i64 {
+    let start = s.current(mut f, root, options)
+    if index < 0 { return start }
+    let next = scroll_into_view(start, index, s.rows, options.total)
+    if next != start { let _ = s.scroll_to(mut f, root, next, options) }
+    s.current(mut f, root, options)
+}
+
+/// Whether the first row is in view.
+pub fn Scroll.is_at_start(mut s: Scroll, mut f: Frame, root: Root, options: ScrollOptions) -> bool {
+    s.current(mut f, root, options) == 0
+}
+
+/// Whether the last row is in view.
+pub fn Scroll.is_at_end(mut s: Scroll, mut f: Frame, root: Root, options: ScrollOptions) -> bool {
+    s.current(mut f, root, options) >= last_offset(s.rows, options.total)
+}
+
+/// What a key does to the view: arrows by a row, page keys by a page, End to the end. True when
+/// it took the key, which it does for a controlled offset its owner still has to pass back.
+pub fn Scroll.keys(mut s: Scroll, mut f: Frame, root: Root, key: Key, options: ScrollOptions) -> bool {
+    let at = s.current(mut f, root, options)
+    let .Some(next) = scroll_by_key(at, key, s.rows, options.total) else { return false }
+    scroll_view(mut s, mut f, root, options, next, "keyboard", true) is .Moved | .Waiting
+}
+
+/// What a wheel report does: `step` rows, or one with `wheel_as_arrows`. False at an end, so the
+/// wheel can go on to an outer view.
+pub fn Scroll.wheel(mut s: Scroll, mut f: Frame, root: Root, key: Key, step: i64, options: ScrollOptions) -> bool {
+    let ticks = wheel_steps(key)
+    if ticks == 0 { return false }
+    let rows = if options.wheel_as_arrows { 1 } else { options.wheel_rows ?? step }
+    let next = wheel_offset(s.current(mut f, root, options), ticks, s.rows, options.total, rows)
+    scroll_view(mut s, mut f, root, options, next, "wheel", true) is .Moved | .Waiting
+}
+
+/// The scrollbar's thumb in a view `rows` tall, or none when the content fits: as tall as the
+/// share of the content in view.
+pub fn scroll_thumb(offset: i64, rows: i64, total: i64) -> Option<ScrollThumb> {
+    if total <= rows || rows <= 0 { return .None }
+    let most = (total - rows).to_f64()
+    let share = rows.to_f64() * rows.to_f64() / total.to_f64()
+    let height = std.num.max(1, round_half_up(share).to_i64())
+    let top = round_half_up((rows - height).to_f64() * offset.to_f64() / most).to_i64()
+    .Some(ScrollThumb { top: std.num.max(0, top), height })
+}

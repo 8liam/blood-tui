@@ -1,0 +1,267 @@
+// Ported from vercel-labs/tui packages/tui/test/scroll.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A view's own scroll, driven without drawing: what `Scroll` does with a frame and a component.
+priv struct ScrollRig {
+    app: TestApp<i64>
+    root: Root
+    scroll: Scroll
+    options: ScrollOptions
+}
+
+/// An app that draws nothing, for behaviors driven from a test.
+priv fn blank_view(mut app: i64, mut f: Frame) {}
+
+priv fn scroll_rig(options: ScrollOptions) -> ScrollRig {
+    let app = test_app<i64>(0, blank_view, rows: 5)
+    let root = app.loop_.frame.open_root("log", RootProps {})
+    ScrollRig { app, root, scroll: Scroll.new(), options }
+}
+
+priv fn ScrollRig.settle(mut r: ScrollRig, rows: i64) -> i64 {
+    r.scroll.settle(mut r.app.loop_.frame, r.root, rows, r.options)
+}
+
+priv fn ScrollRig.at(mut r: ScrollRig) -> i64 {
+    r.scroll.current(mut r.app.loop_.frame, r.root, r.options)
+}
+
+priv fn ScrollRig.to(mut r: ScrollRig, offset: i64) -> bool {
+    r.scroll.scroll_to(mut r.app.loop_.frame, r.root, offset, r.options)
+}
+
+priv fn ScrollRig.to_start(mut r: ScrollRig) -> bool {
+    r.scroll.scroll_to_start(mut r.app.loop_.frame, r.root, r.options)
+}
+
+priv fn ScrollRig.to_end(mut r: ScrollRig) -> bool {
+    r.scroll.scroll_to_end(mut r.app.loop_.frame, r.root, r.options)
+}
+
+priv fn ScrollRig.index(mut r: ScrollRig, index: i64) -> i64 {
+    r.scroll.scroll_to_index(mut r.app.loop_.frame, r.root, index, r.options)
+}
+
+priv fn ScrollRig.key(mut r: ScrollRig, shortcut: view str) -> bool {
+    r.scroll.keys(mut r.app.loop_.frame, r.root, key_of(shortcut), r.options)
+}
+
+priv fn wheel_report(action: MouseAction) -> Key {
+    Key { name: .Mouse, alone: true, mouse: .Some(Mouse { action, button: .None, x: 0, y: 0 }) }
+}
+
+priv fn ScrollRig.wheel(mut r: ScrollRig, action: MouseAction) -> bool {
+    r.scroll.wheel(mut r.app.loop_.frame, r.root, wheel_report(action), 3, r.options)
+}
+
+/// The change waiting for the owner, as `row reason`, or "" when there's none. An event of its
+/// own ends with this, so the next one can report again.
+priv fn ScrollRig.heard(mut r: ScrollRig) -> str {
+    match r.scroll.offset.take_change() {
+        .Some(change) => "${change.value} ${change.reason}"
+        .None => ""
+    }
+}
+
+test "a view settles its offset and clamps it to the content" {
+    let r = scroll_rig(ScrollOptions { total: 20 })
+    assert r.settle(4) == 0
+    assert r.to_end()
+    assert r.at() == 16
+    assert r.scroll.is_at_end(mut r.app.loop_.frame, r.root, r.options)
+    assert !r.scroll.is_at_start(mut r.app.loop_.frame, r.root, r.options)
+    r.options.total = 10
+    assert r.settle(4) == 6
+    assert r.at() == 6
+    assert r.to_start()
+    assert r.at() == 0
+    assert !r.to_start()
+    r.app.close()
+}
+
+test "stickToEnd follows new rows while the view is at the end" {
+    let r = scroll_rig(ScrollOptions { total: 20, stick_to_end: true })
+    assert r.settle(4) == 16
+    r.options.total = 25
+    assert r.settle(4) == 21
+    assert r.to(10)
+    r.options.total = 30
+    assert r.settle(4) == 10
+    assert r.to_end()
+    r.options.total = 35
+    assert r.settle(4) == 31
+    r.app.close()
+}
+
+test "scrolling away from the end reports the row stickToEnd drew" {
+    let r = scroll_rig(ScrollOptions { total: 20, stick_to_end: true })
+    // The end is drawn without storing it.
+    assert r.settle(5) == 15
+    assert r.heard() == ""
+    assert r.to_start()
+    assert r.heard() == "0 imperative"
+    assert r.at() == 0
+    assert r.settle(5) == 0
+    assert !r.key("home")
+    assert r.heard() == ""
+    r.app.close()
+}
+
+priv struct ScrollOwner {
+    offset: i64 = 0
+    /// Whether the owner cancels every change.
+    cancels: bool = false
+    /// The row it answers a change with, over the one asked for.
+    answer: Option<i64> = .None
+    asks: bool = false
+    drawn: i64 = -1
+    changes: Vec<str> = []
+    answers: Vec<bool> = []
+}
+
+/// A view that sticks to the end, whose offset its owner holds. Enter scrolls it to the start.
+priv fn owned_view(mut app: ScrollOwner, mut f: Frame) {
+    let options = ScrollOptions { total: 20, stick_to_end: true, offset: .Some(app.offset) }
+    let root = f.open_root("log", RootProps {})
+    let scroll = f.take_state(root) { => Scroll.new() }
+    let part = f.open_part(root, f.rect, name: "viewport", focusable: true, keys: true)
+    if part.hears is .Keys {
+        app.answers.push(scroll_view(mut scroll, mut f, root, options, 0, "imperative", false) is .Moved | .Waiting)
+        f.take_event()
+    }
+    app.drawn = scroll.settle(mut f, root, 5, options)
+    part.close(mut f)
+    let changed = scroll.offset.take_change()
+    f.put_state(root, move scroll)
+    if changed is .Some(change) {
+        app.changes.push("${change.value} ${change.reason}")
+        if app.cancels { change.cancel(mut f) } else { app.offset = app.answer ?? change.value }
+    }
+}
+
+test "scrollToStart takes the row stickToEnd drew when its owner accepts it" {
+    // The owner's row is already the one asked for: only the drawn row moves.
+    let app = test_app(ScrollOwner {}, owned_view, rows: 5)
+    assert app.state().drawn == 15
+    app.press("enter")
+    assert app.state().answers == [true]
+    assert app.state().changes == ["0 imperative"]
+    assert app.state().drawn == 0
+    app.close()
+}
+
+test "a vetoed scrollToStart leaves the row stickToEnd drew in view" {
+    let app = test_app(ScrollOwner { cancels: true }, owned_view, rows: 5)
+    assert app.state().drawn == 15
+    app.press("enter")
+    // Refused when the key came again after the veto, which was heard once.
+    assert app.state().answers == [true, false]
+    assert app.state().changes == ["0 imperative"]
+    assert app.state().offset == 0
+    assert app.state().drawn == 15
+    app.close()
+}
+
+test "scrollToStart follows the row its owner answers with" {
+    let app = test_app(ScrollOwner { answer: .Some(2) }, owned_view, rows: 5)
+    assert app.state().drawn == 15
+    app.press("enter")
+    assert app.state().changes == ["0 imperative"]
+    assert app.state().offset == 2
+    assert app.state().drawn == 2
+    app.redraw()
+    app.settle()
+    assert app.state().drawn == 2
+    app.close()
+}
+
+test "reveal and scrollToIndex show an item" {
+    let r = scroll_rig(ScrollOptions { total: 100 })
+    assert r.settle(5) == 0
+    assert r.index(3) == 0
+    assert r.index(90) == 86
+    assert r.index(99) == 95
+    r.scroll.reveal(50)
+    assert r.settle(5) == 50
+    r.scroll.reveal(10)
+    assert r.settle(5) == 10
+    r.scroll.reveal(-1)
+    assert r.settle(5) == 10
+    r.app.close()
+}
+
+test "the keys scroll by a row, a page, and to the ends" {
+    let r = scroll_rig(ScrollOptions { total: 30 })
+    let _ = r.settle(5)
+    assert r.key("down")
+    assert r.at() == 1
+    assert r.key("end")
+    assert r.at() == 25
+    assert !r.key("end")
+    assert r.key("home")
+    assert r.at() == 0
+    assert r.key("pagedown")
+    assert r.at() == 4
+    assert !r.key("x")
+    r.app.close()
+}
+
+test "the wheel scrolls by its step and bubbles at an end" {
+    let r = scroll_rig(ScrollOptions { total: 30 })
+    let _ = r.settle(5)
+    assert r.wheel(.ScrollDown)
+    assert r.at() == 3
+    assert r.wheel(.ScrollUp)
+    assert r.at() == 0
+    assert !r.wheel(.ScrollUp)
+    assert !r.wheel(.ScrollLeft)
+    let _ = r.to_end()
+    assert !r.wheel(.ScrollDown)
+    r.app.close()
+}
+
+test "the wheel as arrows moves one row and its own step wins" {
+    let r = scroll_rig(ScrollOptions { total: 30, wheel_as_arrows: true, wheel_rows: .Some(2) })
+    let _ = r.settle(5)
+    assert r.wheel(.ScrollDown)
+    assert r.at() == 1
+    r.app.close()
+    let stepped = scroll_rig(ScrollOptions { total: 30, wheel_rows: .Some(2) })
+    let _ = stepped.settle(5)
+    assert stepped.wheel(.ScrollDown)
+    assert stepped.at() == 2
+    stepped.app.close()
+}
+
+test "the thumb is the share of the content in view" {
+    let r = scroll_rig(ScrollOptions { total: 20 })
+    assert scroll_thumb(r.settle(5), 5, 20) == .Some(ScrollThumb { top: 0, height: 1 })
+    let _ = r.to(15)
+    assert scroll_thumb(r.settle(5), 5, 20) == .Some(ScrollThumb { top: 4, height: 1 })
+    assert scroll_thumb(0, 5, 5) is .None
+    r.app.close()
+}
+
+test "a controlled offset follows its owner and waits for it" {
+    let r = scroll_rig(ScrollOptions { total: 20, offset: .Some(0) })
+    assert r.settle(4) == 0
+    // The owner has not passed the row back yet.
+    assert !r.to(10)
+    assert r.heard() == "10 imperative"
+    r.options.offset = .Some(10)
+    assert r.settle(4) == 10
+    r.options.offset = .Some(99)
+    // The view clamps what its owner passes.
+    assert r.settle(4) == 16
+    assert r.heard() == "16 follow"
+    r.app.close()
+}
+
+test "an end anchor keeps the distance to the end as rows arrive" {
+    let r = scroll_rig(ScrollOptions { total: 20, anchor: .End })
+    assert r.settle(4) == 0
+    assert r.to(13)
+    r.options.total = 25
+    assert r.settle(4) == 18
+    r.app.close()
+}
