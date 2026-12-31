@@ -1,0 +1,268 @@
+// Ported from vercel-labs/tui packages/tui/test/wheel.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy, Eq)
+priv enum WheelShows {
+    List
+    Table
+    Tree
+    TableOverTree
+    FieldOverList
+}
+
+/// Ten rows of each list there is, and what the wheel did to them.
+priv struct WheelLists {
+    shows: WheelShows = .List
+    items: Vec<ListboxItem> = numbered_items(10, "i", "Item")
+    columns: Vec<TableColumn> = name_column()
+    rows: Vec<TableRow> = many_rows(10)
+    nodes: Vec<TreeItem> = wheel_nodes(10)
+    as_arrows: bool = false
+    highlighted: Vec<str> = []
+    picked: Vec<str> = []
+}
+
+priv fn wheel_nodes(count: i64) -> Vec<TreeItem> {
+    let nodes: Vec<TreeItem> = []
+    for i in 0..count { nodes.push(TreeItem { value: "t-$i", label: "Item $i" }) }
+    nodes
+}
+
+priv fn wheel_lists_view(mut app: WheelLists, mut f: Frame) {
+    let rect = f.rect
+    match app.shows {
+        .List => wheel_list(mut app, mut f, rect)
+        .Table => wheel_table(mut app, mut f, rect)
+        .Tree => wheel_tree(mut app, mut f, rect)
+        .TableOverTree => {
+            let (top, bottom) = rows2(rect, 4, 3)
+            wheel_table(mut app, mut f, top)
+            wheel_tree(mut app, mut f, bottom)
+        }
+        .FieldOverList => {
+            let (top, bottom) = rows2(rect, 1, 3)
+            let _ = input(mut f, top, id: "field")
+            wheel_list(mut app, mut f, bottom)
+        }
+    }
+}
+
+priv fn note_moves(mut app: WheelLists, highlighted: Option<Change<str>>, changed: Option<Change<str>>) {
+    if highlighted is .Some(change) { app.highlighted.push(change.value.clone()) }
+    if changed is .Some(change) { app.picked.push(change.value.clone()) }
+}
+
+priv fn wheel_list(mut app: WheelLists, mut f: Frame, rect: Rect) {
+    let events = listbox(mut f, rect, id: "list", items: app.items, wheel_as_arrows: app.as_arrows)
+    note_moves(mut app, events.highlighted, events.changed)
+}
+
+priv fn wheel_table(mut app: WheelLists, mut f: Frame, rect: Rect) {
+    let events = table(mut f, rect, id: "table", columns: app.columns, rows: app.rows)
+    note_moves(mut app, events.highlighted, events.changed)
+}
+
+priv fn wheel_tree(mut app: WheelLists, mut f: Frame, rect: Rect) {
+    let events = tree(mut f, rect, id: "tree", items: app.nodes)
+    note_moves(mut app, events.highlighted, events.changed)
+}
+
+priv fn wheel_lists_app(move state: WheelLists, rows: i64, wheel_rows: i64 = 3, wheel_as_arrows: bool = false) -> TestApp<WheelLists> {
+    test_app(state, wheel_lists_view, columns: 20, rows: rows, mouse: .Motion, wheel_rows: wheel_rows, wheel_as_arrows: wheel_as_arrows)
+}
+
+/// The screen's rows without the scroll bar a scroll area draws in its last column.
+priv fn without_bar<S: std.Storable>(mut app: TestApp<S>) -> Vec<str> {
+    let lines: Vec<str> = []
+    for line in app.screen() {
+        lines.push(line.replace("\u{2502}", "").replace("\u{2503}", "").trim_end())
+    }
+    lines
+}
+
+test "the wheel scrolls a listbox's view and leaves the highlight alone" {
+    let app = wheel_lists_app(WheelLists {}, 3)
+    assert app.screen() == [" Item 0", " Item 1", " Item 2"]
+    app.wheel(1, 1, true)
+    app.wheel(1, 1, true)
+    assert app.screen() == [" Item 6", " Item 7", " Item 8"]
+    assert app.state().highlighted.is_empty()
+    // The keys still move the highlight, and the view follows it.
+    app.press("down")
+    assert app.state().highlighted == ["i-1"]
+    assert app.screen() == [" Item 1", " Item 2", " Item 3"]
+    app.close()
+}
+
+test "the wheel scrolls a table and a tree without picking anything" {
+    let app = wheel_lists_app(WheelLists { shows: .TableOverTree }, 7)
+    for y in [1i64, 1, 5, 5] { app.wheel(1, y, true) }
+    assert app.screen() == ["Name", "Row 6", "Row 7", "Row 8", "  Item 6", "  Item 7", "  Item 8"]
+    assert app.state().highlighted.is_empty()
+    assert app.state().picked.is_empty()
+    app.close()
+}
+
+/// A scroll area with a wheel count of its own, or with the wheel as arrow keys.
+priv struct WheelLog {
+    lines: Vec<str> = numbered_lines(20, 0)
+    own_rows: Option<i64> = .None
+    as_arrows: bool = false
+    changes: Vec<str> = []
+}
+
+priv fn wheel_log_view(mut app: WheelLog, mut f: Frame) {
+    let rect = f.rect
+    let events = scroll_area(mut f, rect, id: "log", lines: app.lines, wheel_rows: app.own_rows, wheel_as_arrows: app.as_arrows)
+    if events.offset_changed is .Some(change) { app.changes.push("${change.value} ${change.reason} ${change.source.text()}") }
+}
+
+test "a wheel report scrolls the app's rows, and a scroll area's own count wins" {
+    let app = test_app(WheelLog {}, wheel_log_view, columns: 10, rows: 3, mouse: .Motion, wheel_rows: 2)
+    app.wheel(1, 1, true)
+    app.wheel(1, 1, true)
+    assert without_bar(mut app) == ["line 4", "line 5", "line 6"]
+    app.close()
+    let own = test_app(WheelLog { own_rows: .Some(5) }, wheel_log_view, columns: 10, rows: 3, mouse: .Motion, wheel_rows: 2)
+    own.wheel(1, 1, true)
+    assert own.state().changes == ["5 wheel mouse"]
+    assert without_bar(mut own) == ["line 5", "line 6", "line 7"]
+    own.close()
+    let list = wheel_lists_app(WheelLists {}, 3, 4)
+    list.wheel(1, 1, true)
+    assert list.screen() == [" Item 4", " Item 5", " Item 6"]
+    list.close()
+    let arrows = test_app(WheelLog { as_arrows: true }, wheel_log_view, columns: 10, rows: 3, mouse: .Motion)
+    arrows.wheel(1, 1, true)
+    assert without_bar(mut arrows) == ["line 1", "line 2", "line 3"]
+    arrows.close()
+}
+
+// A view in a view
+
+priv struct NestedLogs {
+    lines: Vec<str>
+    /// The inner view's height.
+    rows: i64
+    /// Whether the app holds both offsets.
+    controlled: bool = false
+    inner: i64 = 0
+    outer: i64 = 0
+    changes: Vec<str> = []
+    keys: Vec<str> = []
+}
+
+const OUTER_TOTAL: i64 = 30
+
+priv fn nested_logs_view(mut app: NestedLogs, mut f: Frame) {
+    let rect = f.rect
+    let given: Option<i64> = if app.controlled { .Some(app.outer) } else { .None }
+    let inside: Option<i64> = if app.controlled { .Some(app.inner) } else { .None }
+    let lines = app.lines.clone()
+    let rows = app.rows
+    let moved: Option<i64> = .None
+    let events = ScrollArea.root(mut f, id: "outer", total: .Some(OUTER_TOTAL), offset: given) { mut f, area =>
+        area.viewport_with(mut f, rect) { mut f, _ =>
+            let inner = scroll_area(mut f, Rect { columns: 10, rows }, id: "inner", lines: lines, offset: inside)
+            if inner.offset_changed is .Some(change) { moved = .Some(change.value) }
+        }
+    }
+    if moved is .Some(offset) {
+        app.inner = offset
+        app.changes.push("inner $offset")
+    }
+    if events.offset_changed is .Some(change) {
+        app.outer = change.value
+        app.changes.push("outer ${change.value}")
+    }
+}
+
+priv fn nested_logs_keys(key: Key, mut app: NestedLogs, mut _: Frame) -> bool {
+    app.keys.push(key.name.text().to_owned())
+    false
+}
+
+priv fn nested_logs_app(move state: NestedLogs) -> TestApp<NestedLogs> {
+    test_app(state, nested_logs_view, columns: 10, rows: 6, mouse: .Motion, keys: .Some(nested_logs_keys))
+}
+
+test "the wheel bubbles to the scrollable part around it at an end" {
+    let app = nested_logs_app(NestedLogs { lines: ["a", "b", "c", "d", "e"], rows: 2 })
+    assert without_bar(mut app) == ["a", "b", "", "", "", ""]
+    app.wheel(1, 1, true)
+    assert app.state().changes == ["inner 3"]
+    assert without_bar(mut app) == ["d", "e", "", "", "", ""]
+    // The inner view is at its end: the next report reaches the view around it.
+    app.wheel(1, 1, true)
+    assert app.state().changes == ["inner 3", "outer 3"]
+    app.wheel(1, 1, true)
+    assert app.state().changes == ["inner 3", "outer 3", "outer 6"]
+    app.close()
+}
+
+test "a controlled scroll area takes the wheel and its keys, not the parts around it" {
+    let app = nested_logs_app(NestedLogs { lines: numbered_lines(10), rows: 3, controlled: true })
+    assert app.focused() == "outer/viewport"
+    app.wheel(1, 1, true)
+    // Only the inner view scrolled, and the wheel reached no further.
+    assert app.state().inner == 3 && app.state().outer == 0
+    assert without_bar(mut app)[..3] == ["line 3", "line 4", "line 5"]
+    assert app.state().keys.is_empty()
+    app.wheel(1, 1, true)
+    app.wheel(1, 1, true)
+    assert app.state().inner == 7 && app.state().outer == 0
+    app.wheel(1, 1, true)
+    // The inner view is at its end: the report went on to the view around it.
+    assert app.state().inner == 7 && app.state().outer == 3
+    assert app.state().keys.is_empty()
+    app.press("down")
+    assert app.state().outer == 4
+    assert app.state().keys.is_empty()
+    app.close()
+}
+
+// The wheel as arrows
+
+test "a component that opts in takes the wheel as arrow keys" {
+    let app = wheel_lists_app(WheelLists { as_arrows: true }, 3)
+    app.wheel(1, 1, true)
+    app.wheel(1, 1, true)
+    assert app.state().highlighted == ["i-1", "i-2"]
+    assert app.screen() == [" Item 0", " Item 1", " Item 2"]
+    app.close()
+}
+
+test "the app can give every part the arrow keys back" {
+    let app = wheel_lists_app(WheelLists {}, 3, 3, true)
+    app.wheel(1, 1, true)
+    assert app.state().highlighted == ["i-1"]
+    app.close()
+}
+
+test "the wheel neither focuses nor presses the part under it" {
+    let app = wheel_lists_app(WheelLists { shows: .FieldOverList }, 4)
+    assert app.focused() == "field/field"
+    app.wheel(1, 2, true)
+    app.wheel(1, 2, true)
+    assert app.focused() == "field/field"
+    assert app.state().picked.is_empty()
+    assert app.screen()[1..] == [" Item 6", " Item 7", " Item 8"]
+    app.close()
+}
+
+/// Scrolls away from the first row with the wheel, and comes back to it with Home.
+priv fn check_home(shows: WheelShows, rows: i64, moved: Vec<str>, back: Vec<str>) {
+    let app = wheel_lists_app(WheelLists { shows }, rows)
+    app.wheel(1, 1, true)
+    app.wheel(1, 1, true)
+    assert app.screen() == moved
+    app.press("home")
+    assert app.screen() == back
+    app.close()
+}
+
+test "Home scrolls the highlight back into view after the wheel, even when it didn't move" {
+    check_home(.List, 3, [" Item 6", " Item 7", " Item 8"], [" Item 0", " Item 1", " Item 2"])
+    check_home(.Table, 4, ["Name", "Row 6", "Row 7", "Row 8"], ["Name", "Row 0", "Row 1", "Row 2"])
+    check_home(.Tree, 3, ["  Item 6", "  Item 7", "  Item 8"], ["  Item 0", "  Item 1", "  Item 2"])
+}
