@@ -513,6 +513,17 @@ pub fn Frame.link(mut f: Frame, url: view str) -> u32 {
     f.styles.link(url)
 }
 
+/// The surface to draw something raised on, or none: the theme's own, or a tint of the terminal's
+/// background. The view is drawn again when the terminal says what its background is.
+///
+/// ```
+/// f.paint(card, f.surface() ?? .{})
+/// ```
+pub fn Frame.surface(mut f: Frame) -> Option<Style> {
+    f.surface_used = true
+    surface_of(f.theme, f.tint)
+}
+
 // Asking the app loop
 
 /// Draws again.

@@ -209,7 +209,8 @@ priv fn merge_surfaces(under: Surface, over: Surface) -> Surface {
 }
 
 /// The surface a theme draws raised things on, or none: its own, or for `Auto` the tint of the
-/// terminal's background.
+/// terminal's background. A view asks with `f.surface()`, so it's drawn again once the background is
+/// known.
 pub fn surface_of(theme: Theme, tint: Option<Style>) -> Option<Style> {
     match theme.surface {
         .Auto => tint
