@@ -1,0 +1,197 @@
+// Ported from vercel-labs/tui examples/image.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.image
+
+// The most rows or columns a kitty graphics placeholder can name.
+priv const MOST_CELLS: f64 = 297.0
+// A quick image shown while a larger one is worked out: the size this example always drew.
+priv const PREVIEW: i64 = 384
+// The most images kept for sizes the window has had.
+priv const CACHED: u64 = 4
+/// How much of a render one frame does, in rounds of the loop that follows a point: about 10
+/// milliseconds. Upstream stops by the clock, which a view here has no way to read as it runs.
+priv const FRAME_WORK: i64 = 6_000_000
+
+/// The Mandelbrot set's most rounds for a point, and the width of the plane shown.
+priv const ROUNDS: i64 = 64
+priv const PLANE: f64 = 2.8
+priv const PIXEL_BYTES: u64 = 4
+
+/// A render in progress: its pixels, and how many rows are done.
+priv struct Job {
+    width: i64
+    height: i64
+    pixels: Vec<u8>
+    row: i64 = 0
+}
+
+/// The largest square of the body, in cells and in device pixels.
+@derive(Copy)
+priv struct Fit {
+    width: i64
+    height: i64
+    columns: i64
+    rows: i64
+}
+
+priv struct App {
+    /// Finished images by size, the oldest first.
+    cache: Vec<btui.Image> = []
+    job: Option<Job> = .None
+    preview: btui.Image
+}
+
+priv fn new_app() -> App {
+    let job = new_job(PREVIEW, PREVIEW)
+    let _ = job.render(std.i64.MAX)
+    App { preview: job_image(move job) }
+}
+
+priv fn new_job(width: i64, height: i64) -> Job {
+    Job { width, height, pixels: Vec.with_capacity((width * height).to_u64() * PIXEL_BYTES) }
+}
+
+priv fn job_image(move job: Job) -> btui.Image {
+    let Job { width, height, pixels, .. } = job
+    btui.Image.new(move pixels, width, height)
+}
+
+/// The nearest byte, a half going up.
+priv fn to_byte(value: f64) -> u8 { (value + 0.5).floor().to_u8() }
+
+/// How many rounds a point of the plane stays near the middle, 64 at most.
+priv fn rounds_at(real: f64, imaginary: f64) -> i64 {
+    let a: f64 = 0.0
+    let b: f64 = 0.0
+    let round: i64 = 0
+    while round < ROUNDS && a * a + b * b < 4.0 {
+        let next = a * a - b * b + real
+        b = 2.0 * a * b + imaginary
+        a = next
+        round += 1
+    }
+    round
+}
+
+/// Adds a pixel, colored by how fast its point escapes.
+priv fn push_pixel(mut pixels: Vec<u8>, rounds: i64) {
+    let share = rounds.to_f64() / ROUNDS.to_f64()
+    let inside = rounds == ROUNDS
+    pixels.push(if inside { 10 } else { to_byte(255.0 * share.sqrt()) })
+    pixels.push(if inside { 10 } else { to_byte(120.0 * share) })
+    pixels.push(if inside { 30 } else { to_byte(255.0 * (1.0 - share) * 0.8 + 40.0) })
+    pixels.push(255)
+}
+
+/// Renders the Mandelbrot set a row at a time until `budget` rounds are spent. True when every row
+/// is done.
+priv fn Job.render(mut job: Job, budget: i64) -> bool {
+    let scale = PLANE / std.num.max(job.width, job.height).to_f64()
+    let left = -0.7 - job.width.to_f64() * scale / 2.0
+    let top = -(job.height.to_f64() * scale) / 2.0
+    let spent: i64 = 0
+    while job.row < job.height && spent < budget {
+        let imaginary = top + job.row.to_f64() * scale
+        for x in 0..job.width {
+            let rounds = rounds_at(left + x.to_f64() * scale, imaginary)
+            push_pixel(mut job.pixels, rounds)
+            spent += rounds
+        }
+        job.row += 1
+    }
+    job.row >= job.height
+}
+
+/// The nearest whole number, a half going up.
+priv fn round(value: f64) -> i64 { (value + 0.5).floor().to_i64() }
+
+/// The body's largest physically square area, at the terminal's real pixel size.
+priv fn fit(body: btui.Rect, cell: btui.PixelSize) -> Fit {
+    let side = std.num.min(body.columns * cell.width, body.rows * cell.height).to_f64()
+    let columns = std.num.clamp(round(side / cell.width.to_f64()), 1, body.columns)
+    let rows = std.num.clamp(round(side / cell.height.to_f64()), 1, body.rows)
+    let widest = std.num.max(columns, rows).to_f64()
+    if widest > MOST_CELLS {
+        let shrink = MOST_CELLS / widest
+        columns = std.num.max(1, (columns.to_f64() * shrink).floor().to_i64())
+        rows = std.num.max(1, (rows.to_f64() * shrink).floor().to_i64())
+    }
+    Fit { width: columns * cell.width, height: rows * cell.height, columns, rows }
+}
+
+/// Where the finished image of a size is, if it's kept.
+priv fn cached(app: App, size: Fit) -> Option<u64> {
+    for index in 0..app.cache.len() {
+        if app.cache[index].width == size.width && app.cache[index].height == size.height { return .Some(index) }
+    }
+    .None
+}
+
+/// Keeps a finished image, dropping the oldest when there are too many.
+priv fn keep(mut app: App, mut f: btui.Frame, move image: btui.Image) {
+    app.cache.push(image)
+    if app.cache.len() <= CACHED { return }
+    if move (try app.cache.remove(0)).ok() is .Some(oldest) { btui.free_image(mut f, mut oldest) }
+}
+
+/// Goes on with the render of a size, and starts it when another was going on. Returns how many
+/// rows are done.
+priv fn pump(mut app: App, mut f: btui.Frame, size: Fit) -> i64 {
+    let job = match move app.job {
+        .Some(going) if going.width == size.width && going.height == size.height => going
+        _ => new_job(size.width, size.height)
+    }
+    if job.render(FRAME_WORK) {
+        app.job = .None
+        keep(mut app, mut f, job_image(move job))
+        return size.height
+    }
+    let done = job.row
+    app.job = .Some(job)
+    done
+}
+
+/// The preview, for a terminal that doesn't say how large its cells are.
+priv fn draw_preview(mut app: App, mut f: btui.Frame, body: btui.Rect, footer: btui.Rect) {
+    btui.draw_image(mut f, body, mut app.preview)
+    let size = "${app.preview.width}×${app.preview.height}"
+    f.text(0, footer.y, "$size pixels · cell size unknown · ctrl+c quits", f.theme.muted)
+}
+
+priv fn draw_fitted(mut app: App, mut f: btui.Frame, body: btui.Rect, footer: btui.Rect, cell: btui.PixelSize) {
+    let size = fit(body, cell)
+    let rect = btui.center(body, size.columns, size.rows)
+    let note = ""
+    if cached(app, size) is .None {
+        let done = pump(mut app, mut f, size)
+        if done < size.height {
+            note = " · rendering ${100 * done / size.height}%"
+            f.redraw_after(0.0)
+        }
+    } else {
+        // At a size already drawn, nothing is left to render.
+        app.job = .None
+    }
+    match cached(app, size) {
+        .Some(index) => btui.draw_image(mut f, rect, mut app.cache[index])
+        .None => btui.draw_image(mut f, rect, mut app.preview)
+    }
+    let cells = "${size.columns}×${size.rows} cells · ${cell.width}×${cell.height} px cells"
+    f.text(0, footer.y, "${size.width}×${size.height} pixels · $cells$note · ctrl+c quits", f.theme.muted)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.cells.muted { return }
+    let (body, footer) = btui.rows2(f.rect, -1, 1)
+    if f.cell_size is .Some(cell) && body.columns > 0 && body.rows > 0 {
+        draw_fitted(mut app, mut f, body, footer, cell)
+    } else {
+        draw_preview(mut app, mut f, body, footer)
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view)?
+        ()
+    }
+}

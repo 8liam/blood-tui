@@ -1,0 +1,23 @@
+namespace examples.image
+
+test "image draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("image")?
+        let app = btui.test_app(new_app(), view, columns: recording.columns, rows: recording.rows)
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}
+
+test "image shows the preview while it renders a large size over several frames" {
+    let cell = btui.PixelSize { width: 24, height: 48 }
+    let app = btui.test_app(new_app(), view, columns: 90, rows: 41, cell_size: .Some(cell))
+    assert app.find(" · rendering ") is .Some(_)
+    let frames: i64 = 0
+    while app.find(" · rendering ") is .Some(_) && frames < 100 {
+        app.advance(1.0)
+        frames += 1
+    }
+    assert frames > 1
+    assert app.state().cache.len() == 1
+    assert app.screen()[40] == "1920×1920 pixels · 80×40 cells · 24×48 px cells · ctrl+c quits"
+}
