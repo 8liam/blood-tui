@@ -44,7 +44,7 @@ pub struct ListOptions {
     /// Whether it selects at all. Without it Enter, Space and clicks pick nothing.
     pub selects: bool = true
     /// What agents call the selected values when they change in multiple mode.
-    pub selected_name: view str = "selected_values"
+    pub selected_name: view str = "selectedValues"
     /// Whether picking the value that is chosen already in single mode changes nothing.
     pub skips_same: bool = false
     /// Whether it picks one row or many.
@@ -220,7 +220,7 @@ priv fn List.set_selected(mut l: List, mut f: Frame, root: Root, move values: Ve
     if options.skips_same && l.single(options) == single { return false }
     if controlled {
         let one: Vec<str> = if single.is_empty() { [] } else { [single] }
-        return f.set_value(root, mut l.selected_values, one, name: "selected_values", reason: reason, by_key: by_key, controlled: true)
+        return f.set_value(root, mut l.selected_values, one, name: "selectedValues", reason: reason, by_key: by_key, controlled: true)
     }
     f.set_value(root, mut l.value, single, name: "value", reason: reason, by_key: by_key, controlled: options.value is .Some(_))
 }
