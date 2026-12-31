@@ -45,8 +45,17 @@ jobs:
       - name: Lint
         run: blood lint
 
+      # Two of the launcher's tests build a whole app, which takes over 30 s with nothing cached.
       - name: Test
-        run: blood test
+        run: >-
+          blood test
+          --timeout='launcher.init, check, build, and run work end to end=180'
+          --timeout='launcher.the generated app builds with npx scriptc build=180'
+
+      - name: Check the docs
+        run: |
+          python3 tools/check_docs.py
+          python3 tools/api_docs.py check
 
       - name: Take over a pseudo-terminal
         run: python3 tools/pty_check.py
