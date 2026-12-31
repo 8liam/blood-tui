@@ -1,0 +1,5 @@
+# The tree collection's cases that can't happen here, in the form of notes.tsv.
+test	tree-collection	a cycle does not repeat a branch or loop	na		A node owns its children, so a tree can't hold itself
+test	tree-collection	a node that contains itself is drawn once	na		A node owns its children, so a tree can't hold itself
+test	tree-collection	a label getter that throws leaves nothing behind for the next walk	na		`ListItem.label` declares no failure, so it can't throw in a walk
+test	tree-collection	a children getter that walks another tree leaves the outer rows alone	na		A walk keeps its place on its own stack; there is no shared one for another walk to change
