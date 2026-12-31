@@ -1,0 +1,380 @@
+// Ported from vercel-labs/tui examples/fluid.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.fluid
+
+// Ink in water: a fluid solved on a grid of the screen's pixels, two to a cell, every frame.
+// Velocity is carried along itself and made free of divergence, and three dyes ride on it.
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+/// How long a frame is at 60 a second, in milliseconds: one step of the fluid.
+priv const FRAME: f64 = 16.7
+/// The most time one frame moves the jets, in milliseconds.
+priv const LONGEST_FRAME: f64 = 50.0
+
+priv const PRESSURE_PASSES: i64 = 14
+priv const SWIRL: f64 = 0.16
+priv const FADE: f64 = 0.9945
+priv const DRAG: f64 = 0.9985
+// Each jet's ink, as red, green and blue: magenta, blue, amber and aqua.
+priv const INKS: [[f64; 3]; 4] = [[1.0, 0.08, 0.5], [0.1, 0.4, 1.0], [1.0, 0.5, 0.04], [0.04, 0.9, 0.75]]
+/// The fastest the pointer pushes, in pixels a frame.
+priv const FASTEST: f64 = 12.0
+
+@derive(Copy, Eq)
+priv struct Size {
+    width: i64 = 0
+    height: i64 = 0
+}
+
+@derive(Copy)
+priv struct Pixel {
+    x: f64
+    y: f64
+}
+
+priv struct App {
+    size: Size = .{}
+    /// The velocity across and down, and the three dyes: like every field, a value for each pixel.
+    u: Vec<f32> = []
+    v: Vec<f32> = []
+    red: Vec<f32> = []
+    green: Vec<f32> = []
+    blue: Vec<f32> = []
+    /// What a step reads the velocity and a dye from while it writes them.
+    u0: Vec<f32> = []
+    v0: Vec<f32> = []
+    dye0: Vec<f32> = []
+    pressure: Vec<f32> = []
+    divergence: Vec<f32> = []
+    curl: Vec<f32> = []
+    /// The dye blurred, added back as a glow around what's bright.
+    glow_r: Vec<f32> = []
+    glow_g: Vec<f32> = []
+    glow_b: Vec<f32> = []
+    blur: Vec<f32> = []
+    /// The pointer, in pixels, once it has moved over the fluid, and where it was a frame ago.
+    pointer: Option<Pixel> = .None
+    last: Option<Pixel> = .None
+    moved: bool = false
+    /// The row the fluid starts at.
+    top: i64 = 0
+    clock: f64 = 0.0
+}
+
+priv fn Size.at(size: Size, x: i64, y: i64) -> u64 { (x + y * size.width).to_u64() }
+
+priv fn resize(mut app: App, size: Size) {
+    if size == app.size { return }
+    app.size = size
+    let count = std.num.max(1, size.width * size.height).to_u64()
+    app.u = Vec.filled(count, 0.0)
+    app.v = Vec.filled(count, 0.0)
+    app.red = Vec.filled(count, 0.0)
+    app.green = Vec.filled(count, 0.0)
+    app.blue = Vec.filled(count, 0.0)
+    app.u0 = Vec.filled(count, 0.0)
+    app.v0 = Vec.filled(count, 0.0)
+    app.dye0 = Vec.filled(count, 0.0)
+    app.pressure = Vec.filled(count, 0.0)
+    app.divergence = Vec.filled(count, 0.0)
+    app.curl = Vec.filled(count, 0.0)
+    app.glow_r = Vec.filled(count, 0.0)
+    app.glow_g = Vec.filled(count, 0.0)
+    app.glow_b = Vec.filled(count, 0.0)
+    app.blur = Vec.filled(count, 0.0)
+}
+
+priv fn clear(mut app: App) {
+    std.slice.fill(mut app.u.view_of_mut(), 0.0)
+    std.slice.fill(mut app.v.view_of_mut(), 0.0)
+    std.slice.fill(mut app.red.view_of_mut(), 0.0)
+    std.slice.fill(mut app.green.view_of_mut(), 0.0)
+    std.slice.fill(mut app.blue.view_of_mut(), 0.0)
+}
+
+priv fn read(field: Vec<f32>, at: u64) -> f64 { field[at].to_f64() }
+
+priv fn add(mut field: Vec<f32>, at: u64, amount: f64) { field[at] = (read(field, at) + amount).to_f32() }
+
+/// How much more a field has at `ahead` than at `behind`.
+priv fn slope(field: Vec<f32>, ahead: u64, behind: u64) -> f64 { read(field, ahead) - read(field, behind) }
+
+/// Carries a field along the velocity: each pixel takes the value from where it came from.
+priv fn advect(mut to: Vec<f32>, from: Vec<f32>, u0: Vec<f32>, v0: Vec<f32>, size: Size, step: f64, keep: f64) {
+    let most_x = size.width.to_f64() - 1.001
+    let most_y = size.height.to_f64() - 1.001
+    let width = size.width.to_u64()
+    for y in 1..size.height - 1 {
+        for x in 1..size.width - 1 {
+            let at = size.at(x, y)
+            let from_x = std.f64.max(0.0, std.f64.min(most_x, x.to_f64() - step * read(u0, at)))
+            let from_y = std.f64.max(0.0, std.f64.min(most_y, y.to_f64() - step * read(v0, at)))
+            let fx = from_x - from_x.floor()
+            let fy = from_y - from_y.floor()
+            let corner = size.at(from_x.to_i64(), from_y.to_i64())
+            let above = read(from, corner) * (1.0 - fx) + read(from, corner + 1) * fx
+            let below = read(from, corner + width) * (1.0 - fx) + read(from, corner + width + 1) * fx
+            to[at] = ((above * (1.0 - fy) + below * fy) * keep).to_f32()
+        }
+    }
+}
+
+/// How fast the fluid turns at each pixel.
+priv fn find_curl(mut app: App) {
+    let size = app.size
+    let width = size.width.to_u64()
+    for y in 1..size.height - 1 {
+        for x in 1..size.width - 1 {
+            let at = size.at(x, y)
+            let turn = slope(app.v, at + 1, at - 1) - read(app.u, at + width) + read(app.u, at - width)
+            app.curl[at] = (0.5 * turn).to_f32()
+        }
+    }
+}
+
+/// Spins up the eddies the grid smooths away, so the ink keeps curling.
+priv fn swirl(mut app: App, step: f64) {
+    find_curl(mut app)
+    let size = app.size
+    let width = size.width.to_u64()
+    for y in 2..size.height - 2 {
+        for x in 2..size.width - 2 {
+            let at = size.at(x, y)
+            let across = read(app.curl, at + 1).abs() - read(app.curl, at - 1).abs()
+            let down = read(app.curl, at + width).abs() - read(app.curl, at - width).abs()
+            let length = std.f64.hypot(across, down) + 0.00001
+            let spin = read(app.curl, at) * SWIRL * step
+            add(mut app.u, at, down / length * spin)
+            add(mut app.v, at, -(across / length * spin))
+        }
+    }
+}
+
+/// How much fluid piles up at each pixel.
+priv fn find_divergence(mut app: App) {
+    let size = app.size
+    let width = size.width.to_u64()
+    for y in 1..size.height - 1 {
+        for x in 1..size.width - 1 {
+            let at = size.at(x, y)
+            let more = slope(app.u, at + 1, at - 1) + read(app.v, at + width) - read(app.v, at - width)
+            app.divergence[at] = (-0.5 * more).to_f32()
+        }
+    }
+}
+
+/// One pass closer to the pressure that pushes the piled up fluid apart.
+priv fn relax(mut pressure: Vec<f32>, divergence: Vec<f32>, size: Size) {
+    let width = size.width.to_u64()
+    for y in 1..size.height - 1 {
+        for x in 1..size.width - 1 {
+            let at = size.at(x, y)
+            let sum = read(divergence, at)
+                + read(pressure, at - 1)
+                + read(pressure, at + 1)
+                + read(pressure, at - width)
+                + read(pressure, at + width)
+            pressure[at] = (sum * 0.25).to_f32()
+        }
+    }
+}
+
+/// Takes the divergence out of the velocity, so the fluid neither piles up nor thins.
+priv fn project(mut app: App) {
+    find_divergence(mut app)
+    std.slice.fill(mut app.pressure.view_of_mut(), 0.0)
+    for _ in 0..PRESSURE_PASSES { relax(mut app.pressure, app.divergence, app.size) }
+    let size = app.size
+    let width = size.width.to_u64()
+    for y in 1..size.height - 1 {
+        for x in 1..size.width - 1 {
+            let at = size.at(x, y)
+            app.u[at] = ((read(app.u, at) - 0.5 * slope(app.pressure, at + 1, at - 1)) * DRAG).to_f32()
+            app.v[at] = ((read(app.v, at) - 0.5 * slope(app.pressure, at + width, at - width)) * DRAG).to_f32()
+        }
+    }
+}
+
+/// A drop of dye and a push.
+@derive(Copy)
+priv struct Drop {
+    at: Pixel
+    push: Pixel
+    ink: [f64; 3]
+    amount: f64
+    radius: f64
+}
+
+/// Adds a drop to the fluid, soft at its edge.
+priv fn splat(mut app: App, drop: Drop) {
+    let size = app.size
+    let reach = (drop.radius * 2.5).ceil()
+    let from_x = std.num.max(1, (drop.at.x - reach).floor().to_i64())
+    let to_x = std.num.min(size.width - 2, (drop.at.x + reach).ceil().to_i64())
+    let from_y = std.num.max(1, (drop.at.y - reach).floor().to_i64())
+    let to_y = std.num.min(size.height - 2, (drop.at.y + reach).ceil().to_i64())
+    for row in from_y..=to_y {
+        for column in from_x..=to_x {
+            let dx = column.to_f64() - drop.at.x
+            let dy = row.to_f64() - drop.at.y
+            let fall = (-(dx * dx + dy * dy) / (drop.radius * drop.radius)).exp()
+            let at = size.at(column, row)
+            add(mut app.u, at, drop.push.x * fall)
+            add(mut app.v, at, drop.push.y * fall)
+            add(mut app.red, at, drop.ink[0] * drop.amount * fall)
+            add(mut app.green, at, drop.ink[1] * drop.amount * fall)
+            add(mut app.blue, at, drop.ink[2] * drop.amount * fall)
+        }
+    }
+}
+
+/// Five values in a row, the nearest counting most.
+priv fn blurred(field: Vec<f32>, at: u64, stride: u64) -> f64 {
+    let far = read(field, at - stride * 2) + read(field, at + stride * 2)
+    let near = read(field, at - stride) + read(field, at + stride)
+    (far + 2.0 * near + 3.0 * read(field, at)) / 9.0
+}
+
+/// A field blurred across and then down, a few pixels wide.
+priv fn soften(mut to: Vec<f32>, from: Vec<f32>, mut blur: Vec<f32>, size: Size) {
+    for y in 0..size.height {
+        for x in 2..size.width - 2 {
+            let at = size.at(x, y)
+            blur[at] = blurred(from, at, 1).to_f32()
+        }
+    }
+    for y in 2..size.height - 2 {
+        for x in 0..size.width {
+            let at = size.at(x, y)
+            to[at] = blurred(blur, at, size.width.to_u64()).to_f32()
+        }
+    }
+}
+
+/// Jets that wander around the middle and aim past it, each a hue that drifts.
+priv fn jet_of(size: Size, index: u64, time: f64, step: f64) -> Drop {
+    let jet = index.to_f64()
+    let width = size.width.to_f64()
+    let height = size.height.to_f64()
+    let scale = std.f64.min(width, height)
+    let around = time * (0.21 + jet * 0.045) + jet * 1.571
+    let x = width / 2.0 + around.cos() * width * 0.34
+    let y = height / 2.0 + (around * 1.37 + jet).sin() * height * 0.3
+    let aim = std.f64.atan2(height / 2.0 - y, width / 2.0 - x) + (time * 0.53 + jet * 2.1).sin() * 1.1
+    let force = scale * 0.026 * (0.7 + 0.3 * (time * 1.7 + jet * 1.3).sin())
+    Drop {
+        at: Pixel { x, y }
+        push: Pixel { x: aim.cos() * force * step, y: aim.sin() * force * step }
+        ink: INKS[index]
+        amount: 0.26 * step
+        radius: scale * 0.022
+    }
+}
+
+priv fn push_of(to: f64, from: f64) -> f64 { (to - from).clamp(-FASTEST, FASTEST) * 0.55 }
+
+/// What the pointer stirs, once it has moved.
+priv fn stir(mut app: App, time: f64) {
+    if app.moved && app.pointer is .Some(at) && app.last is .Some(last) {
+        let scale = std.num.min(app.size.width, app.size.height).to_f64()
+        splat(mut app, Drop {
+            at
+            push: Pixel { x: push_of(at.x, last.x), y: push_of(at.y, last.y) }
+            ink: INKS[(time / 2.0).floor().to_u64() % INKS.len()]
+            amount: 1.2
+            radius: scale * 0.04
+        })
+    }
+    app.last = app.pointer
+    app.moved = false
+}
+
+priv fn copy(mut to: Vec<f32>, from: Vec<f32>) { let _ = std.slice.copy_from(mut to.view_of_mut(), from) }
+
+/// Carries a dye along the velocity, fading, and blurs it for its glow.
+priv fn carry(mut dye: Vec<f32>, mut dye0: Vec<f32>, u0: Vec<f32>, v0: Vec<f32>, size: Size, step: f64) {
+    copy(mut dye0, dye)
+    advect(mut dye, dye0, u0, v0, size, step, FADE)
+}
+
+priv fn simulate(mut app: App, step: f64) {
+    let time = app.clock / MS_PER_SECOND
+    let size = app.size
+    for index in 0..INKS.len() { splat(mut app, jet_of(size, index, time, step)) }
+    stir(mut app, time)
+    swirl(mut app, step)
+    copy(mut app.u0, app.u)
+    copy(mut app.v0, app.v)
+    advect(mut app.u, app.u0, app.u0, app.v0, size, step, 1.0)
+    advect(mut app.v, app.v0, app.u0, app.v0, size, step, 1.0)
+    project(mut app)
+    copy(mut app.u0, app.u)
+    copy(mut app.v0, app.v)
+    carry(mut app.red, mut app.dye0, app.u0, app.v0, size, step)
+    carry(mut app.green, mut app.dye0, app.u0, app.v0, size, step)
+    carry(mut app.blue, mut app.dye0, app.u0, app.v0, size, step)
+    soften(mut app.glow_r, app.red, mut app.blur, size)
+    soften(mut app.glow_g, app.green, mut app.blur, size)
+    soften(mut app.glow_b, app.blue, mut app.blur, size)
+}
+
+priv fn shade(app: App, x: f64, y: f64) -> u32 {
+    let at = app.size.at(x.to_i64(), y.to_i64())
+    let r = read(app.red, at) + read(app.glow_r, at) * 0.5
+    let g = read(app.green, at) + read(app.glow_g, at) * 0.5
+    let b = read(app.blue, at) + read(app.glow_b, at) * 0.5
+    // Brightness is curved on its own, so thin ink falls to black and thick ink keeps its hue; only
+    // the thickest burns toward white.
+    let most = std.f64.max(std.f64.max(r, g), std.f64.max(b, 0.0001))
+    let lit = 1.0 - (-most * 2.6).exp()
+    let scale = lit.pow(1.35) / most
+    let hot = std.f64.max(0.0, most - 1.5) * 0.25
+    btui.rgb(r * scale + hot, g * scale + hot, b * scale + hot)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    let (header, stage, footer) = btui.rows3(f.rect, 1, -1, 1)
+    resize(mut app, Size { width: stage.columns, height: stage.rows * 2 })
+    app.top = stage.y
+    app.clock += std.f64.min(LONGEST_FRAME, f.delta)
+    simulate(mut app, (f.delta / FRAME).clamp(0.5, 2.0))
+    btui.draw_shader(mut f, stage) { x, y, _ => shade(app, x, y) }
+
+    f.text(1, header.y, "≋ fluid", fg: .Rgb(0xff5fd2), bold: true)
+    f.text(10, header.y, "${app.size.width}×${app.size.height} pixels, solved every frame", f.theme.muted)
+    // The rate counts the frames of the last second: until a second has passed, it would read low.
+    if f.time > MS_PER_SECOND {
+        let rate = "${std.f64.min(FPS, f.fps).to_i64()} fps"
+        f.text(header.columns - f.width(rate) - 1, header.y, rate, f.theme.muted)
+    }
+    f.text(1, footer.y, "move the pointer to stir · space clears · q quits", f.theme.muted)
+}
+
+/// The app's keys and the mouse. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if key.mouse is .Some(mouse) {
+        app.pointer = .Some(Pixel { x: mouse.x.to_f64() + 0.5, y: ((mouse.y - app.top) * 2 + 1).to_f64() })
+        app.moved = true
+        return true
+    }
+    if btui.matches_shortcut(key, "space") {
+        clear(mut app)
+        return true
+    }
+    if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+        // Taking a key draws a frame, which moves the fluid. Ctrl+C has to be taken: untaken, it ends
+        // the app with a code of its own.
+        f.exit(0)
+        return key.ctrl
+    }
+    false
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(App {}, view, fps: FPS, mouse: .Motion)?
+        ()
+    }
+}
