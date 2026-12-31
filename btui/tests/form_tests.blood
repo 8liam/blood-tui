@@ -1,0 +1,339 @@
+namespace btui
+
+// These cases type into a small field of their own: `Form.content_with` draws whatever field its
+// body gives it.
+
+priv struct PlainFieldState {
+    value: Value<str>
+}
+
+/// One line that takes letters and Backspace at its end, and hands the rest to the form.
+priv fn plain_field(mut f: Frame, form: Form, slot: FormSlot) {
+    let field = slot.field
+    let live = !slot.disabled && (!field.read_only || field.selectable)
+    let root = f.open_root("plain", id: slot.id, label: slot.label, agent: slot.agent, disabled: slot.disabled, focusable: slot.focusable)
+    let state = f.take_state(root) { => PlainFieldState { value: Value.new("") } }
+    let part = f.open_part(root, slot.rect, name: "field", focusable: live, keys: live)
+    let key = f.event_key()
+    let edits = part.hears is .Keys && !field.read_only && (key.name is .Backspace || (key.name is .Char && !key.ctrl && !key.alt))
+    if edits {
+        let next = slot.value.to_owned()
+        if key.name is .Backspace { next = next[..next.len().saturating_sub(1)].clone() } else { next.push(key.text) }
+        if f.set_value(root, mut state.value, next, name: "value", reason: "input-change", controlled: true) { f.take_event() }
+    }
+    let changed = state.value.take_change()
+    f.put_state(root, move state)
+    if changed is .Some(change) { let _ = form.change(mut f, field.name, change) }
+    if part.hears is .Keys && !edits && form.hear_key(mut f, key) { f.take_event() }
+    f.text_in(slot.rect, slot.rect.x, slot.rect.y, slot.value)
+    f.text_in(slot.message, slot.message.x, slot.message.y, if slot.error.is_empty() { field.description } else { slot.error })
+    part.close(mut f)
+}
+
+/// Which form a test draws.
+@derive(Copy, Eq)
+priv enum FormCase {
+    Profile
+    Settings
+    Account
+    Host
+    Owned
+    Limited
+    Mixed
+    Short
+    Locked
+    Unfocusable
+    ReadOnly
+}
+
+priv struct FormApp {
+    shows: FormCase
+    rows: i64 = 10
+    submits: bool = true
+    /// The values the app gives, as `Owned` keeps them.
+    values: Vec<FormValue> = []
+    refuses: bool = false
+    changes: Vec<Vec<FormValue>> = []
+    submitted: Vec<Vec<FormValue>> = []
+    canceled: i64 = 0
+    errors: Vec<FormValue> = []
+    keys: Vec<str> = []
+}
+
+priv fn need_at_sign(value: view str, _all: [FormValue]) -> Option<str> {
+    if (try value.find("@")).ok() is .Some(_) { .None } else { .Some("Enter an email address") }
+}
+
+priv fn need_number(value: view str, _all: [FormValue]) -> Option<str> {
+    let digits: [u8] = value
+    for byte in digits {
+        if byte < '0' || byte > '9' { return .Some("Use a number") }
+    }
+    if value.is_empty() { .Some("Use a number") } else { .None }
+}
+
+priv fn form_view(mut app: FormApp, mut f: Frame) {
+    let rect = Rect { rows: app.rows, ..f.rect }
+    let shows = app.shows
+    match shows {
+        .Profile => show_form(mut app, mut f, rect, id: "profile", cancels: true, fields: [
+            FormField { name: "name", label: .Some("Name"), required: true },
+            FormField { name: "slug", label: .Some("Slug"), default_value: "ada", read_only: true },
+            FormField { name: "id", label: .Some("ID"), default_value: "42", disabled: true },
+        ])
+        .Settings => show_form(mut app, mut f, rect, id: "settings", fields: [
+            FormField { name: "name", label: .Some("Name") },
+            FormField { name: "slug", label: .Some("Slug"), default_value: "ada", read_only: true },
+            FormField { name: "id", label: .Some("ID"), default_value: "42", disabled: true },
+        ])
+        .Account => show_form(mut app, mut f, rect, id: "account", fields: [
+            FormField { name: "user", label: .Some("User"), default_value: "ada" },
+            FormField { name: "email", label: .Some("Email"), required: true, validate: .Some(need_at_sign) },
+            FormField { name: "password", label: .Some("Password"), required: true },
+        ])
+        .Host => show_form(mut app, mut f, rect, id: "host", fields: [
+            FormField { name: "port", label: .Some("Port"), default_value: "80", validate: .Some(need_number) },
+        ])
+        .Owned => show_form(mut app, mut f, rect, id: "owned", fields: [
+            FormField { name: "first", label: .Some("First") },
+            FormField { name: "second", label: .Some("Second") },
+            FormField { name: "third", label: .Some("Third") },
+        ])
+        .Limited => show_form(mut app, mut f, rect, id: "limited", fields: [FormField { name: "name", max_length: .Some(3) }])
+        .Mixed => show_form(mut app, mut f, rect, id: "mixed", fields: [
+            FormField { name: "shown", label: .Some("Shown"), default_value: "one" },
+            FormField { name: "secret", label: .Some("Secret"), default_value: "two", agent: .Secret },
+            FormField { name: "hidden", label: .Some("Hidden"), default_value: "three", description: "note", agent: .Hidden },
+        ])
+        .Short => show_form(mut app, mut f, rect, id: "short", fields: [
+            FormField { name: "first", label: .Some("First"), required: true },
+            FormField { name: "second", label: .Some("Second"), required: true },
+        ])
+        .Locked => show_form(mut app, mut f, rect, id: "locked", disabled: true, fields: [
+            FormField { name: "name", label: .Some("Name"), default_value: "Ada" },
+        ])
+        .Unfocusable => show_form(mut app, mut f, rect, id: "form", focusable: false, fields: [
+            FormField { name: "name", label: .Some("Name"), default_value: "ok" },
+        ])
+        .ReadOnly => show_form(mut app, mut f, rect, id: "read", fields: [
+            FormField { name: "name", label: .Some("Name"), default_value: "ok", read_only: true },
+        ])
+    }
+    if shows is .Settings {
+        let _ = button(mut f, Rect { y: 6, columns: 12, rows: 1 }, id: "outside", label: "x")
+    }
+}
+
+priv fn show_form(mut app: FormApp, mut f: Frame, rect: Rect, given: FormProps) {
+    let props = FormProps { values: app.values, submits: app.submits, ..given }
+    let errors: Vec<FormValue> = []
+    let events = Form.root(mut f, props) { mut f, form =>
+        form.content_with(mut f, rect) { mut f, slot => plain_field(mut f, form, slot) }
+        errors = form.errors(mut f)
+    }
+    app.errors = errors.clone()
+    if app.refuses {
+        if events.changed is .Some(change) { change.cancel(mut f) }
+    } else {
+        if events.changed is .Some(change) {
+            app.changes.push(change.value.clone())
+            if app.shows is .Owned { app.values = app.changes[app.changes.len() - 1].clone() }
+        }
+    }
+    if events.submitted is .Some(sent) { app.submitted.push(sent.values.clone()) }
+    if events.canceled is .Some(_) { app.canceled += 1 }
+}
+
+priv fn form_keys(key: Key, mut app: FormApp, mut f: Frame) -> bool {
+    app.keys.push(key.base.clone())
+    false
+}
+
+priv fn form_app(move state: FormApp, columns: i64 = 40) -> TestApp<FormApp> {
+    test_app(state, form_view, columns: columns, rows: 10, keys: .Some(form_keys))
+}
+
+priv fn pair(name: view str, value: view str) -> FormValue { FormValue { name: name.to_owned(), value: value.to_owned() } }
+
+priv fn first_rows(mut app: TestApp<FormApp>, count: u64) -> Vec<str> { app.screen()[..count].to_vec() }
+
+test "a form submits only when its required field is valid, and focuses the error" {
+    let app = form_app(FormApp { shows: .Profile })
+    assert app.focused() == "profile:name/field"
+    assert first_rows(mut app, 6) == ["Name *", "", "Slug", "ada", "ID", "42"]
+    app.press("enter")
+    assert app.state().submitted.is_empty()
+    assert app.focused() == "profile:name/field"
+    assert first_rows(mut app, 7) == ["Name *", "", "Required", "Slug", "ada", "ID", "42"]
+    app.type_text("Ada")
+    assert first_rows(mut app, 6) == ["Name *", "Ada", "Slug", "ada", "ID", "42"]
+    app.press("enter")
+    assert app.state().submitted == [[pair("name", "Ada"), pair("slug", "ada"), pair("id", "42")]]
+    app.press("escape")
+    assert app.state().canceled == 1
+    app.close()
+}
+
+test "disabled and readonly fields are skipped by Tab, and their values still render" {
+    let app = form_app(FormApp { shows: .Settings, rows: 6 })
+    assert app.focused() == "settings:name/field"
+    app.press("tab")
+    // Slug and ID are skipped.
+    assert app.focused() == "outside/content"
+    assert first_rows(mut app, 7) == ["Name", "", "Slug", "ada", "ID", "42", "[ x ]"]
+    app.press("tab")
+    assert app.focused() == "settings:name/field"
+    app.close()
+}
+
+test "the first invalid field takes the focus, and a field's error clears once it is valid" {
+    let app = form_app(FormApp { shows: .Account })
+    app.press("enter")
+    assert app.state().submitted.is_empty()
+    assert app.focused() == "account:email/field"
+    assert app.state().errors == [pair("email", "Required"), pair("password", "Required")]
+    app.type_text("ada@example.com")
+    assert app.state().errors == [pair("password", "Required")]
+    app.press("enter")
+    assert app.focused() == "account:password/field"
+    app.type_text("secret")
+    app.press("enter")
+    assert app.state().submitted == [[pair("user", "ada"), pair("email", "ada@example.com"), pair("password", "secret")]]
+    app.close()
+}
+
+test "a custom validator's message shows until the value passes" {
+    let app = form_app(FormApp { shows: .Host })
+    app.press("enter")
+    assert first_rows(mut app, 3) == ["Port", "80", ""]
+    app.type_text("x")
+    app.press("enter")
+    assert first_rows(mut app, 3) == ["Port", "80x", "Use a number"]
+    app.press("backspace")
+    assert first_rows(mut app, 3) == ["Port", "80", ""]
+    app.close()
+}
+
+test "controlled values follow the owner, and onValuesChange sees field order" {
+    let app = form_app(FormApp { shows: .Owned, values: [pair("second", "two"), pair("first", "")] })
+    app.type_text("one")
+    let changes = app.state().changes.clone()
+    assert changes[changes.len() - 1] == [pair("first", "one"), pair("second", "two"), pair("third", "")]
+    assert first_rows(mut app, 6) == ["First", "one", "Second", "two", "Third", ""]
+    app.close()
+}
+
+test "maxLength cuts a set field value at a whole character, rounded down" {
+    let app = form_app(FormApp { shows: .Limited })
+    // The limit counts bytes: the accent takes two, and the face four.
+    for step in [("a\u{1f600}", "a"), ("e\u{301}x", "e\u{301}"), ("abcd", "abc")] {
+        assert agent_step(mut app, "limited", "setValue", ["name", step.0.clone()]) == ""
+        assert app.screen()[0] == step.1
+    }
+    app.close()
+}
+
+test "a field's message stays inside Form.Content's rect" {
+    let app = form_app(FormApp { shows: .Short, rows: 5 }, 20)
+    app.press("enter")
+    assert first_rows(mut app, 7) == ["First *", "", "Required", "Second *", "", "", ""]
+    app.close()
+}
+
+test "a disabled form takes no focus, edits, or submits" {
+    let app = form_app(FormApp { shows: .Locked })
+    assert app.focused() == ""
+    app.type_text("x")
+    app.press("tab")
+    app.press("enter")
+    assert app.state().changes.is_empty()
+    assert app.state().submitted.is_empty()
+    assert app.screen()[1] == "Ada"
+    assert agent_step(mut app, "locked", "setValue", ["name", "Bob"]) == "it is disabled"
+    assert agent_step(mut app, "locked", "submit", []) == "it is disabled"
+    assert app.state().changes.is_empty()
+    assert app.screen()[1] == "Ada"
+    app.close()
+}
+
+test "an agent reads a form's values and can submit it" {
+    let app = form_app(FormApp { shows: .Profile })
+    assert agent_step(mut app, "profile", "setValue", ["name", "Ada"]) == ""
+    assert agent_state(mut app, "profile", "name") == .Some(.Text("Ada"))
+    assert agent_step(mut app, "profile", "submit", []) == ""
+    assert app.state().submitted == [[pair("name", "Ada"), pair("slug", "ada"), pair("id", "42")]]
+    assert agent_step(mut app, "profile", "setValue", ["slug", "x"]) == "\"slug\" can't be edited"
+    assert agent_step(mut app, "profile", "setValue", ["x", "x"]) == "no field \"x\""
+    app.close()
+}
+
+test "a form with focusable: false takes no focus, typing or submissions" {
+    let app = form_app(FormApp { shows: .Unfocusable })
+    assert app.focused() == ""
+    app.press("tab")
+    assert app.focused() == ""
+    app.type_text("x")
+    app.press("enter")
+    assert app.state().changes.is_empty()
+    assert app.state().submitted.is_empty()
+    app.close()
+}
+
+test "a form's agent state redacts secret fields and leaves hidden ones out" {
+    let app = form_app(FormApp { shows: .Mixed })
+    assert agent_state(mut app, "mixed", "shown") == .Some(.Text("one"))
+    assert agent_state(mut app, "mixed", "secret") == .Some(.Text("[redacted]"))
+    assert agent_state(mut app, "mixed", "hidden") is .None
+    // The hidden field's label, value and message are covered.
+    let covered = false
+    for item in app.frame().private_rects {
+        if item.privacy is .Hidden && item.rect.contains(0, 4) && item.rect.contains(0, 6) { covered = true }
+    }
+    assert covered
+    app.close()
+}
+
+test "canceling a form's change keeps the value and its error as they were" {
+    let app = form_app(FormApp { shows: .Account })
+    app.press("enter")
+    app.update { mut state => state.refuses = true }
+    app.type_text("a@b")
+    assert app.state().errors == [pair("email", "Required"), pair("password", "Required")]
+    assert app.screen()[3] == ""
+    app.update { mut state => state.refuses = false }
+    app.type_text("a@b")
+    assert app.screen()[3] == "a@b"
+    app.close()
+}
+
+test "a form whose fields take no keys takes the focus itself" {
+    let app = form_app(FormApp { shows: .ReadOnly })
+    assert app.focused() == "read/content"
+    app.press("enter")
+    assert app.state().submitted == [[pair("name", "ok")]]
+    // Without `cancels`, Escape is the app's.
+    app.press("escape")
+    assert app.state().keys == ["escape"]
+    app.close()
+}
+
+test "a form without submits checks its fields and leaves a valid Enter to the app" {
+    let app = form_app(FormApp { shows: .Host, submits: false })
+    app.type_text("x")
+    app.press("enter")
+    assert app.screen()[2] == "Use a number"
+    assert app.state().keys.is_empty()
+    app.press("backspace")
+    app.press("enter")
+    assert app.state().keys == ["enter"]
+    assert app.state().submitted.is_empty()
+    app.close()
+}
+
+test "drawing a form again allocates nothing" {
+    let app = form_app(FormApp { shows: .Settings, rows: 6 })
+    // The app's own list of errors is empty, and an empty list allocates nothing.
+    let made = frame_allocs(mut app)
+    assert made == 0
+    app.close()
+}

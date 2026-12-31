@@ -1,0 +1,557 @@
+// Ported from vercel-labs/tui packages/tui/src/components/form.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What a form's field is typed into.
+@derive(Copy, Eq, Show)
+pub enum FormFieldKind {
+    /// One line of text. Enter submits the form from it.
+    Text
+    /// Several lines. Ctrl+Enter submits the form from it.
+    Textarea
+}
+
+/// A field a form draws.
+@derive(Copy)
+pub struct FormField {
+    /// The name its value has in the form's values.
+    pub name: view str
+    /// Drawn above the field.
+    pub label: Option<view str> = .None
+    pub kind: FormFieldKind = .Text
+    /// Its text before anyone edits it.
+    pub default_value: view str = ""
+    /// Drawn dimmed while the field is empty.
+    pub placeholder: view str = ""
+    /// Drawn under the field while it has no error.
+    pub description: view str = ""
+    /// Whether an empty value is invalid.
+    pub required: bool = false
+    /// Prevents edits. Tab skips it unless `selectable` is true.
+    pub read_only: bool = false
+    /// Lets the user select and copy text in this field.
+    pub selectable: bool = false
+    /// Whether it takes no keys and Tab skips it. Its text is drawn dimmed.
+    pub disabled: bool = false
+    /// The most bytes it takes. Later characters are dropped whole.
+    pub max_length: Option<i64> = .None
+    /// How many rows a textarea takes.
+    pub rows: i64 = 3
+    /// What agents see of this field. The stricter of this and the form's own setting wins.
+    pub agent: Privacy = .Open
+    /// Checks the value, given with every other one: an error message, or none. Called at submit,
+    /// and on a change after an error.
+    pub validate: Option<fn(view str, [FormValue]) -> Option<str>> = .None
+}
+
+/// A field's value, by the field's name.
+@derive(Eq, Show)
+pub struct FormValue {
+    pub name: str
+    pub value: str
+}
+
+@derive(Copy)
+pub struct FormProps {
+    pub id: view str = ""
+    pub label: view str = ""
+    /// The fields, in Tab and value order.
+    pub fields: [FormField] = []
+    /// The values by field name, controlled. A field it leaves out keeps its own.
+    pub values: [FormValue] = []
+    /// The values fields start with, over their own `default_value`.
+    pub default_values: [FormValue] = []
+    /// Whether a valid form submits, as `submitted`. False checks the fields and leaves Enter to
+    /// the app.
+    pub submits: bool = true
+    /// Whether Escape cancels the form, as `canceled`. Without it, Escape is left to the app.
+    pub cancels: bool = false
+    /// Whether every field is disabled: Tab skips them, they take no edits, and the form won't
+    /// submit.
+    pub disabled: bool = false
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// Every value of a valid form, in field order.
+pub struct FormSubmit {
+    pub values: Vec<FormValue>
+    /// The key that submitted it. None when an agent or the program did.
+    pub key: Option<Key>
+}
+
+pub struct FormCancel {
+    /// The Escape that canceled it. None when an agent or the program did.
+    pub key: Option<Key>
+}
+
+/// What happened to a form in this run of the view, in the order the fields are in.
+pub struct FormEvents {
+    /// A field's value changed: every value, in field order. Reasons: the field's own, such as
+    /// `input-change`, or `imperative`.
+    pub changed: Option<Change<Vec<FormValue>>> = .None
+    pub submitted: Option<FormSubmit> = .None
+    pub canceled: Option<FormCancel> = .None
+}
+
+/// A form of labeled fields that submits once, validates on submit, and shows each error under its
+/// field. The first invalid field takes the focus.
+@derive(Copy)
+pub struct Form {
+    pub root: Root
+    pub props: FormProps
+}
+
+/// A field as the form asks for it to be drawn.
+@derive(Copy)
+pub struct FormSlot {
+    pub field: FormField
+    /// The id to draw it under: the form focuses `id/field` when its value is invalid.
+    pub id: view str
+    /// What agents call it: its label, or its name.
+    pub label: view str
+    /// Where the field goes.
+    pub rect: Rect
+    /// Where its error or its description goes. It has no rows when there is neither, or no room.
+    pub message: Rect
+    pub value: view str
+    /// Why the value is invalid, or "".
+    pub error: view str
+    pub disabled: bool
+    pub focusable: bool
+    pub agent: Privacy
+}
+
+priv struct FormState {
+    values: Vec<FormStored> = []
+    /// Each invalid field's message.
+    errors: Vec<FormValue> = []
+    /// The field to focus as the next frame is drawn.
+    pending: str = ""
+    changed: Option<Change<Vec<FormValue>>> = .None
+    submitted: Option<FormSubmit> = .None
+    canceled: Option<FormCancel> = .None
+    /// What a slot reads while its field is drawn, kept so that a draw allocates nothing.
+    slot: FormSlotText = .{}
+}
+
+/// A field's value while the app doesn't give it.
+priv struct FormStored {
+    name: str
+    value: Value<str>
+}
+
+@derive(Default)
+priv struct FormSlotText {
+    id: str = ""
+    value: str = ""
+    error: str = ""
+}
+
+const FORM_REQUIRED: str = "Required"
+const FORM_REDACTED: str = "[redacted]"
+
+/// Starts a form whose parts `body` draws.
+pub fn Form.root(mut f: Frame, props: FormProps, body: (mut Frame, Form) -> ()) -> FormEvents {
+    let root = f.open_root(
+        "form",
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+    )
+    let form = Form { root, props }
+    if f.describes(root) { form.describe_to(mut f) }
+    if f.call_for(root) is .Some(call) { form.act(mut f, call) }
+    body(mut f, form)
+    let state = form.take(mut f)
+    let changed = std.mem.replace(mut state.changed, .None)
+    let submitted = std.mem.replace(mut state.submitted, .None)
+    let canceled = std.mem.replace(mut state.canceled, .None)
+    f.put_state(root, move state)
+    FormEvents { changed, submitted, canceled }
+}
+
+priv fn Form.describe_to(form: Form, mut f: Frame) {
+    let state: Vec<AgentState> = []
+    let items: Vec<AgentItem> = []
+    for field in form.props.fields {
+        let privacy = form.privacy_of(field)
+        if !(privacy is .Hidden) {
+            let value = if privacy is .Secret { FORM_REDACTED.clone() } else { form.value(mut f, field.name) }
+            state.push(state_text(field.name, value))
+            items.push(AgentItem { value: field.name.to_owned(), label: (field.label ?? field.name).to_owned() })
+        }
+    }
+    f.describe(form.root, "form", form.props.label, state: state, items: items, actions: ["setValue", "submit", "cancel"])
+}
+
+priv fn Form.act(form: Form, mut f: Frame, call: AgentCall) {
+    if call.action == "cancel" {
+        f.answer_call(if form.cancel(mut f) { "" } else { "it has no onCancel" })
+        return
+    }
+    if call.action != "setValue" && call.action != "submit" { return }
+    if form.props.disabled {
+        f.answer_call("it is disabled")
+        return
+    }
+    if call.action == "submit" {
+        f.answer_call(if form.submit(mut f) { "" } else { "it has no onSubmit" })
+        return
+    }
+    let name = call.args.get_cloned(0) ?? ""
+    let .Some(field) = form.field(name) else {
+        f.answer_call("no field \"$name\"")
+        return
+    }
+    if field.disabled || field.read_only {
+        f.answer_call("\"$name\" can't be edited")
+        return
+    }
+    let _ = form.set_value(mut f, name, call.args.get_cloned(1) ?? "")
+    f.answer_call("")
+}
+
+priv fn Form.take(form: Form, mut f: Frame) -> FormState {
+    f.take_state(form.root) { => FormState {} }
+}
+
+priv fn Form.field(form: Form, name: view str) -> Option<FormField> {
+    for field in form.props.fields {
+        if field.name == name { return .Some(field) }
+    }
+    .None
+}
+
+/// The stricter of a form's and one of its fields' settings for agents.
+priv fn Form.privacy_of(form: Form, field: FormField) -> Privacy {
+    let own = form.props.agent
+    if own is .Hidden || field.agent is .Hidden { return .Hidden }
+    if own is .Secret || field.agent is .Secret { .Secret } else { .Open }
+}
+
+priv fn form_value_at(values: [FormValue], name: view str) -> Option<u64> {
+    for i in 0..values.len() {
+        if values[i].name == name { return .Some(i) }
+    }
+    .None
+}
+
+/// Where a field's own value is kept, made from what the form gives it first.
+priv fn Form.stored(form: Form, mut state: FormState, name: view str) -> u64 {
+    for i in 0..state.values.len() {
+        if state.values[i].name == name { return i }
+    }
+    let props = form.props
+    let first: view str = if form_value_at(props.values, name) is .Some(at) {
+        props.values[at].value
+    } else if form_value_at(props.default_values, name) is .Some(at) {
+        props.default_values[at].value
+    } else {
+        match form.field(name) {
+            .Some(field) => field.default_value
+            .None => ""
+        }
+    }
+    state.values.push(FormStored { name: name.to_owned(), value: Value.new(first.to_owned()) })
+    state.values.len() - 1
+}
+
+/// Puts a field's value in `out`: the one the app gives, or the one kept.
+priv fn Form.read(form: Form, mut state: FormState, name: view str, mut out: str) {
+    let at = form.stored(mut state, name)
+    out.clear()
+    if form_value_at(form.props.values, name) is .Some(given) {
+        out.push(form.props.values[given].value)
+    } else {
+        out.push(state.values[at].value.stored)
+    }
+}
+
+priv fn Form.all(form: Form, mut state: FormState) -> Vec<FormValue> {
+    let out: Vec<FormValue> = []
+    for field in form.props.fields {
+        let value = ""
+        form.read(mut state, field.name, mut value)
+        out.push(FormValue { name: field.name.to_owned(), value })
+    }
+    out
+}
+
+/// Every value, in field order.
+pub fn Form.values(form: Form, mut f: Frame) -> Vec<FormValue> {
+    let state = form.take(mut f)
+    let values = form.all(mut state)
+    f.put_state(form.root, move state)
+    values
+}
+
+/// The value of a field.
+pub fn Form.value(form: Form, mut f: Frame, name: view str) -> str {
+    let state = form.take(mut f)
+    let value = ""
+    form.read(mut state, name, mut value)
+    f.put_state(form.root, move state)
+    value
+}
+
+/// A field's error, or none.
+pub fn Form.error(form: Form, mut f: Frame, name: view str) -> Option<str> {
+    let state = form.take(mut f)
+    let error: Option<str> = match form_value_at(state.errors, name) {
+        .Some(at) => .Some(state.errors[at].value.clone())
+        .None => .None
+    }
+    f.put_state(form.root, move state)
+    error
+}
+
+/// Every error by its field's name, in field order.
+pub fn Form.errors(form: Form, mut f: Frame) -> Vec<FormValue> {
+    let state = form.take(mut f)
+    let out: Vec<FormValue> = []
+    for field in form.props.fields {
+        if form_value_at(state.errors, field.name) is .Some(at) { out.push(state.errors[at].clone()) }
+    }
+    f.put_state(form.root, move state)
+    out
+}
+
+/// Whether the form has a field that accepts edits.
+pub fn Form.has_editable(form: Form) -> bool {
+    if form.props.disabled { return false }
+    for field in form.props.fields {
+        if !field.disabled && !field.read_only { return true }
+    }
+    false
+}
+
+/// Why a value is invalid, or none.
+priv fn form_check(field: FormField, all: [FormValue], value: view str) -> Option<str> {
+    if field.disabled { return .None }
+    if field.required && value.trim().is_empty() { return .Some(FORM_REQUIRED.clone()) }
+    let .Some(validate) = field.validate else { return .None }
+    match validate(value, all) {
+        .Some(message) if !message.is_empty() => .Some(message.clone())
+        _ => .None
+    }
+}
+
+/// Stores a field's new value, tells the app, and checks a field that has an error again. `at` is
+/// the change behind it: canceling the form's change cancels that one.
+priv fn Form.store(
+    form: Form,
+    mut f: Frame,
+    mut state: FormState,
+    field: FormField,
+    value: view str,
+    reason: view str,
+    by_key: bool,
+    behind: Option<ChangeRef>,
+) -> bool {
+    f.keep_undo(form.root, state)
+    let at = form.stored(mut state, field.name)
+    let controlled = form_value_at(form.props.values, field.name) is .Some(_)
+    let root = Root { privacy: form.privacy_of(field), ..form.root }
+    let cause = Cause { name: field.name, reason, by_key, controlled }
+    if !f.set_value(root, mut state.values[at].value, value.to_owned(), cause) { return false }
+    let all = form.all(mut state)
+    for item in mut all {
+        if item.name == field.name { item.value = value.to_owned() }
+    }
+    if state.values[at].value.take_change() is .Some(told) {
+        state.changed = .Some(Change {
+            value: all.clone()
+            reason: told.reason.clone()
+            source: told.source
+            key: told.key.clone()
+            at: behind ?? told.at
+        })
+    }
+    if form_value_at(state.errors, field.name) is .Some(wrong) {
+        match form_check(field, all, value) {
+            .Some(message) => { state.errors[wrong].value = message }
+            .None => state.errors.retain { error => error.name != field.name }
+        }
+    }
+    true
+}
+
+/// Sets a field's value, cut to its `max_length`. False when there's no such field, it can't be
+/// edited, or the change was canceled.
+pub fn Form.set_value(form: Form, mut f: Frame, name: view str, value: view str) -> bool {
+    let .Some(field) = form.field(name) else { return false }
+    if form.props.disabled || field.disabled || field.read_only { return false }
+    let next: view str = match field.max_length {
+        .Some(most) => value[..prefix_end(value, whole_limit(most))]
+        .None => value
+    }
+    let state = form.take(mut f)
+    let changed = form.store(mut f, mut state, field, next, "imperative", false, .None)
+    f.put_state(form.root, move state)
+    changed
+}
+
+/// Takes the change a field reported, and clears its error once the value is valid again. A change
+/// the form can't take is canceled, and so is one that the app cancels on the form.
+pub fn Form.change(form: Form, mut f: Frame, name: view str, change: Change<str>) -> bool {
+    let field = form.field(name)
+    let took = false
+    if !form.props.disabled && field is .Some(known) {
+        let state = form.take(mut f)
+        took = form.store(mut f, mut state, known, change.value, change.reason, change.key is .Some(_), .Some(change.at))
+        f.put_state(form.root, move state)
+    }
+    if !took { change.cancel(mut f) }
+    took
+}
+
+/// Submits the form, as Enter in a field does. True when it handled it, valid or not. False when
+/// it's disabled, or it's valid and has no `submits`.
+pub fn Form.submit(form: Form, mut f: Frame) -> bool {
+    form.submit_by(mut f, .None)
+}
+
+/// Submits the form for a key a field heard.
+pub fn Form.submit_by(form: Form, mut f: Frame, move key: Option<Key>) -> bool {
+    if form.props.disabled { return false }
+    let state = form.take(mut f)
+    f.keep_undo(form.root, state)
+    let all = form.all(mut state)
+    state.errors.clear()
+    let first: Option<str> = .None
+    for i in 0..all.len() {
+        let field = form.props.fields[i]
+        if form_check(field, all, all[i].value) is .Some(message) {
+            state.errors.push(FormValue { name: field.name.to_owned(), value: message })
+            if first is .None && !field.disabled && !field.read_only { first = .Some(field.name.to_owned()) }
+        }
+    }
+    let valid = state.errors.is_empty()
+    if first is .Some(name) { state.pending = name }
+    if valid && form.props.submits { state.submitted = .Some(FormSubmit { values: all, key }) }
+    f.put_state(form.root, move state)
+    f.redraw()
+    !valid || form.props.submits
+}
+
+/// Cancels the form, as Escape does. False without `cancels`.
+pub fn Form.cancel(form: Form, mut f: Frame) -> bool {
+    form.cancel_by(mut f, .None)
+}
+
+/// Cancels the form for a key a field heard.
+pub fn Form.cancel_by(form: Form, mut f: Frame, move key: Option<Key>) -> bool {
+    if !form.props.cancels { return false }
+    let state = form.take(mut f)
+    f.keep_undo(form.root, state)
+    state.canceled = .Some(FormCancel { key })
+    f.put_state(form.root, move state)
+    f.redraw()
+    true
+}
+
+/// What Escape and Enter do in the form, for a key a field left alone. True when it took the key.
+pub fn Form.hear_key(form: Form, mut f: Frame, key: Key) -> bool {
+    if form.props.disabled || key.ctrl || key.alt { return false }
+    match key.name {
+        .Escape => form.cancel_by(mut f, .Some(key.clone()))
+        .Enter if !key.shift && key.alone => form.submit_by(mut f, .Some(key.clone()))
+        _ => false
+    }
+}
+
+priv fn Form.takes_focus(form: Form) -> bool {
+    if form.props.disabled { return false }
+    for field in form.props.fields {
+        if !field.disabled && (!field.read_only || field.selectable) { return false }
+    }
+    true
+}
+
+/// The labels, with each field drawn by `draw`: it draws the field and its message where the slot
+/// says, and gives what the field heard to `change`, `submit_by` and `hear_key`. The form itself
+/// takes the focus when none of its fields can.
+pub fn Form.content_with(form: Form, mut f: Frame, rect: Rect, draw: (mut Frame, FormSlot) -> ()) {
+    let part = f.open_part(form.root, rect, name: "content", focusable: form.takes_focus(), keys: true)
+    if part.hears is .Keys && form.hear_key(mut f, f.event_key()) { f.take_event() }
+    form.focus_pending(mut f)
+    let bottom = rect.y + rect.rows
+    let y = rect.y
+    for field in form.props.fields {
+        if y >= bottom { break }
+        y = form.draw_field(mut f, field, Rect { y, rows: bottom - y, ..rect }, draw)
+    }
+    part.close(mut f)
+}
+
+/// Gives the focus to the first invalid field, once, as the frame after the submit is drawn.
+priv fn Form.focus_pending(form: Form, mut f: Frame) {
+    if !(f.run is .Draw) { return }
+    let state = form.take(mut f)
+    let name = std.mem.replace(mut state.pending, "")
+    f.put_state(form.root, move state)
+    if name.is_empty() { return }
+    let node = intern(mut f, "${f.id_of(form.root)}:$name")
+    f.focused = part_node(mut f, node, "field")
+    f.focus_reason = .Programmatic
+}
+
+/// Draws one field at the top of `room`, and gives the row after it.
+priv fn Form.draw_field(form: Form, mut f: Frame, field: FormField, room: Rect, draw: (mut Frame, FormSlot) -> ()) -> i64 {
+    let bottom = room.y + room.rows
+    let state = form.take(mut f)
+    let text = std.mem.take(mut state.slot)
+    text.id.clear()
+    text.id.push(f.id_of(form.root))
+    text.id.push(":")
+    text.id.push(field.name)
+    form.read(mut state, field.name, mut text.value)
+    text.error.clear()
+    if form_value_at(state.errors, field.name) is .Some(at) { text.error.push(state.errors[at].value) }
+    f.put_state(form.root, move state)
+
+    let y = room.y
+    if field.label is .Some(label) {
+        let at = f.write_in(room, room.x, y, label, if text.error.is_empty() { f.theme.muted } else { f.theme.destructive })
+        if field.required { let _ = f.write_in(room, at, y, " *", f.theme.destructive) }
+        y += 1
+    }
+    let rows = if field.kind is .Textarea { std.num.max(1, field.rows) } else { 1 }
+    let below = y + rows
+    let has_message = !text.error.is_empty() || !field.description.is_empty()
+    let shown: i64 = if has_message && below < bottom { 1 } else { 0 }
+    let agent = form.privacy_of(field)
+    draw(
+        mut f,
+        FormSlot {
+            field
+            id: text.id
+            label: field.label ?? field.name
+            rect: Rect { x: room.x, y, columns: room.columns, rows: std.num.max(0, std.num.min(rows, bottom - y)) }
+            message: Rect { x: room.x, y: below, columns: room.columns, rows: shown }
+            value: text.value
+            error: text.error
+            disabled: form.props.disabled || field.disabled
+            focusable: form.props.focusable
+            agent
+        },
+    )
+    let end = below + shown
+    if agent is .Hidden && f.run is .Draw {
+        // A hidden field leaves no trace for agents, its label's row included.
+        let covered = Rect { rows: std.num.min(bottom, end) - room.y, ..room }
+        f.private_rects.push(PrivateRect { rect: covered, privacy: .Hidden })
+    }
+    let kept = form.take(mut f)
+    kept.slot = text
+    f.put_state(form.root, move kept)
+    end
+}
