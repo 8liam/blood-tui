@@ -1,0 +1,53 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/run-native.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const RUN_HELP: str = "Build the app and run the executable.
+
+Usage:
+  btui run [entry] [options] [-- <args>]
+
+Arguments after -- go to the app, so it can take flags of its own.
+
+Options:
+  --release              Optimize for release and strip symbols.
+  --dev                  Build without optimizing, for a fast build. The default.
+  --speed                Optimize for speed. The executable is larger.
+  -h, --help             Show this message.
+"
+
+priv const RUN_DIRECTORY: str = "btui-run-"
+
+/// Runs `btui run`.
+pub fn run_command(machine: Machine, move args: Vec<str>) -> u8 needs { Host } fails { CommandError } {
+    let asked: Option<str> = .None
+    let mode: Option<Optimization> = .None
+    let program: Vec<str> = []
+    let reader = ArgReader { args: args }
+    while reader.take() is .Some(arg) {
+        if arg == "--" {
+            while reader.take() is .Some(rest) { program.push(rest) }
+        } else if arg == "-h" || arg == "--help" {
+            say(RUN_HELP)
+            return 0
+        } else if arg != "--size" && mode_of(arg) is .Some(chosen) {
+            if mode is .Some(_) { refuse("choose one of --release, --dev, and --speed")? }
+            mode = .Some(chosen)
+        } else if arg.starts_with("-") {
+            refuse("unknown option $arg")?
+        } else {
+            if asked is .Some(_) { refuse("takes one entry")? }
+            asked = .Some(arg)
+        }
+    }
+    let entry = find_entry(machine, asked)?
+    // The executable goes to a new private directory, so a project file can't be swapped for a link
+    // between the build and the run.
+    let directory = private_directory(machine, RUN_DIRECTORY)?
+    defer { std.sys.Fs.remove_tree(directory) ?? () }
+    let out = std.path.join(directory, entry.name)
+    let code = execute_build(machine, BuildSettings { entry: entry, out: out.clone(), optimize: mode ?? .Dev })?
+    if code != 0 { return code }
+    if !is_there(out) { refuse("the build did not write $out")? }
+    note("Running ${printable(out)}")
+    run_program(machine, out, program, machine.cwd)?
+}

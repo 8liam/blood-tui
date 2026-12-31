@@ -1,0 +1,281 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/doctor.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const DOCTOR_HELP: str = "Check the compiler, the native toolchain, the project, and the terminal.
+
+Usage:
+  btui doctor [options]
+
+Options:
+  --json                 Print the report as JSON.
+  -h, --help             Show this message.
+"
+
+/// The variable that names the C compiler Blood links with.
+priv const CLANG_OVERRIDE: str = "BLOOD_CC"
+priv const DARWIN_HINT: str = "native builds need Xcode Command Line Tools: xcode-select --install"
+priv const LINUX_HINT: str = "native builds need Clang 16 or later. On Debian or Ubuntu: sudo apt-get install clang lld libc6-dev"
+
+/// One thing `doctor` looked at, and what to do about it when it isn't in order.
+pub struct Finding {
+    pub name: str
+    pub ok: bool
+    pub detail: str = ""
+}
+
+/// Everything `btui doctor` reports.
+pub struct DoctorReport {
+    pub installed: Option<str> = .None
+    pub blood_path: Option<str> = .None
+    pub blood_error: Option<str> = .None
+    pub overridden: bool
+    pub clang: Option<str> = .None
+    pub manifest: Option<Manifest> = .None
+    /// The project's entry, as a command would find it.
+    pub entry: Option<str> = .None
+    pub term: Option<str>
+    pub color_term: Option<str>
+    pub colors: btui.ColorDepth
+    /// Whether the terminal draws images with the kitty graphics protocol.
+    pub graphics: bool
+    pub in_tmux: bool
+    /// Whether tmux passes images on to a terminal that draws them.
+    pub passthrough: bool
+    pub findings: Vec<Finding> = []
+}
+
+pub fn DoctorReport.ok(report: DoctorReport) -> bool {
+    for finding in report.findings {
+        if !finding.ok { return false }
+    }
+    true
+}
+
+/// The first number with a dot in it: a tool's version in the line it prints.
+priv fn version_in(text: str) -> Option<str> {
+    for word in text.split(" ") {
+        let end: u64 = 0
+        while end < word.len() && (std.text.is_ascii_digit(word.byte(end)) || word.byte(end) == '.') { end += 1 }
+        let number = word[..end].clone().trim_matches(".")
+        if number.contains(".") { return .Some(number) }
+    }
+    .None
+}
+
+/// Whether images reach the terminal through tmux. tmux itself is found as any tool is, never in the
+/// project.
+pub fn passes_through(machine: Machine) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let tmux = tool_on_path(machine, "tmux")
+    btui.passthrough_of(terminal_env(machine), { args =>
+        if tmux is .Some(path) { version_line(machine, path, args) ?? "" } else { "" }
+    })
+}
+
+priv fn terminal_env(machine: Machine) -> btui.TerminalEnv {
+    btui.TerminalEnv {
+        term: machine.value("TERM")
+        term_program: machine.value("TERM_PROGRAM")
+        tmux: machine.value("TMUX")
+        tmux_pane: machine.value("TMUX_PANE")
+    }
+}
+
+/// The colors the terminal shows.
+priv fn colors_of(machine: Machine) -> btui.ColorDepth {
+    btui.color_depth_of(btui.EnvView {
+        no_color: machine.value("NO_COLOR"), colorterm: machine.value("COLORTERM"), term: machine.value("TERM")
+    })
+}
+
+priv fn inspect_blood(machine: Machine, mut report: DoctorReport) needs { std.sys.Fs, std.sys.Process } {
+    match (try find_blood(machine)) {
+        .Ok(path) => {
+            let line = version_line(machine, path, ["-V"])
+            if line is .Some(text) {
+                report.installed = version_in(text)
+            } else {
+                report.blood_error = .Some("blood at $path did not run. Check that it is executable, or reinstall Blood.")
+            }
+            report.blood_path = .Some(path)
+        }
+        .Err(error) => report.blood_error = .Some(error.message)
+    }
+    report.findings.push(Finding {
+        name: "blood", ok: report.blood_error is .None, detail: report.blood_error.clone() ?? ""
+    })
+}
+
+priv fn inspect_clang(machine: Machine, mut report: DoctorReport) needs { std.sys.Fs, std.sys.Process } {
+    let named = machine.value(CLANG_OVERRIDE)
+    let path: Option<str> = if named.is_empty() {
+        tool_on_path(machine, "clang")
+    } else if named.contains("/") {
+        let given = machine.path(named)
+        if is_there(given) { .Some(given) } else { .None }
+    } else {
+        tool_on_path(machine, named)
+    }
+    if path is .Some(found) && version_line(machine, found, ["--version"]) is .Some(line) {
+        report.clang = .Some(if version_in(line) is .Some(version) { "clang $version" } else { "clang" })
+    }
+    let hint = if !named.is_empty() && path is .None {
+        "$CLANG_OVERRIDE points to \"$named\", which was not found."
+    } else if std.os.macos() {
+        DARWIN_HINT.clone()
+    } else {
+        LINUX_HINT.clone()
+    }
+    let found = report.clang is .Some(_)
+    report.findings.push(Finding { name: "toolchain", ok: found, detail: if found { "" } else { hint } })
+}
+
+priv fn inspect_project(machine: Machine, mut report: DoctorReport) needs { std.sys.Fs } {
+    report.manifest = read_manifest(machine.cwd)
+    if report.manifest is .None { return }
+    let detail = ""
+    match (try find_entry(machine, .None)) {
+        .Ok(entry) => report.entry = .Some(entry.shown)
+        .Err(error) => detail = error.message
+    }
+    report.findings.push(Finding { name: "project", ok: detail.is_empty(), detail: detail })
+}
+
+/// Looks at the compiler, the toolchain, the project and the terminal.
+pub fn doctor_report(machine: Machine) -> DoctorReport needs { std.sys.Fs, std.sys.Process } {
+    let report = DoctorReport {
+        overridden: !machine.value(BLOOD_OVERRIDE).is_empty()
+        term: machine.env.get("TERM")
+        color_term: machine.env.get("COLORTERM")
+        colors: colors_of(machine)
+        graphics: btui.graphics_of(terminal_env(machine))
+        in_tmux: !machine.value("TMUX").is_empty()
+        passthrough: passes_through(machine)
+    }
+    inspect_blood(machine, mut report)
+    inspect_clang(machine, mut report)
+    inspect_project(machine, mut report)
+    report
+}
+
+priv fn json_option(value: Option<str>) -> str {
+    match value {
+        .Some(text) => json_string(text)
+        .None => "null"
+    }
+}
+
+/// The name of a color depth in the JSON report.
+priv fn depth_name(depth: btui.ColorDepth) -> str {
+    match depth {
+        .None => "none"
+        .Ansi16 => "16"
+        .Ansi256 => "256"
+        .Truecolor => "truecolor"
+    }
+}
+
+priv fn platform_name() -> str { if std.os.macos() { "darwin" } else { "linux" } }
+
+priv fn arch_name() -> str {
+    match std.os.host_cpu() {
+        .Aarch64 => "arm64"
+        .X86_64 => "x64"
+    }
+}
+
+/// The report as JSON, on one line.
+priv fn report_json(machine: Machine, report: DoctorReport) -> str {
+    let project = report.manifest.clone() ?? .{}
+    let findings: Vec<str> = []
+    for finding in report.findings {
+        let detail = if finding.detail.is_empty() { "null" } else { json_string(finding.detail) }
+        findings.push("{\"name\":${json_string(finding.name)},\"ok\":${finding.ok},\"detail\":$detail}")
+    }
+    let size = if machine.columns > 0 && machine.rows > 0 {
+        "\"columns\":${machine.columns},\"rows\":${machine.rows}"
+    } else {
+        "\"columns\":null,\"rows\":null"
+    }
+    let parts: Vec<str> = [
+        "\"ok\":${report.ok()}"
+        "\"btui\":{\"version\":${json_string(VERSION)}}"
+        "\"blood\":{\"expected\":${json_string(BLOOD_VERSION)},\"installed\":${json_option(report.installed)},\"path\":${json_option(report.blood_path)},\"override\":${report.overridden},\"error\":${json_option(report.blood_error)}}"
+        "\"toolchain\":{\"platform\":\"${platform_name()}\",\"arch\":\"${arch_name()}\",\"clang\":${json_option(report.clang)}}"
+        "\"project\":{\"package\":${report.manifest is .Some(_)},\"name\":${json_option(project.name)},\"toolchain\":${json_option(project.toolchain)},\"entry\":${json_option(report.entry)}}"
+        "\"terminal\":{\"tty\":${machine.tty},\"term\":${json_option(report.term)},\"colorTerm\":${json_option(report.color_term)},$size,\"colors\":\"${depth_name(report.colors)}\",\"graphics\":${report.graphics},\"tmux\":${report.in_tmux},\"passthrough\":${report.passthrough}}"
+        "\"checks\":[${std.text.join(findings, ",")}]"
+    ]
+    "{${std.text.join(parts, ",")}}"
+}
+
+priv fn terminal_line(machine: Machine, report: DoctorReport) -> str {
+    let line = printable(report.term ?? "unknown")
+    if report.color_term is .Some(color) { line.push(", ${printable(color)}") }
+    if machine.columns > 0 && machine.rows > 0 { line.push(", ${machine.columns}x${machine.rows}") }
+    if machine.tty { line.push(" (TTY)") }
+    line
+}
+
+priv fn color_line(report: DoctorReport) -> str {
+    match report.colors {
+        .None => "none"
+        .Ansi16 => "16 colors"
+        .Ansi256 => "256 colors"
+        .Truecolor => "24-bit"
+    }
+}
+
+priv fn graphics_line(report: DoctorReport) -> str {
+    if report.graphics { return "kitty graphics" }
+    if !report.in_tmux { return "drawn with blocks" }
+    if report.passthrough { "kitty graphics through tmux" } else { "drawn with blocks: tmux passes no images on" }
+}
+
+/// Prints the report for a person.
+priv fn print_report(machine: Machine, report: DoctorReport) needs { std.sys.Stdio } {
+    let installed = report.installed ?? (if report.blood_path is .Some(_) { "unknown" } else { "not found" })
+    let lines: Vec<(str, str)> = [
+        (TOOL.clone(), VERSION.clone())
+        ("Blood", "${printable(installed)} (pinned $BLOOD_VERSION)")
+    ]
+    if report.blood_path is .Some(path) { lines.push(("", printable(path))) }
+    lines.push(("Toolchain", "${printable(report.clang ?? "missing")} (${platform_name()}-${arch_name()})"))
+    if report.manifest is .Some(manifest) {
+        let toolchain = if manifest.toolchain is .Some(version) { "toolchain ${printable(version)}" } else { "no toolchain pinned" }
+        let entry = if report.entry is .Some(name) { ", entry: ${printable(name)}" } else { "" }
+        lines.push(("Project", "${printable(manifest.name ?? "unnamed")} ($toolchain$entry)"))
+    }
+    lines.push(("Terminal", terminal_line(machine, report)))
+    lines.push(("Colors", color_line(report)))
+    lines.push(("Images", graphics_line(report)))
+    let width: u64 = 0
+    for (label, _) in lines { width = std.num.max(width, label.len()) }
+    say("$TOOL doctor\n\n")
+    for (label, text) in lines { say("  ${padded(label, width)}  $text\n") }
+    if report.ok() { say("\nAll checks passed.\n") }
+}
+
+/// Runs `btui doctor`.
+pub fn doctor_command(machine: Machine, move args: Vec<str>) -> u8 needs { Host } fails { CommandError } {
+    let json = false
+    for arg in args {
+        match arg {
+            "-h" | "--help" => {
+                say(DOCTOR_HELP)
+                return 0
+            }
+            "--json" => json = true
+            _ => refuse(if arg.starts_with("-") { "unknown option $arg" } else { "doctor takes no arguments" })?
+        }
+    }
+    let report = doctor_report(machine)
+    if json {
+        say("${report_json(machine, report)}\n")
+    } else {
+        print_report(machine, report)
+        for finding in report.findings {
+            if !finding.ok { note("$TOOL: ${printable(finding.detail)}") }
+        }
+    }
+    if report.ok() { 0 } else { 1 }
+}

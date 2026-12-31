@@ -1,0 +1,54 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/run.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const EXAMPLES_DIRECTORY: str = "btui-example-"
+
+/// The executables made of examples, in a private directory. Each is built once.
+pub struct ExampleBuilds {
+    priv directory: str
+}
+
+/// Makes the directory. Remove it with `remove`.
+pub fn ExampleBuilds.new(machine: Machine) -> ExampleBuilds needs { std.sys.Fs, std.sys.Random } fails { CommandError } {
+    ExampleBuilds { directory: private_directory(machine, EXAMPLES_DIRECTORY)? }
+}
+
+/// Where an example's executable goes.
+pub fn ExampleBuilds.place(builds: ExampleBuilds, name: str) -> str {
+    std.path.join(builds.directory, example_stem(name))
+}
+
+/// Removes the executables.
+pub fn ExampleBuilds.remove(builds: ExampleBuilds) needs { std.sys.Fs } {
+    std.sys.Fs.remove_tree(builds.directory) ?? ()
+}
+
+/// The compiler's arguments for an example.
+priv fn example_arguments(name: str, out: str) -> Vec<str> {
+    ["build", "$EXAMPLES${example_stem(name)}.main", "-o", out.clone(), "--dev"]
+}
+
+/// Builds one example, runs it in the terminal the command was called from, and returns its exit
+/// code.
+pub fn run_example(
+    machine: Machine, builds: ExampleBuilds, name: str,
+) -> u8 needs { Host } fails { CommandError } {
+    let Some(home) = machine.home else { fail CommandError { message: NO_EXAMPLES.clone() } }
+    let out = builds.place(name)
+    if !is_there(out) {
+        note("Building $name")
+        let blood = find_blood(machine)?
+        let output = try { capture(machine, blood, example_arguments(name, out), home)? } catch {
+            e => fail CommandError { message: "cannot run $blood: $e" }
+        }
+        let code = code_of(output.status)
+        if code != 0 {
+            // Only a failed build has anything to say: stdout belongs to the example.
+            note(safe_output(output.stdout.into_str_lossy()).trim_end().clone())
+            note(safe_output(output.stderr.into_str_lossy()).trim_end().clone())
+            return code
+        }
+        if !is_there(out) { refuse("the build did not write $out")? }
+    }
+    run_program(machine, out, [], machine.cwd)?
+}

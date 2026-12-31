@@ -1,0 +1,205 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/scriptc.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+/// The compiler version `init` pins and `doctor` compares with.
+pub const BLOOD_VERSION: str = "0.0.28"
+/// Names the compiler to use in place of the one on PATH.
+pub const BLOOD_OVERRIDE: str = "BTUI_BLOOD"
+
+priv const BLOOD: str = "blood"
+/// Where Blood's installer puts it, under the home directory.
+priv const INSTALLED_BLOOD: str = ".blood/bin/blood"
+/// The most of a tool's output that's kept.
+priv const OUTPUT_LIMIT: u64 = 0x400_0000
+priv const EXECUTABLE_BITS: u16 = 0o111
+priv const PRIVATE_MODE: u32 = 0o700
+priv const RANDOM_NAME_BYTES: u64 = 8
+priv const VERSION_TIMEOUT_NS: u64 = 30_000_000_000
+
+/// What the commands need from the system.
+pub layer Host = {
+    std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemStdio, std.sys.Random.Live, std.os.Libc,
+}
+
+/// A command that can't go on: what to print, and the exit code.
+@derive(Eq, Show)
+pub struct CommandError {
+    pub message: str
+    pub code: u8 = 1
+}
+
+priv fn refuse(message: str) fails { CommandError } {
+    fail CommandError { message: message.clone() }
+}
+
+/// What a command knows of where it runs.
+pub struct Machine {
+    /// The directory it was called from.
+    pub cwd: str
+    pub env: std.sys.EnvMap
+    /// The checkout of btui that has the examples, when one was found.
+    pub home: Option<str> = .None
+    /// Whether output goes to a terminal, and its size.
+    pub tty: bool = false
+    pub columns: i64 = 0
+    pub rows: i64 = 0
+}
+
+/// An environment value, or "" when it isn't set.
+pub fn Machine.value(machine: Machine, name: str) -> str { machine.env.get(name) ?? "" }
+
+/// A path as a command got it, from the directory it was called from.
+pub fn Machine.path(machine: Machine, path: str) -> str {
+    std.path.normalize(if std.path.is_abs(path) { path.clone() } else { std.path.join(machine.cwd, path) })
+}
+
+/// What's known of a file, or none when nothing is there. A link is reported as one.
+priv fn stat_of(path: str) -> Option<std.sys.Stat> needs { std.sys.Fs } {
+    (try std.sys.Fs.lstat(path)).ok()
+}
+
+/// Whether something is there once links are followed.
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+priv fn is_executable(path: str) -> bool needs { std.sys.Fs } {
+    stat_of(path) is .Some(stat) && stat.kind is .File && (stat.mode & EXECUTABLE_BITS) != 0
+}
+
+priv fn is_inside(path: str, directory: str) -> bool {
+    path == directory || std.path.is_under_in(std.path.host_flavor(), path, directory)
+}
+
+/// A program's absolute path from PATH. An entry that's relative, or inside the directory the
+/// command was called from, is skipped, so a tool planted in a project is never run.
+pub fn tool_on_path(machine: Machine, name: str) -> Option<str> needs { std.sys.Fs } {
+    let project = std.sys.Fs.resolve(machine.cwd) ?? machine.cwd.clone()
+    for directory in std.path.split_paths(machine.value("PATH")) {
+        if !std.path.is_abs(directory) { continue }
+        let path = std.path.join(directory, name)
+        let Ok(real) = try std.sys.Fs.resolve(path) else { continue }
+        let Ok(folder) = try std.sys.Fs.resolve(directory) else { continue }
+        if is_inside(real, project) || is_inside(folder, project) { continue }
+        if is_executable(real) { return .Some(path) }
+    }
+    .None
+}
+
+/// The compiler: what `BTUI_BLOOD` names, then the one on PATH, then where Blood's installer puts it.
+pub fn find_blood(machine: Machine) -> str needs { std.sys.Fs } fails { CommandError } {
+    let named = machine.value(BLOOD_OVERRIDE)
+    if !named.is_empty() {
+        let path = machine.path(named)
+        if !is_there(path) { refuse("$BLOOD_OVERRIDE points to \"$named\", which was not found.")? }
+        return path
+    }
+    if tool_on_path(machine, BLOOD) is .Some(path) { return path }
+    let home = machine.value("HOME")
+    if !home.is_empty() {
+        let installed = std.path.join(home, INSTALLED_BLOOD)
+        if is_there(installed) { return installed }
+    }
+    fail CommandError {
+        message: "could not find blood. Install Blood $BLOOD_VERSION, or set $BLOOD_OVERRIDE to its path."
+    }
+}
+
+/// The environment as a child gets it.
+priv fn environment_of(machine: Machine) -> Vec<str> {
+    let pairs: Vec<str> = []
+    for entry in machine.env.entries_bytes() {
+        pairs.push("${entry.key.view_of().to_vec().into_str_lossy()}=${entry.value.view_of().to_vec().into_str_lossy()}")
+    }
+    pairs
+}
+
+/// Runs a program with these arguments and keeps what it prints. No shell is involved.
+priv fn capture(
+    machine: Machine, program: str, args: [str], cwd: str, timeout_ns: u64 = 0,
+) -> std.sys.BytesOutput needs { std.sys.Process } fails { std.sys.IoError } {
+    let command = std.sys.command(program)
+    for arg in args { std.sys.arg(mut command, arg) }
+    std.sys.in_dir(mut command, cwd)
+    if timeout_ns > 0 { std.sys.timeout(mut command, timeout_ns) }
+    command.env = .Some(environment_of(machine))
+    std.sys.run_bytes(command, OUTPUT_LIMIT)?
+}
+
+/// A child's exit code. One that a signal ended gives 1.
+priv fn code_of(status: std.sys.Exit) -> u8 {
+    match status {
+        .Code(code) => code
+        _ => 1
+    }
+}
+
+priv fn say(text: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out(text) ?? () }
+
+/// A line for the person at the terminal, which leaves stdout to the command's result.
+priv fn note(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(text) }
+
+/// Runs the compiler and passes its output on without what a terminal acts on. JSON keeps such
+/// characters as escapes. Returns its exit code.
+pub fn run_blood(
+    machine: Machine, blood: str, args: [str], json: bool = false,
+) -> u8 needs { Host } fails { CommandError } {
+    let output = try { capture(machine, blood, args, machine.cwd)? } catch {
+        e => fail CommandError { message: "cannot run $blood: $e" }
+    }
+    let printed = output.stdout.into_str_lossy()
+    say(if json { safe_json(printed) } else { safe_output(printed) })
+    std.sys.Stdio.write_err_bytes(safe_output(output.stderr.into_str_lossy())) ?? ()
+    code_of(output.status)
+}
+
+/// The first line `path` prints when it succeeds.
+priv fn version_line(machine: Machine, path: str, args: [str]) -> Option<str> needs { std.sys.Process } {
+    let Ok(output) = try capture(machine, path, args, machine.cwd, VERSION_TIMEOUT_NS) else { return .None }
+    if code_of(output.status) != 0 { return .None }
+    let printed = output.stdout.into_str_lossy()
+    let line = printed.split("\n")[0].trim()
+    if line.is_empty() { .None } else { .Some(line) }
+}
+
+/// A new directory only this user can read, in the system's temporary one. Remove it with
+/// `Fs.remove_tree`.
+pub fn private_directory(machine: Machine, prefix: str) -> str needs { std.sys.Fs, std.sys.Random } fails { CommandError } {
+    let base = machine.value("TMPDIR")
+    if base.is_empty() { base = "/tmp" }
+    let made: Option<str> = try {
+        let name = "$prefix${std.text.to_hex(std.sys.Random.bytes(RANDOM_NAME_BYTES)?)}"
+        let path = std.path.join(base, name)
+        std.sys.Fs.create_dir_mode(path, PRIVATE_MODE)?
+        path
+    }
+    if made is .Some(path) { return path }
+    fail CommandError { message: "could not make a temporary directory in $base" }
+}
+
+/// Runs a built program in this terminal and returns its exit code.
+pub fn run_program(
+    machine: Machine, program: str, args: [str], cwd: str,
+) -> u8 needs { std.sys.Process, std.sys.Stdio } fails { CommandError } {
+    let argv: Vec<std.bytes.Bytes> = [std.bytes.Bytes.from_vec(std.bytes.of_str(program))]
+    for arg in args { argv.push(std.bytes.Bytes.from_vec(std.bytes.of_str(arg))) }
+    let command = std.sys.RawCommand.new(move argv)
+    command.in_dir(cwd)
+    command.env = .Some(machine.env.clone())
+    let options = std.sys.SpawnOptions {
+        stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true
+    }
+    let status = try { std.sys.run_raw_inherit(command, options)? } catch {
+        e => fail CommandError { message: "cannot run $program: $e" }
+    }
+    // A program that a signal ended may not have given the terminal back.
+    if status is .Signal(_) && machine.tty { say(restore_bytes(true)) }
+    code_of(status)
+}
+
+priv const LEAVE: str = "\x1b[0m\x1b[?25h\x1b[<u\x1b[?1007l\x1b[?2004l\x1b[?1049l"
+priv const MOUSE_OFF: str = "\x1b[?1006l\x1b[?1003l\x1b[?1000l"
+
+/// What a parent writes when it gives the terminal back: the app's modes, and the cursor's shape
+/// when the app was stopped before it could give it back itself.
+priv fn restore_bytes(resets_shape: bool) -> str {
+    "$LEAVE$MOUSE_OFF${if resets_shape { btui.CURSOR_DEFAULT.clone() } else { "" }}"
+}

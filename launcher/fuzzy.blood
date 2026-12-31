@@ -1,0 +1,72 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/fuzzy.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+/// Where a query matched a text, and how well.
+pub struct FuzzyMatch {
+    /// Higher is a better match.
+    pub score: f64
+    /// The byte offset in the text of each byte of the query, in order.
+    pub positions: Vec<u64>
+}
+
+const MATCHED: f64 = 1.0
+const NEXT_TO_LAST: f64 = 4.0
+const TEXT_START: f64 = 6.0
+const WORD_START: f64 = 3.0
+const GAP_COST: f64 = 0.5
+const START_COST: f64 = 0.1
+const LENGTH_COST: f64 = 0.01
+
+priv fn lower(byte: u8) -> u8 {
+    if byte >= 'A' && byte <= 'Z' { byte + 0x20 } else { byte }
+}
+
+priv fn is_word_start(text: [u8], index: u64) -> bool {
+    if index == 0 { return true }
+    match text[index - 1] {
+        ' ' | '-' | '/' | '.' | '_' => true
+        _ => false
+    }
+}
+
+/// The match that starts at `start`, taking each next byte where it's first found.
+priv fn match_from(text: [u8], query: [u8], start: u64) -> Option<FuzzyMatch> {
+    let positions = Vec.with_capacity<u64>(query.len())
+    let score: f64 = 0.0
+    let at = start
+    for byte in query {
+        let wanted = lower(byte)
+        while at < text.len() && lower(text[at]) != wanted { at += 1 }
+        if at >= text.len() { return .None }
+        score += MATCHED
+        if !positions.is_empty() && at == positions[positions.len() - 1] + 1 { score += NEXT_TO_LAST }
+        if is_word_start(text, at) { score += if at == 0 { TEXT_START } else { WORD_START } }
+        positions.push(at)
+        at += 1
+    }
+    // Characters close together, near the start, in a short text, match best.
+    let gaps = at - start - query.len()
+    score -= gaps.to_f64() * GAP_COST + start.to_f64() * START_COST + text.len().to_f64() * LENGTH_COST
+    .Some(FuzzyMatch { score, positions })
+}
+
+/// Matches `query` against `text` as a filter does: its characters in order, not always next to
+/// each other, with ASCII case ignored. None when they aren't all there.
+pub fn fuzzy_match(text: str, query: str) -> Option<FuzzyMatch> {
+    if query.is_empty() { return .Some(FuzzyMatch { score: 0.0, positions: [] }) }
+    let haystack: [u8] = text
+    let needle: [u8] = query
+    if needle.len() > haystack.len() { return .None }
+    let first = lower(needle[0])
+    let best: Option<FuzzyMatch> = .None
+    for start in 0..haystack.len() - needle.len() + 1 {
+        if lower(haystack[start]) != first { continue }
+        let .Some(found) = match_from(haystack, needle, start) else { break }
+        let better = match best {
+            .Some(before) => found.score > before.score
+            .None => true
+        }
+        if better { best = .Some(found) }
+    }
+    best
+}

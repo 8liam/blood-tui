@@ -1,0 +1,171 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/preview.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+/// How long a selection rests before its example starts, in milliseconds: holding an arrow key
+/// starts none.
+priv const SETTLE_MS: f64 = 110.0
+/// How soon to look again whether a selection has rested or the compiler is done.
+priv const LOOK_MS: f64 = 30.0
+/// The most reads of an example's output between two frames, so one that never stops drawing can't
+/// hold the launcher up.
+priv const READS_PER_FRAME: u64 = 64
+priv const PREVIEW_TERM: str = "xterm-256color"
+/// Added to an executable's name until the compiler is done with it.
+priv const UNFINISHED: str = ".part"
+
+/// Runs the example the launcher is on in a pseudo-terminal of the pane's size and keeps what it
+/// draws, so the pane shows the example itself, running. One example runs at a time; it gets no keys.
+/// The view asks with `Previews.show`, and the launcher's loop calls `step` before it draws.
+pub struct PreviewRunner {
+    priv machine: Machine
+    /// The example, while it runs.
+    priv child: Vec<pty.Pty> = []
+    /// The compiler, while it runs.
+    priv compiler: Vec<pty.Pty> = []
+    /// The example being compiled.
+    priv compiling: str = ""
+    /// What the view asked for last.
+    priv asked: Option<Wanted> = .None
+    /// Whether `asked` still has to start, and when.
+    priv waits: bool = false
+    priv due: f64 = 0.0
+    priv started: bool = false
+}
+
+pub fn PreviewRunner.new(move machine: Machine) -> PreviewRunner { PreviewRunner { machine: machine } }
+
+priv fn kill(mut child: Vec<pty.Pty>) needs { pty.PtySys, std.os.Libc } {
+    while (try child.pop()).ok() is .Some(running) { let _ = pty.Pty.kill_and_close(move running) }
+}
+
+/// Stops the example and the compiler.
+pub fn PreviewRunner.stop(mut runner: PreviewRunner) needs { pty.PtySys, std.os.Libc } {
+    kill(mut runner.child)
+    kill(mut runner.compiler)
+    runner.asked = .None
+    runner.waits = false
+}
+
+/// Stops everything, for good.
+pub fn PreviewRunner.close(move runner: PreviewRunner) needs { pty.PtySys, std.os.Libc } {
+    let PreviewRunner { child, compiler, .. } = move runner
+    close_all(move child)
+    close_all(move compiler)
+}
+
+priv fn close_all(move children: Vec<pty.Pty>) needs { pty.PtySys, std.os.Libc } {
+    for child in move children { let _ = pty.Pty.kill_and_close(move child) }
+}
+
+/// Starts a program in a pseudo-terminal, in place of the child that was there. Leaves none when it
+/// can't be started.
+priv fn spawn_in_pty(
+    mut child: Vec<pty.Pty>, machine: Machine, program: str, args: [str], cwd: str, columns: i64, rows: i64,
+) needs { pty.PtySys, std.os.Libc } {
+    kill(mut child)
+    let env: Vec<(str, str)> = [("TERM", PREVIEW_TERM.clone())]
+    for entry in machine.env.entries_bytes() {
+        let name = entry.key.view_of().to_vec().into_str_lossy()
+        // The pane isn't the terminal these describe.
+        if name == "TERM" || name == "TERM_PROGRAM" || name.starts_with("TMUX") { continue }
+        env.push((name, entry.value.view_of().to_vec().into_str_lossy()))
+    }
+    let options = pty.SpawnOptions {
+        cwd: cwd.clone(), env: .Clear(env), size: pty.WinSize.new(rows.to_u16(), columns.to_u16())
+    }
+    if (try pty.Pty.spawn(program, args, options)).ok() is .Some(started) { child.push(move started) }
+}
+
+/// Reads what a child printed since the last time, without waiting. False once it has ended.
+priv fn read_ready(mut child: pty.Pty, mut into: std.bytes.Bytes) -> bool needs { pty.PtySys, std.os.Libc } {
+    for _ in 0..READS_PER_FRAME {
+        match (try child.read_within(mut into, std.time.Duration { ns: 0 })) {
+            .Ok(count) => if count == 0 { return false }
+            .Err(error) => return error.kind is .TimedOut
+        }
+    }
+    true
+}
+
+/// Looks at what the view asks for and at what the example drew. Returns how long to wait before the
+/// next look, in milliseconds, or none when only the example's own output can change anything.
+pub fn PreviewRunner.step(
+    mut runner: PreviewRunner, mut previews: Previews, builds: ExampleBuilds, now: f64,
+) -> Option<f64> needs { Host, pty.PtySys } {
+    let Some(wanted) = previews.wanted.clone() else {
+        runner.stop()
+        return .None
+    }
+    if runner.asked != .Some(wanted.clone()) {
+        // The first one starts at once: it's what the launcher opens with.
+        runner.due = if runner.started { now + SETTLE_MS } else { now }
+        runner.started = true
+        runner.waits = true
+        if runner.compiling != wanted.name { kill(mut runner.compiler) }
+        runner.asked = .Some(wanted.clone())
+    }
+    if runner.waits && now >= runner.due { runner.advance(mut previews, builds, wanted) }
+    runner.listen(mut previews)
+    if runner.waits { .Some(LOOK_MS) } else { .None }
+}
+
+/// The descriptor the example's output comes from, or none when none runs.
+pub fn PreviewRunner.descriptor(runner: PreviewRunner) -> Option<i32> {
+    if runner.child.is_empty() { .None } else { runner.child[0].wait_handle().as_raw_fd() }
+}
+
+/// Compiles the wanted example when it isn't yet, and starts it when it is.
+priv fn PreviewRunner.advance(
+    mut runner: PreviewRunner, mut previews: Previews, builds: ExampleBuilds, wanted: Wanted,
+) needs { Host, pty.PtySys } {
+    let program = builds.place(wanted.name)
+    let blood = (try find_blood(runner.machine)).ok()
+    if !runner.compiler.is_empty() {
+        if !runner.compiled(program) { return }
+    }
+    if is_there(program) {
+        previews.start(wanted)
+        spawn_in_pty(mut runner.child, runner.machine, program, [], runner.machine.cwd, wanted.columns, wanted.rows + wanted.header)
+        if runner.child.is_empty() { return runner.give_up(mut previews, wanted) }
+        runner.waits = false
+        return
+    }
+    if runner.compiling == wanted.name || runner.machine.home is .None || blood is .None {
+        runner.compiling = ""
+        return runner.give_up(mut previews, wanted)
+    }
+    let args = example_arguments(wanted.name, "$program$UNFINISHED")
+    spawn_in_pty(mut runner.compiler, runner.machine, blood ?? "", args, runner.machine.home ?? "", wanted.columns, wanted.rows)
+    runner.compiling = wanted.name.clone()
+}
+
+/// Whether the compiler is done. What it made is then in its place.
+priv fn PreviewRunner.compiled(mut runner: PreviewRunner, program: str) -> bool needs { std.sys.Fs, pty.PtySys, std.os.Libc } {
+    let said = std.bytes.Bytes.new()
+    // It would wait for its output to be read.
+    let _ = read_ready(mut runner.compiler[0], mut said)
+    let Some(ended) = runner.compiler[0].try_wait() else { return false }
+    kill(mut runner.compiler)
+    if ended.is_success() { std.sys.Fs.rename("$program$UNFINISHED", program) ?? () }
+    true
+}
+
+/// Shows that the example has nothing to show: it couldn't be built or started.
+priv fn PreviewRunner.give_up(mut runner: PreviewRunner, mut previews: Previews, wanted: Wanted) needs { pty.PtySys, std.os.Libc } {
+    kill(mut runner.child)
+    runner.waits = false
+    previews.start(wanted)
+    previews.finish()
+}
+
+/// Passes what the example printed on to its screen.
+priv fn PreviewRunner.listen(mut runner: PreviewRunner, mut previews: Previews) needs { pty.PtySys, std.os.Libc } {
+    if runner.child.is_empty() { return }
+    let printed = std.bytes.Bytes.new()
+    let runs = read_ready(mut runner.child[0], mut printed)
+    if printed.len() > 0 { previews.feed(printed.view_of()) }
+    if !runs {
+        previews.finish()
+        kill(mut runner.child)
+    }
+}

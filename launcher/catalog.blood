@@ -1,0 +1,321 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/examples.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+/// What's known about an example in the repository's `examples` folder.
+priv struct CatalogEntry {
+    name: str
+    group: str
+    /// A few words, for a narrow list.
+    brief: str
+    /// One line about it.
+    line: str
+    /// Most examples draw a header on their first row, which the launcher's pane leaves out. 0 says
+    /// the first row is content.
+    header: i64 = 1
+}
+
+// A file with no entry here is still listed.
+priv const CATALOG: [CatalogEntry; 45] = [
+    CatalogEntry {
+        name: "earth"
+        group: "Graphics"
+        brief: "A lit Earth with clouds"
+        line: "A lit Earth with clouds, city lights, and requests between cities."
+    }
+    CatalogEntry {
+        name: "fireworks"
+        group: "Graphics"
+        brief: "Fireworks over a bay"
+        line: "Fireworks over a bay at night, with a skyline and its reflection in the water."
+        header: 0
+    }
+    CatalogEntry {
+        name: "fluid"
+        group: "Graphics"
+        brief: "Ink in a fluid, stirred"
+        line: "A fluid simulation that carries colored ink, stirred by the pointer."
+    }
+    CatalogEntry {
+        name: "globe"
+        group: "Graphics"
+        brief: "A globe in braille dots"
+        line: "A globe in braille dots, with requests arcing between cities."
+    }
+    CatalogEntry {
+        name: "image"
+        group: "Graphics"
+        brief: "A Mandelbrot image"
+        line: "A Mandelbrot image from a pixel buffer."
+        header: 0
+    }
+    CatalogEntry {
+        name: "ink"
+        group: "Graphics"
+        brief: "Ink flowing over paper"
+        line: "A fluid simulation that carries ink over paper."
+        header: 0
+    }
+    CatalogEntry {
+        name: "koi"
+        group: "Graphics"
+        brief: "A pond of koi to feed"
+        line: "A pond seen from above. Click to drop food and the fish swim to it."
+        header: 0
+    }
+    CatalogEntry {
+        name: "radar"
+        group: "Graphics"
+        brief: "A weather radar"
+        line: "A weather radar with a storm, a sweeping beam, lightning, and wind barbs."
+        header: 0
+    }
+    CatalogEntry {
+        name: "shader"
+        group: "Graphics"
+        brief: "Ray marching and plasma"
+        line: "A ray marched torus, a tunnel, and a plasma, at a frame rate."
+        header: 0
+    }
+    CatalogEntry {
+        name: "dashboard"
+        group: "Dashboards"
+        brief: "A live dashboard"
+        line: "A live dashboard, every pixel drawn again each frame."
+    }
+    CatalogEntry {
+        name: "graph"
+        group: "Dashboards"
+        brief: "Packages on springs"
+        line: "A monorepo's packages as a graph on springs."
+        header: 0
+    }
+    CatalogEntry {
+        name: "regions"
+        group: "Dashboards"
+        brief: "A deploy across a globe"
+        line: "A deployment reaching six regions as arcs over a lit globe, with each region's latency."
+        header: 0
+    }
+    CatalogEntry {
+        name: "ridgeline"
+        group: "Dashboards"
+        brief: "Ridges of latency"
+        line: "Latency histograms as ridges of braille dots that move back as new ones arrive."
+    }
+    CatalogEntry {
+        name: "rollout"
+        group: "Dashboards"
+        brief: "A rolling deploy in blocks"
+        line: "A rolling deploy across nine nodes, drawn as blocks seen from above."
+        header: 0
+    }
+    CatalogEntry {
+        name: "trace"
+        group: "Dashboards"
+        brief: "A trace on a timeline"
+        line: "A request's trace as spans on a timeline. The wheel zooms, a drag pans, and hovering names a span."
+    }
+    CatalogEntry {
+        name: "chat"
+        group: "Apps"
+        brief: "A growing textarea and log"
+        line: "A textarea that grows with its text, and a Markdown transcript that follows the newest lines."
+        header: 0
+    }
+    CatalogEntry {
+        name: "desktop"
+        group: "Apps"
+        brief: "Windows you can drag"
+        line: "Four overlapping windows, dragged by their title bars."
+        header: 0
+    }
+    CatalogEntry {
+        name: "disk"
+        group: "Apps"
+        brief: "Where the space went"
+        line: "The current directory as a tree with sizes beside a treemap. Both follow the same selection."
+    }
+    CatalogEntry {
+        name: "finder"
+        group: "Apps"
+        brief: "A palette over 12,480 files"
+        line: "A palette over 12,480 files and commands, searched on every key."
+        header: 3
+    }
+    CatalogEntry {
+        name: "hello"
+        group: "Apps"
+        brief: "The smallest chat"
+        line: "A chat with an input at the bottom and a log that stays at its newest line."
+        header: 0
+    }
+    CatalogEntry {
+        name: "logs"
+        group: "Apps"
+        brief: "A filtered request log"
+        line: "A live request log in columns, filtered as you type."
+        header: 2
+    }
+    CatalogEntry {
+        name: "million"
+        group: "Apps"
+        brief: "A million lines, filtered"
+        line: "A million-line log that adds lines and filters while you type."
+        header: 0
+    }
+    CatalogEntry {
+        name: "table"
+        group: "Apps"
+        brief: "A table with a copied value"
+        line: "A table of runs, with a row picked and a value copied to the clipboard."
+        header: 0
+    }
+    CatalogEntry {
+        name: "components"
+        group: "Components"
+        brief: "Five components, one screen"
+        line: "A Listbox, Tabs, an Input, a Table, and a Dialog on one screen."
+        header: 0
+    }
+    CatalogEntry {
+        name: "glide"
+        group: "Components"
+        brief: "Springs and transitions"
+        line: "Springs and transitions: a gliding highlight, a sliding panel, counting numbers, and moving rows."
+    }
+    CatalogEntry {
+        name: "layout"
+        group: "Components"
+        brief: "Split, inset, and center"
+        line: "Every rect on the screen from split, inset, and center, sized as it flows each frame."
+        header: 0
+    }
+    CatalogEntry {
+        name: "markdown"
+        group: "Components"
+        brief: "Markdown as it streams"
+        line: "A message that streams in as Markdown: a heading, lists, a code block, and a table."
+    }
+    CatalogEntry {
+        name: "motion"
+        group: "Components"
+        brief: "Canvas, chart, and meter"
+        line: "Balls on a canvas, a chart, a meter, a sparkline, and movement while keys are held."
+        header: 0
+    }
+    CatalogEntry {
+        name: "picker"
+        group: "Components"
+        brief: "Input, list, tabs, dialog"
+        line: "An input that filters a list, tabs, a scroll log, a dialog that adds an item, and an agent server."
+        header: 0
+    }
+    CatalogEntry {
+        name: "rendering"
+        group: "Components"
+        brief: "Each changed cell, lit"
+        line: "The whole screen drawn again every frame, with each changed cell lit and counted."
+        header: 0
+    }
+    CatalogEntry {
+        name: "deploy"
+        group: "Prompts"
+        brief: "An inline deploy command"
+        line: "An inline command: a list, checkboxes, an input, then steps with their timings."
+        header: 0
+    }
+    CatalogEntry {
+        name: "prompt"
+        group: "Prompts"
+        brief: "Prompts and their answers"
+        line: "Text, select, confirm, and spinner prompts, then their answers."
+        header: 0
+    }
+    CatalogEntry {
+        name: "prompts"
+        group: "Prompts"
+        brief: "Prompts, spinners, progress"
+        line: "Text, select, and confirm prompts, then spinners and progress bars, below the cursor."
+        header: 0
+    }
+    CatalogEntry {
+        name: "events"
+        group: "Input"
+        brief: "Keys, pastes, and the mouse"
+        line: "Every key with its modifiers, pastes, clicks, and the wheel."
+    }
+    CatalogEntry {
+        name: "keys"
+        group: "Input"
+        brief: "The terminal without run"
+        line: "The terminal and cells without btui.run: a box, a line being typed, and every key that arrives."
+        header: 0
+    }
+    CatalogEntry {
+        name: "selection"
+        group: "Input"
+        brief: "Select and copy text"
+        line: "Select text in a field or a conversation. Press F2 to turn selection on or off in each one."
+        header: 0
+    }
+    CatalogEntry {
+        name: "unicode"
+        group: "Input"
+        brief: "Wide and joined characters"
+        line: "Wide characters, emoji sequences, flags, keycaps, and combining marks, one cluster to a cell."
+    }
+    CatalogEntry {
+        name: "agent"
+        group: "Agents"
+        brief: "An app driven through MCP"
+        line: "A list app that agents can read and act on through MCP."
+        header: 0
+    }
+    CatalogEntry {
+        name: "agent-chat"
+        group: "Agents"
+        brief: "A coding agent's chat"
+        line: "A coding agent's chat: tools that run, and an answer that streams in as Markdown."
+    }
+    CatalogEntry {
+        name: "assistant"
+        group: "Agents"
+        brief: "A streamed Markdown answer"
+        line: "A chat that asks a question and streams a Markdown answer."
+        header: 2
+    }
+    CatalogEntry {
+        name: "driven"
+        group: "Agents"
+        brief: "An agent using a picker"
+        line: "A file picker, and an agent using it through snapshot and act."
+        header: 0
+    }
+    CatalogEntry {
+        name: "ember"
+        group: "Games"
+        brief: "A cave shooter in pixel art"
+        line: "A cave shooter in pixel art: sprites, a tilemap, a camera, collision, and a fixed step."
+    }
+    CatalogEntry {
+        name: "maze"
+        group: "Games"
+        brief: "A raycast hall of light"
+        line: "A first-person walk through a hall of light, raycast and shaded per pixel."
+        header: 0
+    }
+    CatalogEntry {
+        name: "runner"
+        group: "Games"
+        brief: "A run down a server aisle"
+        line: "A run down a server aisle, steered with Left and Right."
+        header: 0
+    }
+    CatalogEntry {
+        name: "shooter"
+        group: "Games"
+        brief: "A first-person shooter"
+        line: "A first-person shooter, raycast per pixel. Walk with W, turn with A and D, fire with Space."
+        header: 0
+    }
+]

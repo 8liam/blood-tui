@@ -1,0 +1,149 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/build.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const BUILD_HELP: str = "Compile an app to a native executable.
+
+Usage:
+  btui build [entry] [options]
+
+The entry is a file or a declaration such as app.main. It defaults to the entry in package.blood,
+then app.blood, src/app.blood, src/main.blood, main.blood.
+
+Options:
+  -o, --out <path>       Write the executable to this path. Default: ./<entry name>.
+  --release              Optimize for release and strip symbols. The default.
+  --dev                  Build without optimizing, for debugging.
+  --speed                Optimize for speed. The executable is larger.
+  --size                 Optimize for size.
+  --no-strip             Keep symbols.
+  --target <triple>      Cross-compile for this target.
+  --json                 Print the compiler's report as JSON.
+  -h, --help             Show this message.
+"
+
+/// How a build is optimized.
+@derive(Copy, Eq, Show)
+pub enum Optimization { Release, Dev, Speed, Size }
+
+/// The flags that choose an optimization.
+priv const MODES: [(str, Optimization); 4] = [
+    ("--release", .Release), ("--dev", .Dev), ("--speed", .Speed), ("--size", .Size),
+]
+
+/// The optimization a flag chooses.
+priv fn mode_of(arg: str) -> Option<Optimization> {
+    for (flag, mode) in MODES {
+        if flag == arg { return .Some(mode) }
+    }
+    .None
+}
+
+/// What a build makes, and how.
+pub struct BuildSettings {
+    pub entry: Entry
+    pub out: str
+    pub optimize: Optimization
+    pub strip: bool = true
+    pub target: str = ""
+    pub json: bool = false
+}
+
+/// Arguments read one at a time.
+pub struct ArgReader {
+    pub args: Vec<str>
+    priv at: u64 = 0
+}
+
+/// The next argument, or none after the last.
+pub fn ArgReader.take(mut reader: ArgReader) -> Option<str> {
+    if reader.at >= reader.args.len() { return .None }
+    reader.at += 1
+    .Some(reader.args[reader.at - 1].clone())
+}
+
+/// The value of an option written as `--name value` or `--name=value`, or none when `arg` isn't one
+/// of its names.
+pub fn ArgReader.value(
+    mut reader: ArgReader, arg: str, names: [str],
+) -> Option<str> fails { CommandError } {
+    for name in names {
+        let joined = (try arg.strip_prefix("$name=")).ok()
+        let given = if arg == name { reader.take() } else { joined }
+        if given is .Some(value) && !value.is_empty() { return .Some(value) }
+        if arg == name || arg == "$name=" { refuse("$name takes a value")? }
+    }
+    .None
+}
+
+/// Adds `.exe` to an output for a Windows target.
+priv fn windows_output(path: str, target: str) -> str {
+    if !target.contains("windows") || path.ends_with(".exe") { path.clone() } else { "$path.exe" }
+}
+
+/// The arguments for `blood build`.
+priv fn build_arguments(settings: BuildSettings) -> Vec<str> {
+    let args: Vec<str> = ["build", settings.entry.declaration.clone(), "-o", settings.out.clone()]
+    args.push(if settings.optimize is .Dev { "--dev" } else { "--release" })
+    match settings.optimize {
+        .Speed => args.append_move(["--opt", "3"])
+        .Size => args.append_move(["--opt", "z"])
+        _ => {}
+    }
+    if !settings.strip { args.push("--symbols") }
+    if !settings.target.is_empty() { args.append_move(["--target", settings.target.clone()]) }
+    if settings.json { args.push("--json") }
+    args
+}
+
+/// Builds one program and returns the compiler's exit code.
+priv fn execute_build(machine: Machine, settings: BuildSettings) -> u8 needs { Host } fails { CommandError } {
+    let blood = find_blood(machine)?
+    if !settings.json { note("Building ${printable(settings.entry.shown)} to ${printable(settings.out)}") }
+    run_blood(machine, blood, build_arguments(settings), settings.json)?
+}
+
+/// Runs `btui build`.
+pub fn build_command(machine: Machine, move args: Vec<str>) -> u8 needs { Host } fails { CommandError } {
+    let asked: Option<str> = .None
+    let out = ""
+    let mode: Option<Optimization> = .None
+    let keeps_symbols = false
+    let target = ""
+    let json = false
+    let reader = ArgReader { args: args }
+    while reader.take() is .Some(arg) {
+        if arg == "-h" || arg == "--help" {
+            say(BUILD_HELP)
+            return 0
+        }
+        if mode_of(arg) is .Some(chosen) {
+            if mode is .Some(_) { refuse("choose one of --release, --dev, --speed, and --size")? }
+            mode = .Some(chosen)
+        } else if reader.value(arg, ["-o", "--out"])? is .Some(value) {
+            out = value
+        } else if reader.value(arg, ["--target"])? is .Some(value) {
+            target = value
+        } else if arg == "--no-strip" {
+            keeps_symbols = true
+        } else if arg == "--json" {
+            json = true
+        } else if arg.starts_with("-") {
+            refuse("unknown option $arg")?
+        } else {
+            if asked is .Some(_) { refuse("takes one entry")? }
+            asked = .Some(arg)
+        }
+    }
+    let entry = find_entry(machine, asked)?
+    let optimize = mode ?? .Release
+    if out.is_empty() { out = "./${entry.name}" }
+    execute_build(machine, BuildSettings {
+        out: windows_output(out, target)
+        entry: entry
+        optimize: optimize
+        // A dev build keeps its symbols without being asked.
+        strip: !keeps_symbols || optimize is .Dev
+        target: target
+        json: json
+    })?
+}

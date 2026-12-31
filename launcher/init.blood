@@ -1,0 +1,313 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/init.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const APP_FILE: str = "app.blood"
+priv const APP_TESTS_FILE: str = "app_tests.blood"
+/// Where a project gets btui from. It isn't in a registry, so it's a folder of its repository, and
+/// `package.lock` pins the commit.
+priv const REPOSITORY: str = "https://github.com/8liam/blood-tui.git"
+priv const BRANCH: str = "main"
+
+priv const APP: str = "namespace app
+
+priv struct App { name: str = \"btui\" }
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    f.text(0, 0, \"Hello from $${app.name}\")
+    f.text(0, 2, \"Press Ctrl+C to quit.\", f.theme.muted)
+}
+
+pub fn main() fails { btui.TerminalError } {
+    provide { btui.Live } { let _ = btui.run(App {}, view)? }
+}
+"
+
+priv const APP_TESTS: str = "namespace app
+
+test \"the app says hello\" {
+    let app = btui.test_app(App {}, view, columns: 40, rows: 5)
+    assert app.screen()[0] == \"Hello from btui\"
+}
+"
+
+priv const TEMPORARY_ATTEMPTS: u64 = 10
+priv const FILE_MODE: u32 = 0o666
+priv const DIRECTORY_MODE: u32 = 0o777
+/// The longest package name Blood takes.
+priv const NAME_LIMIT: u64 = 128
+priv const DEFAULT_NAME: str = "btui-app"
+
+/// A file `init` writes: its path in the project, and its text.
+pub struct ProjectFile {
+    pub path: str
+    pub text: str
+}
+
+priv fn manifest_text(name: str) -> str {
+    "Package {
+    name: \"$name\"
+    version: \"0.1.0\"
+    entry: \"app.main\"
+    toolchain: \"$BLOOD_VERSION\"
+    // btui reads the size and signals of the terminal through the C library.
+    ffi: Ffi {}
+    deps: [
+        Dep {
+            name: \"btui\"
+            source: .Git { url: \"$REPOSITORY\", branch: \"$BRANCH\", path: \"btui\" }
+            allow_ffi: true
+            caps: [.Env, .Process]
+        }
+    ]
+}
+"
+}
+
+/// A package name from a directory, in lowercase with only what Blood allows.
+priv fn name_of(directory: str) -> str {
+    let base = std.path.file_name(directory) ?? ""
+    let name = ""
+    for char in base.chars() {
+        let byte: u8 = if char < 0x80 { char.to_u8() } else { '-' }
+        if std.text.is_ascii_upper(byte) { byte += 0x20 }
+        if std.text.is_ascii_alnum(byte) || byte == '_' {
+            name.push_scalar(byte.to_u32())
+        } else if !name.is_empty() && !name.ends_with("-") {
+            name.push("-")
+        }
+        if name.len() == NAME_LIMIT { break }
+    }
+    name = name.trim_matches("-")
+    let usable = !name.is_empty() && !std.text.is_ascii_digit(name.byte(0)) && name.trim_matches("_") != ""
+    // The project's own package can't be called what it depends on.
+    if !usable || name == "btui" || name == "std" { DEFAULT_NAME.clone() } else { name }
+}
+
+/// The identity of a file or directory: its device and inode.
+@derive(Copy, Eq)
+priv struct Identity { dev: u64, ino: u64 }
+
+priv const FILE_KIND: u16 = 0o100000
+priv const DIRECTORY_KIND: u16 = 0o040000
+priv const KIND_BITS: u16 = 0o170000
+
+priv fn identity_of(stat: std.sys.CStat) -> Identity {
+    Identity { dev: std.sys.stat_dev(stat), ino: std.sys.stat_ino(stat) }
+}
+
+priv fn is_kind(stat: std.sys.CStat, kind: u16) -> bool { std.sys.stat_mode(stat) & KIND_BITS == kind }
+
+/// What's at a name in a directory, or none. A link is reported as one.
+priv fn stat_in(directory: std.os.DirFd, name: str) -> Option<std.sys.CStat> needs { std.os.Libc } {
+    (try directory.fstatat(name, std.os.AT_SYMLINK_NOFOLLOW)).ok()
+}
+
+priv fn system_failed(action: str, path: str, error: std.os.Errno) fails { CommandError } {
+    refuse("could not $action $path: ${error.message()}")?
+}
+
+/// Opens a directory that isn't a link. Everything is then written through the handle, so replacing
+/// its path afterwards changes nothing.
+priv fn hold_directory(path: str) -> std.os.DirFd needs { std.sys.Fs, std.os.Libc } fails { CommandError } {
+    if !(stat_of(path) is .Some(stat) && stat.kind is .Dir) {
+        refuse("refusing to write through \"$path\": it is not a directory")?
+    }
+    try { std.os.DirFd.open_dir_nofollow(path)? } catch {
+        _ => fail CommandError { message: "refusing to write through \"$path\": it changed while opening" }
+    }
+}
+
+/// Makes a new file with this text under a name nothing has, and returns the name and what was made.
+priv fn write_temporary(
+    directory: std.os.DirFd, text: str,
+) -> (str, Identity) needs { std.sys.Random, std.os.Libc } fails { CommandError } {
+    // O_EXCL refuses a name that's taken, by a link too.
+    let flags = std.os.O_WRONLY | std.os.O_CREAT | std.os.O_EXCL | std.os.O_CLOEXEC
+    for _ in 0..TEMPORARY_ATTEMPTS {
+        let Ok(random) = try std.sys.Random.bytes(RANDOM_NAME_BYTES) else { break }
+        let name = ".btui-${std.text.to_hex(random)}.tmp"
+        let Ok(file) = try directory.open_at_bytes(name, flags, FILE_MODE) else { continue }
+        let made: Option<Identity> = try {
+            std.os.write_all(file, text)?
+            identity_of(file.fstat()?)
+        }
+        std.os.close_quiet(move file)
+        if made is .Some(identity) { return (name, identity) }
+        remove_file(directory, name)
+        refuse("could not write $name")?
+    }
+    fail CommandError { message: "could not create a temporary file" }
+}
+
+priv fn remove_file(directory: std.os.DirFd, name: str) needs { std.os.Libc } {
+    directory.unlink_at(name, 0) ?? ()
+}
+
+/// Writes one file into a directory. The text goes to a new file, which is renamed into place and
+/// then looked at. A link that appears in between is replaced by the rename or removed by the check,
+/// and never followed.
+priv fn place_text(
+    directory: std.os.DirFd, name: str, text: str, label: str, before_rename: (str, str) -> (),
+) needs { std.sys.Random, std.os.Libc } fails { CommandError } {
+    let (temporary, identity) = write_temporary(directory, text)?
+    if stat_in(directory, name) is .Some(_) {
+        remove_file(directory, temporary)
+        refuse("refusing to overwrite $label")?
+    }
+    before_rename(name, temporary)
+    let renamed = try directory.rename_at_bytes(temporary, directory, name)
+    if renamed is .Err(error) {
+        remove_file(directory, temporary)
+        system_failed("write", label, error)?
+    }
+    if stat_in(directory, name) is .Some(placed) && is_kind(placed, FILE_KIND) && identity_of(placed) == identity { return }
+    remove_file(directory, name)
+    refuse("refusing to write through $label: it changed")?
+}
+
+/// Writes one file into a folder of the project, which is made when it isn't there. A folder that's a
+/// link is refused.
+priv fn place_in_folder(
+    project: std.os.DirFd, folder: str, name: str, text: str, before_rename: (str, str) -> (),
+) needs { std.sys.Random, std.os.Libc } fails { CommandError } {
+    before_rename(folder, "")
+    if stat_in(project, folder) is .None {
+        if (try project.mkdir_at_bytes(folder, DIRECTORY_MODE)) is .Err(error) { system_failed("make", folder, error)? }
+    }
+    if !(stat_in(project, folder) is .Some(stat) && is_kind(stat, DIRECTORY_KIND)) {
+        refuse("refusing to overwrite $folder")?
+    }
+    let held = try { project.open_dir_at_nofollow(folder)? } catch {
+        _ => fail CommandError { message: "refusing to write through \"$folder\": it changed" }
+    }
+    defer std.os.DirFd.close_quiet(move held)
+    place_text(held, name, text, "$folder/$name", before_rename)?
+}
+
+/// Refuses a project before anything is written when one of its files is there already, or a folder on
+/// the way to one is a link.
+priv fn check_places(target: str, files: Vec<ProjectFile>) needs { std.sys.Fs } fails { CommandError } {
+    for file in files {
+        let at = target.clone()
+        let shown = ""
+        let parts = file.path.split("/")
+        for i in 0..parts.len() {
+            at = std.path.join(at, parts[i])
+            shown = if shown.is_empty() { parts[i].clone() } else { "$shown/${parts[i]}" }
+            let Some(stat) = stat_of(at) else { break }
+            let is_last = i + 1 == parts.len()
+            if !is_last && stat.kind is .Symlink { refuse("refusing to write through $shown: it is a symbolic link")? }
+            if is_last || !(stat.kind is .Dir) { refuse("refusing to overwrite $shown")? }
+        }
+    }
+}
+
+priv const EXAMPLES: str = "examples."
+priv const SHARED: str = "shared"
+
+/// Where each name in the examples' namespace starts in a source: `examples.` with no name before it.
+priv fn example_paths(source: str) -> Vec<u64> {
+    let found: Vec<u64> = []
+    let at: u64 = 0
+    while (try source.find_from(EXAMPLES, at)).ok() is .Some(start) {
+        at = start + EXAMPLES.len()
+        if start == 0 || !is_word(source.byte(start - 1)) { found.push(start) }
+    }
+    found
+}
+
+/// The word at a place in a source.
+priv fn word_at(source: str, start: u64) -> str {
+    let end = start
+    while end < source.len() && is_word(source.byte(end)) && source.byte(end) != '.' { end += 1 }
+    source[start..end].clone()
+}
+
+/// An example's source as a project's: what was in `examples.<name>` is in `app`, and the shared
+/// modules are in `shared`.
+priv fn to_project(source: str, stem: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    for start in example_paths(source) {
+        out.push(source[from..start])
+        from = start + EXAMPLES.len()
+        if word_at(source, from) == stem {
+            out.push("app")
+            from += stem.len()
+        }
+    }
+    out.push(source[from..])
+    out
+}
+
+/// The shared modules a source names.
+priv fn shared_modules(source: str) -> Vec<str> {
+    let found: Vec<str> = []
+    for start in example_paths(source) {
+        let at = start + EXAMPLES.len()
+        if word_at(source, at) != SHARED || source.byte(at + SHARED.len()) != '.' { continue }
+        let name = word_at(source, at + SHARED.len() + 1)
+        if !name.is_empty() && !found.contains(name) { found.push(name) }
+    }
+    found
+}
+
+/// The files an example needs: its own, its tests, and the shared modules it names, with those that
+/// they name.
+priv fn example_files(directory: str, asked: str) -> Vec<ProjectFile> needs { std.sys.Fs } fails { CommandError } {
+    let name = example_name(asked) ?? ""
+    let path = example_file(directory, name)
+    if name.is_empty() || !is_there(path) { refuse("no example named \"$asked\"")? }
+    let stem = example_stem(name)
+    let sources: Vec<(str, str)> = [(APP_FILE.clone(), std.sys.Fs.read_text(path) ?? "")]
+    let tests = std.path.join(directory, "${stem}_tests$SOURCE_ENDING")
+    if is_there(tests) { sources.push((APP_TESTS_FILE.clone(), std.sys.Fs.read_text(tests) ?? "")) }
+    let files: Vec<ProjectFile> = []
+    let taken: Vec<str> = []
+    let next: u64 = 0
+    while next < sources.len() {
+        let (place, source) = sources[next].clone()
+        next += 1
+        for module in shared_modules(source) {
+            if taken.contains(module) { continue }
+            let file = "$SHARED/$module$SOURCE_ENDING"
+            let text = std.sys.Fs.read_text(std.path.join(directory, file)) ?? ""
+            if text.is_empty() { continue }
+            sources.push((file, text))
+            taken.push(module.clone())
+        }
+        files.push(ProjectFile { path: place, text: to_project(source, stem) })
+    }
+    files
+}
+
+/// Writes a project to a directory: `app.blood`, its test and `package.blood`, or an example's files.
+/// Refuses to replace a file that's there or to write through a link. `before_rename` is called before
+/// each file or folder is put in place, with its name and the temporary one. Returns the paths it
+/// wrote.
+pub fn scaffold(
+    target: str, examples: Option<str>, example: Option<str>, before_rename: (str, str) -> (),
+) -> Vec<str> needs { std.sys.Fs, std.sys.Random, std.os.Libc } fails { CommandError } {
+    let files: Vec<ProjectFile> = []
+    if example is .Some(name) {
+        let Some(directory) = examples else { fail CommandError { message: NO_EXAMPLES.clone() } }
+        files = example_files(directory, name)?
+    } else {
+        files.push(ProjectFile { path: APP_FILE.clone(), text: APP.clone() })
+        files.push(ProjectFile { path: APP_TESTS_FILE.clone(), text: APP_TESTS.clone() })
+    }
+    files.push(ProjectFile { path: MANIFEST.clone(), text: manifest_text(name_of(target)) })
+    check_places(target, files)?
+    if (try std.sys.Fs.make_dir_all(target)) is .Err(_) { refuse("could not make $target")? }
+    let project = hold_directory(target)?
+    defer std.os.DirFd.close_quiet(move project)
+    let written: Vec<str> = []
+    for file in files {
+        match (try file.path.split_once("/")) {
+            .Ok(pair) => place_in_folder(project, pair.before, pair.after, file.text, before_rename)?
+            .Err(_) => place_text(project, file.path, file.text, file.path, before_rename)?
+        }
+        written.push(file.path.clone())
+    }
+    written
+}

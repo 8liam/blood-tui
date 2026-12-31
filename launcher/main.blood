@@ -1,0 +1,277 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/main.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const HELP: str = "btui runs its examples, scaffolds projects, and builds apps.
+
+Usage:
+  btui                     Choose an example to run.
+  btui <example>           Run one example.
+  btui examples [name]     List the examples, or run one.
+  btui init [directory]    Create a project.
+  btui build [entry]       Build a native executable.
+  btui run [entry]         Build and run it.
+  btui check [path]        Typecheck and lint the project.
+  btui doctor              Check the compiler, toolchain, and project.
+  btui --help              Show this message.
+  btui --version           Show the version.
+
+Run btui <command> --help for a command's options.
+
+The examples are read from a checkout of btui: the one this executable is in, or the one BTUI_HOME
+names. BTUI_BLOOD names the compiler to use in place of the one on PATH.
+"
+
+priv const INIT_HELP: str = "Create a project with app.blood, its test, and package.blood.
+
+Usage:
+  btui init [directory] [options]
+
+Options:
+  --example <name>       Start from one of the examples.
+  -h, --help             Show this message.
+"
+
+priv const EXAMPLES_HELP: str = "List the examples, or run one.
+
+Usage:
+  btui examples            List the examples.
+  btui examples <name>     Run one example.
+"
+
+priv const COMMANDS: [str; 6] = ["init", "build", "run", "check", "doctor", "examples"]
+/// Upstream's commands that Blood's own tool already has.
+priv const BLOOD_COMMANDS: [(str, str); 2] = [("dev", "btui run"), ("test", "blood test")]
+priv const HOME_OVERRIDE: str = "BTUI_HOME"
+priv const EXAMPLES_FOLDER: str = "examples"
+priv const NO_EXAMPLES: str = "cannot find the examples. Set BTUI_HOME to a checkout of btui."
+/// A misspelled command this many edits away or more gets no suggestion.
+priv const FAR_OFF: u64 = 3
+
+/// The checkout of btui with the examples: what `BTUI_HOME` names, or the one the executable is in.
+/// The directory a command is called from is never searched, since a project could plant one there.
+pub fn find_home(env: std.sys.EnvMap, executable: str) -> Option<str> needs { std.sys.Fs } {
+    if env.get(HOME_OVERRIDE) is .Some(named) && !named.is_empty() { return (try std.sys.Fs.resolve(named)).ok() }
+    let at = std.sys.Fs.resolve(executable) ?? ""
+    while (try std.path.parent(at)).ok() is .Some(directory) && directory != at {
+        let library = std.path.join(directory, "btui/package.blood")
+        if is_there(std.path.join(directory, EXAMPLES_FOLDER)) && is_there(library) { return .Some(directory) }
+        at = directory
+    }
+    .None
+}
+
+priv fn examples_directory(machine: Machine) -> Option<str> needs { std.sys.Fs } {
+    let Some(home) = machine.home else { return .None }
+    let directory = std.path.join(home, EXAMPLES_FOLDER)
+    if is_there(directory) { .Some(directory) } else { .None }
+}
+
+priv fn all_examples(machine: Machine) -> Vec<ExampleInfo> needs { std.sys.Fs } fails { CommandError } {
+    if examples_directory(machine) is .Some(directory) && (try list_examples(directory)).ok() is .Some(examples) { return examples }
+    fail CommandError { message: NO_EXAMPLES.clone() }
+}
+
+priv fn print_examples(examples: Vec<ExampleInfo>) needs { std.sys.Stdio } {
+    let width: u64 = 0
+    for example in examples { width = std.num.max(width, example.name.len()) }
+    say("$TOOL examples\n")
+    let group = ""
+    for example in examples {
+        if example.group != group {
+            group = example.group.clone()
+            say("\n$group\n")
+        }
+        let line = "  ${padded(example.name, width)}  ${example.description}"
+        say("${line.trim_end()}\n")
+    }
+    say("\nRun one with: btui <name>\nStart a project with: btui init [directory]\n")
+}
+
+priv fn init_command(machine: Machine, move args: Vec<str>) -> u8 needs { Host } fails { CommandError } {
+    let directory: Option<str> = .None
+    let example: Option<str> = .None
+    let reader = ArgReader { args: args }
+    while reader.take() is .Some(arg) {
+        if arg == "-h" || arg == "--help" {
+            say(INIT_HELP)
+            return 0
+        }
+        if reader.value(arg, ["--example"])? is .Some(name) {
+            example = .Some(name)
+        } else if arg.starts_with("-") {
+            refuse("unknown option $arg")?
+        } else {
+            if directory is .Some(_) { refuse("takes one directory")? }
+            directory = .Some(arg)
+        }
+    }
+    let target = machine.path(directory ?? ".")
+    let written = scaffold(target, examples_directory(machine), example, { _, _ => })?
+    let relative = std.path.relative(machine.cwd, target)
+    let shown = if relative.is_empty() { "." } else { printable(relative) }
+    say("Created ${std.text.join(written, ", ")} in $shown\n\nNext steps:\n")
+    if shown != "." { say("  cd $shown\n") }
+    say("  blood pkg lock   # fetch btui and pin it
+  btui run         # build the app and run it
+  btui build       # build a native executable
+  btui check       # typecheck and lint
+  blood test       # run the app's tests
+")
+    0
+}
+
+priv fn has_example(examples: Vec<ExampleInfo>, name: Option<str>) -> bool {
+    let Some(wanted) = name else { return false }
+    for example in examples {
+        if example.name == wanted { return true }
+    }
+    false
+}
+
+priv fn example_command(machine: Machine, asked: str) -> u8 needs { Host } fails { CommandError } {
+    let examples = all_examples(machine)?
+    let Some(name) = example_name(asked) else { return unknown_example(asked) }
+    if !has_example(examples, .Some(name.clone())) { return unknown_example(asked) }
+    let builds = ExampleBuilds.new(machine)?
+    defer builds.remove()
+    run_example(machine, builds, name)?
+}
+
+priv fn unknown_example(asked: str) -> u8 needs { std.sys.Stdio } {
+    note("$TOOL: no example named \"${printable(asked)}\"")
+    note("Run btui examples to list the examples.")
+    1
+}
+
+priv fn examples_command(machine: Machine, move args: Vec<str>) -> u8 needs { Host } fails { CommandError } {
+    if args.contains("-h") || args.contains("--help") {
+        say(EXAMPLES_HELP)
+        return 0
+    }
+    if args.len() > 1 { refuse("takes one example name")? }
+    if args.len() == 1 { return example_command(machine, args[0])? }
+    print_examples(all_examples(machine)?)
+    0
+}
+
+/// The edit distance between two names.
+priv fn edit_distance(a: str, b: str) -> u64 {
+    let previous: Vec<u64> = []
+    for column in 0..b.len() + 1 { previous.push(column) }
+    for row in 1..a.len() + 1 {
+        let diagonal = previous[0]
+        previous[0] = row
+        for column in 1..b.len() + 1 {
+            let saved = previous[column]
+            let changed = diagonal + (if a.byte(row - 1) == b.byte(column - 1) { 0 } else { 1 })
+            previous[column] = std.num.min(std.num.min(previous[column] + 1, previous[column - 1] + 1), changed)
+            diagonal = saved
+        }
+    }
+    previous[b.len()]
+}
+
+/// The command a misspelled one was meant to be, or none when none is close.
+priv fn suggestion(value: str) -> Option<str> {
+    let best: Option<str> = .None
+    let distance = FAR_OFF
+    for command in COMMANDS {
+        let next = edit_distance(value, command)
+        if next < distance {
+            best = .Some(command.clone())
+            distance = next
+        }
+    }
+    best
+}
+
+/// Runs what isn't a command: an example, or a message about what was meant.
+priv fn other_command(machine: Machine, command: str) -> u8 needs { Host } fails { CommandError } {
+    for (name, instead) in BLOOD_COMMANDS {
+        if name == command {
+            note("$TOOL: \"$command\" is not a command here. Run \"$instead\" instead.")
+            return 1
+        }
+    }
+    let examples = (try all_examples(machine)).ok() ?? []
+    if has_example(examples, example_name(command)) { return example_command(machine, command)? }
+    if suggestion(command) is .Some(meant) {
+        note("$TOOL: unknown command \"${printable(command)}\". Did you mean \"$meant\"?")
+    } else {
+        note("$TOOL: unknown command or example \"${printable(command)}\".")
+        note("Run \"btui --help\" or \"btui examples\".")
+    }
+    1
+}
+
+/// Runs the command line and returns the exit code. `launch` shows the launcher.
+pub fn command_line(
+    machine: Machine, move args: Vec<str>, launch: Vec<ExampleInfo> -> Result<u8, CommandError>,
+) -> u8 needs { Host } {
+    let done = try {
+        if args.is_empty() {
+            let examples = all_examples(machine)?
+            // A terminal that takes no escape sequences gets the list as text, as a pipe does.
+            let draws = machine.tty && std.sys.Stdio.is_tty(0) && machine.value("TERM") != "dumb"
+            if draws { launch(examples)? } else {
+                print_examples(examples)
+                0
+            }
+        } else {
+            let command = args.remove(0) ?? ""
+            match command {
+                "-h" | "--help" => {
+                    say(HELP)
+                    0
+                }
+                "-v" | "--version" => {
+                    say("$TOOL $VERSION\n")
+                    0
+                }
+                "init" => init_command(machine, move args)?
+                "build" => build_command(machine, move args)?
+                "run" => run_command(machine, move args)?
+                "check" => check_command(machine, move args)?
+                "doctor" => doctor_command(machine, move args)?
+                "examples" => examples_command(machine, move args)?
+                _ => other_command(machine, command)?
+            }
+        }
+    }
+    match done {
+        .Ok(code) => code
+        .Err(error) => {
+            note("$TOOL: ${printable(error.message)}")
+            error.code
+        }
+    }
+}
+
+/// What this process knows of where it runs.
+priv fn this_machine() -> Machine needs { Host, std.sys.Env } fails { std.sys.IoError } {
+    let env = std.sys.Env.snapshot()
+    let home: Option<str> = if (try std.sys.Process.self_path()).ok() is .Some(executable) { find_home(env, executable) } else { .None }
+    let size = (try std.os.term_winsize(1)).ok()
+    Machine {
+        cwd: std.sys.Fs.resolve(".")?
+        env: env
+        home: home
+        tty: std.sys.Stdio.is_tty(1)
+        columns: if size is .Some(found) { found.cols.to_i64() } else { 0 }
+        rows: if size is .Some(found) { found.rows.to_i64() } else { 0 }
+    }
+}
+
+/// The `btui` command.
+pub fn main() {
+    provide { btui.Live, std.sys.SystemFs, std.sys.SystemStdio, std.sys.Random.Live, std.sys.Threads.Live, pty.PtySys } {
+        let machine: Option<Machine> = try this_machine()
+        let code: u8 = 1
+        if machine is .Some(found) {
+            code = command_line(found, std.os.args(), { examples => try run_launcher(found, examples) })
+        } else {
+            note("$TOOL: cannot find the current directory")
+        }
+        std.sys.Process.exit(code)
+    }
+}

@@ -1,0 +1,166 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/palette.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+/// The styles the launcher draws with, by what they're for.
+@derive(Copy, Eq, Show)
+pub struct Palette {
+    /// Primary text.
+    pub text: btui.Style
+    /// A title, and the selected example's.
+    pub strong: btui.Style
+    /// Secondary text: the words after a title, a description's source.
+    pub secondary: btui.Style
+    /// Placeholders, labels of keys, counts.
+    pub faint: btui.Style
+    /// The preview's box and the list's scroll thumb.
+    pub border: btui.Style
+    /// The selected row's background, or none to leave it as the terminal's.
+    pub fill: Option<btui.Color>
+    /// The background of the row under the pointer, or none.
+    pub hover: Option<btui.Color>
+    /// The mark beside the selected row, and the filter's slash once something is typed.
+    pub marker: btui.Style
+    /// The letters of a title that the filter matched.
+    pub matched: btui.Style
+    /// A group's name.
+    pub label: btui.Style
+    /// A command to type.
+    pub command: btui.Style
+    /// The light that crosses the wordmark.
+    pub sheen: btui.Style
+}
+
+@derive(Copy, Eq, Show)
+pub enum Background {
+    Dark
+    Light
+}
+
+/// The colors for one background: gray for text and borders, blue for the selection, pink for
+/// labels.
+priv struct Tones {
+    line: u32
+    faint: u32
+    secondary: u32
+    text: u32
+    hover: u32
+    fill: u32
+    marker: u32
+    matched: u32
+    label: u32
+}
+
+priv const DARK: Tones = Tones {
+    line: 0x454545
+    faint: 0x8f8f8f
+    secondary: 0xa1a1a1
+    text: 0xededed
+    hover: 0x1f1f1f
+    fill: 0x002f62
+    marker: 0x0071f6
+    matched: 0x50a8ff
+    label: 0xff518d
+}
+priv const LIGHT: Tones = Tones {
+    line: 0xc9c9c9
+    faint: 0x8f8f8f
+    secondary: 0x4c4c4c
+    text: 0x171717
+    hover: 0xebebeb
+    fill: 0xe0efff
+    marker: 0x0070f7
+    matched: 0x0064e2
+    label: 0xc41562
+}
+
+// Palette indexes the terminal's theme gives its own colors.
+priv const BLUE: u8 = 4
+priv const MAGENTA: u8 = 5
+
+/// What the launcher draws with before it knows the terminal's background, or where the terminal
+/// shows too few colors: the terminal's own palette and attributes, which follow its theme.
+pub fn terminal_palette() -> Palette {
+    let dim = btui.Style { dim: true }
+    let blue = btui.Style { fg: .Index(BLUE) }
+    let bold_blue = btui.Style { fg: .Index(BLUE), bold: true }
+    Palette {
+        text: .{}
+        strong: .{ bold: true }
+        secondary: dim
+        faint: dim
+        border: dim
+        fill: .None
+        hover: .None
+        marker: blue
+        matched: bold_blue
+        label: .{ fg: .Index(MAGENTA) }
+        command: blue
+        sheen: bold_blue
+    }
+}
+
+priv fn ink(rgb: u32) -> btui.Style { btui.Style { fg: .Rgb(rgb) } }
+
+priv fn bold_ink(rgb: u32) -> btui.Style { btui.Style { fg: .Rgb(rgb), bold: true } }
+
+/// The palette for a dark or a light background.
+pub fn color_palette(background: Background) -> Palette {
+    let tones = match background {
+        .Dark => DARK
+        .Light => LIGHT
+    }
+    Palette {
+        text: ink(tones.text)
+        strong: bold_ink(tones.text)
+        secondary: ink(tones.secondary)
+        faint: ink(tones.faint)
+        border: ink(tones.line)
+        fill: .Some(.Rgb(tones.fill))
+        hover: .Some(.Rgb(tones.hover))
+        marker: ink(tones.marker)
+        matched: bold_ink(tones.matched)
+        label: ink(tones.label)
+        command: ink(tones.matched)
+        sheen: bold_ink(tones.matched)
+    }
+}
+
+priv const BACKGROUND_REPLY: str = "11;rgb"
+priv const MAX_CHANNEL_DIGITS: u64 = 4
+// How much each channel adds to a color's brightness.
+priv const CHANNEL_WEIGHTS: [f64; 3] = [0.2126, 0.7152, 0.0722]
+priv const MIDDLE: f64 = 0.5
+
+/// The hex digits at the start of `text`, at most four, and the channel they give as 0 to 1.
+priv fn channel(text: [u8]) -> (u64, f64) {
+    let value: u64 = 0
+    let most: u64 = 0
+    let count: u64 = 0
+    while count < MAX_CHANNEL_DIGITS && count < text.len() && std.text.is_ascii_hexdigit(text[count]) {
+        let byte = text[count]
+        let digit = if byte <= '9' { byte - '0' } else { (byte | 0x20) - 'a' + 10 }
+        value = value * 16 + digit.to_u64()
+        most = most * 16 + 15
+        count += 1
+    }
+    (count, if most == 0 { 0.0 } else { value.to_f64() / most.to_f64() })
+}
+
+/// Whether the terminal's background is dark or light, from its answer about it,
+/// `11;rgb:1e1e/1e1e/2e2e`. None when it isn't that answer.
+pub fn background_of(reply: str) -> Option<Background> {
+    if !reply.starts_with(BACKGROUND_REPLY) { return .None }
+    let bytes: [u8] = reply
+    let at = BACKGROUND_REPLY.len()
+    if at < bytes.len() && bytes[at] == 'a' { at += 1 }
+    let light: f64 = 0.0
+    for i in 0..CHANNEL_WEIGHTS.len() {
+        let before: u8 = if i == 0 { ':' } else { '/' }
+        if at >= bytes.len() || bytes[at] != before { return .None }
+        let (digits, value) = channel(bytes[at + 1..])
+        if digits == 0 { return .None }
+        light += value * CHANNEL_WEIGHTS[i]
+        at += 1 + digits
+    }
+    .Some(if light < MIDDLE { .Dark } else { .Light })
+}

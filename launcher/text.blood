@@ -1,0 +1,134 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/text.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const ESC: u32 = 0x1b
+priv const BEL: u32 = 0x07
+priv const DEL: u32 = 0x7f
+priv const FIRST_C1: u32 = 0x80
+priv const LAST_C1: u32 = 0x9f
+priv const HEX_DIGITS: str = "0123456789abcdef"
+
+/// A character a terminal acts on: C0, DEL and the C1 controls.
+priv fn is_control(code: u32) -> bool {
+    code < 0x20 || (code >= DEL && code <= LAST_C1)
+}
+
+/// Removes the characters a terminal acts on, so text a project controls carries no escape
+/// sequences into a report.
+pub fn printable(text: str) -> str {
+    let out = ""
+    for code in text.chars() {
+        if !is_control(code) { out.push_scalar(code) }
+    }
+    out
+}
+
+priv fn push_unicode_escape(mut out: str, code: u32) {
+    out.push("\\u")
+    for shift in [12u32, 8, 4, 0] {
+        let digit = ((code >> shift) & 0xf).to_u64()
+        out.push(HEX_DIGITS[digit..digit + 1])
+    }
+}
+
+/// A child's JSON with the raw control characters it carries escaped, so a consumer reads the same
+/// values back and no terminal sees them. Tabs and line ends stay, being the whitespace JSON
+/// allows.
+pub fn safe_json(text: str) -> str {
+    let out = ""
+    for code in text.chars() {
+        let kept = code == '\t' || code == '\n' || code == '\r'
+        if is_control(code) && !kept { push_unicode_escape(mut out, code) } else { out.push_scalar(code) }
+    }
+    out
+}
+
+/// A JSON string. DEL and the C1 controls, which JSON allows raw, are escaped too, so a project's
+/// name can't carry an eight-bit sequence into the output.
+pub fn json_string(text: str) -> str {
+    let out = "\""
+    for code in text.chars() {
+        match code {
+            '"' => out.push("\\\"")
+            '\\' => out.push("\\\\")
+            '\n' => out.push("\\n")
+            '\r' => out.push("\\r")
+            '\t' => out.push("\\t")
+            _ => if is_control(code) { push_unicode_escape(mut out, code) } else { out.push_scalar(code) }
+        }
+    }
+    out.push("\"")
+    out
+}
+
+/// What of an escape sequence has been read, so one cut between two reads is still left out whole.
+priv enum Escape {
+    Outside
+    Started
+    Csi
+    /// A string for the terminal, such as a title. It ends at BEL or ST.
+    Text
+    TextEnding
+}
+
+/// Passes a child's output on without what a terminal acts on, so a project's path or a diagnostic
+/// carries no escape sequence to the terminal. Line ends and tabs stay. Escape sequences go even on
+/// a terminal: the child writes to a pipe, so nothing it sends can be told apart from a name in the
+/// project.
+pub struct OutputFilter {
+    priv escape: Escape = .Outside
+}
+
+/// The part of `text` that's safe to write.
+pub fn OutputFilter.keep(mut filter: OutputFilter, text: str) -> str {
+    let out = ""
+    for code in text.chars() {
+        match filter.escape {
+            .Outside => {
+                if code == ESC {
+                    filter.escape = .Started
+                } else if !is_control(code) || code == '\n' || code == '\t' {
+                    out.push_scalar(code)
+                }
+            }
+            .Started => {
+                filter.escape = match code {
+                    '[' => .Csi
+                    ']' | 'P' | '_' | '^' | 'X' => .Text
+                    ESC => .Started
+                    _ => .Outside
+                }
+                // Not a sequence: what follows the escape is text.
+                if filter.escape is .Outside && !is_control(code) { out.push_scalar(code) }
+            }
+            .Csi => {
+                if code == '\n' { out.push("\n") }
+                if code >= 0x40 && code <= 0x7e || code < 0x20 { filter.escape = .Outside }
+            }
+            .Text => {
+                if code == BEL { filter.escape = .Outside }
+                if code == ESC { filter.escape = .TextEnding }
+                // A string that never ends takes the rest of its line, not of the output.
+                if code == '\n' {
+                    filter.escape = .Outside
+                    out.push("\n")
+                }
+            }
+            .TextEnding => filter.escape = if code == '\\' { .Outside } else { .Text }
+        }
+    }
+    out
+}
+
+/// All of a child's output without what a terminal acts on.
+pub fn safe_output(text: str) -> str {
+    let filter = OutputFilter {}
+    filter.keep(text)
+}
+
+/// Text with spaces after it, up to this many bytes.
+priv fn padded(text: str, width: u64) -> str {
+    let out = ""
+    out.push_pad_end(text, width, std.text.Char(' '))
+    out
+}

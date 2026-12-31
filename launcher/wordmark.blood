@@ -1,0 +1,75 @@
+namespace launcher
+
+/// The project's name in pixels, one character a pixel, two pixels to a cell, one above the other.
+/// The rows below the letters are blank, and keep the light that crosses them off the text.
+priv const WORDMARK: [str; 20] = [
+    "##...............................",
+    "##.............................##",
+    "##...........##................##",
+    "##...........##..................",
+    "##...........##..................",
+    "##...........##..................",
+    "########...#######..##.....##..##",
+    "#########..#######..##.....##..##",
+    "##.....##....##.....##.....##..##",
+    "##.....##....##.....##.....##..##",
+    "##.....##....##.....##.....##..##",
+    "##.....##....##.....##.....##..##",
+    "##.....##....##.....##.....##..##",
+    "##.....##....##.....##.....##..##",
+    "##.....##....##.....##.....##..##",
+    "##.....##....##.....##.....##..##",
+    "#########.....####..#########..##",
+    "########......####...########..##",
+    ".................................",
+    ".................................",
+]
+/// The same letters at half the size, for a terminal with fewer rows: each stroke is one pixel.
+priv const SMALL_WORDMARK: [str; 10] = [
+    "#.................",
+    "#......#.........#",
+    "#......#..........",
+    "####..####.#...#.#",
+    "#...#..#...#...#.#",
+    "#...#..#...#...#.#",
+    "#...#..#...#...#.#",
+    "#...#..#...#...#.#",
+    "####....##..####.#",
+    "..................",
+]
+
+/// Which wordmark a header has.
+@derive(Copy, Eq, Show)
+pub enum Wordmark {
+    Large
+    Small
+    /// The name as text, on one line.
+    Text
+}
+
+/// The rows of pixels in a wordmark, none for the name as text.
+pub fn Wordmark.height(mark: Wordmark) -> u64 {
+    match mark {
+        .Large => WORDMARK.len()
+        .Small => SMALL_WORDMARK.len()
+        .Text => 0
+    }
+}
+
+/// The pixels across a wordmark.
+pub fn Wordmark.width(mark: Wordmark) -> u64 {
+    match mark {
+        .Large => WORDMARK[0].len()
+        .Small => SMALL_WORDMARK[0].len()
+        .Text => 0
+    }
+}
+
+/// Whether a wordmark has ink at a pixel.
+pub fn Wordmark.ink(mark: Wordmark, x: u64, y: u64) -> bool {
+    match mark {
+        .Large => WORDMARK[y].byte(x) == '#'
+        .Small => SMALL_WORDMARK[y].byte(x) == '#'
+        .Text => false
+    }
+}

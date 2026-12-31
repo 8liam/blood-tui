@@ -1,5 +1,5 @@
 /// Every package in the repository, on one pinned compiler.
 Workspace {
     toolchain: "0.0.28"
-    members: ["btui", "bench", "examples"]
+    members: ["btui", "bench", "examples", "launcher"]
 }

@@ -1,0 +1,90 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/preview.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+/// The example a pane shows, and its size. The example runs `header` rows taller than the pane, and
+/// those rows at its top aren't shown.
+@derive(Eq, Show)
+pub struct Wanted {
+    pub name: str
+    pub columns: i64
+    pub rows: i64
+    pub header: i64
+}
+
+@derive(Copy, Eq, Show)
+pub enum PreviewState {
+    /// It hasn't drawn yet.
+    Starting
+    Live
+    Ended
+}
+
+/// An example running in a pane: what it has drawn, and whether it still runs.
+pub struct Preview {
+    pub name: str
+    pub screen: Screen
+    /// The rows at the top of its screen that the pane leaves out.
+    pub header: i64
+    pub state: PreviewState = .Starting
+}
+
+/// What the preview pane shows. The view says which example it wants; `PreviewRunner` starts it
+/// and feeds what it draws to `current`.
+pub struct Previews {
+    /// The example the last frame asked for.
+    pub wanted: Option<Wanted> = .None
+    /// The example in the pane, or none before the first one starts.
+    pub current: Option<Preview> = .None
+    /// The example before it that last put something visible on its screen.
+    pub before: Option<Preview> = .None
+}
+
+/// Asks for an example. Asking again for the one that's shown changes nothing.
+pub fn Previews.show(mut previews: Previews, move wanted: Wanted) {
+    previews.wanted = .Some(wanted)
+}
+
+/// Puts a new example in the pane. The one there stays as the picture shown until this one draws.
+pub fn Previews.start(mut previews: Previews, wanted: Wanted) {
+    let next = Preview {
+        name: wanted.name.clone()
+        screen: Screen.new(wanted.columns, wanted.rows + wanted.header)
+        header: wanted.header
+    }
+    let last = std.mem.replace(mut previews.current, .Some(next))
+    if last is .Some(preview) && preview.screen.painted { previews.before = last }
+}
+
+/// Passes on what the example in the pane printed.
+pub fn Previews.feed(mut previews: Previews, bytes: [u8]) {
+    let Some(current) = std.mem.replace(mut previews.current, .None) else { return }
+    current.screen.write(bytes)
+    current.state = .Live
+    previews.current = .Some(current)
+}
+
+/// The example in the pane quit, or never started.
+pub fn Previews.finish(mut previews: Previews) {
+    let Some(current) = std.mem.replace(mut previews.current, .None) else { return }
+    current.screen.end()
+    current.state = .Ended
+    previews.current = .Some(current)
+}
+
+/// Whether `name` is in the pane and quit without showing anything.
+pub fn Previews.drew_nothing(previews: Previews, name: str) -> bool {
+    previews.current is .Some(current)
+        && current.name == name
+        && current.state is .Ended
+        && !current.screen.painted
+}
+
+/// The example whose picture the pane shows: `name`, or the one before until it draws. Clearing the
+/// screen draws nothing yet.
+pub fn Previews.drawn(previews: Previews, name: str) -> Option<view Preview> from { previews } {
+    if previews.current is .Some(current) && current.screen.painted { return .Some(current) }
+    match previews.before {
+        .Some(before) => .Some(before)
+        .None => .None
+    }
+}

@@ -1,0 +1,138 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/entry.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const MANIFEST: str = "package.blood"
+/// Where `btui init` writes, then the names a project usually gives its entry.
+priv const CANDIDATES: [str; 4] = ["app.blood", "src/app.blood", "src/main.blood", "main.blood"]
+priv const NAMESPACE: str = "namespace "
+
+/// The program a command builds or runs.
+@derive(Eq, Show)
+pub struct Entry {
+    /// What was asked for: a file, or a declaration such as `app.main`.
+    pub shown: str
+    /// The declaration the compiler takes.
+    pub declaration: str
+    /// The name its executable gets.
+    pub name: str
+}
+
+/// What a project's `package.blood` says about itself.
+@derive(Eq, Show)
+pub struct Manifest {
+    pub name: Option<str> = .None
+    pub entry: Option<str> = .None
+    pub toolchain: Option<str> = .None
+}
+
+/// The text of the string at the start of `text`, with its escapes as written.
+priv fn quoted_at(text: str) -> Option<str> {
+    if !text.starts_with("\"") { return .None }
+    let at: u64 = 1
+    while at < text.len() {
+        let byte = text.byte(at)
+        if byte == '"' { return .Some(text[1..at].clone()) }
+        at += if byte == '\\' { 2 } else { 1 }
+    }
+    .None
+}
+
+/// Reads the string fields of a manifest itself, not those of its dependencies.
+priv fn parse_manifest(text: str) -> Manifest {
+    let manifest: Manifest = .{}
+    let depth: i64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        let byte = text.byte(at)
+        if byte == '/' && at + 1 < text.len() && text.byte(at + 1) == '/' {
+            while at < text.len() && text.byte(at) != '\n' { at += 1 }
+            continue
+        }
+        if byte == '"' {
+            at += (quoted_at(text[at..].clone()) ?? "").len() + 2
+            continue
+        }
+        if byte == '{' || byte == '[' { depth += 1 }
+        if byte == '}' || byte == ']' { depth -= 1 }
+        if depth != 1 || !is_word(byte) {
+            at += 1
+            continue
+        }
+        let start = at
+        while at < text.len() && is_word(text.byte(at)) { at += 1 }
+        let field = text[start..at].clone()
+        let rest = text[at..].trim_start()
+        if !rest.starts_with(":") { continue }
+        let value = quoted_at(rest[1..].trim_start().clone())
+        match field {
+            "name" => manifest.name = value
+            "entry" => manifest.entry = value
+            "toolchain" => manifest.toolchain = value
+            _ => {}
+        }
+    }
+    manifest
+}
+
+/// The manifest in a directory, or none without one.
+pub fn read_manifest(directory: str) -> Option<Manifest> needs { std.sys.Fs } {
+    let path = std.path.join(directory, MANIFEST)
+    if !is_there(path) { return .None }
+    .Some(parse_manifest(std.sys.Fs.read_text(path) ?? ""))
+}
+
+/// Whether text is a declaration's path: names joined by dots, and not a file's name.
+priv fn is_declaration(text: str) -> bool {
+    if !text.contains(".") || text.ends_with(SOURCE_ENDING) { return false }
+    for part in text.split(".") {
+        if part.is_empty() || std.text.is_ascii_digit(part.byte(0)) { return false }
+        let bytes: [u8] = part
+        for byte in bytes {
+            if !std.text.is_ascii_alnum(byte) && byte != '_' { return false }
+        }
+    }
+    true
+}
+
+/// The entry a declaration names. Its executable is called after the namespace.
+priv fn declared_entry(declaration: str) -> Entry {
+    let parts = declaration.split(".")
+    Entry { shown: declaration.clone(), declaration: declaration.clone(), name: parts[parts.len() - 2].clone() }
+}
+
+priv fn namespace_of(source: str) -> Option<str> {
+    for line in source.lines_views() {
+        if line.starts_with(NAMESPACE) { return .Some(line[NAMESPACE.len()..].trim().clone()) }
+    }
+    .None
+}
+
+/// The entry a file has: `main` in its namespace.
+priv fn file_entry(machine: Machine, file: str) -> Entry needs { std.sys.Fs } fails { CommandError } {
+    let source = std.sys.Fs.read_text(machine.path(file)) ?? ""
+    let declaration = "${namespace_of(source) ?? ""}.main"
+    if !is_declaration(declaration) { refuse("$file has no namespace line, so its main has no name")? }
+    let base = std.path.file_name(file) ?? file.clone()
+    Entry { shown: file.clone(), declaration: declaration, name: base.strip_suffix(SOURCE_ENDING) ?? base }
+}
+
+/// The program a command builds or runs: a file, a declaration, what `package.blood` names, or the
+/// first of the usual files.
+pub fn find_entry(machine: Machine, asked: Option<str>) -> Entry needs { std.sys.Fs } fails { CommandError } {
+    if asked is .Some(text) {
+        if is_there(machine.path(text)) { return file_entry(machine, text)? }
+        if is_declaration(text) { return declared_entry(text) }
+        refuse("could not find $text")?
+    }
+    if read_manifest(machine.cwd) is .Some(manifest) && manifest.entry is .Some(entry) && is_declaration(entry) {
+        return declared_entry(entry)
+    }
+    let checked = "entry in $MANIFEST"
+    for file in CANDIDATES {
+        checked.push(", $file")
+        if is_there(machine.path(file)) { return file_entry(machine, file)? }
+    }
+    fail CommandError {
+        message: "could not find an entry (checked $checked). Pass a file, for example: btui build app.blood"
+    }
+}

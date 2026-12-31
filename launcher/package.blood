@@ -1,0 +1,18 @@
+/// `btui`, the command line tool: the example launcher, and `init`, `build`, `run`, `check` and
+/// `doctor` for apps made with the `btui` library.
+///
+/// ```sh
+/// blood build launcher.main -o build/btui
+/// ```
+Package {
+    name: "launcher"
+    version: "0.1.0"
+    entry: "launcher.main"
+    // Colors, sizes and signals come through `btui`, and the preview pane's pseudo-terminal through
+    // `pty`; both call the system's C library.
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "btui", allow_ffi: true }
+        Dep { name: "pty", source: .Blood, allow_ffi: true }
+    ]
+}

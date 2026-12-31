@@ -1,0 +1,48 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/check.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+priv const CHECK_HELP: str = "Typecheck the project, then lint it.
+
+Usage:
+  btui check [path] [options]
+
+The path is a file or a declaration. Without one, the whole project is checked.
+
+Options:
+  --json                 Print the compiler's report as JSON. Runs no lint.
+  --no-lint              Only typecheck.
+  -h, --help             Show this message.
+"
+
+/// Runs `btui check`: `blood check`, then `blood lint` when it passes.
+pub fn check_command(machine: Machine, move args: Vec<str>) -> u8 needs { Host } fails { CommandError } {
+    let paths: Vec<str> = []
+    let json = false
+    let lints = true
+    for arg in args {
+        match arg {
+            "-h" | "--help" => {
+                say(CHECK_HELP)
+                return 0
+            }
+            "--json" => json = true
+            "--no-lint" => lints = false
+            _ => {
+                if arg.starts_with("-") { refuse("unknown option $arg")? }
+                if !paths.is_empty() { refuse("takes one path")? }
+                if !is_there(machine.path(arg)) && !is_declaration(arg) { refuse("could not find $arg")? }
+                paths.push(arg.clone())
+            }
+        }
+    }
+    let blood = find_blood(machine)?
+    let check: Vec<str> = ["check"]
+    check.append_move(paths.clone())
+    if json { check.push("--json") }
+    let code = run_blood(machine, blood, check, json)?
+    if code != 0 || json || !lints { return code }
+    note("Linting with blood lint")
+    let lint: Vec<str> = ["lint"]
+    lint.append_move(paths)
+    run_blood(machine, blood, lint)?
+}

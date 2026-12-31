@@ -1,0 +1,722 @@
+// Ported from vercel-labs/tui packages/tui/src/cli/launcher.ts (Apache-2.0). Rewritten in Blood.
+namespace launcher
+
+/// What `btui` calls itself, as a command and on the launcher's screen.
+pub const TOOL: str = "btui"
+/// The version of the tool and of the library it was built with.
+pub const VERSION: str = "0.1.0"
+
+priv const TAGLINE: str = "Fast terminal apps in Blood, compiled to a small native executable"
+// How long the light takes to cross the wordmark when the launcher opens, in milliseconds.
+priv const SHEEN_MS: f64 = 1100.0
+// The light starts and ends this many columns outside the letters, and reaches this far.
+priv const SHEEN_MARGIN: f64 = 6.0
+priv const SHEEN_REACH: f64 = 3.0
+// Two panes from this many columns and rows.
+priv const WIDE_COLUMNS: i64 = 96
+priv const WIDE_ROWS: i64 = 16
+// Two clicks on a row within this many milliseconds run it.
+priv const DOUBLE_CLICK_MS: f64 = 400.0
+priv const NS_PER_MS: f64 = 1000000.0
+// The rows under a preview for what's known about its example.
+priv const DETAIL_ROWS: i64 = 6
+// A row has space for an example's whole line from this many columns.
+priv const WHOLE_LINE_COLUMNS: i64 = 64
+// Letters found in a description count from this score for each letter typed: letters scattered over
+// a sentence match nearly anything.
+priv const CLOSE_LETTER_SCORE: f64 = 3.0
+// Added to a title's match, so it comes before any in a description.
+priv const TITLE_SCORE: f64 = 100.0
+
+/// How the launcher ended.
+@derive(Eq, Show)
+pub enum Choice {
+    Quit
+    /// The example to run.
+    Run(str)
+}
+
+/// What the launcher keeps from one showing to the next, around an example's run.
+@derive(Eq, Show)
+pub struct LauncherSession {
+    /// The example the keys were on.
+    pub selected: str = ""
+    /// What was typed into the filter.
+    pub query: str = ""
+    /// How many times the launcher has been shown.
+    pub shown: u64 = 0
+}
+
+pub struct LauncherOptions {
+    /// Runs the example the keys are on in the preview pane.
+    pub preview: bool = false
+    /// Where it was left, when it's shown again after an example's run.
+    pub session: LauncherSession = .{}
+    /// The colors the terminal shows.
+    pub colors: btui.ColorDepth = .Truecolor
+    /// The time in milliseconds, for telling a double click. Unset, it's the computer's.
+    pub clock: Option<f64> = .None
+}
+
+/// A row of the list: a group's name, a gap between groups, or the example at an index of the list
+/// with the letters of its title the filter matched.
+priv enum Row {
+    Group(str)
+    Gap
+    Item { index: i64, example: u64, positions: Vec<u64> }
+}
+
+/// The example launcher's state.
+pub struct Launcher {
+    pub examples: Vec<ExampleInfo>
+    pub session: LauncherSession
+    /// Set once, when it quits or an example is picked.
+    pub choice: Option<Choice> = .None
+    pub clock: Option<f64>
+    /// Whether the light is crossing the wordmark.
+    pub animating: bool = false
+    /// Whether the selected example runs in a pane.
+    pub has_pane: bool
+    pub previews: Previews = .{}
+    priv colors: btui.ColorDepth
+    priv intro: bool
+    priv title_columns: i64
+    /// The list's width beside the preview: room for every title and its few words.
+    priv list_width: i64
+    /// The terminal's own colors until it says whether its background is dark or light.
+    priv palette: Palette = terminal_palette()
+    priv query: str = ""
+    priv rows: Vec<Row> = []
+    priv count: i64 = 0
+    priv selected: i64 = 0
+    priv offset: i64 = 0
+    /// Whether the list scrolls to keep the selection on the screen: until the wheel moves it.
+    priv following: bool = true
+    /// Where the list was last drawn, for the mouse.
+    priv list_rect: btui.Rect = .{}
+    /// The example last clicked and when, for a double click.
+    priv clicked: i64 = -1
+    priv clicked_at: f64 = 0.0
+}
+
+pub fn Launcher.new(move examples: Vec<ExampleInfo>, move options: LauncherOptions = .{}) -> Launcher {
+    let titles: i64 = 0
+    let briefs: i64 = 0
+    for example in examples {
+        titles = std.num.max(titles, btui.width_of(example.title))
+        briefs = std.num.max(briefs, btui.width_of(example.brief))
+    }
+    let LauncherOptions { preview, session, colors, clock } = options
+    let launcher = Launcher {
+        examples
+        clock
+        colors
+        intro: session.shown == 0
+        query: session.query.clone()
+        session
+        has_pane: preview
+        title_columns: titles
+        list_width: 3 + titles + 2 + briefs + 3
+    }
+    arrange(mut launcher)
+    for row in launcher.rows {
+        if row is .Item { index, example, .. } && launcher.examples[example].name == launcher.session.selected {
+            launcher.selected = index
+        }
+    }
+    launcher
+}
+
+/// Fills the list: every example in its group, or what the filter matches, best first.
+priv fn arrange(mut l: Launcher) {
+    l.rows = []
+    let needle = l.query.trim()
+    if needle.is_empty() {
+        let group = ""
+        for i in 0..l.examples.len() {
+            if l.examples[i].group != group {
+                if !l.rows.is_empty() { l.rows.push(.Gap) }
+                group = l.examples[i].group.clone()
+                l.rows.push(.Group(group.clone()))
+            }
+            l.rows.push(.Item { index: i.to_i64(), example: i, positions: [] })
+        }
+        l.count = l.examples.len().to_i64()
+        return
+    }
+    let found: Vec<(f64, u64, Vec<u64>)> = []
+    for i in 0..l.examples.len() {
+        if match_example(l.examples[i], needle) is .Some(hit) { found.push((hit.score, i, hit.positions.clone())) }
+    }
+    // Equal scores keep the list's order.
+    found.sort_by { a, b => if a.0 == b.0 { a.1.cmp(b.1) } else if a.0 > b.0 { .Less } else { .Greater } }
+    l.count = found.len().to_i64()
+    let index: i64 = 0
+    for (_, example, positions) in move found {
+        l.rows.push(.Item { index, example, positions })
+        index += 1
+    }
+}
+
+/// How well an example matches the filter, with the letters of its title that do.
+priv fn match_example(example: ExampleInfo, needle: str) -> Option<FuzzyMatch> {
+    if fuzzy_match(example.title, needle) is .Some(title) {
+        return .Some(FuzzyMatch { score: title.score + TITLE_SCORE, positions: title.positions.clone() })
+    }
+    if fuzzy_match(example.name, needle) is .Some(name) {
+        return .Some(FuzzyMatch { score: name.score + TITLE_SCORE, positions: [] })
+    }
+    let .Some(about) = fuzzy_match("${example.group} ${example.description}", needle) else { return .None }
+    if about.score <= needle.len().to_f64() * CLOSE_LETTER_SCORE { return .None }
+    .Some(FuzzyMatch { score: about.score, positions: [] })
+}
+
+/// The place in `examples` of the one at an index of the list.
+priv fn example_at(l: Launcher, index: i64) -> Option<u64> {
+    for row in l.rows {
+        if row is .Item { index: at, example, .. } && at == index { return .Some(example) }
+    }
+    .None
+}
+
+/// The row of the list that has the one at an index.
+priv fn row_of(l: Launcher, index: i64) -> i64 {
+    for i in 0..l.rows.len() {
+        if l.rows[i] is .Item { index: at, .. } && at == index { return i.to_i64() }
+    }
+    -1
+}
+
+priv fn retarget(mut l: Launcher, move next: str) {
+    l.query = next
+    arrange(mut l)
+    l.selected = 0
+    l.offset = 0
+    l.following = true
+    l.clicked = -1
+}
+
+/// Ends the launcher, once: with the example at the selection, or none.
+priv fn finish(mut l: Launcher, runs: bool) {
+    if l.choice is .Some(_) { return }
+    let at = example_at(l, l.selected)
+    if runs && at is .None { return }
+    if at is .Some(example) { l.session.selected = l.examples[example].name.clone() }
+    l.choice = .Some(if runs { .Run(l.session.selected.clone()) } else { .Quit })
+    l.session.query = l.query.clone()
+    l.session.shown += 1
+    close_previews(mut l)
+}
+
+/// Stops the example in the pane, for good: a frame drawn after this starts none.
+pub fn close_previews(mut l: Launcher) {
+    l.has_pane = false
+    l.previews = .{}
+}
+
+// Keys and the mouse
+
+priv fn now_ms(l: Launcher) -> f64 {
+    l.clock ?? std.perf.now_ns().to_f64() / NS_PER_MS
+}
+
+/// The example drawn on a row of the screen, by its index in the list, or -1.
+priv fn index_under(l: Launcher, x: i64, y: i64) -> i64 {
+    if !l.list_rect.contains(x, y) { return -1 }
+    let row = (l.offset + y - l.list_rect.y).to_u64()
+    if row < l.rows.len() && l.rows[row] is .Item { index, .. } { index } else { -1 }
+}
+
+/// The wheel scrolls the list, a click selects a row, and a second click on it runs it.
+priv fn hear_mouse(mut l: Launcher, mouse: btui.Mouse) {
+    match mouse.action {
+        .ScrollUp | .ScrollDown => {
+            // Over the list only: the preview and the rest take no wheel.
+            let most = l.rows.len().to_i64() - l.list_rect.rows
+            if l.list_rect.contains(mouse.x, mouse.y) && most > 0 {
+                let step: i64 = if mouse.action is .ScrollUp { -1 } else { 1 }
+                l.offset = std.num.clamp(l.offset + step, 0, most)
+                l.following = false
+            }
+        }
+        .Press if mouse.button is .Left => {
+            let index = index_under(l, mouse.x, mouse.y)
+            if index < 0 {
+                l.clicked = -1
+                return
+            }
+            // The row is on the screen: the list stays where the wheel left it.
+            l.selected = index
+            let now = now_ms(l)
+            if index == l.clicked && now - l.clicked_at <= DOUBLE_CLICK_MS {
+                finish(mut l, true)
+                return
+            }
+            l.clicked = index
+            l.clicked_at = now
+        }
+        _ => {}
+    }
+}
+
+/// Where a key that moves the selection takes it, or none for another key.
+priv fn moved(l: Launcher, key: btui.Key) -> Option<i64> {
+    let page = std.num.max(1, l.list_rect.rows - 2)
+    if btui.matches_shortcut(key, "ctrl+p") { return .Some(l.selected - 1) }
+    if btui.matches_shortcut(key, "ctrl+n") { return .Some(l.selected + 1) }
+    match key.name {
+        .Up => .Some(l.selected - 1)
+        .Down => .Some(l.selected + 1)
+        .Home => .Some(0)
+        .End => .Some(l.count - 1)
+        .PageUp => .Some(l.selected - page)
+        .PageDown => .Some(l.selected + page)
+        _ => .None
+    }
+}
+
+/// `text` without its last character, as the terminal shows characters.
+priv fn without_last(text: str) -> str {
+    let at: u64 = 0
+    let last: u64 = 0
+    while at < text.len() {
+        last = at
+        at = btui.cluster_at(text, at).end
+    }
+    text[..last].clone()
+}
+
+/// Does what a key says. Returns whether it was one of the launcher's.
+priv fn hear_key(mut l: Launcher, key: btui.Key) -> bool {
+    if l.choice is .Some(_) { return true }
+    if key.name is .Reply {
+        // These colors need a terminal that shows them, and a background known to be dark or light.
+        let shows = l.colors is .Truecolor | .Ansi256
+        if shows && background_of(key.text) is .Some(background) { l.palette = color_palette(background) }
+        return true
+    }
+    if key.mouse is .Some(mouse) {
+        hear_mouse(mut l, mouse)
+        return true
+    }
+    if btui.matches_shortcut(key, "ctrl+c") {
+        finish(mut l, false)
+        return true
+    }
+    if moved(l, key) is .Some(next) {
+        l.selected = std.num.max(0, std.num.min(l.count - 1, next))
+        l.following = true
+        return true
+    }
+    if btui.matches_shortcut(key, "ctrl+u") || btui.matches_shortcut(key, "ctrl+w") {
+        retarget(mut l, "")
+        return true
+    }
+    match key.name {
+        .Escape => if l.query.is_empty() { finish(mut l, false) } else { retarget(mut l, "") }
+        .Enter => finish(mut l, true)
+        .Backspace => {
+            if l.query.is_empty() { return true }
+            let rest = if key.ctrl || key.alt { "" } else { without_last(l.query) }
+            retarget(mut l, rest)
+        }
+        .Paste => {
+            let first = key.text.splitn("\n", 2)
+            retarget(mut l, "${l.query}${first[0].trim()}")
+        }
+        .Char if !key.ctrl && !key.alt => {
+            if l.query.is_empty() {
+                if key.text == "q" {
+                    finish(mut l, false)
+                    return true
+                }
+                if key.text == "/" || key.text == " " { return true }
+            }
+            retarget(mut l, "${l.query}${key.text}")
+        }
+        _ => return false
+    }
+    true
+}
+
+// Drawing
+
+/// How the top of the left column is laid out: its wordmark, and its lines of text.
+@derive(Eq, Show)
+pub struct Header {
+    pub mark: Wordmark
+    /// The tagline, wrapped to the column.
+    pub tagline: Vec<str>
+    /// The rows the header takes, with the blank row after it.
+    pub rows: i64
+}
+
+/// The tagline in `columns`: on one line, or else broken at its comma where both halves fit.
+priv fn tagline_for(columns: i64) -> Vec<str> {
+    if btui.width_of(TAGLINE) <= columns { return [TAGLINE.clone()] }
+    let halves = TAGLINE.splitn(", ", 2)
+    let first = "${halves[0]},"
+    if btui.width_of(first) <= columns && btui.width_of(halves[1]) <= columns { return [first, halves[1].clone()] }
+    let lines = btui.wrap(TAGLINE, columns)
+    lines.truncate(2)
+    lines
+}
+
+/// The header for a column of `columns` in a screen of `rows`: the large wordmark where that leaves
+/// the list a dozen rows, the small one where it leaves five, and otherwise the name as text.
+pub fn header_for(columns: i64, rows: i64) -> Header {
+    let tagline = tagline_for(std.num.max(1, columns - 4))
+    // Under the header: the filter and its blank row, and the footer and its blank row.
+    let rest: i64 = 4
+    for mark in [Wordmark.Large, Wordmark.Small] {
+        let least: i64 = if mark is .Large { 12 } else { 5 }
+        // A blank row, the wordmark, a blank row, the tagline, the version, a blank row.
+        let taken = 1 + (mark.height() / 2).to_i64() + 1 + tagline.len().to_i64() + 1 + 1
+        if columns >= mark.width().to_i64() + 4 && rows - taken - rest >= least {
+            return Header { mark, tagline, rows: taken }
+        }
+    }
+    Header { mark: .Text, tagline, rows: if rows >= 10 { 2 } else { 1 } }
+}
+
+/// A list's first row on the screen, moved just enough to show the row at `at`.
+priv fn scroll_to(offset: i64, at: i64, shown: i64, count: i64) -> i64 {
+    let next = if at < offset { at } else if at >= offset + shown { at - shown + 1 } else { offset }
+    std.num.clamp(next, 0, std.num.max(0, count - shown))
+}
+
+priv fn over(style: btui.Style, under: Option<btui.Color>) -> btui.Style {
+    match under {
+        .Some(bg) => btui.Style { bg, ..style }
+        .None => style
+    }
+}
+
+/// The wordmark, with a light that crosses it once as the launcher first opens.
+priv fn draw_wordmark(mut l: Launcher, mut f: btui.Frame, mark: Wordmark, x: i64, y: i64) {
+    let lit = l.intro && f.time < SHEEN_MS
+    // The light's middle, in columns, from before the first to past the last.
+    let middle = btui.ease_in_out(std.num.min(1.0, f.time / SHEEN_MS)) * (mark.width().to_f64() + SHEEN_MARGIN * 2.0) - SHEEN_MARGIN
+    for row in 0..mark.height() / 2 {
+        for column in 0..mark.width() {
+            let block = match (mark.ink(column, row * 2), mark.ink(column, row * 2 + 1)) {
+                (true, true) => "█"
+                (true, false) => "▀"
+                (false, true) => "▄"
+                (false, false) => continue
+            }
+            let near = lit && (column.to_f64() - middle).abs() < SHEEN_REACH
+            f.text(x + column.to_i64(), y + row.to_i64(), block, if near { l.palette.sheen } else { l.palette.strong })
+        }
+    }
+    l.animating = lit
+    if lit { f.animate() }
+}
+
+/// Draws the left column's header, which stays while the list scrolls.
+priv fn draw_header(mut l: Launcher, mut f: btui.Frame, header: Header, columns: i64) {
+    let about = "v$VERSION · ${l.examples.len()} examples"
+    if header.mark is .Text {
+        l.animating = false
+        let end = f.write(2, 0, TOOL, l.palette.strong)
+        let width = btui.width_of(about)
+        if columns - end - 4 >= width { f.text(columns - 2 - width, 0, about, l.palette.faint) }
+        return
+    }
+    draw_wordmark(mut l, mut f, header.mark, 2, 1)
+    let clip = btui.Rect { x: 2, y: 0, columns: std.num.max(0, columns - 4), rows: f.rect.rows }
+    let y = 1 + (header.mark.height() / 2).to_i64() + 1
+    for line in header.tagline {
+        f.text_in(clip, 2, y, line, l.palette.text)
+        y += 1
+    }
+    f.text_in(clip, 2, y, btui.truncate(about, clip.columns), l.palette.faint)
+}
+
+/// The end of a query that fits in `columns`.
+priv fn query_end(query: str, columns: i64) -> str {
+    let from: u64 = 0
+    while from < query.len() && btui.width_of(query[from..]) > columns { from = btui.cluster_at(query, from).end }
+    query[from..].clone()
+}
+
+priv fn draw_filter(l: Launcher, mut f: btui.Frame, rect: btui.Rect) {
+    f.text(rect.x + 1, rect.y, "/", if l.query.is_empty() { l.palette.faint } else { l.palette.marker })
+    let x = rect.x + 3
+    let room = std.num.max(0, rect.columns - 4)
+    if l.query.is_empty() {
+        // The caret has its own cell, so it covers none of the placeholder's letters.
+        f.text(x + 2, rect.y, btui.truncate("Type to filter", std.num.max(0, room - 2)), l.palette.faint)
+        f.cursor = .Some(btui.Cursor { x, y: rect.y })
+        return
+    }
+    let edge = rect.x + rect.columns
+    let end = f.write_in(rect, x, rect.y, query_end(l.query, std.num.max(0, room - 1)), l.palette.strong)
+    f.cursor = .Some(btui.Cursor { x: std.num.min(end, edge - 1), y: rect.y })
+    let found = if l.count == 1 { "1 match" } else { "${l.count} matches" }
+    let width = btui.width_of(found)
+    if end + 2 + width < edge { f.text(edge - 1 - width, rect.y, found, l.palette.faint) }
+}
+
+priv fn draw_item(l: Launcher, mut f: btui.Frame, row: u64, y: i64, rect: btui.Rect) {
+    let .Item { index, example: at, positions } = l.rows[row] else { return }
+    let example = l.examples[at].clone()
+    let chosen = index == l.selected
+    let hovered = !chosen && index_under(l, f.pointer_x, f.pointer_y) == index
+    let under: Option<btui.Color> = if chosen { l.palette.fill } else if hovered { l.palette.hover } else { .None }
+    if under is .Some(bg) { f.paint(btui.Rect { x: rect.x + 1, y, columns: rect.columns - 2, rows: 1 }, bg: bg) }
+    // The mark sits on the row itself and moves with it, at once.
+    if chosen { f.text_in(rect, rect.x + 1, y, "▌", over(l.palette.marker, under)) }
+    let x = rect.x + 3
+    let clip = btui.Rect { columns: rect.columns - 2, ..rect }
+    f.text_in(clip, x, y, example.title, over(if chosen { l.palette.strong } else { l.palette.text }, under))
+    for position in positions {
+        // Matched letters are ASCII, so each is one byte and one column.
+        f.text_in(clip, x + position.to_i64(), y, example.title[position..position + 1], over(l.palette.matched, under))
+    }
+    let about_x = x + l.title_columns + 2
+    let room = rect.x + rect.columns - 2 - about_x
+    if room <= 8 { return }
+    // Its few words, or its whole line where most of one fits.
+    let about = if !example.brief.is_empty() && room < WHOLE_LINE_COLUMNS { example.brief } else { example.description }
+    f.text_in(clip, about_x, y, btui.truncate(about, room), over(if chosen { l.palette.text } else { l.palette.secondary }, under))
+}
+
+priv fn draw_list(mut l: Launcher, mut f: btui.Frame, rect: btui.Rect) {
+    l.list_rect = rect
+    if rect.rows <= 0 { return }
+    if l.count == 0 {
+        let room = std.num.max(0, rect.columns - 4)
+        f.text(rect.x + 3, rect.y, btui.truncate("No examples match.", room), l.palette.secondary)
+        f.text(rect.x + 3, rect.y + 1, btui.truncate("Escape clears.", room), l.palette.faint)
+        return
+    }
+    let count = l.rows.len().to_i64()
+    if l.following {
+        let at = row_of(l, l.selected)
+        l.offset = scroll_to(l.offset, at, rect.rows, count)
+        // A group's first example brings the group's name with it.
+        if at > 0 && l.offset == at && l.rows[(at - 1).to_u64()] is .Group(_) { l.offset = at - 1 }
+    } else {
+        l.offset = std.num.clamp(l.offset, 0, std.num.max(0, count - rect.rows))
+    }
+    for line in 0..std.num.min(rect.rows, count - l.offset) {
+        let row = (l.offset + line).to_u64()
+        let y = rect.y + line
+        match l.rows[row] {
+            .Group(label) => f.text_in(rect, rect.x + 3, y, label.upper(), l.palette.label)
+            .Gap => {}
+            .Item { .. } => draw_item(l, mut f, row, y, rect)
+        }
+    }
+    if count > rect.rows { draw_thumb(l, mut f, rect, count) }
+}
+
+/// Where the list is, as a bar at its right edge.
+priv fn draw_thumb(l: Launcher, mut f: btui.Frame, rect: btui.Rect, count: i64) {
+    let rows = rect.rows.to_f64()
+    let thumb = std.num.max(1, (rows * rows / count.to_f64()).round().to_i64())
+    let travel = (rect.rows - thumb).to_f64()
+    let start = (l.offset.to_f64() / (count - rect.rows).to_f64() * travel).round().to_i64()
+    for line in 0..thumb { f.text(rect.x + rect.columns - 1, rect.y + start + line, "┃", l.palette.border) }
+}
+
+/// The selected example, running, in a box with its name.
+priv fn draw_preview(mut l: Launcher, mut f: btui.Frame, at: u64, rect: btui.Rect) {
+    let border = f.styles.style(l.palette.border)
+    let box = btui.draw_box(mut f.cells, rect, style: border)
+    let example = l.examples[at].clone()
+    if box.columns < 8 || box.rows < 3 {
+        f.text_in(rect, rect.x + 2, rect.y, " ${example.title} ", l.palette.strong)
+        l.previews = .{}
+        return
+    }
+    l.previews.show(Wanted { name: example.name.clone(), columns: box.columns, rows: box.rows, header: example.header })
+    let title = example.title.clone()
+    // An example that quit without showing anything says so, rather than leaving the one before.
+    if l.previews.drew_nothing(example.name) {
+        let none = "It drew nothing here."
+        f.text_in(box, box.x + (box.columns - btui.width_of(none)) / 2, box.y + box.rows / 2, none, l.palette.faint)
+    } else if l.previews.drawn(example.name) is .Some(drawn) {
+        // Until the example shows something, the pane keeps what the one before it drew last. The
+        // name over the pane is the one whose picture it shows, so the two change together.
+        if drawn.screen.columns == box.columns && drawn.screen.rows == box.rows + drawn.header {
+            title = title_of(drawn.name)
+            drawn.screen.draw(mut f.cells, mut f.styles, box, drawn.header)
+        }
+    }
+    f.text_in(rect, rect.x + 2, rect.y, " $title ", l.palette.strong)
+}
+
+/// What's known about the selected example, in the rows `rect` has: under the preview, or with its
+/// title as the whole pane when there's no preview.
+priv fn draw_detail(l: Launcher, mut f: btui.Frame, example: ExampleInfo, rect: btui.Rect, titled: bool) {
+    let columns = std.num.max(1, rect.columns)
+    let bottom = rect.y + rect.rows
+    let lines: Vec<(str, btui.Style)> = []
+    if titled {
+        lines.push((btui.truncate(example.title, columns), l.palette.strong))
+        lines.push(("", .{}))
+    }
+    let about = btui.wrap(example.description, columns)
+    for i in 0..std.num.min(2, about.len()) { lines.push((about[i].clone(), l.palette.text)) }
+    let length = if example.lines == 0 { "" } else { " · ${example.lines} lines" }
+    let source = "${example.group} · examples/${example_stem(example.name)}.blood$length"
+    lines.push((btui.truncate(source, columns), l.palette.secondary))
+    if !example.uses.is_empty() {
+        let uses = "Uses ${std.text.join(example.uses, ", ")}"
+        if titled {
+            lines.push(("", .{}))
+            let wrapped = btui.wrap(uses, columns)
+            for i in 0..std.num.min(3, wrapped.len()) { lines.push((wrapped[i].clone(), l.palette.faint)) }
+        } else {
+            lines.push((btui.truncate(uses, columns), l.palette.faint))
+        }
+    }
+    let y = rect.y
+    for (line, style) in lines {
+        if y >= bottom - 2 { break }
+        f.text_in(rect, rect.x, y, line, style)
+        y += 1
+    }
+    // The commands close the pane under a preview, and follow the rest without one.
+    y = if titled { y + 1 } else { std.num.max(y, bottom - 2) }
+    let commands = [
+        ("run", "$TOOL ${example.name}"),
+        ("new", "$TOOL init my-app --example ${example.name}"),
+    ]
+    for (label, command) in commands {
+        if y >= bottom { break }
+        f.text_in(rect, rect.x, y, label, l.palette.faint)
+        f.text_in(rect, rect.x + 5, y, btui.truncate(command, std.num.max(0, columns - 5)), l.palette.command)
+        y += 1
+    }
+}
+
+priv fn draw_footer(l: Launcher, mut f: btui.Frame, y: i64, columns: i64) {
+    let place = if l.count == 0 { 0 } else { l.selected + 1 }
+    let position = "$place/${l.count}"
+    let width = btui.width_of(position)
+    let room = columns - 4 - width - 2
+    let hints = [("↑↓", "browse"), ("enter", "run"), ("esc", if l.query.is_empty() { "quit" } else { "clear" })]
+    let x: i64 = 2
+    for (key, label) in hints {
+        if x + btui.width_of(key) + 1 + btui.width_of(label) > 2 + room { break }
+        x = f.write(x, y, key, l.palette.text)
+        x = f.write(x + 1, y, label, l.palette.faint) + 3
+    }
+    if columns - 2 - width > 2 { f.text(columns - 2 - width, y, position, l.palette.faint) }
+}
+
+/// Draws the launcher at any size: one column, or with a second for the preview and the detail.
+priv fn draw_launcher(mut l: Launcher, mut f: btui.Frame) {
+    let columns = f.rect.columns
+    let height = f.rect.rows
+    let chosen = example_at(l, l.selected)
+    if columns < 12 || height < 3 {
+        l.list_rect = .{}
+        l.animating = false
+        let title = if chosen is .Some(at) { l.examples[at].title.clone() } else { TOOL }
+        f.text(0, 0, btui.truncate(title, columns))
+        return
+    }
+    // The left column has the wordmark, the filter and the list; from 96 columns the right one has
+    // the preview and the detail, from the top of the screen to its bottom.
+    let footer: i64 = if height >= 8 { 2 } else { 0 }
+    let wide = columns >= WIDE_COLUMNS && height >= WIDE_ROWS
+    let list_columns = if wide { l.list_width } else { columns }
+    let header = header_for(list_columns, height)
+    let body = std.num.max(1, height - header.rows - footer)
+    let filter: i64 = if body >= 6 { 2 } else { 0 }
+    draw_header(mut l, mut f, header, list_columns)
+    if filter > 0 { draw_filter(l, mut f, btui.Rect { x: 0, y: header.rows, columns: list_columns, rows: 1 }) }
+    draw_list(mut l, mut f, btui.Rect { x: 0, y: header.rows + filter, columns: list_columns, rows: body - filter })
+    if wide && chosen is .Some(at) {
+        draw_pane(mut l, mut f, at, btui.Rect { x: list_columns + 1, y: 1, columns: columns - list_columns - 3, rows: height - 1 })
+    } else {
+        l.previews = .{}
+    }
+    if footer > 0 { draw_footer(l, mut f, height - 1, list_columns) }
+}
+
+priv fn draw_pane(mut l: Launcher, mut f: btui.Frame, at: u64, pane: btui.Rect) {
+    let inner = btui.Rect { x: pane.x + 1, columns: pane.columns - 2, ..pane }
+    if !l.has_pane {
+        draw_detail(l, mut f, l.examples[at], inner, true)
+        return
+    }
+    draw_preview(mut l, mut f, at, btui.Rect { rows: pane.rows - DETAIL_ROWS, ..pane })
+    draw_detail(l, mut f, l.examples[at], btui.Rect { y: pane.y + pane.rows - DETAIL_ROWS, rows: DETAIL_ROWS, ..inner }, false)
+}
+
+/// The example launcher, drawn with btui itself: the examples in groups, a filter that matches as
+/// it's typed, and a pane with the selected example running in it. Enter or a double click picks
+/// one, a click selects, and the wheel scrolls the list. Escape clears the filter, then quits;
+/// Ctrl+C quits.
+pub fn launcher_view(mut l: Launcher, mut f: btui.Frame) {
+    draw_launcher(mut l, mut f)
+    if f.unhandled_key() is .Some(key) && hear_key(mut l, key) { f.take_event() }
+}
+
+/// Shows the launcher, runs what it picked, and shows it again where it was left when the example
+/// quits. Returns when the launcher quits. One example runs at a time.
+pub fn launcher_loop(show: (mut LauncherSession) -> Choice, run: str -> ()) {
+    let session: LauncherSession = .{}
+    while show(mut session) is .Run(name) { run(name) }
+}
+
+/// Asks the terminal for its background, which the launcher's colors follow.
+priv const ASK_BACKGROUND: str = "\x1b]11;?\x1b\\"
+
+/// Shows the launcher in the terminal until an example is picked or it quits. Returns the exit code
+/// when a signal ended it, or 0.
+priv fn show_launcher(
+    machine: Machine, examples: Vec<ExampleInfo>, mut session: LauncherSession, builds: ExampleBuilds, mut choice: Choice,
+) -> u8 needs { Host, btui.Live, pty.PtySys, std.sys.Threads } fails { btui.TerminalError } {
+    let launcher = Launcher.new(examples.clone(), LauncherOptions {
+        preview: machine.home is .Some(_), session: session.clone(), colors: colors_of(machine)
+    })
+    let runner = PreviewRunner.new(machine.clone())
+    defer PreviewRunner.close(move runner)
+    let watcher = Watcher.new()
+    defer Watcher.close(move watcher)
+    let asks = machine.value("TERM") != "linux"
+    let options = btui.AppOptions { surfaces: false, mouse: .Clicks, graphics_passthrough: passes_through(machine) }
+    let ended = btui.run_until_done(launcher, { mut l, mut f =>
+        if asks {
+            asks = false
+            say(ASK_BACKGROUND)
+        }
+        if runner.step(mut l.previews, builds, now_ms(l)) is .Some(wait) { f.redraw_after(wait) }
+        launcher_view(mut l, mut f)
+        // What the view asked for just now is started on the next pass.
+        if l.previews.wanted != runner.asked { f.redraw_after(0.0) }
+        if f.waker() is .Some(waker) { watcher.watch(runner.descriptor(), waker) }
+        if l.choice is .Some(_) { f.stop() }
+    }, options)?
+    session = ended.state.session.clone()
+    choice = ended.state.choice.clone() ?? .Quit
+    ended.code
+}
+
+/// Shows the launcher, and runs what it picks, until it quits. Returns the exit code.
+pub fn run_launcher(
+    machine: Machine, examples: Vec<ExampleInfo>,
+) -> u8 needs { Host, btui.Live, pty.PtySys, std.sys.Threads } fails { CommandError } {
+    let builds = ExampleBuilds.new(machine)?
+    defer builds.remove()
+    let code: u8 = 0
+    let problem = ""
+    launcher_loop({ mut session =>
+        let choice: Choice = .Quit
+        match (try show_launcher(machine, examples, mut session, builds, mut choice)) {
+            .Ok(ended) => code = ended
+            .Err(_) => problem = "could not take over the terminal"
+        }
+        choice
+    }, { name =>
+        if (try run_example(machine, builds, name)) is .Err(error) { note("$TOOL: ${printable(error.message)}") }
+    })
+    if !problem.is_empty() { refuse(problem)? }
+    code
+}

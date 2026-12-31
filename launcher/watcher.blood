@@ -1,0 +1,68 @@
+// Tells the launcher's loop when a previewed example has drawn, so it draws again then and rests
+// otherwise.
+namespace launcher
+
+/// In place of a descriptor: nothing to watch, and time to quit.
+priv const NOTHING: i32 = -1
+priv const FINISHED: i32 = -2
+/// How long one wait for output takes at most, and the rest after a wake or with nothing to watch.
+/// The second is also the shortest time between two frames of an example.
+priv const WATCH_MS: i32 = 50
+priv const REST_MS: i32 = 16
+
+/// What a watcher needs from the system.
+pub layer Watching = { std.sys.Threads.Live, std.os.Libc, btui.WakeSys }
+
+/// Waits on a thread for a descriptor to have something to read, and wakes the app's loop.
+pub struct Watcher {
+    priv descriptor: std.sync.Shared<std.sync.Atomic<i32>>
+    priv threads: Vec<std.sys.Thread<u8>> = []
+}
+
+/// A watcher that waits for nothing until `watch`.
+pub fn Watcher.new() -> Watcher { Watcher { descriptor: std.sync.Shared.new_atomic(NOTHING) } }
+
+/// Watches a descriptor from now on, or nothing. The first call starts the thread. A descriptor
+/// that's closed meanwhile costs a frame at most.
+pub fn Watcher.watch(mut watcher: Watcher, descriptor: Option<i32>, waker: btui.Waker) needs { Watching } {
+    let next = descriptor ?? NOTHING
+    watcher.descriptor.with({ shared => shared.store(next, .Release) })
+    if !watcher.threads.is_empty() { return }
+    let started = std.sys.Thread.spawn((watcher.descriptor.share(), waker), { move given =>
+        let (shared, loop_) = move given
+        wake_on_output(shared, loop_)
+        std.sync.Shared.release_atomic(move shared)
+        0u8
+    })
+    match move started {
+        .Ok(thread) => watcher.threads.push(move thread)
+        .Err(failed) => {
+            let std.sys.Thread.SpawnError { arg, .. } = move failed
+            let (shared, _) = move arg
+            std.sync.Shared.release_atomic(move shared)
+        }
+    }
+}
+
+priv fn wake_on_output(
+    shared: std.sync.Shared<std.sync.Atomic<i32>>, waker: btui.Waker,
+) needs { std.os.Libc, btui.WakeSys } {
+    loop {
+        let descriptor = shared.with({ value => value.load(.Acquire) })
+        if descriptor == FINISHED { return }
+        if descriptor != NOTHING {
+            if std.os.term_poll(descriptor, std.os.POLLIN, WATCH_MS) <= 0 { continue }
+            waker.wake()
+        }
+        // Waiting for nothing is a sleep.
+        let _ = std.os.term_poll(NOTHING, std.os.POLLIN, REST_MS)
+    }
+}
+
+/// Ends the thread.
+pub fn Watcher.close(move watcher: Watcher) {
+    watcher.descriptor.with({ shared => shared.store(FINISHED, .Release) })
+    let Watcher { threads, descriptor } = move watcher
+    for thread in move threads { let _ = std.sys.Thread.join(move thread) }
+    std.sync.Shared.release_atomic(move descriptor)
+}
