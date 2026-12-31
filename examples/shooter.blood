@@ -1,0 +1,1038 @@
+// Ported from vercel-labs/tui examples/shooter.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.shooter
+
+// A small first-person shooter in sandstone vaults lit by torches: W or up walks, the left and
+// right arrows (or A and D) turn, space fires an ember bolt from a forked blaster. Teal sentinels
+// swoop up the corridors with pods orbiting them, stop short to charge, then lunge; a bolt that
+// finds one near the crosshair shatters it, and each one shattered adds to the score.
+priv const FOG: u32 = 0x0b0604
+priv const STONE: u32 = 0xd2a86e
+priv const STONE_DARK: u32 = 0x6f5030
+priv const FLOOR: u32 = 0x8a6a46
+priv const CEILING: u32 = 0x4a3524
+priv const TEAL: u32 = 0x19c3b3
+priv const TEAL_DARK: u32 = 0x0a5f66
+priv const SEAM: u32 = 0x063238
+priv const ICE: u32 = 0xd8fffa
+priv const FLAME: u32 = 0xffb23e
+priv const CORE: u32 = 0xfff3c4
+priv const IRON: u32 = 0x33373d
+priv const IRON_DARK: u32 = 0x0f1114
+priv const BRASS: u32 = 0xd6a23c
+priv const BRASS_DARK: u32 = 0x5a3f12
+priv const WHITE: u32 = 0xfff6e6
+priv const DIM: u32 = 0x9a8062
+priv const QUARTER: f64 = std.f64.PI / 2.0
+
+/// The vaults from above: `#` is stone. A corridor runs east, turns south, and opens on a hall.
+priv const MAP: [str; 15] = [
+    "################",
+    "#...........####",
+    "#...........####",
+    "##########..####",
+    "##########..####",
+    "##########..####",
+    "##########..####",
+    "##########..####",
+    "##########..####",
+    "##########..####",
+    "##########..####",
+    "######........##",
+    "######........##",
+    "######........##",
+    "################",
+]
+priv const ROWS: i64 = 15
+priv const COLUMNS: i64 = 16
+
+/// The torches: where each hangs, just off its wall.
+priv const TORCHES: [(f64, f64); 8] = [
+    (3.5, 1.12),
+    (7.5, 2.88),
+    (11.88, 1.6),
+    (10.12, 4.5),
+    (11.88, 7.5),
+    (10.12, 10.2),
+    (6.2, 12.5),
+    (13.8, 12.5),
+]
+/// The light on the floor is kept for this many spots a unit.
+priv const FINE: i64 = 4
+/// The furthest a torch lights, and a wall a ray looks for before it gives up, in units and steps.
+priv const TORCH_REACH: f64 = 6.0
+priv const MOST_CELLS: i64 = 64
+
+/// How long a bolt takes to get to its drone, in seconds, and how long between two shots.
+priv const TRAVEL: f64 = 0.09
+priv const RELOAD: f64 = 0.22
+/// How near a drone comes before it stops to charge, and how long the charge takes.
+priv const STANDOFF: f64 = 2.4
+priv const CHARGE: f64 = 1.7
+/// How long a drone takes to shatter, and how long the vaults remember it.
+priv const BURST: f64 = 0.6
+priv const REMEMBERED: f64 = 1.0
+/// How wide the eyes see: the screen's half width at a unit's distance.
+priv const VIEW_WIDTH: f64 = 0.75
+/// How near the eyes come to a wall.
+priv const PAD: f64 = 0.28
+/// The seconds since a shot that never was: long enough that nothing of it is left.
+priv const LONG_AGO: f64 = 9.0
+
+/// What a drone is doing.
+@derive(Copy)
+priv enum Fate {
+    Flying
+    /// When the bolt reaches it, in seconds.
+    Shot(f64)
+    /// It got to the eyes, and is gone.
+    Stung
+}
+
+@derive(Copy)
+priv struct Drone {
+    x: f64
+    y: f64
+    /// How high it flies, 0 the floor and 1 the ceiling.
+    z: f64
+    born: f64
+    fate: Fate = .Flying
+    /// When it stopped short to charge, in seconds.
+    charge: Option<f64> = .None
+    /// How many came before it, which sets how it looks and moves.
+    seed: i64
+}
+
+/// The eyes: where they are and look, and what has happened to them, in the game's seconds.
+@derive(Copy)
+priv struct Player {
+    x: f64 = 6.3
+    y: f64 = 2.0
+    angle: f64 = 0.0
+    time: f64 = 0.0
+    score: i64 = 0
+    fired: Option<f64> = .None
+    last: Option<f64> = .None
+    bob: f64 = 0.0
+    hurt: Option<f64> = .None
+}
+
+priv struct App {
+    picture: examples.shared.Picture
+    /// How much torchlight reaches each spot of the floor, worked out once.
+    light: Vec<f32>
+    player: Player
+    drones: Vec<Drone> = []
+    /// When the next drone comes, and how many have.
+    next: f64 = 1.3
+    count: i64 = 0
+    /// Where the drone the last bolt flies to is, if there's one.
+    target: Option<Point> = .None
+    wants: bool = false
+    /// The picture's size, the eyes' level, and how far the wall is in each column.
+    width: f64 = 180.0
+    height: f64 = 180.0
+    horizon: f64 = 90.0
+    depth: Vec<f32> = []
+    /// The eyes' direction and the screen's, across.
+    dir_x: f64 = 1.0
+    dir_y: f64 = 0.0
+    plane_x: f64 = 0.0
+    plane_y: f64 = VIEW_WIDTH
+}
+
+/// A point of the vaults.
+@derive(Copy)
+priv struct Point {
+    x: f64
+    y: f64
+    z: f64
+}
+
+/// A point on the screen, and how far in front of the eyes it is.
+@derive(Copy)
+priv struct Seen {
+    x: f64
+    y: f64
+    ahead: f64
+}
+
+priv fn new_app() -> App {
+    App { picture: examples.shared.Picture.new(), light: light_floor(), player: Player {} }
+}
+
+priv fn solid(x: f64, y: f64) -> bool { solid_cell(x.floor().to_i64(), y.floor().to_i64()) }
+
+priv fn solid_cell(column: i64, row: i64) -> bool {
+    if column < 0 || row < 0 || column >= COLUMNS || row >= ROWS { return true }
+    MAP[row.to_u64()].byte(column.to_u64()) == '#'
+}
+
+/// Whether no stone is between two points, looked for at whole parts of `steps`.
+priv fn open_between(x: f64, y: f64, dx: f64, dy: f64, steps: f64) -> bool {
+    let part: f64 = 1.0
+    while part < steps {
+        if solid(x + (dx * part) / steps, y + (dy * part) / steps) { return false }
+        part += 1.0
+    }
+    true
+}
+
+priv fn light_floor() -> Vec<f32> {
+    let light: Vec<f32> = []
+    for row in 0..ROWS * FINE {
+        for column in 0..COLUMNS * FINE {
+            let x = (column.to_f64() + 0.5) / FINE.to_f64()
+            let y = (row.to_f64() + 0.5) / FINE.to_f64()
+            let total: f64 = 0.0
+            for (tx, ty) in TORCHES {
+                let far = std.f64.hypot(tx - x, ty - y)
+                // Stone between the spot and the torch leaves it dark.
+                if far > TORCH_REACH || !open_between(x, y, tx - x, ty - y, (far * 5.0).ceil()) { continue }
+                total += 1.25 / (0.5 + far * far)
+            }
+            light.push(total.to_f32())
+        }
+    }
+    light
+}
+
+priv fn lit(app: App, x: f64, y: f64) -> f64 {
+    let column = (x * FINE.to_f64()).floor().clamp(0.0, (COLUMNS * FINE - 1).to_f64()).to_i64()
+    let row = (y * FINE.to_f64()).floor().clamp(0.0, (ROWS * FINE - 1).to_f64()).to_i64()
+    app.light[(row * COLUMNS * FINE + column).to_u64()].to_f64()
+}
+
+/// -1, 0 or 1, by a number's sign.
+priv fn sign(value: f64) -> f64 { if value > 0.0 { 1.0 } else if value < 0.0 { -1.0 } else { 0.0 } }
+
+/// Moves the game on by `delta` seconds.
+priv fn step(mut app: App, f: btui.Frame, delta: f64) {
+    app.player.time += delta
+    turn_eyes(mut app.player, f, delta)
+    walk(mut app.player, f, delta)
+    send_drones(mut app)
+    for index in 0..app.drones.len() {
+        if app.drones[index].fate is .Flying { fly(mut app.drones[index], mut app.player, delta) }
+    }
+    if app.wants && since_shot(app.player) > RELOAD { fire(mut app) }
+    app.wants = false
+}
+
+/// Seconds since the last shot.
+priv fn since_shot(player: Player) -> f64 {
+    if player.fired is .Some(at) { player.time - at } else { LONG_AGO }
+}
+
+priv fn turn_eyes(mut player: Player, f: btui.Frame, delta: f64) {
+    let right: f64 = if f.is_held("right") || f.is_held("d") { 1.0 } else { 0.0 }
+    let left: f64 = if f.is_held("left") || f.is_held("a") { 1.0 } else { 0.0 }
+    let turn = right - left
+    if turn != 0.0 {
+        player.angle += turn * 2.7 * delta
+        return
+    }
+    // With no turn held the eyes settle square to the corridor, so a turn only has to pass half way.
+    let square = examples.shared.round(player.angle / QUARTER) * QUARTER
+    player.angle += (square - player.angle) * std.f64.min(1.0, delta * 7.0)
+}
+
+priv fn walk(mut player: Player, f: btui.Frame, delta: f64) {
+    let forward: f64 = if f.is_held("w") || f.is_held("up") {
+        1.0
+    } else if f.is_held("s") || f.is_held("down") {
+        -0.6
+    } else {
+        return
+    }
+    let reach = forward * 3.4 * delta
+    let nx = player.x + player.angle.cos() * reach
+    let ny = player.y + player.angle.sin() * reach
+    let ahead_x = nx + sign(nx - player.x) * PAD
+    if !solid(ahead_x, player.y - PAD) && !solid(ahead_x, player.y + PAD) { player.x = nx }
+    let ahead_y = ny + sign(ny - player.y) * PAD
+    if !solid(player.x - PAD, ahead_y) && !solid(player.x + PAD, ahead_y) { player.y = ny }
+    player.bob += reach.abs() * 2.4
+}
+
+/// Drones come from the hall, one after another, and fly up the corridor at the eyes. One that has
+/// stung, or has finished shattering, is forgotten.
+priv fn send_drones(mut app: App) {
+    let time = app.player.time
+    if time >= app.next {
+        let x = 10.6 + (app.count % 2).to_f64() * 0.8
+        app.drones.push(Drone { x, y: 12.6, z: 0.9, born: time, seed: app.count })
+        app.count += 1
+        app.next += if app.count < 2 { 0.6 } else { 1.05 }
+    }
+    app.drones.retain { drone => match drone.fate {
+        .Flying => true
+        .Shot(at) => time <= at + REMEMBERED
+        .Stung => false
+    } }
+}
+
+/// Moves a drone to a point, across and then down, unless stone is in its way.
+priv fn shift_to(mut drone: Drone, x: f64, y: f64) {
+    if !solid(x, drone.y) { drone.x = x }
+    if !solid(drone.x, y) { drone.y = y }
+}
+
+priv fn fly(mut drone: Drone, mut player: Player, delta: f64) {
+    let age = player.time - drone.born
+    let seed = drone.seed.to_f64()
+    let dx = player.x - drone.x
+    let dy = player.y - drone.y
+    let far = std.f64.hypot(dx, dy)
+    let charged = if drone.charge is .Some(at) { player.time - at >= CHARGE } else { false }
+    if far > STANDOFF && drone.charge is .None {
+        let pace = 3.6 + seed * 0.15
+        let sway = (age * 5.0 + seed * 2.0).cos() * 0.9 * delta
+        shift_to(mut drone, drone.x + (dx / far) * pace * delta + sway, drone.y + (dy / far) * pace * delta)
+    } else if !charged {
+        // It stops short and charges, drifting from side to side: the time to shoot it.
+        if drone.charge is .None { drone.charge = .Some(player.time) }
+        let drift = (age * 3.0 + seed).cos()
+        let x = drone.x + (-dy / far) * drift * 0.7 * delta
+        shift_to(mut drone, x, drone.y + (dx / far) * drift * 0.7 * delta)
+    } else if far > 0.6 {
+        // Charged, it lunges.
+        shift_to(mut drone, drone.x + (dx / far) * 9.0 * delta, drone.y + (dy / far) * 9.0 * delta)
+    } else {
+        // One that gets to the eyes stings and is gone.
+        drone.fate = .Stung
+        player.hurt = .Some(player.time)
+        player.score = std.num.max(0, player.score - 50)
+    }
+    // It swoops: high as it comes in, down to the eyes' level, bobbing.
+    drone.z = 0.5 + 0.4 * (-age * 2.2).exp() + (age * 6.0 + seed).sin() * 0.05
+}
+
+/// The drone nearest to the eyes that's close to the crosshair and that no wall hides.
+priv fn aimed_at(app: App) -> Option<u64> {
+    let player = app.player
+    let best: Option<u64> = .None
+    let best_far = std.f64.INFINITY
+    for index in 0..app.drones.len() {
+        let drone = app.drones[index]
+        if !(drone.fate is .Flying) { continue }
+        let dx = drone.x - player.x
+        let dy = drone.y - player.y
+        let far = std.f64.hypot(dx, dy)
+        let off = std.f64.atan2(dy, dx) - player.angle
+        let wrapped = std.f64.atan2(off.sin(), off.cos())
+        if wrapped.abs() > 0.2 + 0.25 / std.f64.max(1.0, far) || far > best_far { continue }
+        if open_between(player.x, player.y, dx, dy, far * 6.0) {
+            best = .Some(index)
+            best_far = far
+        }
+    }
+    best
+}
+
+priv fn fire(mut app: App) {
+    let time = app.player.time
+    app.player.fired = .Some(time)
+    app.target = .None
+    if aimed_at(app) is .Some(index) {
+        // The bolt takes a moment to get there; the drone hangs where it is until it does.
+        app.drones[index].fate = .Shot(time + TRAVEL)
+        app.player.score += 100
+        app.player.last = .Some(time + TRAVEL)
+        let drone = app.drones[index]
+        app.target = .Some(Point { x: drone.x, y: drone.y, z: drone.z })
+    }
+}
+
+/// Where a point of the vaults is on the screen, and how far in front of the eyes.
+priv fn project(app: App, point: Point) -> Seen {
+    let sx = point.x - app.player.x
+    let sy = point.y - app.player.y
+    let inverse = 1.0 / (app.plane_x * app.dir_y - app.dir_x * app.plane_y)
+    let across = inverse * (app.dir_y * sx - app.dir_x * sy)
+    let ahead = inverse * (-app.plane_y * sx + app.plane_x * sy)
+    Seen {
+        x: (app.width / 2.0) * (1.0 + across / ahead)
+        y: app.horizon + ((0.5 - point.z) * app.height) / ahead
+        ahead
+    }
+}
+
+/// A stone wall's color at a spot of its face: courses of blocks, each its own shade.
+priv fn stone(u: f64, v: f64, cell_x: i64, cell_y: i64) -> u32 {
+    let course = (v * 4.0).floor().to_i64()
+    let along = u * 2.0 + (course % 2).to_f64() * 0.5
+    let block = along.floor()
+    let in_u = along - block
+    let in_v = v * 4.0 - course.to_f64()
+    let tone = examples.shared.chance(block.to_i64() + cell_x * 7 + course * 13, cell_y * 5 + course)
+    let shade = 0.72 + 0.28 * tone
+    let speck = examples.shared.chance((u * 24.0).floor().to_i64() + cell_x * 31, (v * 24.0).floor().to_i64() + cell_y * 17)
+    let grain = 0.9 + 0.1 * speck
+    let joint = if in_u < 0.06 || in_v < 0.1 { 0.42 } else if in_u > 0.94 || in_v > 0.9 { 0.8 } else { 1.0 }
+    // A carved band along the top course.
+    let band = course == 3 && (in_v - 0.5).abs() < 0.16 && ((u * 8.0).floor().to_i64() + cell_x) % 2 == 0
+    let carved = if band { 0.7 } else { 1.0 }
+    examples.shared.mix(STONE_DARK, STONE, shade * grain * joint * carved)
+}
+
+/// Where a ray from the eyes meets a wall.
+@derive(Copy)
+priv struct Hit {
+    far: f64
+    cell_x: i64
+    cell_y: i64
+    /// Whether it's a wall that faces east or west.
+    upright: bool
+}
+
+/// Follows a ray from cell to cell until one is stone.
+priv fn cast(player: Player, ray_x: f64, ray_y: f64) -> Hit {
+    let cell_x = player.x.floor().to_i64()
+    let cell_y = player.y.floor().to_i64()
+    let delta_x = (1.0 / ray_x).abs()
+    let delta_y = (1.0 / ray_y).abs()
+    let in_x = player.x - cell_x.to_f64()
+    let in_y = player.y - cell_y.to_f64()
+    let side_x = if ray_x < 0.0 { in_x * delta_x } else { (cell_x.to_f64() + 1.0 - player.x) * delta_x }
+    let side_y = if ray_y < 0.0 { in_y * delta_y } else { (cell_y.to_f64() + 1.0 - player.y) * delta_y }
+    let upright = true
+    for _ in 0..MOST_CELLS {
+        upright = side_x < side_y
+        if upright {
+            side_x += delta_x
+            cell_x += if ray_x < 0.0 { -1 } else { 1 }
+        } else {
+            side_y += delta_y
+            cell_y += if ray_y < 0.0 { -1 } else { 1 }
+        }
+        if solid_cell(cell_x, cell_y) { break }
+    }
+    let far = std.f64.max(0.05, if upright { side_x - delta_x } else { side_y - delta_y })
+    Hit { far, cell_x, cell_y, upright }
+}
+
+priv fn walls(mut app: App, flicker: f64) {
+    for column in 0..app.picture.width {
+        let camera = (2.0 * (column.to_f64() + 0.5)) / app.width - 1.0
+        let ray_x = app.dir_x + app.plane_x * camera
+        let ray_y = app.dir_y + app.plane_y * camera
+        let hit = cast(app.player, ray_x, ray_y)
+        app.depth[column.to_u64()] = hit.far.to_f32()
+        wall_column(mut app, column, hit, ray_x, ray_y, flicker)
+    }
+}
+
+priv fn wall_column(mut app: App, column: i64, hit: Hit, ray_x: f64, ray_y: f64, flicker: f64) {
+    let hit_x = app.player.x + ray_x * hit.far
+    let hit_y = app.player.y + ray_y * hit.far
+    let u = if hit.upright { hit_y - hit_y.floor() } else { hit_x - hit_x.floor() }
+    let tall = app.height / hit.far
+    let top = app.horizon - tall / 2.0
+    // The light on the wall is the light on the floor just in front of it.
+    let glow = lit(app, hit_x - ray_x * 0.12, hit_y - ray_y * 0.12) * flicker
+    let facing = if hit.upright { 1.0 } else { 0.8 }
+    let bright = std.f64.min(1.25, (0.16 + glow) * facing) / (1.0 + hit.far * 0.07)
+    let bottom = std.num.min(app.picture.height, (top + tall).ceil().to_i64())
+    for y in std.num.max(0, top.floor().to_i64())..bottom {
+        let v = ((y.to_f64() + 0.5 - top) / tall).clamp(0.0, 0.999)
+        let color = stone(u, 1.0 - v, hit.cell_x, hit.cell_y)
+        app.picture.put(column, y, light_up(color, bright))
+    }
+}
+
+/// A color in some light: dark is lost in the fog, and more than all of it glows.
+priv fn light_up(color: u32, bright: f64) -> u32 {
+    if bright >= 1.0 {
+        examples.shared.mix(color, CORE, (bright - 1.0) * 0.8)
+    } else {
+        examples.shared.mix(FOG, color, bright)
+    }
+}
+
+/// Flagstones, two to a unit, each its own shade.
+priv fn flagstone(x: f64, y: f64) -> u32 {
+    let tile_x = (x * 2.0).floor()
+    let tile_y = (y * 2.0).floor()
+    let edge = if std.f64.min(x * 2.0 - tile_x, y * 2.0 - tile_y) < 0.07 { 0.5 } else { 1.0 }
+    let tone = examples.shared.chance(tile_x.to_i64(), tile_y.to_i64())
+    examples.shared.mix(STONE_DARK, FLOOR, (0.7 + 0.3 * tone) * edge)
+}
+
+/// Beams across the ceiling.
+priv fn beams(x: f64, y: f64) -> u32 {
+    let cell_x = x.floor()
+    let cell_y = y.floor()
+    let beam = if x - cell_x < 0.12 || y - cell_y < 0.12 { 0.55 } else { 1.0 }
+    let tone = examples.shared.chance(cell_x.to_i64() * 3, cell_y.to_i64() * 3)
+    examples.shared.mix(0x1c130c, CEILING, (0.8 + 0.2 * tone) * beam)
+}
+
+priv fn floors(mut app: App, flicker: f64) {
+    let left_x = app.dir_x - app.plane_x
+    let left_y = app.dir_y - app.plane_y
+    let right_x = app.dir_x + app.plane_x
+    let right_y = app.dir_y + app.plane_y
+    for y in 0..app.picture.height {
+        let off = y.to_f64() + 0.5 - app.horizon
+        if off.abs() < 1.0 { continue }
+        let below = off > 0.0
+        let far = (0.5 * app.height) / off.abs()
+        let start_x = app.player.x + far * left_x
+        let start_y = app.player.y + far * left_y
+        let step_x = (far * (right_x - left_x)) / app.width
+        let step_y = (far * (right_y - left_y)) / app.width
+        let fade = 1.0 / (1.0 + far * 0.07)
+        for x in 0..app.picture.width {
+            let fx = start_x + step_x * (x.to_f64() + 0.5)
+            let fy = start_y + step_y * (x.to_f64() + 0.5)
+            let color = if below { flagstone(fx, fy) } else { beams(fx, fy) }
+            let reach = if below { 1.0 } else { 0.7 }
+            let bright = std.f64.min(1.0, (0.14 + lit(app, fx, fy) * flicker * reach) * fade)
+            app.picture.put(x, y, examples.shared.mix(FOG, color, bright))
+        }
+    }
+}
+
+/// How far the wall is in the column a point is in, or none past the picture's sides.
+priv fn depth_at(app: App, x: f64) -> Option<f64> {
+    let column = examples.shared.round(x).to_i64()
+    if column < 0 || column >= app.picture.width { return .None }
+    .Some(app.depth[column.to_u64()].to_f64())
+}
+
+/// Whether a thing this far ahead shows at a point, with no nearer wall in front of it.
+priv fn shows(app: App, x: f64, ahead: f64) -> bool {
+    if depth_at(app, x) is .Some(wall) { ahead <= wall } else { false }
+}
+
+/// A torch on its wall: a bracket and a flame that licks.
+priv fn torch(mut app: App, x: f64, y: f64, index: f64) {
+    let at = project(app, Point { x, y, z: 0.62 })
+    if at.ahead < 0.2 || !shows(app, at.x, at.ahead - 0.3) { return }
+    let scale = app.height / at.ahead
+    let time = app.player.time
+    let lick = (time * 17.0 + index * 2.1).sin() * 0.5 + (time * 29.0 + index).sin() * 0.5
+    app.picture.box(at.x - scale * 0.02, at.y, std.f64.max(1.0, scale * 0.04), scale * 0.12, 0x24160c)
+    app.picture.disc(at.x, at.y - scale * 0.03, scale * 0.16, FLAME, 0.14)
+    app.picture.disc(at.x, at.y - scale * 0.03, scale * 0.09, FLAME, 0.3)
+    let tip_x = at.x + lick * scale * 0.008
+    let tip_y = at.y - scale * (0.035 + 0.01 * lick)
+    app.picture.disc(tip_x, tip_y, std.f64.max(0.8, scale * 0.045), FLAME)
+    app.picture.disc(at.x, at.y - scale * 0.02, std.f64.max(0.5, scale * 0.022), CORE)
+}
+
+/// A dot of a thing in the vaults, which a nearer wall hides.
+priv fn spot(mut app: App, x: f64, y: f64, radius: f64, color: u32, cover: f64, ahead: f64) {
+    if shows(app, x, ahead) { app.picture.disc(x, y, radius, color, cover) }
+}
+
+priv fn line(mut app: App, from_x: f64, from_y: f64, to_x: f64, to_y: f64, color: u32, cover: f64) {
+    let steps = std.f64.max(1.0, std.f64.max((to_x - from_x).abs(), (to_y - from_y).abs()).ceil())
+    for part in 0..=steps.to_i64() {
+        let x = from_x + ((to_x - from_x) * part.to_f64()) / steps
+        let y = from_y + ((to_y - from_y) * part.to_f64()) / steps
+        app.picture.plot(x, y, color, cover)
+    }
+}
+
+/// A drone shattering: where on the screen, how large the drone was, how far through it is, 0 to 1,
+/// and how far out its parts are.
+@derive(Copy)
+priv struct Burst {
+    x: f64
+    y: f64
+    radius: f64
+    since: f64
+    gone: f64
+    out: f64
+    seed: i64
+}
+
+/// A sentinel shattering: a flash, two rings that open, plates and pods flying out, sparks, the
+/// score.
+priv fn burst(mut app: App, seed: i64, at: Seen, radius: f64, since: f64) {
+    if since > BURST { return }
+    let gone = since / BURST
+    let b = Burst { x: at.x, y: at.y, radius, since, gone, out: 1.0 - (1.0 - gone).pow(2.2), seed }
+    // The flash, and the smoke it leaves.
+    let flash = 0.95 * std.f64.max(0.0, 1.0 - gone * 3.2).pow(2.0)
+    app.picture.disc(b.x, b.y, radius * (1.1 + gone * 1.5), ICE, flash)
+    app.picture.disc(b.x, b.y, radius * (1.0 + b.out * 1.4), TEAL_DARK, 0.22 * (1.0 - gone))
+    burst_rings(mut app, b)
+    for plate in 0i64..12 { burst_plate(mut app, b, plate) }
+    for pod in 0i64..3 { burst_pod(mut app, b, pod) }
+    burst_sparks(mut app, b)
+    // The eye's ember drops.
+    let ember = examples.shared.mix(CORE, FLAME, gone)
+    let size = std.f64.max(0.8, radius * 0.22 * (1.0 - gone))
+    app.picture.disc(b.x, b.y + gone * gone * radius * 3.0, size, ember, 1.0 - gone)
+    let rise = b.y - radius * 1.3 - examples.shared.FONT_HEIGHT.to_f64() - b.out * 12.0
+    let left = b.x - examples.shared.measure("+100").to_f64() / 2.0
+    let _ = app.picture.label(left + 1.0, rise + 1.0, "+100", FOG, 0.6 * (1.0 - gone))
+    let _ = app.picture.label(left, rise, "+100", ember, 1.0 - gone.pow(3.0))
+}
+
+/// A round shock ring and a flat one, opening at different paces.
+priv fn burst_rings(mut app: App, b: Burst) {
+    let left = 1.0 - b.gone
+    let reach = b.radius * (1.0 + b.out * 3.0)
+    let wide = b.radius * (1.0 + b.out * 5.0)
+    for turn in 0i64..72 {
+        let angle = (turn.to_f64() / 72.0) * std.f64.PI * 2.0
+        let across = angle.cos()
+        let down = angle.sin()
+        app.picture.plot(b.x + across * reach, b.y + down * reach, ICE, left.pow(1.5))
+        app.picture.plot(b.x + across * (reach - 1.0), b.y + down * (reach - 1.0), TEAL, left.pow(1.5))
+        app.picture.plot(b.x + across * wide, b.y + down * wide * 0.22, FLAME, 0.8 * left.pow(2.0))
+    }
+}
+
+/// One of the shell's plates: a short bar that tumbles as it flies and falls.
+priv fn burst_plate(mut app: App, b: Burst, plate: i64) {
+    let angle = plate.to_f64() * 2.399 + b.seed.to_f64() * 1.7
+    let reach = b.radius * (0.4 + b.out * (2.4 + 2.2 * examples.shared.chance(plate, b.seed)))
+    let x = b.x + angle.cos() * reach
+    let y = b.y + angle.sin() * reach * 0.85 + b.gone * b.gone * b.radius * 2.4
+    let tumble = angle * 3.0 + b.since * (14.0 + 9.0 * examples.shared.chance(plate + 7, b.seed))
+    let half = std.f64.max(1.0, b.radius * 0.3 * (1.0 - b.gone * 0.6))
+    let color = if plate % 3 == 0 { ICE } else if plate % 3 == 1 { TEAL } else { TEAL_DARK }
+    let dx = tumble.cos() * half
+    let dy = tumble.sin() * half
+    let cover = 1.0 - b.gone.pow(2.0)
+    line(mut app, x - dx, y - dy, x + dx, y + dy, color, cover)
+    line(mut app, x - dx, y - dy + 1.0, x + dx, y + dy + 1.0, examples.shared.mix(FOG, color, 0.6), cover)
+}
+
+/// One of its three pods, spinning away with a trail.
+priv fn burst_pod(mut app: App, b: Burst, pod: i64) {
+    let angle = (pod.to_f64() / 3.0) * std.f64.PI * 2.0 + b.seed.to_f64() + 0.6
+    for trail in 0i64..5 {
+        let behind = trail.to_f64()
+        let back = std.f64.max(0.0, b.out - behind * 0.05)
+        let x = b.x + angle.cos() * b.radius * (1.7 + back * 3.6)
+        let y = b.y + angle.sin() * b.radius * (0.5 + back * 2.2) + back * back * b.radius * 1.5
+        let size = std.f64.max(0.8, b.radius * 0.2 * (1.0 - behind * 0.16))
+        let color = if trail == 0 { ICE } else { TEAL }
+        app.picture.disc(x, y, size, color, (1.0 - b.gone) * (1.0 - behind * 0.2))
+    }
+}
+
+/// Sparks, faster than the rest.
+priv fn burst_sparks(mut app: App, b: Burst) {
+    for spark in 0i64..16 {
+        let angle = spark.to_f64() * 1.117 + b.seed.to_f64()
+        let reach = b.radius * b.out * (3.0 + 3.5 * examples.shared.chance(spark, b.seed + 5))
+        let x = b.x + angle.cos() * reach
+        let y = b.y + angle.sin() * reach + b.gone * b.gone * b.radius
+        app.picture.plot(x, y, if spark % 2 == 0 { CORE } else { FLAME }, 1.0 - b.gone)
+    }
+}
+
+/// A flying drone as it's drawn: where on the screen, how large, and how it moves and glows.
+@derive(Copy)
+priv struct Look {
+    x: f64
+    y: f64
+    ahead: f64
+    radius: f64
+    /// How much of its color the fog leaves.
+    fade: f64
+    age: f64
+    seed: f64
+    /// How far through its charge it is, 0 to 1.
+    held: f64
+    spin: f64
+    tilt: f64
+}
+
+/// A sentinel: a plated teal shell that turns, a slit eye that follows the eyes, a crest, two
+/// claws, and three pods orbiting it. Stopped short, it charges: the eye goes to ember, the claws
+/// open, the pods race, and rings close on it.
+priv fn draw_drone(mut app: App, drone: Drone) {
+    let at = project(app, Point { x: drone.x, y: drone.y, z: drone.z })
+    if at.ahead < 0.15 { return }
+    let time = app.player.time
+    let radius = (app.height / at.ahead) * 0.23
+    if drone.fate is .Shot(shot) && time >= shot {
+        burst(mut app, drone.seed, at, radius, time - shot)
+        return
+    }
+    let age = time - drone.born
+    let seed = drone.seed.to_f64()
+    let held = if drone.charge is .Some(start) { std.f64.min(1.0, (time - start) / CHARGE) } else { 0.0 }
+    let look = Look {
+        x: at.x
+        y: at.y
+        ahead: at.ahead
+        radius
+        fade: 1.0 / (1.0 + at.ahead * 0.05)
+        age
+        seed
+        held
+        spin: age * 4.0 + held * held * 14.0 + seed
+        tilt: (age * 5.0 + seed * 2.0).cos() * 0.3
+    }
+    // Its glow on the air round it.
+    let hot = examples.shared.mix(TEAL, FLAME, held)
+    spot(mut app, at.x, at.y, radius * (1.9 + held * 0.6), hot, (0.1 + 0.08 * held) * look.fade, at.ahead)
+    pods(mut app, look, false)
+    shell(mut app, look)
+    pods(mut app, look, true)
+    if held > 0.0 { charge(mut app, look) }
+}
+
+/// Where a point of the pods' orbit is on the screen.
+priv fn on_orbit(look: Look, angle: f64) -> (f64, f64) {
+    let y = look.y + (angle.sin() * 0.34 + angle.cos() * look.tilt) * look.radius
+    (look.x + angle.cos() * look.radius * 1.75, y)
+}
+
+/// The pods' orbit, and the pods on its near side or its far one.
+priv fn pods(mut app: App, look: Look, front: bool) {
+    for dot in 0i64..36 {
+        let angle = (dot.to_f64() / 36.0) * std.f64.PI * 2.0
+        if (angle.sin() > 0.0) != front { continue }
+        let (x, y) = on_orbit(look, angle)
+        if shows(app, x, look.ahead) { app.picture.plot(x, y, examples.shared.mix(FOG, TEAL_DARK, look.fade), 0.7) }
+    }
+    let shine = examples.shared.mix(FOG, examples.shared.mix(ICE, FLAME, look.held), look.fade)
+    let color = examples.shared.mix(FOG, if front { TEAL } else { TEAL_DARK }, look.fade)
+    for pod in 0i64..3 {
+        let angle = look.spin + (pod.to_f64() / 3.0) * std.f64.PI * 2.0
+        if (angle.sin() > 0.0) != front { continue }
+        let (x, y) = on_orbit(look, angle)
+        let big = std.f64.max(0.9, look.radius * (0.24 + 0.07 * angle.sin()))
+        spot(mut app, x, y, big, color, 1.0, look.ahead)
+        spot(mut app, x - big * 0.3, y - big * 0.3, std.f64.max(0.5, big * 0.4), shine, 1.0, look.ahead)
+    }
+}
+
+/// The drone's shell with its eye, its crest and its claws, where no nearer wall hides them.
+priv fn shell(mut app: App, look: Look) {
+    let radius = look.radius
+    let watching = ((app.width / 2.0 - look.x) / (radius * 3.0)).clamp(-1.0, 1.0) * 0.16
+    let right = std.num.min(app.picture.width - 1, (look.x + radius * 1.2).ceil().to_i64())
+    // A pixel outside the picture is never painted, so only those inside are looked at.
+    let top = std.num.max(0, (look.y - radius * 1.75).floor().to_i64())
+    let bottom = std.num.min(app.picture.height - 1, (look.y + radius * 1.7).ceil().to_i64())
+    for x in std.num.max(0, (look.x - radius * 1.2).floor().to_i64())..=right {
+        if look.ahead > app.depth[x.to_u64()].to_f64() { continue }
+        for y in top..=bottom {
+            let u = (x.to_f64() + 0.5 - look.x) / radius
+            let v = (y.to_f64() + 0.5 - look.y) / radius
+            let round = std.f64.hypot(u, v)
+            if round > 1.0 {
+                if limb_color(look, u, v) is .Some(color) {
+                    app.picture.put(x, y, examples.shared.mix(FOG, color, look.fade))
+                }
+                continue
+            }
+            let color = if round < 0.5 { eye_color(look, watching, round, u, v) } else { plate_color(look, u, v) }
+            let cover = std.f64.min(1.0, (1.0 - round) * radius * 1.2 + 0.35)
+            app.picture.put(x, y, examples.shared.mix(FOG, color, look.fade), cover)
+        }
+    }
+}
+
+/// The crest above the shell, and the two claws below, which open as it charges.
+priv fn limb_color(look: Look, u: f64, v: f64) -> Option<u32> {
+    if v < -0.8 && (u + (v + 0.8) * 0.25).abs() < (1.7 + v) * 0.3 {
+        return .Some(if v < -1.45 { ICE } else { TEAL_DARK })
+    }
+    if v <= 0.75 || v >= 1.6 { return .None }
+    let open = 0.15 + 0.85 * look.held + 0.08 * (look.age * 7.0).sin()
+    let claw = (u.abs() - (0.3 + open * 0.45) + (v - 0.75) * (0.25 + open * 0.2)).abs()
+    if claw >= 0.13 { return .None }
+    .Some(if v > 1.35 { examples.shared.mix(ICE, FLAME, look.held) } else { TEAL_DARK })
+}
+
+/// The shell: lit from the upper left, with seams between its plates that turn with it.
+priv fn plate_color(look: Look, u: f64, v: f64) -> u32 {
+    let shade = std.f64.max(0.0, 1.0 - std.f64.hypot(u + 0.35, v + 0.4) * 0.75)
+    let color = examples.shared.mix(TEAL_DARK, TEAL, shade)
+    let across = u / std.f64.max(0.04, 1.0 - v * v).sqrt()
+    let turned = across.clamp(-1.0, 1.0).asin() + look.spin * 0.35
+    let seam = ((turned % 0.7854) + 0.7854) % 0.7854
+    if seam < 0.1 || (v.abs() - 0.62).abs() < 0.05 { examples.shared.mix(color, SEAM, 0.75) } else { color }
+}
+
+/// The eye, `round` from its middle, whose slit looks `watching` to the side. It blinks until the
+/// drone charges.
+priv fn eye_color(look: Look, watching: f64, round: f64, u: f64, v: f64) -> u32 {
+    let held = look.held
+    if round > 0.4 { return SEAM }
+    if held == 0.0 && (look.age * 0.9 + look.seed * 0.37) % 2.1 < 0.07 {
+        return if v.abs() < 0.05 { ICE } else { TEAL_DARK }
+    }
+    if (u - watching).abs() < 0.06 + 0.07 * (1.0 - held) && v.abs() < 0.3 { return 0x04181c }
+    let glow = held * (0.5 + 0.5 * (look.age * 30.0).sin())
+    examples.shared.mix(examples.shared.mix(ICE, FLAME, held), CORE, glow)
+}
+
+/// Rings close on a charging drone, and an ember grows between its claws.
+priv fn charge(mut app: App, look: Look) {
+    let held = look.held
+    for ring in 0i64..2 {
+        let closing = (held * 3.0 + ring.to_f64() / 2.0) % 1.0
+        let reach = look.radius * (2.8 - 1.7 * closing)
+        for turn in 0i64..28 {
+            let angle = (turn.to_f64() / 28.0) * std.f64.PI * 2.0 + look.age * 2.0
+            let x = look.x + angle.cos() * reach
+            if !shows(app, x, look.ahead) { continue }
+            app.picture.plot(x, look.y + angle.sin() * reach, FLAME, closing * (0.4 + 0.6 * held) * look.fade)
+        }
+    }
+    let y = look.y + look.radius * 1.35
+    spot(mut app, look.x, y, std.f64.max(0.7, look.radius * 0.3 * held), FLAME, 0.5 * look.fade, look.ahead)
+    spot(mut app, look.x, y, std.f64.max(0.5, look.radius * 0.16 * held), CORE, look.fade, look.ahead)
+}
+
+/// The blaster in the hands: an iron body with a brass spine and three coils, and at its mouth a
+/// fork that holds an ember crystal. Firing kicks it back, runs a pulse up the coils, spreads the
+/// fork, and sends a bolt to the crosshair; its vents glow for a moment after.
+priv fn weapon(mut app: App) {
+    let since = since_shot(app.player)
+    let kick = if since < 0.2 { (1.0 - since / 0.2).pow(2.0) * 9.0 } else { 0.0 }
+    let sway = app.player.bob.sin() * 2.5
+    let lift = app.player.bob.cos().abs() * 2.0
+    let middle = app.width / 2.0 + 18.0 + sway
+    let tip = app.height - 50.0 + kick + lift
+    barrel(mut app, middle, tip, since)
+    let mouth = middle - 10.0
+    fork(mut app, mouth, tip, since)
+    let x = mouth - 1.2
+    let y = tip - 11.0 + (app.player.time * 5.0).sin() * 0.8
+    crystal(mut app, x, y, since)
+    if since < 0.11 { muzzle_flash(mut app, x, y, 1.0 - since / 0.11) }
+    if since < TRAVEL {
+        bolt(mut app, x, y, since / TRAVEL)
+    } else if app.target is .None && since < TRAVEL + 0.16 {
+        miss(mut app, (since - TRAVEL) / 0.16)
+    }
+}
+
+priv fn barrel(mut app: App, middle: f64, tip: f64, since: f64) {
+    for row in tip.floor().to_i64()..app.picture.height {
+        let y = row.to_f64()
+        let down = (y - tip) / (app.height - tip)
+        let half = 5.0 + down * 16.0
+        let center = middle + (1.0 - down) * -10.0
+        let x = (center - half).floor()
+        while x <= center + half {
+            app.picture.plot(x, y, barrel_color((x - center) / half, down, since))
+            x += 1.0
+        }
+    }
+}
+
+/// The barrel's color, `across` -1 to 1 and `down` 0 to 1 over it, `since` seconds after a shot.
+priv fn barrel_color(across: f64, down: f64, since: f64) -> u32 {
+    let round = 1.0 - across * across
+    // The spine along the top, and the vents beside it, hot after a shot.
+    if (across + 0.1).abs() < 0.09 && down > 0.5 { return examples.shared.mix(BRASS_DARK, BRASS, 0.8) }
+    let beside = ((across + 0.1).abs() - 0.42).abs() < 0.09
+    if down > 0.56 && down < 0.9 && beside && (down * 22.0).floor() % 2.0 == 0.0 {
+        return examples.shared.mix(0x08090b, FLAME, std.f64.max(0.0, 1.0 - since / 0.8) * 0.9)
+    }
+    // Three coils round the barrel: the pulse of a shot runs up them to the mouth.
+    for coil in [0.0f64, 1.0, 2.0] {
+        if (down - (0.1 + coil * 0.15)).abs() >= 0.032 { continue }
+        let away = (since / 0.12 - (2.0 - coil) * 0.6).abs()
+        let hot = if since < 0.3 { std.f64.max(0.0, 1.0 - away * 1.4) } else { 0.0 }
+        return examples.shared.mix(examples.shared.mix(BRASS_DARK, BRASS, 0.35 + round * 0.65), CORE, hot)
+    }
+    examples.shared.mix(IRON_DARK, IRON, 0.25 + round * 0.75 - if across > 0.0 { 0.15 } else { 0.0 })
+}
+
+/// The fork: two prongs past the mouth, brass at their points, spread by the shot.
+priv fn fork(mut app: App, mouth: f64, tip: f64, since: f64) {
+    let spread = 7.0 + if since < 0.2 { (1.0 - since / 0.2) * 3.0 } else { 0.0 }
+    for step in 0i64..22 {
+        let reach = step.to_f64()
+        for side in [-1.0f64, 1.0] {
+            let bend = if step > 14 { (reach - 14.0) * 0.45 } else { 0.0 }
+            let x = mouth + side * (spread - bend) - reach * 0.18
+            let color = if step > 16 {
+                examples.shared.mix(BRASS_DARK, BRASS, 0.9)
+            } else {
+                examples.shared.mix(IRON_DARK, IRON, if side < 0.0 { 0.95 } else { 0.6 })
+            }
+            app.picture.plot(x - 1.0, tip - reach, color)
+            app.picture.plot(x, tip - reach, color)
+            app.picture.plot(x + 1.0, tip - reach, examples.shared.mix(FOG, color, 0.7))
+        }
+    }
+}
+
+/// The crystal between the prongs: a diamond that turns and hovers, brighter as it recharges.
+priv fn crystal(mut app: App, x: f64, y: f64, since: f64) {
+    let ready = std.f64.min(1.0, since / RELOAD)
+    let turn = (app.player.time * 3.1).cos().abs()
+    app.picture.disc(x, y, 8.0, FLAME, 0.14 + 0.12 * ready)
+    for row in -7i64..=7 {
+        let wide = (1.0 - row.abs().to_f64() / 7.5) * (1.6 + 3.0 * turn) * (0.45 + 0.55 * ready)
+        let edge = wide.floor().to_i64()
+        for column in -edge..=edge {
+            let color = examples.shared.mix(FLAME, CORE, if row < 0 && column <= 0 { 0.9 } else { 0.25 })
+            app.picture.plot(x + column.to_f64(), y + row.to_f64(), color)
+        }
+    }
+}
+
+/// The flash of a shot: a star at the mouth, and a spark across the fork.
+priv fn muzzle_flash(mut app: App, x: f64, y: f64, flash: f64) {
+    app.picture.disc(x, y, 11.0 * flash + 3.0, FLAME, 0.5 * flash)
+    app.picture.disc(x, y, 5.0 * flash + 2.0, CORE, 0.95 * flash)
+    for ray in 0i64..8 {
+        let angle = (ray.to_f64() / 8.0) * std.f64.PI * 2.0 + 0.2
+        let long = if ray % 2 == 0 { 17.0 } else { 9.0 } * flash + 2.0
+        line(mut app, x, y, x + angle.cos() * long, y + angle.sin() * long, CORE, 0.9 * flash)
+    }
+}
+
+/// The bolt on its way to the drone it found, or to the crosshair: a bright head that shrinks with
+/// the distance, and its tail.
+priv fn bolt(mut app: App, x: f64, y: f64, gone: f64) {
+    let aim = if app.target is .Some(target) {
+        project(app, target)
+    } else {
+        Seen { x: app.width / 2.0, y: app.horizon, ahead: 0.0 }
+    }
+    for index in 0i64..14 {
+        let part = index.to_f64()
+        let t = std.f64.max(0.0, gone - part * 0.045)
+        let px = x + (aim.x - x) * t
+        let py = y + (aim.y - y) * t
+        let big = (3.4 * (1.0 - t) + 1.2) * (1.0 - part / 16.0)
+        app.picture.disc(px, py, big + 1.5, FLAME, 0.35 * (1.0 - part / 14.0))
+        app.picture.disc(px, py, big, if index < 3 { CORE } else { FLAME }, 1.0 - part / 15.0)
+    }
+}
+
+/// A miss strikes the stone: a ring of sparks at the crosshair.
+priv fn miss(mut app: App, gone: f64) {
+    let x = app.width / 2.0
+    let y = app.horizon
+    let fired = app.player.fired ?? 0.0
+    app.picture.disc(x, y, 1.5 + gone * 2.0, CORE, 1.0 - gone)
+    for spark in 0i64..9 {
+        let angle = spark.to_f64() * 0.698 + fired
+        let reach = 2.0 + gone * (5.0 + 3.0 * examples.shared.chance(spark, 3))
+        let color = if spark % 2 == 0 { CORE } else { FLAME }
+        app.picture.plot(x + angle.cos() * reach, y + angle.sin() * reach + gone * gone * 3.0, color, 1.0 - gone)
+    }
+}
+
+/// The crosshair: four ticks, wider for a moment after a shot.
+priv fn crosshair(mut app: App) {
+    let since = since_shot(app.player)
+    let gap = 3.0 + if since < 0.15 { (1.0 - since / 0.15) * 3.0 } else { 0.0 }
+    let x = app.width / 2.0
+    let y = app.horizon
+    for tick in [0.0f64, 1.0, 2.0] {
+        app.picture.plot(x - gap - tick, y, WHITE, 0.9)
+        app.picture.plot(x + gap + tick, y, WHITE, 0.9)
+        app.picture.plot(x, y - gap - tick, WHITE, 0.9)
+        app.picture.plot(x, y + gap + tick, WHITE, 0.9)
+    }
+}
+
+/// How much is left of something that fades over `most` seconds from when it happened. Before then
+/// there's nothing of it.
+priv fn left_of(player: Player, happened: Option<f64>, most: f64) -> f64 {
+    if happened is .Some(at) && player.time >= at { std.f64.max(0.0, 1.0 - (player.time - at) / most) } else { 0.0 }
+}
+
+/// The vault's name, and the score, which jumps at each hit.
+priv fn draw_header(mut app: App) {
+    app.picture.box(0.0, 0.0, app.width, (examples.shared.FONT_HEIGHT + 3).to_f64(), FOG, 0.6)
+    let after = app.picture.label(3.0, 1.0, "vault 3", WHITE)
+    let _ = app.picture.label(after + 4.0, 1.0, "drones", DIM)
+    let pop = left_of(app.player, app.player.last, 0.2)
+    let score = "${app.player.score}"
+    let x = app.width - examples.shared.measure(score).to_f64() - 3.0
+    let color = examples.shared.mix(FLAME, CORE, pop)
+    let _ = app.picture.label(x, 1.0 - examples.shared.round(pop), score, color)
+}
+
+/// Sizes the picture to the frame, and the walls' distances with it.
+priv fn fit(mut app: App, f: btui.Frame) {
+    let _ = app.picture.resize(f)
+    app.width = app.picture.width.to_f64()
+    app.height = app.picture.height.to_f64()
+    let columns = app.picture.width.to_u64()
+    if app.depth.len() != columns { app.depth = Vec.filled(columns, 0.0) }
+}
+
+/// Runs the game to the frame's time in steps of a sixtieth, however long the frame took.
+priv fn catch_up(mut app: App, f: btui.Frame) {
+    let left = std.f64.min(0.1, f.delta / 1000.0)
+    while left > 0.0001 {
+        let part = std.f64.min(1.0 / 60.0, left)
+        step(mut app, f, part)
+        left -= part
+    }
+}
+
+/// Points the eyes the way the player looks.
+priv fn look_ahead(mut app: App) {
+    app.dir_x = app.player.angle.cos()
+    app.dir_y = app.player.angle.sin()
+    app.plane_x = -app.dir_y * VIEW_WIDTH
+    app.plane_y = app.dir_x * VIEW_WIDTH
+    app.horizon = app.height / 2.0 + app.player.bob.sin() * 1.6
+}
+
+/// Draws the drones from the farthest to the nearest, so the near ones cover the far.
+priv fn draw_drones(mut app: App) {
+    let player = app.player
+    app.drones.sort_by({ a, b =>
+        let far_a = std.f64.hypot(a.x - player.x, a.y - player.y)
+        let far_b = std.f64.hypot(b.x - player.x, b.y - player.y)
+        if far_a > far_b { .Less } else if far_a < far_b { .Greater } else { .Equal }
+    })
+    for index in 0..app.drones.len() {
+        let drone = app.drones[index]
+        if !(drone.fate is .Stung) { draw_drone(mut app, drone) }
+    }
+}
+
+priv fn hear(mut app: App, mut f: btui.Frame, key: btui.Key) {
+    examples.shared.quit_on(mut f, key)
+    if key.base == "space" || key.text == " " || key.base == "f" {
+        app.wants = true
+        f.take_event()
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { hear(mut app, mut f, key) }
+    if f.cells.muted { return }
+    fit(mut app, f)
+    catch_up(mut app, f)
+    look_ahead(mut app)
+    let time = app.player.time
+    let flicker = 0.88 + 0.07 * (time * 13.0).sin() + 0.05 * (time * 31.0 + 1.0).sin()
+    app.picture.clear(FOG)
+    floors(mut app, flicker)
+    walls(mut app, flicker)
+    for index in 0..TORCHES.len() {
+        let (x, y) = TORCHES[index]
+        torch(mut app, x, y, index.to_f64())
+    }
+    draw_drones(mut app)
+    weapon(mut app)
+    crosshair(mut app)
+    // A sting from a drone that got through.
+    let hurt = left_of(app.player, app.player.hurt, 0.35)
+    if hurt > 0.0 { app.picture.box(0.0, 0.0, app.width, app.height, TEAL, 0.3 * hurt) }
+    draw_header(mut app)
+    app.picture.present(mut f)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0, held_keys: true)?
+        ()
+    }
+}
