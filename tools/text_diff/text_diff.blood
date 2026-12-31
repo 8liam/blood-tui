@@ -1,0 +1,99 @@
+/// Reads the cases run.mjs wrote and prints one line of answers for each.
+namespace text_diff
+
+priv const FIELDS: u64 = 7
+priv const SCREEN_COLUMNS: i64 = 12
+priv const FIRST_KIND: u8 = '0'
+
+pub struct BadCase { line: str }
+
+priv fn push_hex(mut out: std.bytes.Bytes, text: view str) {
+    for byte in std.bytes.of_str(text) {
+        out.push_hex(byte.to_u64(), 2, .Lower)
+    }
+}
+
+/// A character for each code point, that says its two widths and its flags.
+priv fn push_kinds(mut out: std.bytes.Bytes) {
+    for point in 0u32..=0x10_ffff {
+        let narrow = btui.code_point_width(point)
+        let wide = btui.code_point_width(point, 2)
+        let pictographic: u8 = if btui.is_pictographic(point) { 9 } else { 0 }
+        let regional: u8 = if btui.is_regional_indicator(point) { 18 } else { 0 }
+        out.push_byte(FIRST_KIND + (narrow * 3 + wide).to_u8() + pictographic + regional)
+    }
+    out.push_byte('\n')
+}
+
+priv fn push_clusters(mut out: std.bytes.Bytes, text: view str, ambiguous: i64) {
+    let at: u64 = 0
+    while at < text.len() {
+        let cluster = btui.cluster_at(text, at, ambiguous)
+        out.push_u64(cluster.end)
+        out.push_byte(':')
+        out.push_i64(cluster.width)
+        out.push_byte(',')
+        at = cluster.end
+    }
+}
+
+/// For each character's offset: its boundary, the prefix it leaves, and what an insertion a third
+/// of the way in keeps.
+priv fn push_offsets(mut out: std.bytes.Bytes, text: view str) {
+    let third: u64 = text.floor_char_boundary(text.len() / 3)
+    for at in 0..=text.len() {
+        if !text.is_char_boundary(at) { continue }
+        out.push_u64(btui.cluster_boundary(text, at))
+        out.push_byte(':')
+        out.push_u64(btui.prefix_end(text, at))
+        out.push_byte(':')
+        out.push_u64(btui.insert_prefix_end(text, third, at))
+        out.push_byte(',')
+    }
+}
+
+priv fn answer(mut out: std.bytes.Bytes, mut cells: btui.Cells, line: str) fails { BadCase } {
+    let parts = line.split(" ")
+    if parts.len() != FIELDS { fail BadCase { line: line.clone() } }
+    let text = std.text.from_hex(parts[0]).to_str() catch { _ => fail BadCase { line: line.clone() } }
+    let numbers: Vec<i64> = []
+    for at in 1..FIELDS {
+        numbers.push(std.num.parse_i64(parts[at]) catch { _ => fail BadCase { line: line.clone() } })
+    }
+    let columns = numbers[0]
+    let ambiguous = numbers[1]
+    push_clusters(mut out, text, ambiguous)
+    out.push_byte(' ')
+    out.push_i64(btui.width_of(text, ambiguous))
+    out.push_byte(' ')
+    for row in btui.wrap(text, columns, ambiguous) {
+        push_hex(mut out, row)
+        out.push_byte(',')
+    }
+    out.push_byte(' ')
+    push_hex(mut out, btui.truncate(text, columns, btui.ELLIPSIS, ambiguous))
+    out.push_byte(' ')
+    push_hex(mut out, btui.truncate(text, columns, "漢.", ambiguous))
+    out.push_byte(' ')
+    push_offsets(mut out, text)
+    out.push_byte(' ')
+    cells.ambiguous_width = ambiguous
+    out.push_i64(cells.write(numbers[2], numbers[3], text, 0, numbers[4], numbers[5]))
+    out.push_byte(' ')
+    for row in 0..cells.rows {
+        push_hex(mut out, cells.row_text(row))
+        out.push_byte(',')
+    }
+    out.push_byte('\n')
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, BadCase } {
+    let cases = std.sys.Fs.read_text(std.os.args()[0])?
+    let out = std.bytes.Bytes.new()
+    push_kinds(mut out)
+    let cells = btui.Cells.new(SCREEN_COLUMNS, 2)
+    for line in cases.lines() {
+        answer(mut out, mut cells, line)?
+    }
+    std.sys.Stdio.write_out(out)?
+}

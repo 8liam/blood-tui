@@ -1,0 +1,7 @@
+/// Answers tools/text_diff/run.mjs, which compares btui's text and cells with upstream's.
+Package {
+    name: "text_diff"
+    entry: "text_diff.main"
+    deps: [Dep { name: "btui" }]
+    caps: [.Fs, .Stdio, .Env]
+}
