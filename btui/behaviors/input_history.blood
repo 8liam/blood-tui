@@ -1,0 +1,86 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/input-history.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Shell-style history for a text field: Up walks back through the entries, Down walks forward, and
+/// coming past the newest brings back the draft that was being typed.
+pub struct InputHistory {
+    /// The entry being shown, or none while the draft is showing.
+    priv index: Option<u64> = .None
+    /// The draft that was in the field when the walk started.
+    priv draft: str = ""
+}
+
+/// Where a walk goes next: an entry, or the draft.
+@derive(Copy)
+priv enum HistoryStep {
+    Entry(u64)
+    Draft
+}
+
+pub fn InputHistory.new() -> InputHistory {
+    InputHistory {}
+}
+
+/// Forgets the position and the draft, as a submit does.
+pub fn InputHistory.reset(mut history: InputHistory) {
+    history.index = .None
+    history.draft = ""
+}
+
+/// Handles a plain Up or Down. `entries` are oldest first and `current` is the text in the field.
+/// `at_edge` says whether the key is free to leave the field: always at a single line, and at the
+/// first or last row of several. `write` puts text in the field, and is false when the field
+/// refused it. True when the key was taken.
+pub fn InputHistory.keys(
+    mut history: InputHistory,
+    key: Key,
+    entries: [str],
+    current: view str,
+    at_edge: TextEdge -> bool,
+    write: (view str) -> bool,
+) -> bool {
+    let .Some(edge) = history_edge(key) else { return false }
+    if !at_edge(edge) { return false }
+    let .Some(step) = history_step(mut history, edge, entries, current) else { return false }
+    let written = match step {
+        .Entry(index) => write(entries[index])
+        .Draft => write(history.draft)
+    }
+    if written { history_moved(mut history, step) }
+    written
+}
+
+/// Which edge a key asks to leave the field by: only a plain Up or Down, typed on its own.
+priv fn history_edge(key: Key) -> Option<TextEdge> {
+    if key.ctrl || key.alt || key.shift || !key.alone { return .None }
+    match key.name {
+        .Up => .Some(.Up)
+        .Down => .Some(.Down)
+        _ => .None
+    }
+}
+
+/// The step a key takes, keeping the draft as a walk starts. None at the oldest entry, at the
+/// draft, and without entries.
+priv fn history_step(mut history: InputHistory, edge: TextEdge, entries: [str], current: view str) -> Option<HistoryStep> {
+    let count = entries.len()
+    if count == 0 { return .None }
+    if history.index is .Some(index) && index >= count { history.index = .Some(count - 1) }
+    match (edge, history.index) {
+        (.Up, .None) => {
+            history.draft = current.to_owned()
+            .Some(.Entry(count - 1))
+        }
+        (.Up, .Some(index)) => if index > 0 { .Some(.Entry(index - 1)) } else { .None }
+        (.Down, .None) => .None
+        (.Down, .Some(index)) => .Some(if index + 1 < count { .Entry(index + 1) } else { .Draft })
+    }
+}
+
+/// Keeps the position once the field took a step's text.
+priv fn history_moved(mut history: InputHistory, step: HistoryStep) {
+    history.index = match step {
+        .Entry(index) => .Some(index)
+        .Draft => .None
+    }
+}

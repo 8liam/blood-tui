@@ -1,0 +1,406 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/text-editing.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The column Up and Down keep to when they have none yet: the next move takes it from the cursor.
+pub const NO_GOAL: i64 = -1
+/// What a tab in a paste becomes in text of several lines.
+priv const PASTED_TAB: str = "  "
+
+/// Text being edited, and where the cursor is in it: a byte offset, always between two characters
+/// as people see them.
+@derive(Copy)
+pub struct TextEditingState {
+    pub value: view str
+    pub cursor: u64
+    /// The other end of the selection. Leave it out to leave selection off.
+    pub anchor: Option<u64> = .None
+    /// The column Up and Down keep to in text of several lines, or `NO_GOAL`.
+    pub goal: i64 = NO_GOAL
+}
+
+/// Why an edit happened.
+@derive(Copy, Eq, Show)
+pub enum TextEditReason {
+    InputChange
+    Cursor
+}
+
+/// The reason as a change spells it: `input-change` or `cursor`.
+pub fn TextEditReason.text(reason: TextEditReason) -> view str from {} {
+    match reason {
+        .InputChange => "input-change"
+        .Cursor => "cursor"
+    }
+}
+
+/// What a key made of a text: the text and cursor after it.
+@derive(Eq, Show)
+pub struct TextEdit {
+    pub value: str
+    pub cursor: u64
+    pub goal: i64 = NO_GOAL
+    pub reason: TextEditReason
+}
+
+/// One drawn row of text of several lines: the bytes from `start` to `end`, without the line break.
+@derive(Copy, Eq, Show)
+pub struct TextRow {
+    pub start: u64
+    pub end: u64
+}
+
+/// Which way a key leaves a field: up from its first row, or down from its last.
+@derive(Copy, Eq, Show)
+pub enum TextEdge {
+    Up
+    Down
+}
+
+/// An edit before it's made, so a cursor that only moves copies no text.
+@derive(Copy)
+priv enum EditStep {
+    Move { to: u64, goal: i64 }
+    Splice(TextSplice)
+}
+
+/// Puts what a key types in place of the bytes from `from` to `to`.
+@derive(Copy)
+priv struct TextSplice {
+    from: u64
+    to: u64
+    insert: SpliceInsert
+}
+
+@derive(Copy)
+priv enum SpliceInsert {
+    Nothing
+    Newline
+    Typed
+    /// A paste into one line: its line breaks and tabs are spaces.
+    PastedLine
+    PastedLines
+}
+
+priv struct SplicedText {
+    value: str
+    /// Where what was put in ends.
+    end: u64
+}
+
+/// `at` inside the text and between two code points, whatever an app passed.
+priv fn text_offset(value: view str, at: u64) -> u64 {
+    if at >= value.len() { value.len() } else { value.floor_char_boundary(at) }
+}
+
+/// `index` moved to the start of the cluster it falls in.
+priv fn text_boundary(text: view str, index: u64) -> u64 {
+    if index >= text.len() { return text.len() }
+    if text.byte(index) < 0x80 { return index }
+    let at = line_start(text, index)
+    while at < index {
+        let next = cluster_at(text, at).end
+        if next > index { break }
+        at = next
+    }
+    at
+}
+
+/// Where the line that holds byte `at` starts.
+priv fn line_start(text: view str, at: u64) -> u64 {
+    let bytes: [u8] = text
+    match std.bytes.rfind_byte(bytes[..at], '\n') {
+        .Some(newline) => newline + 1
+        .None => 0
+    }
+}
+
+priv fn is_ascii_punctuation(code: u32) -> bool {
+    code != '_' && ((code >= '!' && code <= '/') || (code >= ':' && code <= '@') || (code >= '[' && code <= '`') || (code >= '{' && code <= '~'))
+}
+
+priv fn is_any_space(code: u32) -> bool {
+    match code {
+        0x09 | 0x0a | 0x0b | 0x0c | 0x0d | 0x20 | 0xa0 => true
+        0x1680 | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff => true
+        _ => code >= 0x2000 && code <= 0x200a
+    }
+}
+
+/// Whether the character at `at` is part of a word: not a space, nor punctuation but for `_`.
+priv fn in_word(text: view str, at: u64) -> bool {
+    let code = scalar_at(text, at).code
+    !is_any_space(code) && !is_ascii_punctuation(code)
+}
+
+priv fn word_after(text: view str, index: u64, end: u64) -> u64 {
+    let at = index
+    while at < end && !in_word(text, at) { at = cluster_at(text, at).end }
+    while at < end && in_word(text, at) { at = cluster_at(text, at).end }
+    at
+}
+
+/// One walk of the clusters up to the cursor: the word before it, in time linear in the line.
+priv fn word_before(text: view str, index: u64, line: u64) -> u64 {
+    let at = line
+    let start = line
+    let ended = line
+    let word = false
+    while at < index {
+        let next = in_word(text, at)
+        if next && !word { start = at } else if !next && word { ended = start }
+        word = next
+        at = cluster_at(text, at).end
+    }
+    if word { start } else { ended }
+}
+
+/// What a key does to a line, or to one of several with `multiline`.
+priv fn line_step(state: TextEditingState, key: Key, multiline: bool) -> Option<EditStep> {
+    let value: view str = state.value
+    let cursor = text_offset(value, state.cursor)
+    let anchor = text_offset(value, state.anchor ?? cursor)
+    let selected = anchor != cursor
+    let low = std.num.min(cursor, anchor)
+    let high = std.num.max(cursor, anchor)
+    let word = key.ctrl || key.alt
+    let types = key.name is .Char
+
+    if key.name is .Paste {
+        if selected && key.text.is_empty() { return .None }
+        return .Some(.Splice(TextSplice { from: low, to: high, insert: if multiline { .PastedLines } else { .PastedLine } }))
+    }
+    if multiline && (key.name is .Enter | .Newline || (key.ctrl && matches_shortcut(key, "ctrl+j"))) {
+        return .Some(.Splice(TextSplice { from: low, to: high, insert: .Newline }))
+    }
+    if types && !word { return .Some(.Splice(TextSplice { from: low, to: high, insert: .Typed })) }
+    if selected && !key.shift && !word && key.name is .Left | .Right {
+        return .Some(cursor_step(if key.name is .Left { low } else { high }))
+    }
+
+    let control: view str = if types && key.ctrl && !key.alt { key.text } else { "" }
+    let option: view str = if types && key.alt && !key.ctrl { key.text } else { "" }
+    let start = if multiline { line_start(value, cursor) } else { 0 }
+    let end = if multiline { std.bytes.find_byte(value, cursor, value.len(), '\n') } else { value.len() }
+    if key.name is .Home || control == "a" { return .Some(cursor_step(start)) }
+    if key.name is .End || control == "e" { return .Some(cursor_step(end)) }
+    if key.name is .Delete || control == "d" { return remove_step(cursor, anchor, cluster_at(value, cursor).end) }
+    if control == "u" { return remove_step(cursor, anchor, start) }
+    if control == "k" { return remove_step(cursor, anchor, end) }
+    if key.name is .Left | .Backspace || control == "w" || option == "b" {
+        let to = if word && (cursor > start || option == "b") {
+            word_before(value, cursor, start)
+        } else {
+            text_boundary(value, cursor.saturating_sub(1))
+        }
+        return if key.name is .Left || option == "b" { .Some(cursor_step(to)) } else { remove_step(cursor, anchor, to) }
+    }
+    if key.name is .Right || option == "f" || option == "d" {
+        let to = if word && (cursor < end || !(key.name is .Right)) {
+            word_after(value, cursor, end)
+        } else {
+            cluster_at(value, cursor).end
+        }
+        return if option == "d" { remove_step(cursor, anchor, to) } else { .Some(cursor_step(to)) }
+    }
+    .None
+}
+
+priv fn cursor_step(to: u64) -> EditStep {
+    .Move { to, goal: NO_GOAL }
+}
+
+/// Takes out what's selected, or the text from the cursor to `to`; none when that's nothing.
+priv fn remove_step(cursor: u64, anchor: u64, to: u64) -> Option<EditStep> {
+    let other = if anchor != cursor { anchor } else { to }
+    if other == cursor { return .None }
+    .Some(.Splice(TextSplice { from: std.num.min(cursor, other), to: std.num.max(cursor, other), insert: .Nothing }))
+}
+
+/// Adds a paste to `out` with its line breaks and tabs as the field takes them.
+priv fn push_paste(mut out: str, text: view str, multiline: bool) {
+    let bytes: [u8] = text
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < bytes.len() {
+        let byte = bytes[at]
+        let breaks = byte == '\r' || byte == '\n'
+        if !breaks && byte != '\t' {
+            at += 1
+            continue
+        }
+        out.push(text[from..at])
+        at += if byte == '\r' && at + 1 < bytes.len() && bytes[at + 1] == '\n' { 2 } else { 1 }
+        from = at
+        out.push(if !multiline { " " } else if breaks { "\n" } else { PASTED_TAB })
+    }
+    out.push(text[from..])
+}
+
+/// The text after `edit`, and where what it put in ends.
+priv fn splice_text(value: view str, edit: TextSplice, typed: view str) -> SplicedText {
+    // A pasted tab can take a byte more than it had, which only then grows the text again.
+    let out = std.text.with_capacity(value.len() - (edit.to - edit.from) + typed.len())
+    out.push(value[..edit.from])
+    match edit.insert {
+        .Nothing => {}
+        .Newline => out.push("\n")
+        .Typed => out.push(typed)
+        .PastedLine => push_paste(mut out, typed, false)
+        .PastedLines => push_paste(mut out, typed, true)
+    }
+    let end = out.len()
+    out.push(value[edit.to..])
+    SplicedText { value: out, end }
+}
+
+priv fn finish_edit(state: TextEditingState, step: EditStep, key: Key) -> TextEdit {
+    match step {
+        .Move { to, goal } => TextEdit { value: state.value.to_owned(), cursor: to, goal, reason: .Cursor }
+        .Splice(edit) => {
+            let next = splice_text(state.value, edit, key.text)
+            let cursor = cluster_boundary(next.value, next.end)
+            TextEdit { value: next.value, cursor, reason: .InputChange }
+        }
+    }
+}
+
+/// Edits a line of text the way a shell does: arrows and Home/End, Alt or Ctrl with the arrows by
+/// word, Ctrl+A, Ctrl+E, Ctrl+U, Ctrl+K, Ctrl+W, Alt+Backspace, Alt+D and Ctrl+D. A paste lands
+/// whole, with its line breaks as spaces. None when the key isn't an edit.
+pub fn edit_text(state: TextEditingState, key: Key) -> Option<TextEdit> {
+    match line_step(state, key, false) {
+        .Some(step) => .Some(finish_edit(state, step, key))
+        .None => .None
+    }
+}
+
+/// Edits wrapped text of several lines: Up and Down keep a goal column across the rows it's drawn
+/// in, the arrows and Backspace and Delete cross line breaks, Enter starts a line, a paste keeps
+/// its breaks, and every shortcut of a single line works inside a line. None when the key isn't an
+/// edit, as Up is on the first row.
+pub fn edit_multiline(state: TextEditingState, columns: i64, key: Key, ambiguous: i64 = 1) -> Option<TextEdit> {
+    let rows: Vec<TextRow> = []
+    if moves_rows(state, key) { wrap_text_rows(state.value, columns, mut rows, ambiguous) }
+    match multiline_step(state, rows, key, ambiguous) {
+        .Some(step) => .Some(finish_edit(state, step, key))
+        .None => .None
+    }
+}
+
+/// Whether a key moves the cursor between rows, so an edit needs them.
+priv fn moves_rows(state: TextEditingState, key: Key) -> bool {
+    key.name is .Up | .Down && !key.ctrl && !key.alt && (!key.shift || state.anchor is .Some(_))
+}
+
+/// What a key does to text laid out in `rows`, which only a key that `moves_rows` reads.
+priv fn multiline_step(state: TextEditingState, rows: [TextRow], key: Key, ambiguous: i64) -> Option<EditStep> {
+    if !moves_rows(state, key) { return line_step(state, key, true) }
+    let value: view str = state.value
+    let cursor = text_offset(value, state.cursor)
+    let at = text_row_of(rows, cursor)
+    let up = key.name is .Up
+    if up && at == 0 || !up && at + 1 >= rows.len() { return .None }
+    let row = rows[if up { at - 1 } else { at + 1 }]
+    let goal = if state.goal < 0 { width_of(value[rows[at].start..cursor], ambiguous) } else { state.goal }
+    .Some(.Move { to: text_index_at(value, row, goal, ambiguous), goal })
+}
+
+/// Whether the cursor is on the first or last row the text is drawn in, so history may take the key.
+pub fn at_text_edge(value: view str, cursor: u64, columns: i64, edge: TextEdge, ambiguous: i64 = 1) -> bool {
+    let rows: Vec<TextRow> = []
+    wrap_text_rows(value, columns, mut rows, ambiguous)
+    rows_at_edge(rows, text_offset(value, cursor), edge)
+}
+
+priv fn rows_at_edge(rows: [TextRow], cursor: u64, edge: TextEdge) -> bool {
+    let at = text_row_of(rows, cursor)
+    match edge {
+        .Up => at == 0
+        .Down => at + 1 >= rows.len()
+    }
+}
+
+/// Fills `out` with the rows `value` takes `columns` wide: one for each line, and lines longer than
+/// that wrapped after their last space that fits or beside a Chinese or Japanese character, or
+/// anywhere in a word longer than a row. A space where a row ends stays on it, past the edge, so
+/// every offset of the text is on a row.
+pub fn wrap_text_rows(value: view str, columns: i64, mut out: Vec<TextRow>, ambiguous: i64 = 1) {
+    out.clear()
+    let bytes: [u8] = value
+    let room = std.num.max(1, columns)
+    let start: u64 = 0
+    loop {
+        let stop = std.bytes.find_byte(bytes, start, bytes.len(), '\n')
+        // A line of ASCII only breaks at spaces: no CJK letter, glue or joiner is ASCII.
+        let plain = std.bytes.find_non_ascii(bytes, start, stop) == stop
+        let row_start = start
+        let used: i64 = 0
+        // Where the row may break, once it's past `row_start`.
+        let break_at = start
+        let previous = start
+        let at = start
+        while at < stop {
+            let cluster = scan_cluster(bytes, at, ambiguous)
+            let space = cluster.end == at + 1 && is_breaking_space(bytes[at])
+            if !plain && !space && at > row_start && used > 0 && breaks_at(bytes, previous, at) { break_at = at }
+            // A row keeps one space past its edge, so every offset is on a row; the spaces after
+            // that one start the next row, so a run of them never draws past the room.
+            if used + cluster.width > room && at > row_start && (!space || used > room) {
+                let cut = if break_at > row_start { break_at } else { at }
+                out.push(TextRow { start: row_start, end: cut })
+                used = width_of(value[cut..at], ambiguous)
+                row_start = cut
+                break_at = cut
+            }
+            used += cluster.width
+            previous = at
+            at = cluster.end
+            if space {
+                break_at = at
+                previous = at
+            }
+        }
+        out.push(TextRow { start: row_start, end: stop })
+        if stop == bytes.len() { return }
+        start = stop + 1
+    }
+}
+
+/// The row the cursor is on: at a wrap, the start of the next.
+pub fn text_row_of(rows: [TextRow], cursor: u64) -> u64 {
+    // The rows are in order: halve them until one is left.
+    let low: u64 = 0
+    let high = rows.len()
+    while high - low > 1 {
+        let middle = low + (high - low) / 2
+        if rows[middle].start <= cursor { low = middle } else { high = middle }
+    }
+    low
+}
+
+/// The offset in `row` nearest to `column`, without passing it.
+pub fn text_index_at(value: view str, row: TextRow, column: i64, ambiguous: i64 = 1) -> u64 {
+    index_at_column(value, row, column, ambiguous, false)
+}
+
+/// `text_index_at`, where `extend` lets a selection reach the end of a wrapped row.
+priv fn index_at_column(value: view str, row: TextRow, column: i64, ambiguous: i64, extend: bool) -> u64 {
+    let used: i64 = 0
+    let at = row.start
+    let end = std.num.min(row.end, value.len())
+    // A wrapped row's end is the next row's start, so stop before it. A row that ends at a newline
+    // or at the end of the text keeps its end.
+    let stay_on_row = !extend && end < value.len() && value.byte(end) != '\n'
+    while at < end {
+        let cluster = cluster_at(value, at, ambiguous)
+        if used + cluster.width > column || (stay_on_row && cluster.end == end) { break }
+        used += cluster.width
+        at = cluster.end
+    }
+    at
+}
+
+/// The whole of a text as one row.
+priv fn whole_row(value: view str) -> TextRow {
+    TextRow { start: 0, end: value.len() }
+}
