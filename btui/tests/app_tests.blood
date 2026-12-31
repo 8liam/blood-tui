@@ -188,3 +188,14 @@ test "a view that hears a key moves nothing and knows it doesn't draw" {
     assert app.state().drawn == 5
     app.close()
 }
+
+test "a view reads the time as it works, and a test app's clock stands still" {
+    let app = test_app(0.0, { mut now, mut f => now = f.now() }, columns: 4, rows: 1, fps: 60.0)
+    app.advance(40.0)
+    assert app.state() == 40.0
+    // In a terminal the system's clock goes on, whatever the frame's time is.
+    app.loop_.frame.started_ns = .Some(std.perf.now_ns() - 9_000_000_000)
+    app.advance(1.0)
+    assert app.state() >= 9000.0
+    app.close()
+}

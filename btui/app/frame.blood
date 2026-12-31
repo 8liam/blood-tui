@@ -407,6 +407,8 @@ pub struct Frame {
     priv held: Vec<Held> = []
     priv releases: bool = false
     priv clock: f64 = 0.0
+    /// When the app started, on the system's clock. None in a test app, whose clock is `clock`.
+    priv started_ns: Option<u64> = .None
 }
 
 /// A component's state as it was before the event being delivered.
@@ -546,6 +548,19 @@ pub fn Frame.redraw_after(mut f: Frame, ms: f64) {
         .Some(sooner) => std.num.min(sooner, at)
         .None => at
     })
+}
+
+/// Milliseconds from the app's start to this moment: `f.time` that goes on while the view works, to
+/// measure what a part of it takes. A test app's clock stands still between two calls.
+///
+/// ```
+/// let before = f.now()
+/// search(mut app)
+/// app.took = f.now() - before
+/// ```
+pub fn Frame.now(f: Frame) -> f64 {
+    let .Some(started) = f.started_ns else { return f.clock }
+    (std.perf.now_ns() - started).to_f64() / NS_PER_MS_F
 }
 
 /// Stops the app: `run` draws once more, puts the terminal back and returns the state.

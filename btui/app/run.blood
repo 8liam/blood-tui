@@ -193,6 +193,8 @@ priv fn open_session<S: std.Storable>(move state: S, options: AppOptions) -> Ses
     l.frame.wakes = .Some(terminal.waker())
     let captured = l.frame.mouse
     let started_ns = terminal.now_ns()
+    // A terminal in memory has a clock of its own, which stands still as a test app's does.
+    if !terminal.memory { l.frame.started_ns = .Some(started_ns) }
     Session {
         l
         terminal
