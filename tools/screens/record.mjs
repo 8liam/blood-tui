@@ -6,8 +6,9 @@
 //
 // `examples/tests/<name>_tests.blood` replays the file on the port and compares each screen.
 import { registerHooks } from "node:module"
-import { readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
+import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { format, parse, runs } from "./format.mjs"
@@ -69,6 +70,19 @@ const script = parse(readFileSync(path, "utf8"))
 Object.defineProperty(process.stdout, "columns", { value: script.columns })
 Object.defineProperty(process.stdout, "rows", { value: script.rows })
 process.argv = [process.argv[0], join(upstream, "examples", `${first}.ts`), ...script.args]
+
+const home = script.files.length > 0 ? mkdtempSync(join(tmpdir(), "screens-")) : null
+if (home) {
+  for (const { path, size } of script.files) {
+    const file = join(home, path)
+    mkdirSync(dirname(file), { recursive: true })
+    // No bytes are written, so a large file costs nothing.
+    writeFileSync(file, "")
+    truncateSync(file, size)
+  }
+  process.chdir(home)
+  process.env.HOME = process.cwd()
+}
 
 const screens = { app: null, options: null, columns: script.columns, rows: script.rows, graphics: script.graphics, ownInput: false, resized: null }
 globalThis.recordedScreens = screens
@@ -181,5 +195,8 @@ for (const step of script.steps) {
   step.screen = lines
 }
 writeFileSync(path, format(script))
+if (home) {
+  rmSync(home, { recursive: true })
+}
 // Whatever the example still waits on doesn't matter now.
 process.reallyExit(0)

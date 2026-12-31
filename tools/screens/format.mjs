@@ -7,13 +7,16 @@
 //     =0 12 #ff0000 - b         under it, runs of cells with a style: column, length, colors, attributes
 //     cursor 3 4                only when it's shown
 //
+// An example that reads files gets a folder of its own, its home and where it starts, with what the
+// header gives: `file docs/guide.md 1200` is a file of that many bytes, all of them zero.
+//
 // `-` is no color, `iN` one of the palette's. Attributes are b, d, i, u, v (inverse), s, and
 // `@url` for a link.
 
 const ATTRIBUTES = [["bold", "b"], ["dim", "d"], ["italic", "i"], ["underline", "u"], ["inverse", "v"], ["strikethrough", "s"]]
 
 export function parse(source) {
-  const script = { columns: 80, rows: 24, args: [], graphics: false, header: [], steps: [] }
+  const script = { columns: 80, rows: 24, args: [], files: [], graphics: false, header: [], steps: [] }
   for (const line of source.split("\n")) {
     if (line.startsWith("> ")) {
       script.steps.push({ line, actions: line.slice(2).split(" ; "), screen: [] })
@@ -25,6 +28,8 @@ export function parse(source) {
         script.rows = Number(rest[1])
       } else if (name === "args") {
         script.args = rest
+      } else if (name === "file") {
+        script.files.push({ path: rest[0], size: Number(rest[1]) })
       } else if (name === "graphics") {
         script.graphics = true
       } else if (name !== "#") {

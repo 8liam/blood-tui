@@ -7,6 +7,8 @@ pub struct Recording {
     pub name: str
     pub columns: i64 = 80
     pub rows: i64 = 24
+    /// The files the example was given, and their sizes.
+    pub files: Vec<(str, u64)> = []
     pub steps: Vec<Step> = []
 }
 
@@ -37,6 +39,8 @@ pub fn Recording.read(name: str) -> Recording needs { std.sys.Fs } fails { std.s
             if header[0] == "size" {
                 out.columns = number(header[1])?
                 out.rows = number(header[2])?
+            } else if header[0] == "file" {
+                out.files.push((header[1].clone(), number(header[2])?.to_u64()))
             }
         } else if !line.is_empty() {
             let last = out.steps.len() - 1
@@ -44,6 +48,18 @@ pub fn Recording.read(name: str) -> Recording needs { std.sys.Fs } fails { std.s
         }
     }
     out
+}
+
+/// Makes the files the recording was given in a folder. No bytes are written, so a large one costs
+/// nothing.
+pub fn Recording.make_files(recording: Recording, folder: str) needs { std.sys.Fs } fails { std.sys.IoError, std.NotFound } {
+    for (path, size) in recording.files {
+        let file = std.path.join(folder, path)
+        std.sys.Fs.make_dir_all(std.path.parent(file)?)?
+        let fd = std.sys.Fs.open(file, .CreateNew)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.truncate(fd, size)?
+    }
 }
 
 priv fn push_color(mut out: str, color: btui.Color) {
