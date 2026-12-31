@@ -49,29 +49,59 @@ pub fn draw_box(mut cells: Cells, rect: Rect, options: BoxOptions = .{}) -> Rect
     if rect.columns < 2 || rect.rows < 2 { return Rect { x: rect.x, y: rect.y } }
     let lines = border_lines(options.border)
     let style = options.style
-    let last = rect.x + rect.columns - 1
+    let right = rect.x + rect.columns
     let bottom = rect.y + rect.rows - 1
     edge(mut cells, rect, rect.y, lines.top_left, lines.across, lines.top_right, style)
     edge(mut cells, rect, bottom, lines.bottom_left, lines.across, lines.bottom_right, style)
+    // Written as text, not cells: where a line takes two columns, the right one doesn't fit.
+    let down = std.text.from_scalar(lines.down)
     for y in std.num.max(rect.y + 1, 0)..std.num.min(bottom, cells.rows) {
-        cells.set_cell(rect.x, y, lines.down, style)
-        cells.set_cell(last, y, lines.down, style)
+        let _ = cells.write(rect.x, y, down, style, right)
+        let _ = cells.write(right - 1, y, down, style, right)
     }
     if !options.title.is_empty() && rect.columns > TITLE_ROOM {
-        let title = options.title_style ?? style
-        let cut = truncate_end(options.title, rect.columns - TITLE_ROOM, ELLIPSIS, cells.ambiguous_width)
-        let at = cells.write(rect.x + 1, rect.y, " ", title, last)
-        at = cells.write(at, rect.y, options.title[..cut.end], title, last)
-        if cut.ellipsis { at = cells.write(at, rect.y, ELLIPSIS, title, last) }
-        let _ = cells.write(at, rect.y, " ", title, last)
+        draw_title(mut cells, rect, options.title, options.title_style ?? style)
     }
     Rect { x: rect.x + 1, y: rect.y + 1, columns: rect.columns - 2, rows: rect.rows - 2 }
 }
 
+/// Whether a text starts with a mark that goes on the character before it.
+priv fn joins_space(text: view str) -> bool {
+    let start = " "
+    start.push_scalar(scalar_at(text, 0).code)
+    cluster_at(start, 0).end == start.len()
+}
+
+priv fn draw_title(mut cells: Cells, rect: Rect, title: view str, style: u32) {
+    let end = rect.x + rect.columns - 1
+    // Upstream cuts a title as if ambiguous characters took one column on every screen.
+    let cut = truncate_end(title, rect.columns - TITLE_ROOM, ELLIPSIS)
+    let at = if joins_space(title) {
+        cells.write(rect.x + 1, rect.y, " ${title[..cut.end]}", style, end)
+    } else {
+        let after = cells.write(rect.x + 1, rect.y, " ", style, end)
+        cells.write(after, rect.y, title[..cut.end], style, end)
+    }
+    if cut.ellipsis { at = cells.write(at, rect.y, ELLIPSIS, style, end) }
+    let _ = cells.write(at, rect.y, " ", style, end)
+}
+
+/// One horizontal line of a border. Where its characters take two columns, half of them reach the
+/// right edge and the rest, the corner among them, are cut off.
 priv fn edge(mut cells: Cells, rect: Rect, y: i64, first: u32, across: u32, last: u32, style: u32) {
     if y < 0 || y >= cells.rows { return }
-    let end = rect.x + rect.columns - 1
-    cells.set_cell(rect.x, y, first, style)
-    for x in std.num.max(rect.x + 1, 0)..std.num.min(end, cells.columns) { cells.set_cell(x, y, across, style) }
-    cells.set_cell(end, y, last, style)
+    let right = rect.x + rect.columns
+    let wide = code_point_width(first, cells.ambiguous_width) > 1
+    if !wide {
+        cells.set_cell(rect.x, y, first, style)
+        for x in std.num.max(rect.x + 1, 0)..std.num.min(right - 1, cells.columns) { cells.set_cell(x, y, across, style) }
+        cells.set_cell(right - 1, y, last, style)
+        return
+    }
+    let line = std.text.from_scalar(across)
+    let at = cells.write(rect.x, y, std.text.from_scalar(first), style, right)
+    // A line that starts left of the screen starts on it an odd or an even column in.
+    if at < -1 { at += (-at) / 2 * 2 }
+    let end = std.num.min(right, cells.columns)
+    while at < end { at = cells.write(at, y, line, style, right) }
 }

@@ -34,6 +34,77 @@ test "emoji clusters live in one cell pair" {
     assert cells.row_text(0) == "$TEST_FAMILY_CLUSTER! "
 }
 
+priv fn rows_of(cells: Cells) -> Vec<str> {
+    [cells.row_text(row) for row in 0..cells.rows]
+}
+
+test "a box draws its border and title, and gives the inside" {
+    let cells = Cells.new(12, 3)
+    let styles = Styles.new()
+    let dim = styles.style(dim: true)
+    let inside = draw_box(mut cells, Rect { columns: 12, rows: 3 }, title: "Chat", style: dim)
+    let _ = cells.write(inside.x, inside.y, "hi", 0, inside.x + inside.columns)
+    assert rows_of(cells) == ["╭ Chat ────╮", "│hi        │", "╰──────────╯"]
+    cells.fill(inside)
+    assert cells.row_text(1) == "│          │"
+}
+
+test "a box draws each border style" {
+    let expected: Vec<(Border, Vec<str>)> = [
+        (.Single, ["┌───┐", "│   │", "└───┘"])
+        (.Double, ["╔═══╗", "║   ║", "╚═══╝"])
+        (.Heavy, ["┏━━━┓", "┃   ┃", "┗━━━┛"])
+        (.Ascii, ["+---+", "|   |", "+---+"])
+    ]
+    for one in expected {
+        let cells = Cells.new(5, 3)
+        let inside = draw_box(mut cells, Rect { columns: 5, rows: 3 }, border: one.0)
+        assert inside == Rect { x: 1, y: 1, columns: 3, rows: 1 }
+        assert rows_of(cells) == one.1
+    }
+}
+
+test "a box title is cut to fit the top edge and never covers a corner" {
+    let cells = Cells.new(10, 2)
+    let _ = draw_box(mut cells, Rect { columns: 10, rows: 2 }, border: .Single, title: "Conversation")
+    assert cells.row_text(0) == "┌ Conve… ┐"
+    let wide = Cells.new(9, 2)
+    let _ = draw_box(mut wide, Rect { columns: 9, rows: 2 }, border: .Single, title: "漢字漢字")
+    assert wide.row_text(0) == "┌ 漢字… ┐"
+    let narrow = Cells.new(4, 2)
+    let _ = draw_box(mut narrow, Rect { columns: 4, rows: 2 }, border: .Single, title: "Chat")
+    // No room for a title.
+    assert narrow.row_text(0) == "┌──┐"
+}
+
+test "a box too small for a border draws nothing and has an empty inside" {
+    let cells = Cells.new(4, 3)
+    let small: [Rect; 3] = [
+        Rect { x: 1, y: 1, columns: 1, rows: 2 }
+        Rect { x: 1, y: 1, columns: 3, rows: 1 }
+        Rect { x: 1, y: 1, columns: 0, rows: 0 }
+    ]
+    for rect in small {
+        assert draw_box(mut cells, rect, title: "Chat") == Rect { x: 1, y: 1 }
+    }
+    assert rows_of(cells) == ["    ", "    ", "    "]
+    let smallest = draw_box(mut cells, Rect { x: 1, y: 1, columns: 2, rows: 2 }, border: .Ascii)
+    assert smallest == Rect { x: 2, y: 2 }
+    assert rows_of(cells) == ["    ", " ++ ", " ++ "]
+}
+
+test "a box whose lines take two columns is cut at its right edge" {
+    let cells = Cells.new(6, 3)
+    cells.ambiguous_width = 2
+    let _ = draw_box(mut cells, Rect { columns: 5, rows: 3 })
+    // What upstream draws: two whole characters, and a space where half of one is left.
+    assert rows_of(cells) == ["╭─  ", "│    ", "╰─  "]
+    let ascii = Cells.new(6, 3)
+    ascii.ambiguous_width = 2
+    let _ = draw_box(mut ascii, Rect { columns: 5, rows: 3 }, border: .Ascii)
+    assert rows_of(ascii) == ["+---+ ", "|   | ", "+---+ "]
+}
+
 test "a joined BMP pictograph takes two cells" {
     let cells = Cells.new(6, 1)
     let _ = cells.write(0, 0, "❤\u{200d}❤x")
