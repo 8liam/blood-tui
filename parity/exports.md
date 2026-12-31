@@ -162,7 +162,7 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: capturePointer | done | `btui.Frame.capture_pointer` |  |
 | btui: installPointerCapture | not applicable |  | the loop always has the pointer capture |
 | btui: releasePointer | done | `btui.Frame.release_pointer` |  |
-| btui: createCollection | done | `btui.Collection.read` | `Collection {}`, then `read` or `read_items` |
+| btui: createCollection | done | `btui.Collection.new` | then `read` or `read_items` |
 | btui: CollectionEntry | done | `btui.CollectionEntry` |  |
 | btui: CollectionGroup | done | `btui.CollectionEntry` | `.Group { label, items }` |
 | btui: CollectionItem | done | `btui.CollectionItem` |  |
@@ -229,7 +229,7 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: scrollByKey | done | `btui.scroll_by_key` |  |
 | btui: scrollIntoView | done | `btui.scroll_into_view` |  |
 | btui: wheelOffset | done | `btui.wheel_offset` |  |
-| btui: createSelection | done | `btui.Selection` | `Selection {}` |
+| btui: createSelection | done | `btui.Selection.new` |  |
 | btui: Selection | done | `btui.Selection` |  |
 | btui: SelectionMode | done | `btui.SelectionMode` |  |
 | btui: SelectionOptions | done | `btui.SelectionNow` |  |
@@ -242,12 +242,12 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: TextEditingState | done | `btui.TextEditingState` |  |
 | btui: TextRow | done | `btui.TextRow` |  |
 | btui: wrapTextRows | done | `btui.wrap_text_rows` |  |
-| btui: createTypeahead | done | `btui.Typeahead` | `Typeahead {}` |
-| btui: createTypeaheadState | done | `btui.Typeahead` | `Typeahead {}` |
+| btui: createTypeahead | done | `btui.Typeahead.new` |  |
+| btui: createTypeaheadState | done | `btui.Typeahead.new` |  |
 | btui: Typeahead | done | `btui.Typeahead` |  |
 | btui: TypeaheadOptions | done | `btui.Typeahead` | its options are its fields |
 | btui: TypeaheadState | done | `btui.Typeahead` |  |
-| btui: createTreeCollection | done | `btui.TreeCollection.read` | `TreeCollection {}`, then `read` |
+| btui: createTreeCollection | done | `btui.TreeCollection.new` | then `read` |
 | btui: treeFromPaths | done | `btui.tree_from_paths` |  |
 | btui: TreeCollectionOptions | done | `btui.TreeCollection.read` | arguments of `read` |
 | btui: Dialog | done | `btui.Dialog` |  |

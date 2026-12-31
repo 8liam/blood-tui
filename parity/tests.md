@@ -273,16 +273,16 @@ Written by `tools/parity.py`. Don't edit it.
 | controls: a slider reaches max when the range is not divisible by step | done | `btui/tests/controls_tests.blood` |  |
 | controls: a disabled slider draws muted and takes no keys | done | `btui/tests/controls_tests.blood` |  |
 | controls: an agent sets a slider by value and by steps | done | `btui/tests/controls_tests.blood` |  |
-| controls: a select opens below its field, moves, chooses and closes | missing |  |  |
-| controls: Escape closes a select without choosing, and a click chooses a row | missing |  |  |
-| controls: an open select reads a middle value changed in place on the next arrow | missing |  |  |
-| controls: an open select reads each item's value once a frame | missing |  |  |
-| controls: an open select finds the first of repeated values, as it draws and moves | missing |  |  |
-| controls: an open select reads a value removed in place before the next key | missing |  |  |
-| controls: an open select reads loop from the current props | missing |  |  |
-| controls: a controlled select reports opening and choosing while the owner decides | missing |  |  |
-| controls: a disabled select is skipped and does not open | missing |  |  |
-| controls: a select scrolls its list to keep the highlight in view | missing |  |  |
+| controls: a select opens below its field, moves, chooses and closes | done | `btui/tests/controls_tests.blood` |  |
+| controls: Escape closes a select without choosing, and a click chooses a row | done | `btui/tests/controls_tests.blood` |  |
+| controls: an open select reads a middle value changed in place on the next arrow | done | `btui/tests/controls_tests.blood` |  |
+| controls: an open select reads each item's value once a frame | done | `btui/tests/controls_tests.blood` |  |
+| controls: an open select finds the first of repeated values, as it draws and moves | done | `btui/tests/controls_tests.blood` |  |
+| controls: an open select reads a value removed in place before the next key | done | `btui/tests/controls_tests.blood` |  |
+| controls: an open select reads loop from the current props | done | `btui/tests/controls_tests.blood` |  |
+| controls: a controlled select reports opening and choosing while the owner decides | done | `btui/tests/controls_tests.blood` |  |
+| controls: a disabled select is skipped and does not open | done | `btui/tests/controls_tests.blood` |  |
+| controls: a select scrolls its list to keep the highlight in view | done | `btui/tests/controls_tests.blood` |  |
 | controls: an agent opens and chooses in a select | done | `btui/tests/controls_tests.blood` |  |
 | custom-body-pointer: a text-only Slider body still takes a drag | done | `btui/tests/custom_body_pointer_tests.blood` |  |
 | custom-body-pointer: a text-only Select body still chooses a row by position | done | `btui/tests/custom_body_pointer_tests.blood` |  |
@@ -300,11 +300,11 @@ Written by `tools/parity.py`. Don't edit it.
 | deadlines: an unfinished prefix is discarded at its deadline, and input after it is normal | done | `btui/tests/deadlines_tests.blood` |  |
 | deadlines: the deadlines are configurable for tests | done | `btui/tests/deadlines_tests.blood` |  |
 | deadlines: a split mouse report arrives as one wheel key through the app | done | `btui/tests/deadlines_tests.blood` |  |
-| dialog-keys: a dialog sees every key before its parts, and leaves unhandled keys to them | missing |  |  |
+| dialog-keys: a dialog sees every key before its parts, and leaves unhandled keys to them | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: Escape closes a dialog its keys left alone, and not one they handled | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: Tab still moves the focus inside the dialog when its keys leave Tab alone | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: an agent presses a key into an open dialog the same way, and its actions still run | done | `btui/tests/dialog_keys_tests.blood` |  |
-| dialog-keys: only the topmost open dialog's keys see a key | missing |  |  |
+| dialog-keys: only the topmost open dialog's keys see a key | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: an agent's policy gates a dialog's own keys as well as its parts | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: an agent's policy keeps a denied dialog open on Escape | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: a keys handler can't forward a key onto a part the step doesn't allow | done | `btui/tests/dialog_keys_tests.blood` |  |
@@ -363,44 +363,44 @@ Written by `tools/parity.py`. Don't edit it.
 | filter: a filter finds every match however its work is split, as the list grows and the query changes | done | `btui/tests/filter_tests.blood` |  |
 | filter: an update that finishes says whether the matches changed | done | `btui/tests/filter_tests.blood` |  |
 | filter: drawMatches styles each match's cells, after wide characters too | done | `btui/tests/filter_tests.blood` |  |
-| filter: a table of many rows moves by key without searching them all | missing |  |  |
+| filter: a table of many rows moves by key without searching them all | done | `btui/tests/filter_tests.blood` |  |
 | filter: drawMatches keeps its highlights on the text after a left clip | done | `btui/tests/filter_tests.blood` |  |
 | filter: drawMatches leaves a wide match that straddles the left clip unstyled | done | `btui/tests/filter_tests.blood` |  |
 | focus-trap: a focus trap defaults to a modal trap that restores focus | done | `btui/tests/focus_trap_tests.blood` |  |
 | focus-trap: a focus trap reads its targets and rules each time | done | `btui/tests/focus_trap_tests.blood` |  |
 | focus-trap: a config object reads its options again on every access | done | `btui/tests/focus_trap_tests.blood` |  |
 | focus-trap: a trap moves focus to its target on open and back on close | done | `btui/tests/focus_trap_tests.blood` |  |
-| focus: an app focuses a root by id, reads the focused part, and hears each change once | missing |  |  |
-| focus: Tab and Shift+Tab follow tabIndex, then draw order, and skip disabled parts | missing |  |  |
-| focus: a negative tabIndex stays out of Tab order but focus still reaches it | missing |  |  |
-| focus: a dialog saves the focus behind it and restores it when it closes | missing |  |  |
-| focus: closing a dialog whose saved part is gone focuses the first eligible part | missing |  |  |
-| focus: nested dialogs restore the focus in order | missing |  |  |
-| focus: a part that accepts Tab gets it; Tab still moves the focus everywhere else | missing |  |  |
-| focus: autoFocus takes the focus, and callbacks do not fire on every frame | missing |  |  |
-| focus: opening and closing a dialog redraws the part that gains and loses the focus | missing |  |  |
-| focus: disabling the last eligible part clears the focus and calls onBlur | missing |  |  |
-| focus: a click reports the click reason to both focus callbacks | missing |  |  |
-| focus: a layer's initialFocus takes the focus when it opens, and finalFocus when it closes | missing |  |  |
-| focus: a non-modal layer leaves the keys behind it working and hears a press outside it | missing |  |  |
-| focus: a non-modal layer that moves the focus gives it back when it closes | missing |  |  |
-| focusable: a scroll area that isn't focusable scrolls with the wheel and takes no focus or keys | missing |  |  |
-| focusable: a listbox that isn't focusable scrolls its view with the wheel and leaves the highlight | missing |  |  |
-| focusable: disabled stops the wheel; not focusable does not | missing |  |  |
-| focusable: a negative tabIndex still reaches the focus; focusable false never does | missing |  |  |
-| focusable: a disabled focusable part blocks clicks and wheel on its items | missing |  |  |
-| focusable: a non-focusable scrollable still scrolls itself when the wheel is arrows | missing |  |  |
-| focusable: a wheel as arrows goes to the non-focusable view under the pointer, not the one around it | missing |  |  |
-| focusable: a wheel as arrows navigates a non-focusable listbox inside a scroll area | missing |  |  |
-| focusable: a canceled wheel-as-arrows change is reported once | missing |  |  |
+| focus: an app focuses a root by id, reads the focused part, and hears each change once | done | `btui/tests/focus_tests.blood` |  |
+| focus: Tab and Shift+Tab follow tabIndex, then draw order, and skip disabled parts | done | `btui/tests/focus_tests.blood` |  |
+| focus: a negative tabIndex stays out of Tab order but focus still reaches it | done | `btui/tests/focus_tests.blood` |  |
+| focus: a dialog saves the focus behind it and restores it when it closes | done | `btui/tests/focus_tests.blood` |  |
+| focus: closing a dialog whose saved part is gone focuses the first eligible part | done | `btui/tests/focus_tests.blood` |  |
+| focus: nested dialogs restore the focus in order | done | `btui/tests/focus_tests.blood` |  |
+| focus: a part that accepts Tab gets it; Tab still moves the focus everywhere else | done | `btui/tests/focus_tests.blood` |  |
+| focus: autoFocus takes the focus, and callbacks do not fire on every frame | done | `btui/tests/focus_tests.blood` |  |
+| focus: opening and closing a dialog redraws the part that gains and loses the focus | done | `btui/tests/focus_tests.blood` |  |
+| focus: disabling the last eligible part clears the focus and calls onBlur | done | `btui/tests/focus_tests.blood` |  |
+| focus: a click reports the click reason to both focus callbacks | done | `btui/tests/focus_tests.blood` |  |
+| focus: a layer's initialFocus takes the focus when it opens, and finalFocus when it closes | done | `btui/tests/focus_tests.blood` |  |
+| focus: a non-modal layer leaves the keys behind it working and hears a press outside it | done | `btui/tests/focus_tests.blood` |  |
+| focus: a non-modal layer that moves the focus gives it back when it closes | done | `btui/tests/focus_tests.blood` |  |
+| focusable: a scroll area that isn't focusable scrolls with the wheel and takes no focus or keys | done | `btui/tests/focusable_tests.blood` |  |
+| focusable: a listbox that isn't focusable scrolls its view with the wheel and leaves the highlight | done | `btui/tests/focusable_tests.blood` |  |
+| focusable: disabled stops the wheel; not focusable does not | done | `btui/tests/focusable_tests.blood` |  |
+| focusable: a negative tabIndex still reaches the focus; focusable false never does | done | `btui/tests/focusable_tests.blood` |  |
+| focusable: a disabled focusable part blocks clicks and wheel on its items | done | `btui/tests/focusable_tests.blood` |  |
+| focusable: a non-focusable scrollable still scrolls itself when the wheel is arrows | done | `btui/tests/focusable_tests.blood` |  |
+| focusable: a wheel as arrows goes to the non-focusable view under the pointer, not the one around it | done | `btui/tests/focusable_tests.blood` |  |
+| focusable: a wheel as arrows navigates a non-focusable listbox inside a scroll area | done | `btui/tests/focusable_tests.blood` |  |
+| focusable: a canceled wheel-as-arrows change is reported once | done | `btui/tests/focusable_tests.blood` |  |
 | form: a form submits only when its required field is valid, and focuses the error | done | `btui/tests/form_tests.blood` |  |
 | form: disabled and readonly fields are skipped by Tab, and their values still render | done | `btui/tests/form_tests.blood` |  |
 | form: the first invalid field takes the focus, and a field's error clears once it is valid | done | `btui/tests/form_tests.blood` |  |
 | form: a custom validator's message shows until the value passes | done | `btui/tests/form_tests.blood` |  |
 | form: controlled values follow the owner, and onValuesChange sees field order | done | `btui/tests/form_tests.blood` |  |
-| form: maxLength stops an input and a textarea at their limit | missing |  |  |
-| form: maxLength rejects an insertion that would push existing text out | missing |  |  |
-| form: maxLength truncates only the inserted text when there is room | missing |  |  |
+| form: maxLength stops an input and a textarea at their limit | done | `btui/tests/form_tests.blood` |  |
+| form: maxLength rejects an insertion that would push existing text out | done | `btui/tests/form_tests.blood` |  |
+| form: maxLength truncates only the inserted text when there is room | done | `btui/tests/form_tests.blood` |  |
 | form: maxLength cuts a set field value at a whole character, rounded down | done | `btui/tests/form_tests.blood` |  |
 | form: a secret form redacts its fields, and a hidden form hides them | done | `btui/tests/form_tests.blood` |  |
 | form: a field's own agent setting is at least as strict as the form's | done | `btui/tests/form_tests.blood` |  |
@@ -408,8 +408,8 @@ Written by `tools/parity.py`. Don't edit it.
 | form: a hidden field emits no changes | done | `btui/tests/form_tests.blood` |  |
 | form: a hidden field leaves no trace in an agent snapshot | done | `btui/tests/form_tests.blood` |  |
 | form: a field's message stays inside Form.Content's rect | done | `btui/tests/form_tests.blood` |  |
-| form: an input's error is drawn in the destructive style, and its message replaces the description | missing |  |  |
-| form: a disabled field is drawn muted and takes no edits | missing |  |  |
+| form: an input's error is drawn in the destructive style, and its message replaces the description | done | `btui/tests/form_tests.blood` |  |
+| form: a disabled field is drawn muted and takes no edits | done | `btui/tests/form_tests.blood` |  |
 | form: a disabled form takes no focus, edits, or submits | done | `btui/tests/form_tests.blood` |  |
 | form: an agent reads a form's values and can submit it | done | `btui/tests/form_tests.blood` |  |
 | form: a form with focusable: false takes no focus, typing or submissions | done | `btui/tests/form_tests.blood` |  |
@@ -461,9 +461,9 @@ Written by `tools/parity.py`. Don't edit it.
 | grid-navigation: Ctrl+Home and Ctrl+End skip a fully disabled edge row | done | `btui/tests/grid_navigation_tests.blood` |  |
 | grid-navigation: page keys skip a disabled page row and prefer the direction | done | `btui/tests/grid_navigation_tests.blood` |  |
 | grid-navigation: an empty or fully disabled grid reports no move | done | `btui/tests/grid_navigation_tests.blood` |  |
-| held: a held key lasts a moment after each press until the terminal says it lets keys go | missing |  |  |
-| held: releases, modifiers and the focus never reach components or the app's keys | missing |  |  |
-| held: an app copies to the clipboard through the terminal, in base64 of its UTF-8 | missing |  |  |
+| held: a held key lasts a moment after each press until the terminal says it lets keys go | done | `btui/tests/held_tests.blood` |  |
+| held: releases, modifiers and the focus never reach components or the app's keys | done | `btui/tests/held_tests.blood` |  |
+| held: an app copies to the clipboard through the terminal, in base64 of its UTF-8 | done | `btui/tests/held_tests.blood` |  |
 | image: without the graphics protocol, an image is drawn in half blocks, fit and centered | done | `btui/tests/image_tests.blood` |  |
 | image: with the graphics protocol, an image is sent once and placed again only at a new size | done | `btui/tests/image_tests.blood` |  |
 | image: an updated image is sent again under its id, and a freed one is deleted | done | `btui/tests/image_tests.blood` |  |
@@ -476,14 +476,14 @@ Written by `tools/parity.py`. Don't edit it.
 | image: tmux is asked through the socket in the environment, and a tmux that can't answer says nothing | done | `btui/tests/image_tests.blood` |  |
 | image: inside tmux, each kitty escape is wrapped in a passthrough DCS that doubles its escapes | done | `btui/tests/image_tests.blood` |  |
 | image: an image's bytes are its pixels in base64, padded, whatever their count | done | `btui/tests/image_tests.blood` |  |
-| image: an image's data and placement go out in one update with the frame's cells | missing |  |  |
+| image: an image's data and placement go out in one update with the frame's cells | done | `btui/tests/image_tests.blood` |  |
 | inline-print: the inline renderer prints a block above the frame, inside the frame's update | done | `btui/tests/inline_print_tests.blood` |  |
 | inline-print: a full-screen renderer has no scrollback to print into | done | `btui/tests/inline_print_tests.blood` |  |
 | inline-print: an inline app prints above its frame and draws below it | done | `btui/tests/inline_print_tests.blood` |  |
 | inline-print: an inline app's rows change while it runs | done | `btui/tests/inline_print_tests.blood` |  |
 | inline-print: a full-screen app has no scrollback and takes the screen's rows | done | `btui/tests/inline_print_tests.blood` |  |
 | inline-print: a printed component draws on the app's surface, as the frame does | done | `btui/tests/inline_print_tests.blood` |  |
-| inline-print: printing a component over and over does not keep its frames | missing |  |  |
+| inline-print: printing a component over and over does not keep its frames | done | `btui/tests/inline_print_tests.blood` |  |
 | inline-print: the test app keeps what it printed as its scrollback | done | `btui/tests/inline_print_tests.blood` |  |
 | input-history: Up walks back through the entries and Down walks forward to the draft | done | `btui/tests/input_history_tests.blood` |  |
 | input-history: it only takes a plain Up or Down | done | `btui/tests/input_history_tests.blood` |  |
@@ -668,28 +668,28 @@ Written by `tools/parity.py`. Don't edit it.
 | markdown: a table too large for a spread lays out without a RangeError | done | `btui/tests/markdown_tests.blood` |  |
 | markdown: deeply nested quotes and lists lay their words out instead of overflowing | done | `btui/tests/markdown_tests.blood` |  |
 | markdown: a source is laid out once for each width | done | `btui/tests/markdown_tests.blood` |  |
-| markdown: a following scroll area keeps the end in view until it's scrolled up | missing |  |  |
+| markdown: a following scroll area keeps the end in view until it's scrolled up | done | `btui/tests/markdown_tests.blood` |  |
 | motion: easings start at 0 and end at 1 | done | `btui/tests/motion_tests.blood` |  |
 | motion: a spring moves an app without fps until it rests, and then stops drawing | done | `btui/tests/motion_tests.blood` |  |
 | motion: a spring keeps its speed when its target changes, and a bouncy one overshoots | done | `btui/tests/motion_tests.blood` |  |
 | motion: a transition takes its duration on its curve, and starts again from where it is | done | `btui/tests/motion_tests.blood` |  |
-| mouse: the mouse arrives as keys: buttons, drags, moves, the wheel and modifiers | missing |  |  |
-| mouse: a click focuses the part under it and presses the item; the wheel scrolls the view | missing |  |  |
-| mouse: clicks check, open and pick in checkbox groups, tabs and tables, and place the cursor | missing |  |  |
-| mouse: while a dialog is open, the mouse reaches only what's inside it | missing |  |  |
-| mouse: a captured drag keeps reporting outside the part, and ends on release | missing |  |  |
-| mouse: Escape cancels a capture before the open dialog or the app sees it | missing |  |  |
-| mouse: a capture that doesn't take a report falls back to the app's keys | missing |  |  |
-| mouse: an agent step can't blur-cancel a capture it doesn't allow | missing |  |  |
-| mouse: an agent step can't escape-cancel a capture it doesn't allow | missing |  |  |
-| mouse: an agent's blur shortcut can't cancel a denied component's capture | missing |  |  |
-| mouse: an agent's Escape can't cancel a denied part nested in an allowed component | missing |  |  |
-| mouse: losing the terminal's focus cancels a capture | missing |  |  |
-| mouse: without cancelOnEscape, Escape reaches the app and the drag continues | missing |  |  |
-| mouse: a capture leaves wheel reports and other presses on their parts | missing |  |  |
-| mouse: a press on a second part cancels the capture the first holds | missing |  |  |
-| mouse: a slider follows a drag past its own rect until the release | missing |  |  |
-| mouse: a slider disabled partway through a drag stops following the pointer | missing |  |  |
+| mouse: the mouse arrives as keys: buttons, drags, moves, the wheel and modifiers | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: a click focuses the part under it and presses the item; the wheel scrolls the view | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: clicks check, open and pick in checkbox groups, tabs and tables, and place the cursor | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: while a dialog is open, the mouse reaches only what's inside it | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: a captured drag keeps reporting outside the part, and ends on release | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: Escape cancels a capture before the open dialog or the app sees it | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: a capture that doesn't take a report falls back to the app's keys | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: an agent step can't blur-cancel a capture it doesn't allow | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: an agent step can't escape-cancel a capture it doesn't allow | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: an agent's blur shortcut can't cancel a denied component's capture | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: an agent's Escape can't cancel a denied part nested in an allowed component | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: losing the terminal's focus cancels a capture | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: without cancelOnEscape, Escape reaches the app and the drag continues | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: a capture leaves wheel reports and other presses on their parts | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: a press on a second part cancels the capture the first holds | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: a slider follows a drag past its own rect until the release | done | `btui/tests/mouse_tests.blood` |  |
+| mouse: a slider disabled partway through a drag stops following the pointer | done | `btui/tests/mouse_tests.blood` |  |
 | multiline-editing: wrapTextRows breaks at spaces and keeps every index on a row | done | `btui/tests/multiline_editing_tests.blood` |  |
 | multiline-editing: a run of spaces wraps, so no row draws past the room | done | `btui/tests/multiline_editing_tests.blood` |  |
 | multiline-editing: textRowOf and textIndexAt map between cursors and rows | done | `btui/tests/multiline_editing_tests.blood` |  |
@@ -1055,12 +1055,12 @@ Written by `tools/parity.py`. Don't edit it.
 | text-marks: a field without marks, one with none, and a disabled one draw the same | done | `btui/tests/text_marks_tests.blood` |  |
 | text-marks: marks rebuilt each frame with the same ranges keep their styles, and changed ones do not | done | `btui/tests/text_marks_tests.blood` |  |
 | text-marks: a style changed in place draws again, without a new marks array | done | `btui/tests/text_marks_tests.blood` |  |
-| text-marks: a field at a fractional cell draws its marks on the row it was drawn on | missing |  |  |
+| text-marks: a field at a fractional cell draws its marks on the row it was drawn on | not applicable |  | A rect's cells are whole numbers, so a field can't start inside one |
 | text-marks: a character the writer left out at the left edge keeps its style | done | `btui/tests/text_marks_tests.blood` |  |
 | text-marks: marks past the text add no styles, however many there are | done | `btui/tests/text_marks_tests.blood` |  |
-| text-marks: a mark whose range is not a number draws nothing | missing |  |  |
+| text-marks: a mark whose range is not a number draws nothing | not applicable |  | A mark's offsets are whole numbers that can't be NaN or negative |
 | text-marks: a field of no height paints nothing over what is behind it | done | `btui/tests/text_marks_tests.blood` |  |
-| text-marks: a field whose height truncates to its own row still draws its marks | missing |  |  |
+| text-marks: a field whose height truncates to its own row still draws its marks | not applicable |  | A rect's height is a whole number of rows, so nothing truncates |
 | text-selection: selection is opt-in per field and never intercepts Ctrl+C | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: a canceled deletion keeps the range, a limited paste keeps the suffix | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: wrapped selection keeps only real newlines across a resize | done | `btui/tests/text_selection_tests.blood` |  |
@@ -1074,9 +1074,9 @@ Written by `tools/parity.py`. Don't edit it.
 | text-selection: external and ignored changes keep the cursor between graphemes | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: a paste replaces only whole clusters and keeps the range if none fit | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: newline markers paint empty rows and never spill onto unselected characters at a clip edge | done | `btui/tests/text_selection_tests.blood` |  |
-| text-selection: a pane never highlights a clipped character, space, or offscreen newline | missing |  |  |
+| text-selection: a pane never highlights a clipped character, space, or offscreen newline | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: shift+click on an unfocused part and foreign-button releases do not create or move selections | done | `btui/tests/text_selection_tests.blood` |  |
-| text-selection: pane selection scrolls with the keyboard and tracks edits between endpoints | missing |  |  |
+| text-selection: pane selection scrolls with the keyboard and tracks edits between endpoints | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: removing a blank line clears the range that ended on it | done | `btui/tests/list_components_tests.blood` |  |
 | text-selection: a custom viewport never selects the lines its body replaced | done | `btui/tests/list_components_tests.blood` |  |
 | text-selection: Escape cancels a live press but reaches the app after the target disappears | done | `btui/tests/text_selection_tests.blood` |  |
@@ -1170,15 +1170,15 @@ Written by `tools/parity.py`. Don't edit it.
 | tree: a controlled tree folded by its owner highlights the branch its row is inside | done | `btui/tests/tree_tests.blood` |  |
 | tree: the keys and typeahead skip a disabled node | done | `btui/tests/tree_tests.blood` |  |
 | tree: the keys stop at a disabled node below the fold | done | `btui/tests/tree_tests.blood` |  |
-| wheel: the wheel scrolls a listbox's view and leaves the highlight alone | missing |  |  |
-| wheel: the wheel scrolls a table and a tree without picking anything | missing |  |  |
-| wheel: a wheel report scrolls the app's rows, and a scroll area's own count wins | missing |  |  |
-| wheel: the wheel bubbles to the scrollable part around it at an end | missing |  |  |
-| wheel: a controlled scroll area takes the wheel and its keys, not the parts around it | missing |  |  |
-| wheel: a component that opts in takes the wheel as arrow keys | missing |  |  |
-| wheel: the app can give every part the arrow keys back | missing |  |  |
-| wheel: the wheel neither focuses nor presses the part under it | missing |  |  |
-| wheel: Home scrolls the highlight back into view after the wheel, even when it didn't move | missing |  |  |
+| wheel: the wheel scrolls a listbox's view and leaves the highlight alone | done | `btui/tests/wheel_tests.blood` |  |
+| wheel: the wheel scrolls a table and a tree without picking anything | done | `btui/tests/wheel_tests.blood` |  |
+| wheel: a wheel report scrolls the app's rows, and a scroll area's own count wins | done | `btui/tests/wheel_tests.blood` |  |
+| wheel: the wheel bubbles to the scrollable part around it at an end | done | `btui/tests/wheel_tests.blood` |  |
+| wheel: a controlled scroll area takes the wheel and its keys, not the parts around it | done | `btui/tests/wheel_tests.blood` |  |
+| wheel: a component that opts in takes the wheel as arrow keys | done | `btui/tests/wheel_tests.blood` |  |
+| wheel: the app can give every part the arrow keys back | done | `btui/tests/wheel_tests.blood` |  |
+| wheel: the wheel neither focuses nor presses the part under it | done | `btui/tests/wheel_tests.blood` |  |
+| wheel: Home scrolls the highlight back into view after the wheel, even when it didn't move | done | `btui/tests/wheel_tests.blood` |  |
 | width: a code point is narrow, wide or zero columns | done | `btui/tests/width_tests.blood` |  |
 | width: ambiguous code points take the width asked for, one by default | done | `btui/tests/width_tests.blood` |  |
 | width: pictographic and regional indicator checks | done | `btui/tests/width_tests.blood` |  |

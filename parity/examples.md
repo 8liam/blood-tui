@@ -10,14 +10,14 @@ Written by `tools/parity.py`. Don't edit it.
 | chat | done | `examples/chat.blood` |  |
 | components | done | `examples/components.blood` |  |
 | dashboard | done | `examples/dashboard.blood` |  |
-| deploy | missing |  |  |
+| deploy | done | `examples/deploy.blood` | its progress is compared cell by cell with parity/screens/deploy.txt, and its questions under a pseudo-terminal by tools/prompt_diff.py. When a pipe ends before the questions are answered, the port exits with 130, as when one is canceled; upstream exits with 0 |
 | desktop | done | `examples/desktop.blood` |  |
 | disk | done | `examples/disk.blood` |  |
 | driven | done | `examples/driven.blood` |  |
 | earth | done | `examples/earth.blood` |  |
 | ember | done | `examples/ember.blood` |  |
 | events | done | `examples/events.blood` |  |
-| finder | missing |  |  |
+| finder | done | `examples/finder.blood` |  |
 | fireworks | done | `examples/fireworks.blood` |  |
 | fluid | done | `examples/fluid.blood` |  |
 | glide | done | `examples/glide.blood` |  |
@@ -29,10 +29,10 @@ Written by `tools/parity.py`. Don't edit it.
 | keys | done | `examples/keys.blood` |  |
 | koi | done | `examples/koi.blood` |  |
 | layout | done | `examples/layout.blood` |  |
-| logs | missing |  |  |
+| logs | done | `examples/logs.blood` |  |
 | markdown | done | `examples/markdown.blood` |  |
 | maze | done | `examples/maze.blood` |  |
-| million | missing |  |  |
+| million | done | `examples/million.blood` |  |
 | motion | done | `examples/motion.blood` |  |
 | picker | done | `examples/picker.blood` |  |
 | prompt | done | `examples/prompt.blood` | compared under a pseudo-terminal and on a pipe by tools/prompt_diff.py |

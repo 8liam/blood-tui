@@ -1,6 +1,6 @@
 # Names and options that moved, in the form of notes.tsv.
 # Behaviors: a factory over callbacks upstream, a plain struct whose methods take the rows here.
-export	btui	createCollection	done	btui.Collection.read	`Collection {}`, then `read` or `read_items`
+export	btui	createCollection	done	btui.Collection.new	then `read` or `read_items`
 export	btui	CollectionGroup	done	btui.CollectionEntry	`.Group { label, items }`
 export	btui	CollectionSeparator	done	btui.CollectionEntry	`.Separator`
 prop	CollectionGroup.type	done	btui.CollectionEntry	`.Group { label, items }`
@@ -93,7 +93,7 @@ prop	ListViewState.shownTotal	done	btui.List.settle	private to the list, which `
 prop	ListViewState.shownRows	done	btui.List.settle	private to the list, which `settle` reads and writes
 prop	ListViewState.shownIndex	done	btui.List.settle	private to the list, which `settle` reads and writes
 prop	ListViewState.reveal	done	btui.List.settle	private to the list, which `settle` reads and writes
-export	btui	createSelection	done	btui.Selection	`Selection {}`
+export	btui	createSelection	done	btui.Selection.new
 export	btui	SelectionOptions	done	btui.SelectionNow
 prop	SelectionOptions.mode	done	btui.SelectionNow.mode
 prop	SelectionOptions.values	done	btui.Selection.pick	read from the rows it's given
@@ -104,8 +104,8 @@ prop	SelectionOptions.set	done	btui.SelectionStep	returned; `Selection.accept` k
 prop	SelectionOptions.current	done	btui.SelectionNow.current
 prop	Selection.selected	done	btui.SelectionNow.selected	the caller owns the selected values and passes them in
 prop	Selection.has	done	btui.SelectionNow.selected	the caller owns the selected values and passes them in
-export	btui	createTypeahead	done	btui.Typeahead	`Typeahead {}`
-export	btui	createTypeaheadState	done	btui.Typeahead	`Typeahead {}`
+export	btui	createTypeahead	done	btui.Typeahead.new
+export	btui	createTypeaheadState	done	btui.Typeahead.new
 export	btui	TypeaheadOptions	done	btui.Typeahead	its options are its fields
 export	btui	TypeaheadState	done	btui.Typeahead
 prop	Typeahead.findIndex	done	btui.Typeahead.find	it returns the index
@@ -115,7 +115,7 @@ prop	TypeaheadState.timeout	done	btui.Typeahead.timeout
 prop	TypeaheadState.now	done	btui.Typeahead.find	an argument of `find`
 prop	TypeaheadState.query	done	btui.Typeahead.is_typing	private; `is_typing` and `reset` are what a caller needs of them
 prop	TypeaheadState.last	done	btui.Typeahead.is_typing	private; `is_typing` and `reset` are what a caller needs of them
-export	btui	createTreeCollection	done	btui.TreeCollection.read	`TreeCollection {}`, then `read`
+export	btui	createTreeCollection	done	btui.TreeCollection.new	then `read`
 export	btui	TreeCollectionOptions	done	btui.TreeCollection.read	arguments of `read`
 prop	TreeCollectionOptions.items	done	btui.TreeCollection.read	an argument of `read`
 prop	TreeCollectionOptions.expanded	done	btui.TreeCollection.read	an argument of `read`
