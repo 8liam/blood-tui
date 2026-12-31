@@ -17,34 +17,43 @@ pub enum GlyphBorder {
 /// several characters, and a wide one: the parts beside it make room.
 @derive(Eq, Show)
 pub struct Glyphs {
-    /// A checked and an unchecked box, in a `CheckboxGroup`.
+    /// A checked box, in a `CheckboxGroup`.
     pub checked: str
+    /// An unchecked box, in a `CheckboxGroup`.
     pub unchecked: str
-    /// The chosen item and the others, in a `RadioGroup`.
+    /// The chosen item, in a `RadioGroup`.
     pub radio_on: str
+    /// The items that aren't chosen, in a `RadioGroup`.
     pub radio_off: str
-    /// A `Switch` that is on, and off.
+    /// A `Switch` that is on.
     pub switch_on: str
+    /// A `Switch` that is off.
     pub switch_off: str
-    /// Before a `Tree` node whose children are shown, and hidden.
+    /// Before a `Tree` node whose children are shown.
     pub expanded: str
+    /// Before a `Tree` node whose children are hidden.
     pub collapsed: str
-    /// After a `Select`'s field while its list is open, and closed.
+    /// After a `Select`'s field while its list is open.
     pub select_open: str
+    /// After a `Select`'s field while its list is closed.
     pub select_closed: str
     /// Before the chosen item in a `Select`'s list.
     pub selected: str
     /// After a chosen row in a `Listbox`, at its right edge. Nothing when it's "".
     pub check: str
-    /// A `Slider`'s track before its knob and after it, and the knob. One cell each.
+    /// A `Slider`'s track before its knob. One cell.
     pub slider_filled: str
+    /// A `Slider`'s track after its knob. One cell.
     pub slider_empty: str
+    /// A `Slider`'s knob. One cell.
     pub slider_knob: str
-    /// A `ScrollArea`'s bar: the part in view, and the rest. One cell each.
+    /// The part of a `ScrollArea`'s bar that is in view. One cell.
     pub scroll_thumb: str
+    /// The rest of a `ScrollArea`'s bar. One cell.
     pub scroll_track: str
-    /// Before and after a `Button`'s label and its padding.
+    /// Before a `Button`'s label and its padding.
     pub button_start: str
+    /// After a `Button`'s label and its padding.
     pub button_end: str
     /// A `Dialog`'s border.
     pub border: GlyphBorder

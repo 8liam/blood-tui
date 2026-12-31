@@ -23,6 +23,7 @@ pub struct ConfirmPrompt {
     priv typed: Option<bool>
 }
 
+/// A yes or no question that isn't answered yet.
 pub fn confirm_prompt(message: view str, options: ConfirmOptions = .{}) -> ConfirmPrompt {
     ConfirmPrompt { message: message.to_owned(), status: .Asking, yes: options.default_value, typed: .None }
 }
@@ -30,6 +31,7 @@ pub fn confirm_prompt(message: view str, options: ConfirmOptions = .{}) -> Confi
 /// The rows it takes.
 pub fn ConfirmPrompt.rows(_p: ConfirmPrompt) -> i64 { CONFIRM_ROWS }
 
+/// Whether it's still asking.
 pub fn ConfirmPrompt.status(p: ConfirmPrompt) -> PromptStatus { p.status }
 
 /// The answer, once there is one.

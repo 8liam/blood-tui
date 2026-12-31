@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/tree.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A tree's options.
 @derive(Copy)
 pub struct TreeProps {
     pub id: view str = ""
@@ -9,12 +10,15 @@ pub struct TreeProps {
     pub items: [TreeItem] = []
     /// The expanded nodes' values, controlled.
     pub expanded: Option<view Vec<str>> = .None
+    /// The nodes expanded first.
     pub default_expanded: [str] = []
     /// The selected node's value, controlled.
     pub value: Option<view str> = .None
+    /// The node selected first.
     pub default_value: view str = ""
     /// The node the keys are on, controlled.
     pub highlighted: Option<view str> = .None
+    /// The node the keys start on.
     pub default_highlighted: view str = ""
     /// Whether moving past either end goes around.
     pub loops: bool = true

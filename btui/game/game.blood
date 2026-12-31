@@ -29,6 +29,7 @@ priv fn Body.is_finite(body: Body) -> bool {
 pub struct Paint {
     /// What it draws instead of the key: `("r", Paint { char: .Some("█"), style: .{ fg: red } })`.
     pub char: Option<str> = .None
+    /// How it's drawn.
     pub style: Style = .{}
 }
 
@@ -36,6 +37,7 @@ pub struct Paint {
 pub struct Tile {
     /// What it draws instead of the key.
     pub char: Option<str> = .None
+    /// How it's drawn.
     pub style: Style = .{}
     /// Whether `move_body` stops a body at it.
     pub solid: bool = false
@@ -356,8 +358,11 @@ priv fn blocked(map: Tilemap, box: Body) -> bool {
 /// Which sides of a body `move_body` stopped it on: `hit & HIT_BOTTOM != 0` is standing on the
 /// ground.
 pub const HIT_LEFT: u8 = 1
+/// The body was stopped on its right side.
 pub const HIT_RIGHT: u8 = 2
+/// The body was stopped on its top side.
 pub const HIT_TOP: u8 = 4
+/// The body was stopped on its bottom side: it stands on something.
 pub const HIT_BOTTOM: u8 = 8
 
 /// Moves a body by `dx` across then `dy` down, and stops it against the map's solid tiles: it ends
@@ -425,6 +430,7 @@ pub fn touches(map: Tilemap, box: Body, key: view str) -> bool {
     false
 }
 
+/// How fast a game's ticks run.
 @derive(Copy)
 pub struct FixedStepOptions {
     /// How many times a second a tick runs, 1000 at most.
@@ -455,6 +461,7 @@ pub struct FixedStep {
     priv owed: f64 = 0.0
 }
 
+/// Ticks that start with the first frame that asks.
 pub fn FixedStep.new(options: FixedStepOptions = .{}) -> FixedStep {
     let usable = options.rate.is_finite() && options.rate > 0.0
     let rate = if usable { std.f64.min(options.rate, MAX_RATE) } else { DEFAULT_RATE }

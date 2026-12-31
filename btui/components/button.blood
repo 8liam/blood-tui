@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/button.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A button's options.
 @derive(Copy)
 pub struct ButtonProps {
     pub id: view str = ""

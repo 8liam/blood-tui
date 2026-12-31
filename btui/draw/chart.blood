@@ -8,6 +8,7 @@ priv const LABEL_SCALE: f64 = 100.0
 /// The power of ten from which JavaScript writes a number with an exponent.
 priv const EXPONENT_FROM: u64 = 21
 
+/// One line of a chart.
 @derive(Copy)
 pub struct ChartSeries {
     /// The values, spread evenly across the chart. One that isn't a number is a gap.
@@ -16,8 +17,10 @@ pub struct ChartSeries {
     pub style: Option<Style> = .None
 }
 
+/// What a chart draws, and its scale.
 @derive(Copy)
 pub struct ChartOptions {
+    /// The lines, each drawn over the ones before.
     pub series: [ChartSeries]
     /// The value at the bottom. The smallest shown by default.
     pub min: Option<f64> = .None
@@ -34,6 +37,7 @@ pub struct Chart {
     priv styles: Vec<u32>
 }
 
+/// A chart with nothing drawn yet. Keep it in the app's state.
 pub fn Chart.new() -> Chart {
     Chart { canvas: Canvas.new(.Braille), styles: [] }
 }
@@ -93,6 +97,8 @@ priv fn chart_bounds(options: ChartOptions) -> (f64, f64) {
     (min, if max <= min { min + 1.0 } else { max })
 }
 
+/// Draws the series in `rect`. The labels are left out when the rect has one row or is too narrow
+/// for them.
 pub fn Chart.draw(mut chart: Chart, mut f: Frame, rect: Rect, options: ChartOptions) {
     if f.cells.muted { return }
     let (min, max) = chart_bounds(options)

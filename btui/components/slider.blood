@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/slider.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A slider's options.
 @derive(Copy)
 pub struct SliderProps {
     pub id: view str = ""

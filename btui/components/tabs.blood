@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/tabs.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// The options of a row of tabs.
 @derive(Copy)
 pub struct TabsProps {
     pub id: view str = ""
@@ -9,6 +10,7 @@ pub struct TabsProps {
     pub items: [ListboxItem] = []
     /// The open tab's value, controlled. The first tab's when it's empty.
     pub value: Option<view str> = .None
+    /// The tab open first. The first one when it's empty.
     pub default_value: view str = ""
     /// Whether Left and Right wrap from the last tab to the first.
     pub loops: bool = true

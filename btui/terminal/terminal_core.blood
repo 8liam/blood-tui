@@ -97,6 +97,7 @@ pub struct TerminalEvents {
     pub closed: bool
 }
 
+/// Events with nothing in them, for the first wait.
 pub fn TerminalEvents.new() -> TerminalEvents {
     TerminalEvents {
         keys: Vec.new<Key>()
@@ -171,6 +172,7 @@ pub struct TerminalCore {
     priv to_input: std.bytes.Bytes
 }
 
+/// A terminal of `size` cells that isn't taken yet. `input_tty` says whether keys come from one.
 pub fn TerminalCore.new(modes: TerminalModes, size: ScreenSize, input_tty: bool) -> TerminalCore {
     TerminalCore {
         modes
@@ -204,6 +206,7 @@ priv fn known_size(size: ScreenSize) -> ScreenSize {
     }
 }
 
+/// The screen's size in cells.
 pub fn TerminalCore.screen_size(core: TerminalCore) -> ScreenSize { core.size }
 
 /// Whether the app has the terminal now.

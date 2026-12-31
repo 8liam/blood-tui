@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/switch.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A switch's options.
 @derive(Copy)
 pub struct SwitchProps {
     pub id: view str = ""
@@ -8,6 +9,7 @@ pub struct SwitchProps {
     pub label: view str = ""
     /// Whether it's on, controlled.
     pub checked: Option<bool> = .None
+    /// Whether it starts on.
     pub default_checked: bool = false
     /// Whether it leaves keys and clicks alone. A disabled switch draws with the `disabled` role
     /// and Tab skips it.

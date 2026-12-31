@@ -11,8 +11,9 @@ pub enum RangeOrientation {
 /// The rules of a range, read again for each call.
 @derive(Copy)
 pub struct RangeOptions {
-    /// The lowest and the highest value.
+    /// The lowest value.
     pub min: f64 = 0.0
+    /// The highest value.
     pub max: f64 = 100.0
     /// How far one step moves.
     pub step: f64 = 1.0
@@ -22,6 +23,7 @@ pub struct RangeOptions {
     pub small_step: Option<f64> = .None
     /// How many steps neighboring thumbs stay apart.
     pub min_steps_between: f64 = 0.0
+    /// Which way the track runs, for the cells of the pointer.
     pub orientation: RangeOrientation = .Horizontal
     /// Whether it leaves keys and pointer values alone.
     pub disabled: bool = false
@@ -301,7 +303,9 @@ pub struct Range {
     priv pending: Option<RangeRun> = .None
 }
 
+/// The lowest value: `min`, or 0 when it isn't finite.
 pub fn RangeOptions.low(options: RangeOptions) -> f64 { low_of(options.min) }
+/// The highest value: `max`, or `low` when it isn't finite or isn't above it.
 pub fn RangeOptions.high(options: RangeOptions) -> f64 { high_of(options.max, low_of(options.min)) }
 
 priv fn step_or(given: Option<f64>, fallback: f64) -> f64 {

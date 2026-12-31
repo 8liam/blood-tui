@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/select.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A select's options.
 @derive(Copy)
 pub struct SelectProps {
     pub id: view str = ""
@@ -9,12 +10,15 @@ pub struct SelectProps {
     pub items: [ListboxItem] = []
     /// The chosen item's value, controlled.
     pub value: Option<view str> = .None
+    /// The value chosen first.
     pub default_value: view str = ""
     /// Whether the list is open, controlled.
     pub open: Option<bool> = .None
+    /// Whether the list starts open.
     pub default_open: bool = false
     /// The item the keys are on while the list is open, controlled.
     pub highlighted: Option<view str> = .None
+    /// The item the keys start on.
     pub default_highlighted: view str = ""
     /// Drawn dimmed when nothing is chosen.
     pub placeholder: view str = ""

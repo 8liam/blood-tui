@@ -8,6 +8,7 @@ const TYPEAHEAD_TIMEOUT: f64 = 500.0
 /// each other add up; one letter typed again cycles through the items it starts. Items that
 /// cannot be chosen are skipped.
 pub struct Typeahead {
+    /// Milliseconds after which a letter starts a new query.
     pub timeout: f64 = TYPEAHEAD_TIMEOUT
     priv query: str = ""
     priv last: f64 = 0.0

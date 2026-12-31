@@ -48,12 +48,16 @@ pub enum AgentValue {
     List(Vec<str>)
 }
 
+/// An item of a component, as an agent sees it.
 @derive(Eq, Show)
 pub struct AgentItem {
+    /// What an agent calls it by.
     pub value: str
+    /// What the user sees.
     pub label: str
 }
 
+/// One named value of a component, as an agent sees it.
 @derive(Eq, Show)
 pub struct AgentState {
     pub name: str
@@ -74,6 +78,7 @@ pub struct AgentEntry {
     pub component_id: str
     pub component: str
     pub label: str
+    /// Whether its values are hidden from agents.
     pub secret: bool
     pub description: AgentDescription = .{}
 }
@@ -236,7 +241,9 @@ pub struct CaptureOptions {
 /// An agent's call of one of a component's actions.
 @derive(Eq, Show)
 pub struct AgentCall {
+    /// Which action: `press`, `setValue`...
     pub action: str
+    /// What the agent passed with it.
     pub args: Vec<str>
 }
 
@@ -273,11 +280,15 @@ priv struct Held {
 
 /// What a view draws into: the screen, its styles, and where the terminal's cursor goes.
 pub struct Frame {
+    /// The screen being drawn.
     pub cells: Cells
+    /// The styles its cells use.
     pub styles: Styles
     /// What components draw with: the app's theme.
     pub theme: Theme
+    /// The characters components draw with.
     pub glyphs: Glyphs
+    /// The cells components leave between their parts.
     pub spacing: Spacing
     /// The whole screen.
     pub rect: Rect
@@ -301,6 +312,7 @@ pub struct Frame {
     pub fps: f64 = 0.0
     /// The cell the mouse was last at, in an app with `mouse`; -1 for both until it moves.
     pub pointer_x: i64 = -1
+    /// Its row.
     pub pointer_y: i64 = -1
     /// Whether the app wants the mouse captured now. It starts from the app's `mouse` option; set
     /// it while drawing to switch capture after the frame.
@@ -825,8 +837,7 @@ pub fn Frame.is_drawing(f: Frame) -> bool {
     f.run is .Draw
 }
 
-/// A key no part took, for the app's own shortcuts. Call `f.take_event()` when it was one. The
-/// `keys` option does the same in a function of its own, which can't use services.
+/// A key no part took, for the app's own shortcuts. Call `f.take_event()` when it was one.
 ///
 /// ```
 /// if f.unhandled_key() is .Some(key) && key.text == "q" { f.stop() }

@@ -8,6 +8,7 @@ impl ListItem for ListboxItem {
     fn disabled(item: ListboxItem) -> bool { item.value.is_empty() }
 }
 
+/// A listbox's options.
 @derive(Copy)
 pub struct ListboxProps {
     pub id: view str = ""
@@ -16,9 +17,11 @@ pub struct ListboxProps {
     pub items: [ListboxItem] = []
     /// The chosen item's value, controlled.
     pub value: Option<view str> = .None
+    /// The value chosen first.
     pub default_value: view str = ""
     /// The item the keys are on, controlled.
     pub highlighted: Option<view str> = .None
+    /// The item the keys start on.
     pub default_highlighted: view str = ""
     /// Whether moving past either end goes around.
     pub loops: bool = true
@@ -28,6 +31,7 @@ pub struct ListboxProps {
     pub selection_mode: SelectionMode = .Single
     /// The chosen items' values, in the items' order, controlled. In single mode the last one counts.
     pub selected_values: Option<view Vec<str>> = .None
+    /// The values chosen first in multiple mode.
     pub default_selected_values: [str] = []
     /// Whether typed letters move to an item that starts with them. False leaves them to the app.
     pub typeahead: bool = true

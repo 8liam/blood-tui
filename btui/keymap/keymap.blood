@@ -150,7 +150,7 @@ pub struct HelpOptions {
 /// and gives the column after them. A character wider than the room is never split.
 ///
 /// ```
-/// let _ = btui.draw_help(mut f, footer, app.keymap.help(app.state, ["editor"]))
+/// let _ = btui.draw_help(mut f, footer, keymap.help(app, ["editor"]))
 /// ```
 pub fn draw_help(mut f: Frame, rect: Rect, entries: [KeyHelp], options: HelpOptions = .{}) -> i64 {
     if rect.columns <= 0 || rect.rows <= 0 { return rect.x }

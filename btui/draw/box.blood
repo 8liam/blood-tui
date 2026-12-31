@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/draw/box.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// The lines `draw_box` draws with.
 @derive(Copy, Eq, Show)
 pub enum Border {
     Rounded
@@ -33,8 +34,11 @@ priv fn border_lines(border: Border) -> BorderLines {
 /// How a box is drawn: its lines, their style, and a title in its top edge.
 @derive(Copy)
 pub struct BoxOptions {
+    /// The lines it draws.
     pub border: Border = .Rounded
+    /// A style's id, from `f.styles.style`.
     pub style: u32 = 0
+    /// Text in its top edge.
     pub title: view str = ""
     /// The title's style, or the border's.
     pub title_style: Option<u32> = .None

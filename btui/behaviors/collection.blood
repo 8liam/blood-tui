@@ -54,6 +54,7 @@ pub enum CollectionEntry<T> {
     Separator
 }
 
+/// What a row of a collection is.
 @derive(Copy, Eq, Show)
 pub enum CollectionRowKind {
     Item
@@ -204,6 +205,7 @@ pub fn Collection.index_of(c: Collection, value: view str) -> i64 {
     }
 }
 
+/// Whether an item has this value.
 pub fn Collection.has(c: Collection, value: view str) -> bool { c.index_of(value) >= 0 }
 
 /// An item's label; the value when it has none, or when it is not in the collection.

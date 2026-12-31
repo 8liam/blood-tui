@@ -18,6 +18,7 @@ pub struct DragSample {
     pub step_y: i64 = 0
 }
 
+/// How a drag starts and what cancels it.
 @derive(Copy)
 pub struct DragOptions {
     /// Cells the pointer must move before the drag starts.

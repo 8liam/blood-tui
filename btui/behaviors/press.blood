@@ -10,6 +10,7 @@ namespace btui
 /// ```
 @derive(Copy)
 pub struct Press {
+    /// Whether it ignores every press.
     pub disabled: bool = false
     /// Whether Space presses it along with Enter. A control can leave it to its app.
     pub space: bool = true

@@ -47,11 +47,15 @@ pub struct ListOptions {
     pub selected_name: view str = "selected_values"
     /// Whether picking the value that is chosen already in single mode changes nothing.
     pub skips_same: bool = false
+    /// Whether it picks one row or many.
     pub selection_mode: SelectionMode = .Single
+    /// Whether the selection follows the highlight.
     pub activation: Activation = .Manual
+    /// Which arrows move it.
     pub orientation: Orientation = .Vertical
     /// Whether moving past an end goes around.
     pub loops: bool = false
+    /// Where the keys are when nothing enabled is highlighted.
     pub resting: Resting = .Chosen
     /// Whether typed letters find rows.
     pub typeahead: bool = true
@@ -61,6 +65,7 @@ pub struct ListOptions {
     pub select_all: bool = true
     /// Whether a letter typed with Shift extends the range to the row it finds.
     pub typing_extends: bool = true
+    /// What a plain click does when many can be picked.
     pub multiple_click: MultipleClick = .Replace
     /// What the view keeps in place as rows change.
     pub anchor: ScrollAnchor = .Top
@@ -75,6 +80,7 @@ pub struct ListOptions {
 /// `ListItem`, and draws nothing. Changes wait in its values, named `highlighted`, `value` and
 /// `selected_values`.
 pub struct List {
+    /// The value the keys are on.
     pub highlighted: Value<str>
     /// The selected value in single mode.
     pub value: Value<str>
@@ -101,6 +107,7 @@ pub struct List {
     priv at_run: Option<u64> = .None
 }
 
+/// A list with these values highlighted and selected first.
 pub fn List.new(highlighted: view str = "", value: view str = "", move selected_values: Vec<str> = []) -> List {
     List { highlighted: Value.new(highlighted.to_owned()), value: Value.new(value.to_owned()), selected_values: Value.new(selected_values) }
 }

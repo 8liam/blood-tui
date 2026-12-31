@@ -4,6 +4,7 @@ namespace btui
 // A cell filled from the bottom by one to eight eighths.
 priv const SPARK_BARS: [u32; 8] = [0x2581, 0x2582, 0x2583, 0x2584, 0x2585, 0x2586, 0x2587, 0x2588]
 
+/// A sparkline's scale and style.
 @derive(Copy)
 pub struct SparklineOptions {
     /// The value at the bottom.

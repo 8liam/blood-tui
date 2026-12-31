@@ -6,7 +6,9 @@ namespace btui
 pub struct Look {
     /// Roles to draw with: each one keeps the settings from the app's theme that it doesn't set.
     pub theme: Option<view Theme> = .None
+    /// The characters to draw with, over the app's.
     pub glyphs: Option<view GlyphChanges> = .None
+    /// The spacing to draw with, over the app's.
     pub spacing: SpacingChanges = .{}
 }
 
@@ -89,6 +91,7 @@ pub struct PartOptions {
     pub focusable: bool = false
     /// Hears `Hear.Keys`: while it's focused, or for a part inside it that left a key alone.
     pub keys: bool = false
+    /// What it draws with, under the root's `style`.
     pub style: Style = .{}
     /// Skips it in Tab order and in `focus`, and leaves it without clicks.
     pub disabled: bool = false
@@ -515,8 +518,9 @@ pub fn ChangeSource.text(source: ChangeSource) -> view str from {} {
 pub struct Change<T> {
     /// The new value.
     pub value: T
-    /// Why it changed: `list-navigation`, `item-press`, `escape-key`, `typing`, `paste`...
+    /// Why it changed: `list-navigation`, `item-press`, `escape-key`, `input-change`...
     pub reason: str
+    /// What the user or the program did it with.
     pub source: ChangeSource
     /// The key behind it, if one was.
     pub key: Option<Key>
@@ -559,10 +563,13 @@ impl AgentReadable for Vec<str> { fn agent_value(value: Vec<str>) -> AgentValue 
 /// One piece of public state: the prop's value when the prop is given, and what's stored when it
 /// isn't. `Frame.set_value` changes it, and the change waits here for the app to hear it.
 pub struct Value<T> {
+    /// The value it keeps itself.
     pub stored: T
+    /// The last change, until its owner takes it.
     pub change: Option<Change<T>> = .None
 }
 
+/// A value that starts as `initial`.
 pub fn Value.new<T>(move initial: T) -> Value<T> {
     Value { stored: initial }
 }
@@ -586,7 +593,9 @@ pub fn Value.take_change<T: std.Storable>(mut v: Value<T>) -> Option<Change<T>> 
 pub struct Cause {
     /// Which of the component's values: `value`, `open`, `highlighted`...
     pub name: view str
+    /// Why, as `Change.reason` gives it.
     pub reason: view str
+    /// Whether the key being delivered caused it.
     pub by_key: bool = true
     /// Whether a prop gives the value: the component then keeps what it had.
     pub controlled: bool = false

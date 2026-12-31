@@ -33,6 +33,7 @@ pub struct TextPrompt {
     priv problem: str
 }
 
+/// A question for a line of text that isn't answered yet.
 pub fn text_prompt(message: view str, options: TextOptions = .{}) -> TextPrompt {
     let hint: view str = if options.placeholder.is_empty() { options.default_value } else { options.placeholder }
     TextPrompt {
@@ -48,6 +49,7 @@ pub fn text_prompt(message: view str, options: TextOptions = .{}) -> TextPrompt 
 /// The rows it takes.
 pub fn TextPrompt.rows(_p: TextPrompt) -> i64 { TEXT_ROWS }
 
+/// Whether it's still asking.
 pub fn TextPrompt.status(p: TextPrompt) -> PromptStatus { p.status }
 
 /// The answer, once there is one.

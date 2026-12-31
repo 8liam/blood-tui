@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/scroll-area.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A scroll area's options.
 @derive(Copy)
 pub struct ScrollAreaProps {
     pub id: view str = ""
@@ -15,6 +16,7 @@ pub struct ScrollAreaProps {
     pub scrollbar: bool = true
     /// The first row in view, controlled.
     pub offset: Option<i64> = .None
+    /// The row it starts at.
     pub default_offset: i64 = 0
     /// What the view keeps in place as its content changes: the first row, or with `.End` the
     /// distance from the last row, so a log stays where it was read while rows arrive above it.

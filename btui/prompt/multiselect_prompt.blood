@@ -33,6 +33,7 @@ pub struct MultiselectPrompt {
     priv refused: bool
 }
 
+/// A question for any number of items that isn't answered yet.
 pub fn multiselect_prompt(message: view str, items: [btui.ListboxItem], options: MultiselectOptions = .{}) -> MultiselectPrompt {
     MultiselectPrompt {
         message: message.to_owned()
@@ -54,6 +55,7 @@ priv fn shown_rows(count: u64, visible: i64) -> i64 {
 /// The rows it takes: the question's, and one for each item shown.
 pub fn MultiselectPrompt.rows(p: MultiselectPrompt) -> i64 { 1 + p.shown }
 
+/// Whether it's still asking.
 pub fn MultiselectPrompt.status(p: MultiselectPrompt) -> PromptStatus { p.status }
 
 /// The checked items' values, once it's answered.

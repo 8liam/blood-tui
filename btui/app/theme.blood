@@ -101,6 +101,7 @@ pub struct Classic {
     pub glyphs: Glyphs
 }
 
+/// The look before this one: `classic_theme` and `classic_glyphs`.
 pub fn classic() -> Classic {
     Classic { theme: classic_theme(), glyphs: classic_glyphs() }
 }

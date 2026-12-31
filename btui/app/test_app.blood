@@ -3,7 +3,9 @@ namespace btui
 
 /// How a test app runs: its screen, what its terminal says, and an app's options.
 pub struct TestOptions<S> {
+    /// The screen's width.
     pub columns: i64 = 80
+    /// The screen's height.
     pub rows: i64 = 24
     /// Draws images as a terminal with the kitty graphics protocol would get them.
     pub graphics: bool = false
@@ -13,17 +15,31 @@ pub struct TestOptions<S> {
     pub cell_size: Option<PixelSize> = .None
     /// The screen's size in device pixels, as the terminal would report it.
     pub pixel_size: Option<PixelSize> = .None
+    /// Hears a key no part took, before `f.unhandled_key` does. True when it took it. `run` has no
+    /// such option.
     pub keys: Option<fn(Key, mut S, mut Frame) -> bool> = .None
+    /// Colors to draw in.
     pub colors: ColorDepth = .Truecolor
+    /// As `AppOptions.theme`.
     pub theme: Theme = default_theme()
+    /// As `AppOptions.glyphs`.
     pub glyphs: GlyphChanges = .{}
+    /// As `AppOptions.spacing`.
     pub spacing: SpacingChanges = .{}
+    /// The frames a second that `advance` draws.
     pub fps: f64 = 0.0
+    /// Hears that the window got the focus or lost it. `run` has no such option: ask
+    /// `f.window_focus`.
     pub on_focus_change: Option<fn(bool, mut S) -> ()> = .None
+    /// As `AppOptions.key_delays`.
     pub key_delays: KeyReaderOptions = .{}
+    /// As `AppOptions.mouse`.
     pub mouse: MouseMode = .Off
+    /// As `AppOptions.wheel_rows`.
     pub wheel_rows: i64 = 3
+    /// As `AppOptions.surfaces`.
     pub surfaces: bool = true
+    /// As `AppOptions.wheel_as_arrows`.
     pub wheel_as_arrows: bool = false
 }
 
@@ -65,6 +81,7 @@ pub struct TestCell {
     pub link: str = ""
 }
 
+/// A cell, counted from 0 at the top left.
 @derive(Copy, Eq, Show)
 pub struct Point {
     pub x: i64
@@ -382,7 +399,9 @@ pub fn TestApp.frame<S>(app: TestApp<S>) -> view Frame {
 /// What a resized terminal says about its pixels.
 @derive(Copy)
 pub struct Pixels {
+    /// One cell's size.
     pub cell_size: Option<PixelSize> = .None
+    /// The whole screen's size.
     pub pixel_size: Option<PixelSize> = .None
 }
 

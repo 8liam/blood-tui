@@ -10,7 +10,9 @@ priv const PASTED_TAB: str = "  "
 /// as people see them.
 @derive(Copy)
 pub struct TextEditingState {
+    /// The whole text.
     pub value: view str
+    /// Where the cursor is.
     pub cursor: u64
     /// The other end of the selection. Leave it out to leave selection off.
     pub anchor: Option<u64> = .None

@@ -89,6 +89,7 @@ pub struct ScrollOptions {
     pub total: i64 = 0
     /// The first row in view, controlled.
     pub offset: Option<i64> = .None
+    /// What the view keeps in place as its content changes.
     pub anchor: ScrollAnchor = .Top
     /// Whether new content stays in view while the view is at the end.
     pub stick_to_end: bool = false
@@ -125,6 +126,7 @@ priv enum Scrolled {
 /// component's state. Changes wait in `offset`, as in any `Value`; they are named `offset`, with
 /// the reasons `keyboard`, `wheel`, `imperative` or `follow`.
 pub struct Scroll {
+    /// The first row in view, and the change that waits for its owner.
     pub offset: Value<i64>
     /// How many rows were in view when it was last drawn.
     pub rows: i64 = 0
@@ -142,6 +144,7 @@ pub struct Scroll {
     priv reveal_at: i64 = -1
 }
 
+/// A view that starts at row `offset`.
 pub fn Scroll.new(offset: i64 = 0) -> Scroll {
     Scroll { offset: Value.new(offset) }
 }

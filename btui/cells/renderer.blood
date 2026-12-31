@@ -7,8 +7,11 @@ namespace btui
 /// else: what a pipe, a file or `TERM=dumb` gets.
 @derive(Copy, Eq, Show)
 pub struct RendererOptions {
+    /// How many colors the terminal shows.
     pub colors: ColorDepth = .Truecolor
+    /// Whether it draws below the cursor.
     pub inline: bool = false
+    /// Whether it writes text alone.
     pub plain: bool = false
 }
 

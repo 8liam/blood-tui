@@ -50,8 +50,9 @@ priv struct MarkdownWork {
 /// once for each width it's drawn at.
 ///
 /// ```
-/// let lines = app.markdown.lines(mut f.styles, app.source, f.rect.columns)
-/// btui.draw_lines(mut f, f.rect, lines)
+/// let rect = f.rect
+/// let lines = app.markdown.lines(mut f.styles, app.source, rect.columns)
+/// btui.draw_lines(mut f, rect, lines)
 /// ```
 pub struct Markdown {
     priv work: MarkdownWork

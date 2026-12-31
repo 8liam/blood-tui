@@ -24,7 +24,9 @@ pub enum Color {
 /// `off` holds attribute bits (`BOLD | DIM`) that a merge must turn off.
 @derive(Copy, Eq, Show)
 pub struct Style {
+    /// The text's color.
     pub fg: Color = .Unset
+    /// The background's color.
     pub bg: Color = .Unset
     pub bold: bool = false
     pub dim: bool = false
@@ -32,16 +34,23 @@ pub struct Style {
     pub underline: bool = false
     pub inverse: bool = false
     pub strikethrough: bool = false
+    /// Attribute bits a merge turns off.
     pub off: u8 = 0
     /// A URL's handle from `Styles.link` or `Frame.link`, or 0 for none.
     pub link: u32 = 0
 }
 
+/// The attribute bits, for `Style.off` and `Styles.attributes`: `BOLD | DIM`.
 pub const BOLD: u8 = 1
+/// The bit for dim text.
 pub const DIM: u8 = 2
+/// The bit for italic text.
 pub const ITALIC: u8 = 4
+/// The bit for underlined text.
 pub const UNDERLINE: u8 = 8
+/// The bit for swapped text and background colors.
 pub const INVERSE: u8 = 16
+/// The bit for text with a line through it.
 pub const STRIKETHROUGH: u8 = 32
 
 /// A screen of cells, row by row. A wide character's second cell has width 0. A character of
@@ -49,8 +58,11 @@ pub const STRIKETHROUGH: u8 = 32
 pub struct Cells {
     pub columns: i64
     pub rows: i64
+    /// Each cell's code point, or `CLUSTER | index`.
     pub chars: Vec<u32>
+    /// Each cell's style id.
     pub styles: Vec<u32>
+    /// Each cell's width: 0 for the right half of a wide character.
     pub widths: Vec<u8>
     /// Cluster text end to end; cluster `i` ends at byte `cluster_ends[i]`.
     pub cluster_text: std.bytes.Bytes
@@ -62,11 +74,14 @@ pub struct Cells {
     pub muted: bool = false
 }
 
+/// What an empty cell holds in `Cells.chars`.
 pub const SPACE: u32 = 0x20
+/// Set in `Cells.chars` when the rest of it is a cluster's index and not a code point.
 pub const CLUSTER: u32 = 0x8000_0000
 /// The most cells a screen holds. A larger one is made empty.
 pub const MAX_CELLS: i64 = 16_777_216
 
+/// The shapes a terminal can draw its cursor in.
 @derive(Copy, Eq, Show)
 pub enum CursorShape {
     Block
@@ -79,6 +94,8 @@ pub enum CursorShape {
 pub struct Cursor {
     pub x: i64 = 0
     pub y: i64 = 0
+    /// The terminal's own unless set.
     pub shape: Option<CursorShape> = .None
+    /// Whether it blinks. It counts only with a `shape`.
     pub blink: bool = true
 }

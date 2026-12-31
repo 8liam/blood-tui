@@ -33,6 +33,7 @@ pub fn ease_in_out(progress: f64) -> f64 {
     1.0 - left * left * left / 2.0
 }
 
+/// How a spring pulls.
 @derive(Copy)
 pub struct SpringOptions {
     /// How hard it pulls toward its target: higher is faster.
@@ -64,6 +65,7 @@ pub struct Spring {
     priv last: f64 = NOT_STARTED
 }
 
+/// A spring at rest at `value`.
 pub fn Spring.new(value: f64 = 0.0, options: SpringOptions = .{}) -> Spring {
     Spring { value, target: value, options }
 }
@@ -112,6 +114,7 @@ pub fn Spring.update(mut spring: Spring, mut f: Frame) -> f64 {
     spring.value
 }
 
+/// How long a transition takes.
 @derive(Copy)
 pub struct TransitionOptions {
     /// How long it takes, in milliseconds.
@@ -136,6 +139,7 @@ pub struct Transition {
     priv started: f64 = NOT_STARTED
 }
 
+/// A transition at rest at `value`.
 pub fn Transition.new(value: f64 = 0.0, options: TransitionOptions = .{}) -> Transition {
     Transition { value, target: value, from: value, options }
 }

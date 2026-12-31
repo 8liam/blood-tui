@@ -17,6 +17,7 @@ pub struct FormField {
     pub name: view str
     /// Drawn above the field.
     pub label: Option<view str> = .None
+    /// One line, or several.
     pub kind: FormFieldKind = .Text
     /// Its text before anyone edits it.
     pub default_value: view str = ""
@@ -50,6 +51,7 @@ pub struct FormValue {
     pub value: str
 }
 
+/// A form's options.
 @derive(Copy)
 pub struct FormProps {
     pub id: view str = ""
@@ -80,6 +82,7 @@ pub struct FormSubmit {
     pub key: Option<Key>
 }
 
+/// How a form was canceled.
 pub struct FormCancel {
     /// The Escape that canceled it. None when an agent or the program did.
     pub key: Option<Key>
@@ -90,7 +93,9 @@ pub struct FormEvents {
     /// A field's value changed: every value, in field order. Reasons: the field's own, such as
     /// `input-change`, or `imperative`.
     pub changed: Option<Change<Vec<FormValue>>> = .None
+    /// Every field was valid when the form was submitted.
     pub submitted: Option<FormSubmit> = .None
+    /// Escape, a program or an agent canceled a form with `cancels`.
     pub canceled: Option<FormCancel> = .None
 }
 
@@ -105,6 +110,7 @@ pub struct Form {
 /// A field as the form asks for it to be drawn.
 @derive(Copy)
 pub struct FormSlot {
+    /// The field itself.
     pub field: FormField
     /// The id to draw it under: the form focuses `id/field` when its value is invalid.
     pub id: view str
@@ -114,6 +120,7 @@ pub struct FormSlot {
     pub rect: Rect
     /// Where its error or its description goes. It has no rows when there is neither, or no room.
     pub message: Rect
+    /// Its text now.
     pub value: view str
     /// Why the value is invalid, or "".
     pub error: view str
@@ -478,7 +485,8 @@ priv fn Form.takes_focus(form: Form) -> bool {
 /// The fields, each with its label above it and its message under it.
 ///
 /// ```
-/// let form = btui.Form.root(mut f, fields: fields) { mut f, form => form.content(mut f, f.rect) }
+/// let rect = f.rect
+/// let form = btui.Form.root(mut f, fields: fields) { mut f, form => form.content(mut f, rect) }
 /// if form.submitted is .Some(sent) { save(mut app, sent.values) }
 /// ```
 pub fn Form.content(form: Form, mut f: Frame, rect: Rect) {

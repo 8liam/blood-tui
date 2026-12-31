@@ -78,6 +78,7 @@ priv fn next_image_id() -> u32 {
     if id == 0 { 1 } else { id.to_u32() }
 }
 
+/// An image of `width` by `height` pixels. `pixels` has 4 bytes for each.
 pub fn Image.new(move pixels: Vec<u8>, width: i64, height: i64) -> Image {
     Image { width: cell_count(width), height: cell_count(height), pixels, id: next_image_id(), canvas: Canvas.new() }
 }

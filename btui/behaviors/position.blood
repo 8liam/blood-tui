@@ -10,6 +10,7 @@ pub enum Side {
     Right
 }
 
+/// Where a rect goes beside its anchor, and what may move it when there's no room.
 @derive(Copy)
 pub struct PositionOptions {
     /// The side to try first.

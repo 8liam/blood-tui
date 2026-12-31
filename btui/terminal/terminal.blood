@@ -110,14 +110,18 @@ pub struct MemoryTerminal {
     pub output_tty: bool = true
 }
 
+/// How `Terminal.open` takes the terminal over.
 @derive(Copy)
 pub struct TerminalOptions {
+    /// Where keys come from and frames go.
     pub streams: TerminalStreams = .Stdout
     /// Keeps the main screen, for an app drawn in the rows below the cursor.
     pub inline: bool = false
     /// Asks for every key's press, repeat and release: what a game needs to know a key is held.
     pub key_events: bool = false
+    /// How much of the mouse to ask for.
     pub mouse: MouseMode = .Off
+    /// How long the key reader holds a partial escape sequence.
     pub key_delays: KeyReaderOptions = .{}
     /// Writes nothing but the frames' text. Unset, it's plain when the output isn't a terminal or
     /// `TERM=dumb`.
@@ -346,6 +350,7 @@ priv fn release_terminal(mut terminal: Terminal) needs { Live } {
     close_watcher(std.mem.replace(mut terminal.watcher, .None))
 }
 
+/// The screen's size in cells.
 pub fn Terminal.size(terminal: Terminal) -> ScreenSize { terminal.core.size }
 
 /// Whether the terminal takes nothing but the frames' text.
@@ -661,6 +666,7 @@ pub fn Terminal.resize_memory(mut terminal: Terminal, size: ScreenSize, mut even
 /// Everything written to a memory terminal since `clear_written`.
 pub fn Terminal.written(terminal: Terminal) -> [u8] from { terminal } { terminal.core.output() }
 
+/// Forgets what `written` gives, so the next look has only what's new.
 pub fn Terminal.clear_written(mut terminal: Terminal) {
     if terminal.memory { terminal.core.clear_output() }
 }

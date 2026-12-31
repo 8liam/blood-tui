@@ -158,6 +158,7 @@ pub struct KeyReader {
     priv discarding: Discarding
 }
 
+/// A reader that holds nothing yet.
 pub fn KeyReader.new(options: KeyReaderOptions = .{}) -> KeyReader {
     KeyReader {
         options

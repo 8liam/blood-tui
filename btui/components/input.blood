@@ -1,12 +1,14 @@
 // Ported from vercel-labs/tui packages/tui/src/components/input.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// An input's options.
 @derive(Copy)
 pub struct InputProps {
     pub id: view str = ""
     pub label: view str = ""
     /// The text, controlled.
     pub value: Option<view str> = .None
+    /// The text it starts with.
     pub default_value: view str = ""
     /// Drawn dimmed while the input is empty.
     pub placeholder: view str = ""

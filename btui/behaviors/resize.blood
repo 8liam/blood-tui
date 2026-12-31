@@ -25,6 +25,7 @@ pub struct CellSize {
     pub rows: i64
 }
 
+/// What a resize moves, and how far it may go.
 @derive(Copy)
 pub struct ResizeOptions {
     /// The rect it resizes now.
@@ -33,6 +34,7 @@ pub struct ResizeOptions {
     pub edge: ResizeEdge
     /// What it stays inside. The whole frame unless set.
     pub bounds: Option<Rect> = .None
+    /// The smallest size.
     pub min: CellSize = CellSize { columns: 1, rows: 1 }
     /// The largest size. The bounds unless set.
     pub max: Option<CellSize> = .None

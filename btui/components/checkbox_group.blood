@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/checkbox-group.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A checkbox group's options.
 @derive(Copy)
 pub struct CheckboxGroupProps {
     pub id: view str = ""
@@ -9,9 +10,11 @@ pub struct CheckboxGroupProps {
     pub items: [ListboxItem] = []
     /// The checked items' values, in the items' order, controlled.
     pub value: Option<view Vec<str>> = .None
+    /// The values checked first.
     pub default_value: [str] = []
     /// The item the keys are on, controlled.
     pub highlighted: Option<view str> = .None
+    /// The item the keys start on.
     pub default_highlighted: view str = ""
     /// Whether moving past either end goes around.
     pub loops: bool = true

@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/app/frame.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// Which way `split` divides a rect: into rows, one above the other, or into columns, side by side.
 @derive(Copy, Eq, Show)
 pub enum Direction {
     Rows
@@ -20,10 +21,15 @@ pub enum Align {
 /// left after both.
 @derive(Copy, Eq)
 pub struct SplitSize {
+    /// A number of cells.
     pub cells: Option<i64> = .None
+    /// A share of the rect after its gaps, 0 to 100.
     pub percent: f64 = 0.0
+    /// The fewest cells it takes.
     pub min: i64 = 0
+    /// The most cells it takes.
     pub max: Option<i64> = .None
+    /// Its share of the space left over.
     pub grow: f64 = 0.0
 }
 
@@ -279,9 +285,13 @@ pub fn split_sizes(rect: Rect, direction: Direction, sizes: [SplitSize], gap: i6
 /// How `align` places a rect: its size, the whole of the other unless set, and where it goes.
 @derive(Copy)
 pub struct AlignOptions {
+    /// Its columns. The parent's unless set.
     pub width: Option<i64> = .None
+    /// Its rows. The parent's unless set.
     pub height: Option<i64> = .None
+    /// Where it goes from left to right.
     pub horizontal: Align = .Start
+    /// Where it goes from top to bottom.
     pub vertical: Align = .Start
 }
 

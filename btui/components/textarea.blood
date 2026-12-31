@@ -10,17 +10,20 @@ pub enum SubmitShortcut {
     ModEnter
 }
 
+/// A textarea's options.
 @derive(Copy)
 pub struct TextareaProps {
     pub id: view str = ""
     pub label: view str = ""
     /// The text, controlled.
     pub value: Option<view str> = .None
+    /// The text it starts with.
     pub default_value: view str = ""
     /// Drawn dimmed while the textarea is empty.
     pub placeholder: view str = ""
     /// Whether `submit_shortcut` submits the text, as `submitted`. Without it, Enter starts a line.
     pub submits: bool = false
+    /// Which key submits, and so which starts a line.
     pub submit_shortcut: SubmitShortcut = .Enter
     /// Whether it takes no keys and Tab skips it. Its text is drawn dimmed.
     pub disabled: bool = false

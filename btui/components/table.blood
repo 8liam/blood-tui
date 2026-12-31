@@ -8,13 +8,17 @@ pub enum ColumnAlign {
     Right
 }
 
+/// A column of a table: its label in the header, its width, and where its text goes.
 pub struct TableColumn {
+    /// Its text in the header.
     pub label: str
     /// Cells wide; the columns without one share what's left.
     pub width: Option<i64> = .None
+    /// Where the text of its cells goes.
     pub align: ColumnAlign = .Left
 }
 
+/// A row of a table.
 pub struct TableRow {
     /// Tells the row apart: no other row of the table has it.
     pub value: str
@@ -28,17 +32,22 @@ impl ListItem for TableRow {
     fn label(item: TableRow) -> view str { if item.cells.is_empty() { item.value } else { item.cells[0] } }
 }
 
+/// A table's options.
 @derive(Copy)
 pub struct TableProps {
     pub id: view str = ""
     pub label: view str = ""
+    /// The columns, left to right.
     pub columns: [TableColumn] = []
+    /// The rows, drawn by `content`.
     pub rows: [TableRow] = []
     /// The chosen row's value, controlled.
     pub value: Option<view str> = .None
+    /// The value chosen first.
     pub default_value: view str = ""
     /// The row the keys are on, controlled.
     pub highlighted: Option<view str> = .None
+    /// The row the keys start on.
     pub default_highlighted: view str = ""
     /// Whether moving past either end goes around.
     pub loops: bool = true
@@ -46,6 +55,7 @@ pub struct TableProps {
     pub selection_mode: SelectionMode = .Single
     /// The chosen rows' values, in the rows' order, controlled. In single mode the last one counts.
     pub selected_values: Option<view Vec<str>> = .None
+    /// The values chosen first in multiple mode.
     pub default_selected_values: [str] = []
     /// Whether typed letters move to a row that starts with them. False leaves them to the app.
     pub typeahead: bool = true

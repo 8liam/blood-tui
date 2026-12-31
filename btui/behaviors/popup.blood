@@ -28,13 +28,16 @@ pub struct PopupOptions {
 /// placement in cells. Keep it in a component's state; the component draws the popup and supplies
 /// its anchor and size. Changes wait in `open`, as in any `Value`, and are named `open`.
 pub struct Popup {
+    /// Whether it's open, and the change that waits for its owner.
     pub open: Value<bool>
 }
 
+/// A popup that starts open or closed.
 pub fn Popup.new(open: bool = false) -> Popup {
     Popup { open: Value.new(open) }
 }
 
+/// Whether it's open now: what `options` say, or what it keeps itself.
 pub fn Popup.is_open(p: Popup, options: PopupOptions) -> bool {
     options.open ?? p.open.stored
 }

@@ -17,6 +17,7 @@ priv enum HistoryStep {
     Draft
 }
 
+/// A history at its newest end, with no draft.
 pub fn InputHistory.new() -> InputHistory {
     InputHistory {}
 }

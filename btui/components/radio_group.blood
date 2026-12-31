@@ -1,6 +1,7 @@
 // Ported from vercel-labs/tui packages/tui/src/components/radio-group.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A radio group's options.
 @derive(Copy)
 pub struct RadioGroupProps {
     pub id: view str = ""
@@ -9,6 +10,7 @@ pub struct RadioGroupProps {
     pub items: [ListboxItem] = []
     /// The chosen item's value, controlled.
     pub value: Option<view str> = .None
+    /// The value chosen first.
     pub default_value: view str = ""
     /// The item the keys are on, controlled.
     pub highlighted: Option<view str> = .None

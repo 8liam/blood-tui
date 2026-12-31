@@ -14,7 +14,9 @@ pub const ELLIPSIS: str = "\u{2026}"
 /// One character as a reader sees it: where it ends, in bytes, and the columns it takes.
 @derive(Copy, Eq, Show)
 pub struct Cluster {
+    /// The byte after it.
     pub end: u64
+    /// The columns it takes.
     pub width: i64
 }
 
@@ -36,7 +38,9 @@ pub struct LineScan {
 /// How much of a text fits: the bytes kept, and whether an ellipsis follows them.
 @derive(Copy, Eq, Show)
 pub struct Cut {
+    /// The bytes kept.
     pub end: u64
+    /// Whether an ellipsis follows them.
     pub ellipsis: bool
 }
 

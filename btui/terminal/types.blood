@@ -1,6 +1,9 @@
 // Ported from vercel-labs/tui packages/tui/src/terminal/keys.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// The keys a terminal can send. `Char` is any that types a character. The rest of the names that
+/// aren't keys are what else a read brings: a paste, a reply, a mouse report, or the window's
+/// focus.
 @derive(Copy, Eq, Show)
 pub enum KeyName {
     Char
@@ -50,6 +53,7 @@ pub enum KeyEvent {
     Release
 }
 
+/// What a mouse report says happened.
 @derive(Copy, Eq, Show)
 pub enum MouseAction {
     Press
@@ -62,6 +66,7 @@ pub enum MouseAction {
     ScrollRight
 }
 
+/// The button of a mouse report. `None` is a move with no button down, or the wheel.
 @derive(Copy, Eq, Show)
 pub enum MouseButton {
     Left
@@ -90,21 +95,26 @@ pub enum NewlineByte {
 /// is the terminal's answer to a question.
 @derive(Eq, Show)
 pub struct Key {
+    /// Which key it is.
     pub name: KeyName = .Char
     /// The character typed, the pasted text, or the reply.
     pub text: str = ""
     /// The key whatever its modifiers make it type: `a` for a and A, `space`, or the key's name.
     pub base: str = ""
+    /// Whether it went down, repeats, or came up.
     pub event: KeyEvent = .Press
     pub ctrl: bool = false
     pub alt: bool = false
     pub shift: bool = false
+    /// Which byte a `Newline` came from.
     pub newline: Option<NewlineByte> = .None
+    /// The report of a `Mouse` key.
     pub mouse: Option<Mouse> = .None
     /// The only key in its read: a keystroke of its own, never part of a burst of input.
     pub alone: bool = false
 }
 
+/// A size in device pixels.
 @derive(Copy, Eq, Show)
 pub struct PixelSize {
     pub width: i64
@@ -119,6 +129,7 @@ pub enum MouseMode {
     Motion
 }
 
+/// How many colors a terminal shows. `None` draws text attributes and no colors.
 @derive(Copy, Eq, Show)
 pub enum ColorDepth {
     None

@@ -26,6 +26,7 @@ pub struct SelectPrompt {
     priv chosen: str
 }
 
+/// A question for one item that isn't answered yet.
 pub fn select_prompt(message: view str, items: [btui.ListboxItem], options: SelectOptions = .{}) -> SelectPrompt {
     SelectPrompt {
         message: message.to_owned()
@@ -41,6 +42,7 @@ pub fn select_prompt(message: view str, items: [btui.ListboxItem], options: Sele
 /// The rows it takes: the question's, and one for each item shown.
 pub fn SelectPrompt.rows(p: SelectPrompt) -> i64 { 1 + p.shown }
 
+/// Whether it's still asking.
 pub fn SelectPrompt.status(p: SelectPrompt) -> PromptStatus { p.status }
 
 /// The chosen item's value, once it's answered.

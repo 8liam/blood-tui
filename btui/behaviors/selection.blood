@@ -51,7 +51,9 @@ pub struct SelectionNow {
 /// A change a selection wants: store `values` with `reason`, then hand the step to `accept` if its
 /// owner took them. A step left alone changes nothing.
 pub struct SelectionStep {
+    /// The selection it asks for.
     pub values: Vec<str>
+    /// Why: `item-press`, `list-navigation`, `select-all` or `imperative`.
     pub reason: str
     priv anchor: str
     priv base: Vec<str>

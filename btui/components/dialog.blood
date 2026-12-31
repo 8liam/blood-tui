@@ -1,12 +1,14 @@
 // Ported from vercel-labs/tui packages/tui/src/components/dialog.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+/// A dialog's options.
 @derive(Copy)
 pub struct DialogProps {
     pub id: view str = ""
     pub label: view str = ""
     /// Whether it's open, controlled.
     pub open: Option<bool> = .None
+    /// Whether it starts open.
     pub default_open: bool = false
     /// Drawn in its border.
     pub title: view str = ""
