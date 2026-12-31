@@ -36,7 +36,6 @@ One branch each, merged into `main` when its report is checked:
 | `snapshot`, `act` and the MCP server | `feat/port-agent-server` |
 | chat, agent-chat, assistant, components, table, markdown, selection | `feat/port-chat-examples` |
 | finder, logs, million, deploy | `feat/port-search-examples` |
-| The tests of surface, theme, spacing, glyphs, parts, compose, anchor, custom-body-pointer, test-app | `test/port-look-tests` |
 | The tests of mouse, focus, wheel, focusable, held, controls, form, dialog-keys and a few more; `choice_*` and `CheckedRange` give way to the list engine | `test/port-input-tests` |
 | Guides, concepts and the agent skill; `tools/check_docs.py` | `docs/guides` |
 | The API reference; `tools/api_docs.py` | `docs/reference` |

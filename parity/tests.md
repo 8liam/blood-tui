@@ -61,17 +61,17 @@ Written by `tools/parity.py`. Don't edit it.
 | agent: dialog restoration keeps the restore reason | missing |  |  |
 | agent: act redacts a secret change when its component hides in the change | missing |  |  |
 | agent: act still reports a visible component's change in plain text | missing |  |  |
-| anchor: anchoredOffset keeps the end's distance and clamps | missing |  |  |
-| anchor: anchor end keeps the visible rows when content grows above them | missing |  |  |
-| anchor: anchor top keeps the absolute first row | missing |  |  |
-| anchor: returning to the end with anchor end follows new rows | missing |  |  |
-| anchor: a shrink below the viewport clamps and reports follow | missing |  |  |
-| anchor: a resize keeps the anchored row | missing |  |  |
-| anchor: the anchor keeps a list, table and tree view across content changes | missing |  |  |
-| anchor: a controlled anchor end view follows only the offset its owner passes | missing |  |  |
-| anchor: a canceled follow leaves a controlled anchor end view where it is | missing |  |  |
-| anchor: a shrink under a fixed controlled offset clamps the rendered row | missing |  |  |
-| anchor: a canceled follow after a shrink still renders a valid row | missing |  |  |
+| anchor: anchoredOffset keeps the end's distance and clamps | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: anchor end keeps the visible rows when content grows above them | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: anchor top keeps the absolute first row | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: returning to the end with anchor end follows new rows | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: a shrink below the viewport clamps and reports follow | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: a resize keeps the anchored row | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: the anchor keeps a list, table and tree view across content changes | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: a controlled anchor end view follows only the offset its owner passes | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: a canceled follow leaves a controlled anchor end view where it is | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: a shrink under a fixed controlled offset clamps the rendered row | done | `btui/tests/anchor_tests.blood` |  |
+| anchor: a canceled follow after a shrink still renders a valid row | done | `btui/tests/anchor_tests.blood` |  |
 | cells: writes clip to the edge, and a wide character never splits | done | `btui/tests/cells_tests.blood` |  |
 | cells: overwriting half of a wide character clears the other half | done | `btui/tests/cells_tests.blood` |  |
 | cells: control characters are drawn as symbols, never sent | done | `btui/tests/cells_tests.blood` |  |
@@ -191,7 +191,7 @@ Written by `tools/parity.py`. Don't edit it.
 | cli: the launcher quits with q | done | `btui/tests/cli_tests.blood` |  |
 | cli: the launcher runs a chosen example and returns to the list | done | `btui/tests/cli_tests.blood` |  |
 | cli: the generated app runs on Node.js | done | `btui/tests/real_build_tests.blood` |  |
-| cli: the generated app builds with npx scriptc build | done | `btui/tests/real_build_tests.blood` |  |
+| cli: the generated app builds with npx scriptc build | missing |  |  |
 | collection: a collection reads items, groups, and separators as rows | done | `btui/tests/collection_tests.blood` |  |
 | collection: a collection skips a disabled first item and reports none when all are disabled | done | `btui/tests/collection_tests.blood` |  |
 | collection: a collection reads in-place changes when the generation changes | done | `btui/tests/collection_tests.blood` |  |
@@ -242,16 +242,16 @@ Written by `tools/parity.py`. Don't edit it.
 | components: typeahead starts over after a pause | done | `btui/tests/list_components_tests.blood` |  |
 | components: a scroll area scrolls to either end and says where it is | done | `btui/tests/list_components_tests.blood` |  |
 | components: a controlled input keeps every key of a burst, its owner's value in between | done | `btui/tests/text_input_tests.blood` |  |
-| compose: ten wheel reports in one read draw once and land where one at a time lands | missing |  |  |
-| compose: a burst of arrows in one read draws once and lands where one at a time lands | missing |  |  |
-| compose: every movement key in one read keeps its order | missing |  |  |
-| compose: a key that types draws before the next, so a controlled input keeps both | missing |  |  |
-| compose: a controlled movement value reaches its new props before the next key | missing |  |  |
-| compose: movement is drawn before a key that acts in the same read | missing |  |  |
-| compose: an arrow the app handles draws before the next arrow in the read | missing |  |  |
-| compose: a wheel report the app handles draws before the next one in the read | missing |  |  |
-| compose: a wheel after keyboard movement starts from the view the keys scrolled to | missing |  |  |
-| compose: async redraws and timers still draw after a batch | missing |  |  |
+| compose: ten wheel reports in one read draw once and land where one at a time lands | done | `btui/tests/compose_tests.blood` |  |
+| compose: a burst of arrows in one read draws once and lands where one at a time lands | done | `btui/tests/compose_tests.blood` |  |
+| compose: every movement key in one read keeps its order | done | `btui/tests/compose_tests.blood` |  |
+| compose: a key that types draws before the next, so a controlled input keeps both | done | `btui/tests/compose_tests.blood` |  |
+| compose: a controlled movement value reaches its new props before the next key | done | `btui/tests/compose_tests.blood` |  |
+| compose: movement is drawn before a key that acts in the same read | done | `btui/tests/compose_tests.blood` |  |
+| compose: an arrow the app handles draws before the next arrow in the read | done | `btui/tests/compose_tests.blood` |  |
+| compose: a wheel report the app handles draws before the next one in the read | done | `btui/tests/compose_tests.blood` |  |
+| compose: a wheel after keyboard movement starts from the view the keys scrolled to | done | `btui/tests/compose_tests.blood` |  |
+| compose: async redraws and timers still draw after a batch | done | `btui/tests/compose_tests.blood` |  |
 | controls: a button presses with Enter, Space and a click, and only while it has the focus | done | `btui/tests/controls_tests.blood` |  |
 | controls: a button's api presses its activation | done | `btui/tests/controls_tests.blood` |  |
 | controls: a disabled button is skipped by Tab, draws muted, and takes no keys or clicks | done | `btui/tests/controls_tests.blood` |  |
@@ -284,17 +284,17 @@ Written by `tools/parity.py`. Don't edit it.
 | controls: a disabled select is skipped and does not open | missing |  |  |
 | controls: a select scrolls its list to keep the highlight in view | missing |  |  |
 | controls: an agent opens and chooses in a select | missing |  |  |
-| custom-body-pointer: a text-only Slider body still takes a drag | missing |  |  |
-| custom-body-pointer: a text-only Select body still chooses a row by position | missing |  |  |
-| custom-body-pointer: a text-only Listbox body still picks a row by position | missing |  |  |
-| custom-body-pointer: a text-only CheckboxGroup body still toggles a row by position | missing |  |  |
-| custom-body-pointer: a text-only RadioGroup body still chooses a row by position | missing |  |  |
-| custom-body-pointer: a text-only Tabs body still opens a tab by its column | missing |  |  |
-| custom-body-pointer: a text-only Table body still picks a row by position | missing |  |  |
-| custom-body-pointer: a text-only Tree body still selects a row and toggles a branch | missing |  |  |
-| custom-body-pointer: a body that draws its own items keeps the precise hit areas | missing |  |  |
-| custom-body-pointer: a text-only Table body ignores clicks on its header, even when scrolled | missing |  |  |
-| custom-body-pointer: an Item-drawing Table body also ignores clicks on its header | missing |  |  |
+| custom-body-pointer: a text-only Slider body still takes a drag | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a text-only Select body still chooses a row by position | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a text-only Listbox body still picks a row by position | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a text-only CheckboxGroup body still toggles a row by position | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a text-only RadioGroup body still chooses a row by position | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a text-only Tabs body still opens a tab by its column | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a text-only Table body still picks a row by position | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a text-only Tree body still selects a row and toggles a branch | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a body that draws its own items keeps the precise hit areas | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: a text-only Table body ignores clicks on its header, even when scrolled | done | `btui/tests/custom_body_pointer_tests.blood` |  |
+| custom-body-pointer: an Item-drawing Table body also ignores clicks on its header | done | `btui/tests/custom_body_pointer_tests.blood` |  |
 | deadlines: a held lone Esc is delivered as Escape when its deadline passes | done | `btui/tests/deadlines_tests.blood` |  |
 | deadlines: a held ESC [ never eats the next read's text | done | `btui/tests/deadlines_tests.blood` |  |
 | deadlines: an unfinished prefix is discarded at its deadline, and input after it is normal | done | `btui/tests/deadlines_tests.blood` |  |
@@ -445,14 +445,14 @@ Written by `tools/parity.py`. Don't edit it.
 | game: a fixed step keeps its clock when a frame's time isn't a number | done | `btui/tests/game_tests.blood` |  |
 | game: a tilemap stops a far-off view at the map's last column and row | done | `btui/tests/game_tests.blood` |  |
 | game: a tilemap draws only what its screen holds, and nothing through a view that isn't a size | done | `btui/tests/game_tests.blood` |  |
-| glyphs: components draw the default glyphs when they're given none | missing |  |  |
-| glyphs: an app's glyphs take the place of the default ones in every component | missing |  |  |
-| glyphs: an instance's glyphs go over the app's, and only the ones it gives | missing |  |  |
-| glyphs: a wide glyph moves what's beside it and keeps its click | missing |  |  |
-| glyphs: a select's list marks the chosen item with the selected glyph | missing |  |  |
-| glyphs: mergeGlyphs keeps the base when it's given nothing | missing |  |  |
-| glyphs: the classic look draws as components did before the new defaults | missing |  |  |
-| glyphs: a chosen listbox row ends with a check, and the highlight is the accent | missing |  |  |
+| glyphs: components draw the default glyphs when they're given none | done | `btui/tests/glyphs_tests.blood` |  |
+| glyphs: an app's glyphs take the place of the default ones in every component | done | `btui/tests/glyphs_tests.blood` |  |
+| glyphs: an instance's glyphs go over the app's, and only the ones it gives | done | `btui/tests/glyphs_tests.blood` |  |
+| glyphs: a wide glyph moves what's beside it and keeps its click | done | `btui/tests/glyphs_tests.blood` |  |
+| glyphs: a select's list marks the chosen item with the selected glyph | done | `btui/tests/glyphs_tests.blood` |  |
+| glyphs: mergeGlyphs keeps the base when it's given nothing | done | `btui/tests/glyphs_tests.blood` |  |
+| glyphs: the classic look draws as components did before the new defaults | done | `btui/tests/glyphs_tests.blood` |  |
+| glyphs: a chosen listbox row ends with a check, and the highlight is the accent | done | `btui/tests/glyphs_tests.blood` |  |
 | grid-navigation: the arrows move one cell and stop at the edges | done | `btui/tests/grid_navigation_tests.blood` |  |
 | grid-navigation: columns and rows wrap only when asked, and a wrap stays in its row or enters the next | done | `btui/tests/grid_navigation_tests.blood` |  |
 | grid-navigation: disabled cells are skipped in the direction of travel | done | `btui/tests/grid_navigation_tests.blood` |  |
@@ -706,21 +706,21 @@ Written by `tools/parity.py`. Don't edit it.
 | no-break-space: wrap drops the ASCII spaces at the end of a line | done | `btui/tests/no_break_space_tests.blood` |  |
 | no-break-space: textarea keeps a no-break space in its word | done | `btui/tests/no_break_space_tests.blood` |  |
 | no-break-space: textarea breaks at a tab | done | `btui/tests/no_break_space_tests.blood` |  |
-| parts: a checkbox group's items take clicks where a body puts them | missing |  |  |
-| parts: a radio group's items take clicks where a body puts them | missing |  |  |
-| parts: tabs take clicks where a body puts them | missing |  |  |
-| parts: a table's rows take clicks where a body puts them | missing |  |  |
-| parts: a table row draws its cells when a body gives it none of its own | missing |  |  |
-| parts: a select's items take clicks where a body puts them | missing |  |  |
-| parts: a disabled select's items draw with the disabled role | missing |  |  |
-| parts: a slider's track takes clicks and drags where a body puts it | missing |  |  |
-| parts: a body's track gets the style the slider would draw its knob in | missing |  |  |
-| parts: a slider and a tab list in a rect with no rows draw nothing and take no clicks | missing |  |  |
-| parts: a disabled component's items take no clicks | missing |  |  |
-| parts: a disabled item takes no clicks or press, and the component can skip it | missing |  |  |
-| parts: unnamed components of one kind probe their id once each per frame | missing |  |  |
-| parts: an explicit suffix keeps its place among unnamed components | missing |  |  |
-| parts: CommitDetails names a settled change, with no way to cancel it | missing |  |  |
+| parts: a checkbox group's items take clicks where a body puts them | done | `btui/tests/parts_tests.blood` |  |
+| parts: a radio group's items take clicks where a body puts them | done | `btui/tests/parts_tests.blood` |  |
+| parts: tabs take clicks where a body puts them | done | `btui/tests/parts_tests.blood` |  |
+| parts: a table's rows take clicks where a body puts them | done | `btui/tests/parts_tests.blood` |  |
+| parts: a table row draws its cells when a body gives it none of its own | done | `btui/tests/parts_tests.blood` |  |
+| parts: a select's items take clicks where a body puts them | done | `btui/tests/parts_tests.blood` |  |
+| parts: a disabled select's items draw with the disabled role | done | `btui/tests/parts_tests.blood` |  |
+| parts: a slider's track takes clicks and drags where a body puts it | done | `btui/tests/parts_tests.blood` |  |
+| parts: a body's track gets the style the slider would draw its knob in | done | `btui/tests/parts_tests.blood` |  |
+| parts: a slider and a tab list in a rect with no rows draw nothing and take no clicks | done | `btui/tests/parts_tests.blood` |  |
+| parts: a disabled component's items take no clicks | done | `btui/tests/parts_tests.blood` |  |
+| parts: a disabled item takes no clicks or press, and the component can skip it | partial | `a disabled item takes no clicks or press, and the component can skip it` | The clicks are the same. Nothing looks an item up by its value afterwards: a component is a set of functions over its own props, so it knows which items it disabled, and no `isDisabled` or `press` can be asked |
+| parts: unnamed components of one kind probe their id once each per frame | done | `btui/tests/parts_tests.blood` |  |
+| parts: an explicit suffix keeps its place among unnamed components | done | `btui/tests/parts_tests.blood` |  |
+| parts: CommitDetails names a settled change, with no way to cancel it | done | `btui/tests/parts_tests.blood` |  |
 | plain: plainOutput asks for plain output off a terminal and on a dumb one | done | `btui/tests/plain_tests.blood` |  |
 | plain: plain output follows the stream the app draws on, not stdout | done | `btui/tests/plain_tests.blood` |  |
 | plain: a stream that is a terminal still gets escapes off a non-tty stdout | done | `btui/tests/plain_tests.blood` |  |
@@ -954,40 +954,40 @@ Written by `tools/parity.py`. Don't edit it.
 | slider-fit: a slider whose value exactly fills the room keeps the gap | done | `btui/tests/slider_fit_tests.blood` |  |
 | slider-fit: a slider fits a wide value by its columns, not its length | done | `btui/tests/slider_fit_tests.blood` |  |
 | slider-fit: a slider hiding its value gives the whole rect to the track | done | `btui/tests/slider_fit_tests.blood` |  |
-| spacing: components keep their spacing when they're given none | missing |  |  |
-| spacing: an app's spacing moves every component's parts | missing |  |  |
-| spacing: an instance's spacing goes over the app's, and no spacing at all draws tight | missing |  |  |
-| spacing: a click lands on the tab and the tree marker the spacing moved | missing |  |  |
-| spacing: a slider draws its value as the app formats it, or not at all | missing |  |  |
-| spacing: a slider with its value hidden takes a click on its last cell | missing |  |  |
-| spacing: a scroll area without its bar gives the body every column | missing |  |  |
-| spacing: a dialog with no border gives its body the whole rect | missing |  |  |
-| spacing: mergeSpacing keeps whole cells from 0 up | missing |  |  |
-| surface: a terminal that says nothing about its background gets no surfaces | missing |  |  |
-| surface: a known background raises fields, buttons and the row a list will come back to | missing |  |  |
-| surface: the surface is a step toward black on a light background | missing |  |  |
-| surface: the terminal's answer sets the background, and still reaches the app's keys | missing |  |  |
-| surface: the answer draws the view once when something rests on a surface | missing |  |  |
-| surface: the answer paints the same cells as a frame drawn with the background known | missing |  |  |
-| surface: the answer paints a table's and a tree's resting rows too | missing |  |  |
-| surface: components that draw no surface cost the answer nothing | missing |  |  |
-| surface: the answer paints a dialog as if the background were known | missing |  |  |
-| surface: a custom item body gets the resting row's surface | missing |  |  |
-| surface: the answer keeps what was drawn over a surface part | missing |  |  |
-| surface: a raised part's custom body survives the answer | missing |  |  |
-| surface: a later background report repaints surfaces that appeared since | missing |  |  |
-| surface: an answer changes nothing on a view with nothing on a surface | missing |  |  |
-| surface: a surface that appears before the answer is painted when it comes | missing |  |  |
-| surface: a custom view that asks for the surface is drawn when the answer comes | missing |  |  |
-| surface: an app turns surfaces off, or keeps its own | missing |  |  |
-| surface: an instance with a background of its own keeps it | missing |  |  |
-| surface: one component takes a surface of its own, or asks for the terminal's in a theme without one | missing |  |  |
-| surface: fewer than every color gets no surface | missing |  |  |
-| surface: an app asks the terminal for its background once, after its first frame | missing |  |  |
-| surface: a view with nothing on a surface asks for nothing | missing |  |  |
-| surface: a view that asks for the surface asks for the background | missing |  |  |
-| surface: a surface that appears later asks then | missing |  |  |
-| surface: an app doesn't ask when it couldn't use the answer | missing |  |  |
+| spacing: components keep their spacing when they're given none | done | `btui/tests/spacing_tests.blood` |  |
+| spacing: an app's spacing moves every component's parts | done | `btui/tests/spacing_tests.blood` |  |
+| spacing: an instance's spacing goes over the app's, and no spacing at all draws tight | done | `btui/tests/spacing_tests.blood` |  |
+| spacing: a click lands on the tab and the tree marker the spacing moved | done | `btui/tests/spacing_tests.blood` |  |
+| spacing: a slider draws its value as the app formats it, or not at all | done | `btui/tests/spacing_tests.blood` |  |
+| spacing: a slider with its value hidden takes a click on its last cell | done | `btui/tests/spacing_tests.blood` |  |
+| spacing: a scroll area without its bar gives the body every column | done | `btui/tests/spacing_tests.blood` |  |
+| spacing: a dialog with no border gives its body the whole rect | done | `btui/tests/spacing_tests.blood` |  |
+| spacing: mergeSpacing keeps whole cells from 0 up | done | `btui/tests/spacing_tests.blood` |  |
+| surface: a terminal that says nothing about its background gets no surfaces | done | `btui/tests/surface_tests.blood` |  |
+| surface: a known background raises fields, buttons and the row a list will come back to | done | `btui/tests/surface_tests.blood` |  |
+| surface: the surface is a step toward black on a light background | done | `btui/tests/surface_tests.blood` |  |
+| surface: the terminal's answer sets the background, and still reaches the app's keys | done | `btui/tests/surface_tests.blood` |  |
+| surface: the answer draws the view once when something rests on a surface | done | `btui/tests/surface_tests.blood` |  |
+| surface: the answer paints the same cells as a frame drawn with the background known | done | `btui/tests/surface_tests.blood` |  |
+| surface: the answer paints a table's and a tree's resting rows too | done | `btui/tests/surface_tests.blood` |  |
+| surface: components that draw no surface cost the answer nothing | done | `btui/tests/surface_tests.blood` |  |
+| surface: the answer paints a dialog as if the background were known | done | `btui/tests/surface_tests.blood` |  |
+| surface: a custom item body gets the resting row's surface | done | `btui/tests/surface_tests.blood` |  |
+| surface: the answer keeps what was drawn over a surface part | done | `btui/tests/surface_tests.blood` |  |
+| surface: a raised part's custom body survives the answer | done | `btui/tests/surface_tests.blood` |  |
+| surface: a later background report repaints surfaces that appeared since | done | `btui/tests/surface_tests.blood` |  |
+| surface: an answer changes nothing on a view with nothing on a surface | done | `btui/tests/surface_tests.blood` |  |
+| surface: a surface that appears before the answer is painted when it comes | done | `btui/tests/surface_tests.blood` |  |
+| surface: a custom view that asks for the surface is drawn when the answer comes | done | `btui/tests/surface_tests.blood` |  |
+| surface: an app turns surfaces off, or keeps its own | done | `btui/tests/surface_tests.blood` |  |
+| surface: an instance with a background of its own keeps it | done | `btui/tests/surface_tests.blood` |  |
+| surface: one component takes a surface of its own, or asks for the terminal's in a theme without one | done | `btui/tests/surface_tests.blood` |  |
+| surface: fewer than every color gets no surface | done | `btui/tests/surface_tests.blood` |  |
+| surface: an app asks the terminal for its background once, after its first frame | done | `btui/tests/surface_tests.blood` |  |
+| surface: a view with nothing on a surface asks for nothing | done | `btui/tests/surface_tests.blood` |  |
+| surface: a view that asks for the surface asks for the background | done | `btui/tests/surface_tests.blood` |  |
+| surface: a surface that appears later asks then | done | `btui/tests/surface_tests.blood` |  |
+| surface: an app doesn't ask when it couldn't use the answer | done | `btui/tests/surface_tests.blood` |  |
 | table: a table lays its columns out in its width, scrolls, and picks a row | done | `btui/tests/table_tests.blood` |  |
 | table: an agent picks a row by its value | done | `btui/tests/table_tests.blood` |  |
 | table: a table fits its cells at the frame's ambiguous character width | done | `btui/tests/table_tests.blood` |  |
@@ -1036,14 +1036,14 @@ Written by `tools/parity.py`. Don't edit it.
 | terminal: a suspend whose stop is ignored takes the terminal back | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a SIGCONT after a restore does not take the terminal back | done | `btui/tests/terminal_tests.blood` |  |
 | terminal: a restore during an ignored suspend does not restart the app | done | `btui/tests/terminal_tests.blood` |  |
-| test-app: a test app clicks what it finds on the screen, and turns the wheel | missing |  |  |
-| test-app: a test app with mouse motion off still clicks and scrolls | missing |  |  |
-| test-app: a view can turn the mouse off for its parts | missing |  |  |
-| test-app: press sends Space as a terminal does, with its modifiers | missing |  |  |
-| test-app: find counts wide characters as the two cells they take | missing |  |  |
-| test-app: a test app's cells say how they're drawn | missing |  |  |
-| test-app: a test app reports a cell's pixel size, follows a resize, and falls back to unknown | missing |  |  |
-| test-app: a view that fills the style table is drawn again from the table that's left | missing |  |  |
+| test-app: a test app clicks what it finds on the screen, and turns the wheel | done | `btui/tests/test_app_tests.blood` |  |
+| test-app: a test app with mouse motion off still clicks and scrolls | done | `btui/tests/test_app_tests.blood` |  |
+| test-app: a view can turn the mouse off for its parts | done | `btui/tests/test_app_tests.blood` |  |
+| test-app: press sends Space as a terminal does, with its modifiers | done | `btui/tests/test_app_tests.blood` |  |
+| test-app: find counts wide characters as the two cells they take | done | `btui/tests/test_app_tests.blood` |  |
+| test-app: a test app's cells say how they're drawn | done | `btui/tests/test_app_tests.blood` |  |
+| test-app: a test app reports a cell's pixel size, follows a resize, and falls back to unknown | done | `btui/tests/test_app_tests.blood` |  |
+| test-app: a view that fills the style table is drawn again from the table that's left | done | `btui/tests/test_app_tests.blood` |  |
 | text-marks: a mark draws its own color over the field's and keeps what its style leaves out | done | `btui/tests/text_marks_tests.blood` |  |
 | text-marks: a mark over a style of its own, such as a truecolor one, keeps that style | done | `btui/tests/text_marks_tests.blood` |  |
 | text-marks: a mark covers whole characters, and one that starts inside a character starts after it | done | `btui/tests/text_marks_tests.blood` |  |
@@ -1122,24 +1122,24 @@ Written by `tools/parity.py`. Don't edit it.
 | textarea: maxLength counts an insertion that joins the text as one character | done | `btui/tests/textarea_tests.blood` |  |
 | textarea: maxLength cuts a set textarea value at a whole character | done | `btui/tests/textarea_tests.blood` |  |
 | theme: components and prompts draw with the app's theme | done | `btui/tests/theme_tests.blood` |  |
-| theme: Markdown draws with the theme it's given | missing |  |  |
-| theme: a merged style takes each setting from the style over it | missing |  |  |
+| theme: Markdown draws with the theme it's given | done | `btui/tests/theme_tests.blood` |  |
+| theme: a merged style takes each setting from the style over it | done | `btui/tests/theme_tests.blood` |  |
 | theme: a style is the same id however it's asked for, and a malformed color is the default | done | `btui/tests/theme_tests.blood` |  |
-| theme: a theme prop overrides roles for one instance, and the keys keep their roles | missing |  |  |
-| theme: a style prop draws an instance's content over its theme roles | missing |  |  |
-| theme: tabs and checkboxes draw their instance's style over their roles | missing |  |  |
-| theme: on a raised surface, a list's highlight keeps its own background | missing |  |  |
-| theme: a custom surface's foreground and text attributes reach raised controls | missing |  |  |
-| theme: an unfocused list's selected row keeps its own colors on a surface | missing |  |  |
-| theme: buttons, radios, switches, selects and sliders draw their instance style | missing |  |  |
-| theme: a controlled value and an uncontrolled one keep their instance's style by mouse and key | missing |  |  |
-| theme: a custom primitive takes the instance's roles and style | missing |  |  |
-| theme: an agent acts on a component with its own theme | missing |  |  |
-| theme: the default theme has a style for each state, and a theme merges by role | missing |  |  |
-| theme: a disabled component draws with the disabled role | missing |  |  |
-| theme: every cell of a disabled slider, and a disabled field's placeholder, is the disabled role | missing |  |  |
-| theme: a dialog's border and a scroll bar are drawn on the instance's style | missing |  |  |
-| theme: a select with nothing chosen draws its placeholder muted | missing |  |  |
+| theme: a theme prop overrides roles for one instance, and the keys keep their roles | done | `btui/tests/theme_tests.blood` |  |
+| theme: a style prop draws an instance's content over its theme roles | done | `btui/tests/theme_tests.blood` |  |
+| theme: tabs and checkboxes draw their instance's style over their roles | done | `btui/tests/theme_tests.blood` |  |
+| theme: on a raised surface, a list's highlight keeps its own background | done | `btui/tests/theme_tests.blood` |  |
+| theme: a custom surface's foreground and text attributes reach raised controls | done | `btui/tests/theme_tests.blood` |  |
+| theme: an unfocused list's selected row keeps its own colors on a surface | done | `btui/tests/theme_tests.blood` |  |
+| theme: buttons, radios, switches, selects and sliders draw their instance style | done | `btui/tests/theme_tests.blood` |  |
+| theme: a controlled value and an uncontrolled one keep their instance's style by mouse and key | done | `btui/tests/theme_tests.blood` |  |
+| theme: a custom primitive takes the instance's roles and style | done | `btui/tests/theme_tests.blood` |  |
+| theme: an agent acts on a component with its own theme | done | `btui/tests/theme_tests.blood` |  |
+| theme: the default theme has a style for each state, and a theme merges by role | done | `btui/tests/theme_tests.blood` |  |
+| theme: a disabled component draws with the disabled role | done | `btui/tests/theme_tests.blood` |  |
+| theme: every cell of a disabled slider, and a disabled field's placeholder, is the disabled role | done | `btui/tests/theme_tests.blood` |  |
+| theme: a dialog's border and a scroll bar are drawn on the instance's style | done | `btui/tests/theme_tests.blood` |  |
+| theme: a select with nothing chosen draws its placeholder muted | done | `btui/tests/theme_tests.blood` |  |
 | tree-collection: a collection reads the visible rows and values | done | `btui/tests/tree_collection_tests.blood` |  |
 | tree-collection: every node is found, including inside a folded branch | done | `btui/tests/tree_collection_tests.blood` |  |
 | tree-collection: a value inside a folded branch points at its nearest visible ancestor | done | `btui/tests/tree_collection_tests.blood` |  |
