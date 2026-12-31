@@ -384,3 +384,258 @@ test "a listbox of 100,000 items finds its rows without reading them all" {
     assert app.screen() == [" Item 49998", " Item 49999", " Item 50000"]
     app.close()
 }
+
+// Text selected in a scroll area
+
+test "a reverse drag in a scrolled pane excludes the scrollbar" {
+    let app = test_app(
+        AreaApp { lines: ["hidden", "a界b", "second", "last"], selectable: true, default_offset: 1, rect: .Some(Rect { x: 2, y: 1, columns: 8, rows: 2 }) },
+        area_view,
+        columns: 12,
+        rows: 4,
+        mouse: .Motion,
+    )
+    app.input("${press_at(9, 1)}${drag_to(9, 2)}${release_at(9, 2)}$COPY_KEY")
+    assert app.copied().is_empty()
+    app.input("${press_at(5, 2)}${drag_to(4, 1)}${release_at(4, 1)}")
+    app.press("ctrl+insert")
+    app.press("escape")
+    app.press("ctrl+insert")
+    // The drag goes past the last row, so the view scrolls to the line under it.
+    app.input("${press_at(2, 2)}${drag_to(4, 3)}${release_at(4, 3)}$COPY_KEY")
+    assert app.copied() == ["界b\nsec", "second\nla"]
+    app.close()
+}
+
+test "removing a blank line clears the range that ended on it" {
+    let app = test_app(AreaApp { lines: ["a", ""], selectable: true }, area_view, columns: 6, rows: 2)
+    for key in ["shift+end", "shift+right", "ctrl+insert", "shift+left", "ctrl+insert", "shift+right"] { app.press(key) }
+    app.update { mut state =>
+        let _ = state.lines.try_pop()
+    }
+    app.settle()
+    app.press("ctrl+insert")
+    assert app.copied() == ["a\n", "a"]
+    app.close()
+}
+
+test "Shift with Up and Down selects lines and scrolls to the one it reaches" {
+    let app = test_app(AreaApp { lines: numbered_lines(5), selectable: true }, area_view, columns: 10, rows: 2)
+    for _ in 0..3 { app.press("shift+down") }
+    assert app.screen()[1] == "line 3   ┃"
+    app.press("shift+end")
+    app.press("ctrl+insert")
+    assert app.copied() == ["line 0\nline 1\nline 2\nline 3"]
+    app.close()
+}
+
+priv struct ReplacedArea {
+    custom: bool = false
+    selected: str = ""
+}
+
+priv fn replaced_area_view(mut app: ReplacedArea, mut f: Frame) {
+    let rect = f.rect
+    let custom = app.custom
+    let _ = ScrollArea.root(mut f, selectable: true, lines: ["not shown"]) { mut f, area =>
+        if custom { area.viewport_with(mut f, rect) { mut f, _ => f.text(0, 0, "custom") } } else { area.viewport(mut f, rect) }
+        app.selected = area.selected_text(mut f)
+        assert area.has_selection(mut f) == !app.selected.is_empty()
+    }
+}
+
+test "a custom viewport never selects the lines its body replaced" {
+    let app = test_app(ReplacedArea {}, replaced_area_view, columns: 12, rows: 2, mouse: .Motion)
+    app.press("shift+end")
+    assert app.state().selected == "not shown"
+    app.update { mut state => state.custom = true }
+    app.input("${press_at(1)}${drag_to(4)}${release_at(4)}$COPY_KEY")
+    assert app.state().selected == ""
+    assert app.copied().is_empty()
+    app.close()
+}
+
+// Every list
+
+priv struct AllLists {
+    items: Vec<ListboxItem>
+    columns: Vec<TableColumn> = run_columns()
+    rows: Vec<TableRow>
+    nodes: Vec<TreeItem> = project_nodes()
+    lines: Vec<str>
+    open: Vec<str> = ["a", "a2"]
+    /// Whether the rows are parts of their own, drawn by a body.
+    parts: bool = false
+    picked: Vec<str> = []
+}
+
+priv fn all_lists(parts: bool = false, count: i64 = 100) -> AllLists {
+    AllLists { items: numbered_items(count, "item", "Item"), rows: many_rows(count), lines: numbered_lines(count), parts }
+}
+
+const LIST_WIDTH: i64 = 24
+const LIST_HEIGHT: i64 = 4
+
+priv fn all_lists_view(mut app: AllLists, mut f: Frame) {
+    let rect = Rect { columns: LIST_WIDTH, rows: LIST_HEIGHT }
+    let _ = scroll_area(mut f, rect, id: "area", lines: app.lines, selectable: true)
+    let list = if app.parts {
+        Listbox.root(mut f, id: "list", items: app.items) { mut f, list =>
+            list.content_with(mut f, Rect { y: 4, ..rect }) { mut f, part =>
+                let first = list.settle(mut f, part.rect.rows)
+                for row in 0..part.rect.rows { list.item(mut f, Rect { y: part.rect.y + row, rows: 1, ..part.rect }, app.items[(first + row).to_u64()]) }
+            }
+        }
+    } else {
+        listbox(mut f, Rect { y: 4, ..rect }, id: "list", items: app.items)
+    }
+    if list.changed is .Some(change) { app.picked.push(change.value.clone()) }
+    let choice = select(mut f, Rect { y: 8, ..rect }, id: "select", label: "Pick", items: app.items, default_open: true)
+    if choice.changed is .Some(change) { app.picked.push(change.value.clone()) }
+    let runs = if app.parts {
+        Table.root(mut f, id: "table", columns: app.columns, rows: app.rows) { mut f, table =>
+            table.content_with(mut f, Rect { y: 12, ..rect }) { mut f, part =>
+                table.header(mut f, part.rect)
+                let height = part.rect.rows - 1
+                let first = table.settle(mut f, height)
+                for row in 0..height { table.item(mut f, Rect { y: part.rect.y + 1 + row, rows: 1, ..part.rect }, app.rows[(first + row).to_u64()]) }
+            }
+        }
+    } else {
+        table(mut f, Rect { y: 12, ..rect }, id: "table", columns: app.columns, rows: app.rows)
+    }
+    if runs.changed is .Some(change) { app.picked.push(change.value.clone()) }
+    let nodes = if app.parts {
+        Tree.root(mut f, id: "tree", items: app.nodes, default_expanded: app.open) { mut f, tree =>
+            tree.content_with(mut f, Rect { y: 16, ..rect }) { mut f, part =>
+                let rows = tree.rows(mut f)
+                let first = tree.settle(mut f, part.rect.rows)
+                let shown = std.num.min(part.rect.rows, rows.len().to_i64() - first)
+                for row in 0..shown { tree.item(mut f, Rect { y: part.rect.y + row, rows: 1, ..part.rect }, rows[(first + row).to_u64()]) }
+            }
+        }
+    } else {
+        tree(mut f, Rect { y: 16, ..rect }, id: "tree", items: app.nodes, default_expanded: app.open)
+    }
+    if nodes.changed is .Some(change) { app.picked.push(change.value.clone()) }
+}
+
+priv fn lists_app(move app: AllLists) -> TestApp<AllLists> {
+    test_app(app, all_lists_view, columns: LIST_WIDTH, rows: LIST_HEIGHT * 5, mouse: .Motion)
+}
+
+const ALL_LISTS: [str; 5] = ["area", "list", "select", "table", "tree"]
+
+test "drawing the lists again allocates nothing" {
+    let app = lists_app(all_lists())
+    for id in ALL_LISTS {
+        assert app.focus(id)
+        app.press("down")
+        let made = frame_allocs(mut app)
+        assert made == 0
+    }
+    app.close()
+}
+
+test "rows drawn as parts look and work as the default ones do" {
+    let plain = lists_app(all_lists())
+    let parts = lists_app(all_lists(true))
+    for id in ALL_LISTS {
+        assert plain.focus(id) && parts.focus(id)
+        for key in ["pagedown", "down", "enter"] {
+            plain.press(key)
+            parts.press(key)
+        }
+        assert plain.screen() == parts.screen()
+    }
+    // A second row of each list, and the marker of the tree's first branch.
+    for y in [5i64, 14, 17, 16] {
+        plain.click(0, y)
+        parts.click(0, y)
+        assert plain.screen() == parts.screen()
+    }
+    assert plain.state().picked == parts.state().picked
+    assert plain.state().picked.len() > 5
+    plain.close()
+    parts.close()
+}
+
+/// Frames timed at each size.
+const TIMED_FRAMES: i64 = 100
+
+test "a frame of 100,000 rows costs what a frame of 100 does" {
+    let spent: Vec<u64> = []
+    for count in [100i64, 100000] {
+        let app = lists_app(all_lists(false, count))
+        for _ in 0..3 {
+            app.redraw()
+            app.settle()
+        }
+        let started = std.perf.now_ns()
+        for _ in 0..TIMED_FRAMES {
+            app.redraw()
+            app.settle()
+        }
+        spent.push(std.perf.now_ns() - started)
+        app.close()
+    }
+    // Reading 100,000 rows once a frame would be hundreds of times slower.
+    assert spent[1] < spent[0] * 10
+}
+
+// A listbox beside other components
+
+priv struct DialogOverList {
+    open: bool = false
+    app_keys: i64 = 0
+}
+
+priv fn beside_view(mut app: DialogOverList, mut f: Frame) {
+    let _ = input(mut f, Rect { columns: 20, rows: 1 }, id: "query")
+    let _ = listbox(mut f, Rect { y: 1, columns: 20, rows: 5 }, id: "results", items: fruits())
+}
+
+test "Tab moves the focus between parts, and Shift+Tab back" {
+    let app = test_app(DialogOverList {}, beside_view, columns: 20, rows: 6)
+    assert app.focused() == "query/field"
+    app.press("tab")
+    assert app.focused() == "results/content"
+    app.press("tab")
+    assert app.focused() == "query/field"
+    app.press("shift+tab")
+    assert app.focused() == "results/content"
+    app.close()
+}
+
+priv fn dialog_over_view(mut app: DialogOverList, mut f: Frame) {
+    let rect = f.rect
+    let _ = listbox(mut f, rect, id: "behind", items: fruits())
+    let events = Dialog.root(mut f, open: .Some(app.open), title: "Name") { mut f, dialog =>
+        dialog.content(mut f, Rect { x: 2, y: 1, columns: 16, rows: 3 }) { mut f, part =>
+            let _ = input(mut f, part.rect, id: "name")
+        }
+    }
+    if events.open_changed is .Some(change) { app.open = change.value }
+}
+
+priv fn count_app_key(key: Key, mut app: DialogOverList, mut f: Frame) -> bool {
+    app.app_keys += 1
+    true
+}
+
+test "an open dialog keeps the keys and the focus, and Escape closes it" {
+    let app = test_app(DialogOverList { open: true }, dialog_over_view, columns: 20, rows: 6, keys: .Some(count_app_key))
+    assert app.focused() == "name/field"
+    app.press("tab")
+    assert app.focused() == "name/field"
+    app.type_text("Ada")
+    assert app.screen()[2] == " B│Ada           │"
+    app.press("f5")
+    assert app.state().app_keys == 0
+    app.press("escape")
+    assert !app.state().open
+    assert app.focused() == "behind/content"
+    app.press("f5")
+    assert app.state().app_keys == 1
+    app.close()
+}
