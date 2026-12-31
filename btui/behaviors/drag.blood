@@ -68,6 +68,9 @@ pub struct Drag {
     priv capture: u64 = 0
 }
 
+/// No drag going on.
+pub fn Drag.new() -> Drag { Drag {} }
+
 /// Handles a press on the part and the reports that follow it. The part needs `mouse`.
 pub fn Drag.hear(mut drag: Drag, mut f: Frame, part: Part, options: DragOptions = .{}) -> DragEvents {
     if !(part.hears is .Mouse | .Capture | .CaptureStart | .CaptureEnd) { return DragEvents {} }

@@ -74,6 +74,9 @@ pub struct Resize {
     priv changed_before: bool = false
 }
 
+/// Nothing being resized.
+pub fn Resize.new() -> Resize { Resize {} }
+
 priv fn moves_west(edge: ResizeEdge) -> bool { edge is .West | .NorthWest | .SouthWest }
 priv fn moves_east(edge: ResizeEdge) -> bool { edge is .East | .NorthEast | .SouthEast | .DividerX }
 priv fn moves_north(edge: ResizeEdge) -> bool { edge is .North | .NorthEast | .NorthWest }

@@ -14,6 +14,9 @@ pub struct Typeahead {
     priv last: f64 = 0.0
 }
 
+/// Nothing typed yet. `timeout` is how many milliseconds apart two letters still make one word.
+pub fn Typeahead.new(timeout: f64 = TYPEAHEAD_TIMEOUT) -> Typeahead { Typeahead { timeout } }
+
 /// How many bytes of the query to match: one letter typed again asks for the next item that
 /// starts with it.
 priv fn typeahead_prefix(query: view str) -> u64 {

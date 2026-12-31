@@ -303,6 +303,9 @@ pub struct Range {
     priv pending: Option<RangeRun> = .None
 }
 
+/// No change waiting for a commit.
+pub fn Range.new() -> Range { Range {} }
+
 /// The lowest value: `min`, or 0 when it isn't finite.
 pub fn RangeOptions.low(options: RangeOptions) -> f64 { low_of(options.min) }
 /// The highest value: `max`, or `low` when it isn't finite or isn't above it.

@@ -100,6 +100,9 @@ pub struct Collection {
     priv item_count: u64 = 0
 }
 
+/// No rows. Fill it with `read` or `read_items`.
+pub fn Collection.new() -> Collection { Collection {} }
+
 /// Whether the entries were read at this generation already.
 priv fn Collection.is_read(mut c: Collection, generation: Option<u64>) -> bool {
     if generation is .Some(now) && c.generation is .Some(last) && now == last { return true }
