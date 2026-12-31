@@ -16,6 +16,8 @@ pub struct DialogProps {
     pub keys: bool = false
     /// Whether Escape closes it.
     pub dismissible: bool = true
+    /// Whether the parts in it take no keys or clicks. Escape still closes it.
+    pub disabled: bool = false
     pub style: Style = .{}
     pub agent: Privacy = .Open
     pub look: Look = .{}
@@ -52,7 +54,7 @@ priv struct DialogState {
 pub fn Dialog.root(mut f: Frame, props: DialogProps, body: (mut Frame, Dialog) -> ()) -> DialogEvents {
     let root = f.open_root(
         "dialog",
-        RootProps { id: props.id, label: props.label, agent: props.agent, look: props.look, style: props.style },
+        RootProps { id: props.id, label: props.label, agent: props.agent, look: props.look, style: props.style, disabled: props.disabled },
         true,
     )
     let dialog = Dialog { root, props }

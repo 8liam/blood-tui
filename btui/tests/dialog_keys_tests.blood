@@ -1,0 +1,130 @@
+namespace btui
+
+/// A dialog, the keys it heard first, and what its app answered.
+priv struct AskApp {
+    open: Option<bool> = .None
+    /// The key the dialog takes for itself.
+    takes: str = ""
+    /// Draws two buttons inside it.
+    buttons: bool = false
+    disabled: bool = false
+    seen: Vec<str> = []
+    reasons: Vec<str> = []
+    pressed: i64 = 0
+}
+
+priv fn ask_view(mut app: AskApp, mut f: Frame) {
+    let props = DialogProps { id: "confirm", label: "Confirm", open: app.open, default_open: true, keys: true, disabled: app.disabled }
+    let rect = f.rect
+    let events = Dialog.root(mut f, props) { mut f, dialog =>
+        dialog.content(mut f, rect) { mut f, part =>
+            if f.first_key(part) is .Some(key) {
+                app.seen.push(key.base.clone())
+                if key.base == app.takes { f.take_event() }
+            }
+            if app.buttons {
+                let first = Rect { rows: 1, ..part.rect }
+                if button(mut f, first, id: "first").pressed { app.pressed += 1 }
+                let _ = button(mut f, Rect { y: first.y + 1, ..first }, id: "second")
+            }
+        }
+    }
+    if events.open_changed is .Some(change) {
+        if app.open is .Some(_) { app.open = .Some(change.value) }
+        app.reasons.push(change.reason.clone())
+    }
+}
+
+priv fn ask_app(move state: AskApp) -> TestApp<AskApp> {
+    test_app(state, ask_view, columns: 20, rows: 5, mouse: .Clicks)
+}
+
+test "Escape closes a dialog its keys left alone, and not one they handled" {
+    let app = ask_app(AskApp { open: .Some(true) })
+    app.press("escape")
+    assert app.state().reasons == ["escape-key"]
+    app.update { mut state =>
+        state.open = .Some(true)
+        state.takes = "escape"
+    }
+    app.press("escape")
+    // The dialog's keys kept it open.
+    assert app.state().reasons == ["escape-key"]
+    app.update { mut state => state.takes = "" }
+    app.press("escape")
+    assert app.state().reasons == ["escape-key", "escape-key"]
+    app.close()
+}
+
+test "Tab still moves the focus inside the dialog when its keys leave Tab alone" {
+    let app = ask_app(AskApp { buttons: true })
+    assert app.focused() == "first/content"
+    app.press("tab")
+    assert app.focused() == "second/content"
+    assert app.state().seen == ["tab"]
+    app.close()
+}
+
+test "an agent presses a key into an open dialog the same way, and its actions still run" {
+    let app = ask_app(AskApp { takes: "enter" })
+    app.loop_.frame.as_agent = true
+    app.press("enter")
+    app.loop_.frame.as_agent = false
+    assert app.state().seen == ["enter"]
+    app.loop_.frame.agent_changes.clear()
+    assert agent_step(mut app, "confirm", "close", []) == ""
+    assert app.frame().agent_changes == [AgentChange { component_id: "confirm", name: "open", value: .Flag(false) }]
+    assert agent_state(mut app, "confirm", "open") == .Some(.Flag(false))
+    app.close()
+}
+
+test "a disabled dialog's parts take no keys or clicks, and Escape still closes it" {
+    let app = ask_app(AskApp { buttons: true, disabled: true })
+    assert app.focused() == ""
+    app.press("enter")
+    app.click(2, 1)
+    assert app.state().pressed == 0
+    app.press("escape")
+    assert app.state().reasons == ["escape-key"]
+    app.close()
+}
+
+// Layers of their own
+
+priv struct MenusApp {
+    back: bool = true
+    front: bool = true
+    closed: Vec<str> = []
+}
+
+/// A layer over the app that closes on Escape. True when it asked to close.
+priv fn plain_menu(mut f: Frame, id: view str, open: bool) -> bool {
+    let root = f.open_root("menu", id: id)
+    if !open { return false }
+    let part = f.open_part(root, f.rect, name: "content", layer: .Some(LayerOptions { modal: false, escape: true }))
+    let closes = part.hears is .Escape
+    if closes { f.take_event() }
+    part.close(mut f)
+    closes
+}
+
+priv fn menus_view(mut app: MenusApp, mut f: Frame) {
+    if plain_menu(mut f, "back", app.back) {
+        app.back = false
+        app.closed.push("back")
+    }
+    if plain_menu(mut f, "front", app.front) {
+        app.front = false
+        app.closed.push("front")
+    }
+}
+
+test "only the topmost layer hears Escape" {
+    let app = test_app(MenusApp {}, menus_view, columns: 10, rows: 2)
+    app.press("escape")
+    // The layer behind saw nothing.
+    assert app.state().closed == ["front"]
+    app.press("escape")
+    assert app.state().closed == ["front", "back"]
+    app.close()
+}
