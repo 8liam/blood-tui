@@ -100,13 +100,13 @@ Measured on an Apple silicon Mac against upstream's own native build with script
 
 | | btui | upstream, scriptc | upstream, Node.js |
 |---|---:|---:|---:|
-| Start to first frame, `hello` | 1.95 ms | 1.99 ms | 71.7 ms |
-| Start to exit after one frame, `hello` | 2.16 ms | 2.47 ms | 73.7 ms |
-| Memory while idle, `hello` | 2.7 MB | 3.6 MB | 100.9 MB |
+| Start to first frame, `hello` | 1.94 ms | 2.02 ms | 71.9 ms |
+| Start to exit after one frame, `hello` | 2.18 ms | 2.47 ms | 74.1 ms |
+| Memory while idle, `hello` | 2.7 MB | 3.7 MB | 101.1 MB |
 | Executable, `hello` | 1.12 MB | 1.71 MB | |
-| A frame of 10,000 rows scrolling | 12.5 us | 15.0 us | 25.7 us |
-| A frame of a chat, one cell changed | 40.7 us | 65.0 us | 106.2 us |
-| A frame of a chat, every row changed | 85.2 us | 125.1 us | 185.1 us |
+| A frame of 10,000 rows scrolling | 12.6 us | 15.0 us | 25.8 us |
+| A frame of a chat, one cell changed | 40.3 us | 65.1 us | 106.2 us |
+| A frame of a chat, every row changed | 85.5 us | 124.8 us | 184.8 us |
 
 The time to the first frame is a tie: most of it is the system starting a process. So is CPU use while an app animates, about 1% for both. [bench/RESULTS.md](bench/RESULTS.md) has every number with its spread, and `bench/measure.py` measures them again.
 

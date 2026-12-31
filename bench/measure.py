@@ -127,8 +127,9 @@ def build(bench: Bench, programs: list[Program]) -> None:
 
 def first_frame(bench: Bench) -> None:
     # macOS checks a new executable the first time it starts, which takes about 300 ms.
-    for command in bench.commands.values():
-        bench.pty("first", command)
+    for program in APPS:
+        for side in SIDES:
+            bench.pty("first", bench.commands[side, program.name])
     rows = {p.name: bench.compare(p, bench.runs, lambda c: float(bench.pty("first", c)["first_frame_ms"])) for p in APPS}
     bench.table("Time to the first frame, 120x40", rows, "ms", 2)
 
