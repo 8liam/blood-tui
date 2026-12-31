@@ -163,10 +163,13 @@ priv fn Session.measure<S>(s: Session<S>, now: f64) -> f64 {
 priv fn paint<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (), last: bool = false) needs { Live } {
     if s.halted { return }
     s.l.now = session_time(s)
+    let _ = s.fit_rows()
     if s.l.frame.dirty {
         s.l.frame.fps = s.measure(s.l.now)
         draw(mut s.l, view)
     }
+    // The view asked for other rows as it drew: a frame of the old ones never shows.
+    if s.fit_rows() { draw(mut s.l, view) }
     s.apply_requests()
     if !s.l.unpainted { return }
     s.l.unpainted = false
@@ -190,6 +193,16 @@ priv fn paint<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> ()
     s.keep_restore()
 }
 
+/// Gives an inline app the rows it asked for. True when it has to be drawn again in them.
+priv fn Session.fit_rows<S>(mut s: Session<S>) -> bool {
+    let .Some(count) = s.l.frame.wanted_rows else { return false }
+    s.l.frame.wanted_rows = .None
+    if !s.inline || count == s.wanted_rows { return false }
+    s.wanted_rows = count
+    s.fit()
+    true
+}
+
 /// What the view asked of the terminal while it ran.
 priv fn Session.apply_requests<S>(mut s: Session<S>) needs { Live } {
     if s.l.frame.mouse != s.captured {
@@ -198,13 +211,6 @@ priv fn Session.apply_requests<S>(mut s: Session<S>) needs { Live } {
     }
     for text in s.l.frame.copied { s.terminal.copy_text(text) }
     s.l.frame.copied.clear()
-    if s.l.frame.wanted_rows is .Some(count) {
-        s.l.frame.wanted_rows = .None
-        if s.inline && count != s.wanted_rows {
-            s.wanted_rows = count
-            s.fit()
-        }
-    }
     if s.l.frame.printed.is_empty() { return }
     let printed = std.mem.replace(mut s.l.frame.printed, [])
     if !s.inline { return }
@@ -271,7 +277,7 @@ priv fn Session.fit<S>(mut s: Session<S>) {
 /// The milliseconds until something is due without the terminal: a frame that's late already gives
 /// 0, and nothing planned gives none.
 priv fn session_sleep<S>(s: Session<S>, now: f64) -> Option<f64> {
-    if s.l.frame.dirty || !s.l.frame.sent.is_empty() { return .Some(0.0) }
+    if s.l.frame.dirty || !s.l.frame.sent.is_empty() || s.l.frame.wanted_rows is .Some(_) { return .Some(0.0) }
     let at: Option<f64> = if s.interval > 0.0 { .Some(s.due) } else { s.animate_at }
     if s.l.frame.wake_at is .Some(wake) {
         at = .Some(match at {
