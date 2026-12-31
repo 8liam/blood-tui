@@ -1,0 +1,663 @@
+// Ported from vercel-labs/tui packages/tui/src/primitive/primitive.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// One instance's theme, glyphs and spacing, over the app's: only what it changes.
+@derive(Copy)
+pub struct Look {
+    /// Roles to draw with: each one keeps the settings from the app's theme that it doesn't set.
+    pub theme: Option<view Theme> = .None
+    pub glyphs: Option<view GlyphChanges> = .None
+    pub spacing: SpacingChanges = .{}
+}
+
+/// What every component takes. A component's own props have the same fields and hand them over.
+@derive(Copy)
+pub struct RootProps {
+    /// Tells two of the same component apart, and keeps each one's state. Agents call it by it.
+    pub id: view str = ""
+    /// What it's called, for agents: `"Search"`, `"Files"`.
+    pub label: view str = ""
+    /// What agents see of it.
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+    /// A style for this instance's content, over the role styles it's drawn with. A background a
+    /// role sets itself, such as a highlight's, stays over this style's `bg`.
+    pub style: Style = .{}
+    /// Takes the focus when nothing else does: the first frame, or after the focused part goes.
+    pub auto_focus: bool = false
+    /// Where it goes in Tab order, lower first. Parts of components without one come after those
+    /// with one, in draw order. A negative value leaves it out; `focus` still reaches it.
+    pub tab_index: Option<i64> = .None
+    /// Whether its parts take the focus. False leaves them out of Tab order and `focus`, and they
+    /// take no keys, while the wheel under them still scrolls them.
+    pub focusable: bool = true
+    /// Takes no keys, is skipped by Tab and `focus`, takes no clicks, and the wheel under it does
+    /// nothing. `focusable: false` leaves the wheel working.
+    pub disabled: bool = false
+}
+
+/// A component being drawn: what its parts need of it. It borrows nothing, so it can be kept
+/// beside a `mut` frame.
+@derive(Copy)
+pub struct Root {
+    priv node: u32
+    /// Whether it wasn't drawn in the last frame, so its state starts over.
+    pub fresh: bool
+    /// The style its parts draw with over their own, with the surface under it when it's raised.
+    pub style: Style
+    /// Whether it's drawn on the theme's `surface`: a raised component, in an app that has one,
+    /// with no background of its own.
+    pub raised: bool
+    /// Whether one of its parts has the focus.
+    pub focus_within: bool
+    pub disabled: bool
+    pub focusable: bool
+    pub privacy: Privacy
+    priv look: u32
+    priv auto_focus: bool
+    priv tab_index: Option<i64>
+}
+
+/// How a part layers over what's behind it: a dialog, or an open menu. Any layer hears Escape and
+/// a press outside it when it asks to.
+@derive(Copy)
+pub struct LayerOptions {
+    /// Whether it blocks keys, clicks, and the focus behind it.
+    pub modal: bool = true
+    /// The part or component id to focus when it opens, over `auto_focus` and the first part.
+    pub initial_focus: view str = ""
+    /// The part or component id to focus when it closes, over the part that had it before.
+    pub final_focus: view str = ""
+    /// Whether the focus goes back to where it was when it closes.
+    pub restore_focus: bool = true
+    /// More cells that count as on it: an anchor's, for a menu and its trigger.
+    pub also: Option<Rect> = .None
+    /// Whether it hears each key before the focused part, Tab included, as `Hear.KeysFirst`.
+    pub keys_first: bool = false
+    /// Whether it hears Escape once the focused part left it alone.
+    pub escape: bool = false
+    /// Whether it hears a press outside it.
+    pub outside_press: bool = false
+}
+
+/// What a part does. A part hears only what it says it takes here.
+@derive(Copy)
+pub struct PartOptions {
+    /// What it's called in its component: the id it takes the focus by is `id/name`.
+    pub name: view str
+    /// Takes keys while focused; Tab moves the focus between such parts.
+    pub focusable: bool = false
+    /// Hears `Hear.Keys`: while it's focused, or for a part inside it that left a key alone.
+    pub keys: bool = false
+    pub style: Style = .{}
+    /// Skips it in Tab order and in `focus`, and leaves it without clicks.
+    pub disabled: bool = false
+    /// Takes Tab itself while focused: Tab reaches its keys before the focus moves.
+    pub accepts_tab: bool = false
+    /// Hears `Hear.Press`: a click on an item.
+    pub press: bool = false
+    /// Hears `Hear.Mouse`: any mouse report over it, after a click has given it the focus.
+    pub mouse: bool = false
+    /// Hears `Hear.Wheel`: a wheel report over it. Left alone, it goes to the part drawn under it,
+    /// then the ones around it.
+    pub wheel: bool = false
+    /// While it's drawn, a layer over what's behind it.
+    pub layer: Option<LayerOptions> = .None
+    /// Whether a raised component fills this part's rect with the surface before it draws.
+    pub fill: bool = false
+}
+
+/// A part being drawn. Close it once what's inside it is drawn.
+@derive(Copy)
+pub struct Part {
+    pub root: Root
+    pub rect: Rect
+    /// The style its part gives it now, with the root's `style` over it.
+    pub style: Style
+    /// Whether it has the focus.
+    pub focused: bool
+    /// What it's asked to handle in this run of the view. Call `f.take_event()` when it did.
+    pub hears: Hear
+    priv number: u32
+    priv id: u32
+    priv modal: bool
+    priv owner_before: u32
+    priv blocked_before: bool
+    priv keys_part_before: u32
+    priv keys_owner_before: u32
+}
+
+const FIRST_SUFFIX: u64 = 2
+
+/// The id a component is drawn under: its own, or with `#2`, `#3`... when that one is taken.
+priv fn unique_node(mut f: Frame, base: view str) -> u32 {
+    let first = intern(mut f, base)
+    let at = first.to_u64()
+    if f.nodes[at].run != f.runs {
+        f.nodes[at].run = f.runs
+        return first
+    }
+    let count = if f.nodes[at].suffix_run == f.runs { f.nodes[at].suffix } else { FIRST_SUFFIX }
+    loop (next: u64 = count) {
+        let id = "$base#$next"
+        let node = intern(mut f, id)
+        if f.nodes[node.to_u64()].run != f.runs {
+            f.nodes[node.to_u64()].run = f.runs
+            f.nodes[at].suffix_run = f.runs
+            f.nodes[at].suffix = next + 1
+            break node
+        }
+        continue(next + 1)
+    }
+}
+
+priv fn root_look(mut f: Frame, look: Look) -> u32 {
+    let plain = look.theme is .None && look.glyphs is .None && look.spacing == SpacingChanges {}
+    if plain { return 0 }
+    let theme = match look.theme {
+        .Some(over) => merge_themes(f.theme, over)
+        .None => f.theme
+    }
+    let glyphs = match look.glyphs {
+        .Some(over) => merge_glyphs(f.glyphs, over)
+        .None => f.glyphs.clone()
+    }
+    let spacing = merge_spacing(f.spacing, look.spacing)
+    f.looks.push(LookSet { theme, glyphs, spacing })
+    f.looks.len().to_u32()
+}
+
+/// Starts drawing a component, `name` being the id it takes when `props` give none. `raised` draws
+/// it on the theme's surface when there is one: a field or a button. A component left out of one
+/// frame starts over the next time it's drawn.
+pub fn Frame.open_root(mut f: Frame, name: view str, props: RootProps, raised: bool = false) -> Root {
+    let node = if props.id.is_empty() { unique_node(mut f, name) } else { unique_node(mut f, props.id) }
+    let drawn = f.nodes[node.to_u64()].generation
+    let last = if f.run is .Draw { f.generation - 1 } else { f.generation }
+    let fresh = drawn == 0 || drawn < last
+    if f.run is .Draw { f.nodes[node.to_u64()].generation = f.generation }
+    let look = root_look(mut f, props.look)
+    let theme = f.theme_at(look)
+    let bare = raised && props.style.bg is .Unset
+    let surface: Option<Style> = if bare { surface_of(theme, f.tint) } else { .None }
+    if bare && f.surfaces && (surface is .Some(_) || theme.surface is .Auto) {
+        // Its look changes when the terminal says what its background is.
+        f.surface_used = true
+    }
+    // The parts draw with the surface under the app's own style, so its foreground and text
+    // attributes reach them too.
+    let style = match surface {
+        .Some(under) => merge_styles(under, props.style)
+        .None => props.style
+    }
+    Root {
+        node
+        fresh
+        style
+        raised: surface is .Some(_)
+        focus_within: f.focused != 0 && f.nodes[f.focused.to_u64()].root == node
+        disabled: props.disabled
+        focusable: props.focusable
+        privacy: props.agent
+        look
+        auto_focus: props.auto_focus
+        tab_index: props.tab_index
+    }
+}
+
+/// A component's id: its own, or the one it was given for having none.
+pub fn Frame.id_of(f: Frame, root: Root) -> view str {
+    f.nodes[root.node.to_u64()].id
+}
+
+priv fn Frame.theme_at(f: Frame, look: u32) -> Theme {
+    if look == 0 { f.theme } else { f.looks[look.to_u64() - 1].theme }
+}
+
+/// The theme a component draws with: the app's, with the instance's over it.
+pub fn Frame.theme_of(f: Frame, root: Root) -> Theme {
+    f.theme_at(root.look)
+}
+
+/// The glyphs a component draws with.
+pub fn Frame.glyphs_of(f: Frame, root: Root) -> view Glyphs {
+    if root.look == 0 { f.glyphs } else { f.looks[root.look.to_u64() - 1].glyphs }
+}
+
+/// The spacing a component draws with.
+pub fn Frame.spacing_of(f: Frame, root: Root) -> Spacing {
+    if root.look == 0 { f.spacing } else { f.looks[root.look.to_u64() - 1].spacing }
+}
+
+/// A row's style while its list doesn't have the focus: on the surface when it's the row the keys
+/// will come back to, in a theme with a surface and an instance with no background. The row's own
+/// style stays over the surface's.
+pub fn Frame.resting(mut f: Frame, root: Root, instance: Style, style: Style) -> Style {
+    if !(instance.bg is .Unset) { return style }
+    let theme = f.theme_of(root)
+    let surface = surface_of(theme, f.tint)
+    if surface is .Some(_) || theme.surface is .Auto {
+        // The row's look changes when the terminal says what its background is.
+        f.surface_used = true
+    }
+    match surface {
+        .Some(under) => merge_styles(under, style)
+        .None => style
+    }
+}
+
+// A component's state
+
+/// Takes a component's state to work on, making it with `first` when the component starts over.
+/// Give it back with `put_state` before drawing anything that can reach the same component, such
+/// as a body: it can only be out once.
+pub fn Frame.take_state<T: std.Storable + std.Clone>(mut f: Frame, root: Root, first: () -> T) -> T {
+    let at = root.node.to_u64()
+    if f.nodes[at].state == 0 || root.fresh && f.nodes[at].state_run != f.runs {
+        free_state(mut f, at)
+        f.nodes[at].state = std.hot.box_new(first())
+        f.nodes[at].free = .Some({ raw => std.hot.box_drop<T>(raw) })
+        f.nodes[at].state_run = f.runs
+    }
+    let state = std.hot.box_take<T>(f.nodes[at].state)
+    let handles = f.run is .Hear | .Act
+    if handles && root.node == f.target_root && f.undo.is_empty() {
+        // The app can cancel a change the event makes, which puts the component back.
+        let kept = std.hot.box_new(state.clone())
+        f.undo.push(Undo { root: root.node, state: kept, free: { raw => std.hot.box_drop<T>(raw) } })
+    }
+    state
+}
+
+/// Gives back the state `take_state` took.
+pub fn Frame.put_state<T: std.Storable>(mut f: Frame, root: Root, move state: T) {
+    std.hot.box_put(f.nodes[root.node.to_u64()].state, move state)
+}
+
+// Parts
+
+/// Whether a part of the component has the focus, before it's opened: what its style can need.
+pub fn Frame.part_focused(f: Frame, root: Root, name: view str) -> bool {
+    if f.focused == 0 || !root.focusable { return false }
+    for part in f.nodes[root.node.to_u64()].parts {
+        if part.node == f.focused { return part.name == name }
+    }
+    false
+}
+
+/// Starts drawing a part of a component in `rect`.
+pub fn Frame.open_part(mut f: Frame, root: Root, rect: Rect, options: PartOptions) -> Part {
+    f.parts += 1
+    let number = f.parts
+    let focusable = options.focusable && root.focusable
+    let layered = options.layer is .Some(_)
+    let capturing = f.hear is .Capture | .CaptureEnd && f.target_root == root.node
+    let id = if focusable || layered || capturing || options.mouse || options.press {
+        part_node(mut f, root.node, options.name)
+    } else {
+        0
+    }
+    let trapping = match options.layer {
+        .Some(layer) => layer.modal
+        .None => false
+    }
+    let part = Part {
+        root
+        rect
+        style: if root.style.is_unset() { options.style } else { instance_style(options.style, root.style) }
+        focused: focusable && f.focused == id
+        hears: hears_now(f, number, id)
+        number
+        id
+        modal: trapping
+        owner_before: f.owner
+        blocked_before: f.blocked
+        keys_part_before: f.keys_part
+        keys_owner_before: f.keys_owner
+    }
+    f.blocked = f.blocked || options.disabled || root.disabled
+    if f.run is .Draw { register_part(mut f, part, options, focusable) }
+    if trapping {
+        f.trap_depth += 1
+        f.trap = id
+    }
+    if focusable { f.owner = id }
+    if options.keys {
+        f.keys_part = number
+        f.keys_owner = root.node
+    }
+    if options.fill && root.raised { f.paint(rect, root.style) }
+    part
+}
+
+/// Ends a part: what's drawn next is beside it, not in it.
+pub fn Part.close(part: Part, mut f: Frame) {
+    f.blocked = part.blocked_before
+    f.keys_part = part.keys_part_before
+    f.keys_owner = part.keys_owner_before
+    f.owner = part.owner_before
+    if part.modal { f.trap_depth -= 1 }
+}
+
+priv fn hears_now(f: Frame, number: u32, id: u32) -> Hear {
+    if !(f.run is .Hear) || f.took { return .Nothing }
+    if f.hear is .Capture | .CaptureEnd {
+        return if id != 0 && id == f.target { f.hear } else { .Nothing }
+    }
+    if number == f.target { f.hear } else { .Nothing }
+}
+
+priv fn register_part(mut f: Frame, part: Part, options: PartOptions, focusable: bool) {
+    let root = part.root
+    if !(root.privacy is .Open) {
+        f.private_rects.push(PrivateRect { rect: part.rect, privacy: root.privacy })
+    }
+    let trapped = f.trap_depth > 0 || part.modal
+    let keys = if options.keys { part.number } else { part.keys_part_before }
+    if focusable {
+        f.focusables.push(Focusable {
+            id: part.id
+            root: root.node
+            part: part.number
+            has_keys: options.keys
+            trapped
+            trap: f.trap
+            tab_index: root.tab_index
+            disabled: f.blocked
+            accepts_tab: options.accepts_tab
+            auto_focus: root.auto_focus
+        })
+    }
+    if options.layer is .Some(layer) {
+        let initial_focus = intern(mut f, layer.initial_focus)
+        let final_focus = intern(mut f, layer.final_focus)
+        f.layers.push(Layer {
+            id: part.id
+            owner: root.node
+            part: part.number
+            rect: part.rect
+            modal: layer.modal
+            also: layer.also
+            keys_first: layer.keys_first
+            keys
+            keys_owner: if options.keys { root.node } else { part.keys_owner_before }
+            escape: layer.escape
+            outside_press: layer.outside_press
+            initial_focus
+            final_focus
+            restore_focus: layer.restore_focus
+        })
+    }
+    if !f.mouse { return }
+    let owner = if focusable { part.id } else { part.owner_before }
+    if owner == 0 && !options.press && !options.mouse && !options.wheel { return }
+    f.regions.push(Region {
+        rect: part.rect
+        part: part.number
+        owner
+        root: root.node
+        trapped
+        disabled: f.blocked
+        keys
+        keys_root: if options.keys { root.node } else { part.keys_owner_before }
+        press: options.press
+        mouse: options.mouse
+        wheel: options.wheel
+    })
+}
+
+// Events
+
+/// The key being delivered to the part that hears it.
+pub fn Frame.event_key(f: Frame) -> Key {
+    f.key.clone()
+}
+
+/// The key a part with `keys_first` hears before the parts inside it.
+pub fn Frame.first_key(f: Frame, part: Part) -> Option<Key> {
+    if part.hears is .KeysFirst { .Some(f.key.clone()) } else { .None }
+}
+
+/// The mouse report being delivered, when the key is one.
+pub fn Frame.event_mouse(f: Frame) -> Option<Mouse> {
+    f.key.mouse
+}
+
+/// Says the part handled what it heard: nothing else gets it.
+pub fn Frame.take_event(mut f: Frame) {
+    f.took = true
+}
+
+/// Takes every drag, move and release report from this press until the button is released, wherever
+/// the pointer goes: a one-row track or one-column divider keeps dragging outside it. The part
+/// hears them as `Hear.Capture`; the capture ends after the release reaches it. Losing the
+/// terminal's focus ends it with `Hear.CaptureEnd`, and so does Escape with `cancel_on_escape`.
+/// Starting a capture ends the one in force first, and gives way to a capture that starts.
+pub fn Frame.capture_pointer(mut f: Frame, part: Part, options: CaptureOptions = .{}) {
+    let capture = Capture {
+        id: part.id
+        root: part.root.node
+        token: options.token
+        cancel_on_escape: options.cancel_on_escape
+        button: options.button
+    }
+    if f.capture is .None { f.capture = .Some(capture) } else { f.next_capture = .Some(capture) }
+}
+
+/// Stops the pointer capture without telling the part that has it.
+pub fn Frame.release_pointer(mut f: Frame) {
+    f.capture = .None
+}
+
+/// The `token` of the capture whose event is being delivered.
+pub fn Frame.captured(f: Frame) -> i64 {
+    f.capture_token
+}
+
+/// Whether a part has the pointer now.
+pub fn Frame.has_capture(f: Frame) -> bool {
+    f.capture is .Some(_)
+}
+
+// Changes
+
+/// How the user caused a change: a key, the mouse, a paste, the program, or an agent.
+@derive(Copy, Eq, Show)
+pub enum ChangeSource {
+    Keyboard
+    Mouse
+    Paste
+    Programmatic
+    Agent
+}
+
+/// The source as upstream spells it: `keyboard`, `mouse`, `paste`, `programmatic` or `agent`.
+pub fn ChangeSource.text(source: ChangeSource) -> view str from {} {
+    match source {
+        .Keyboard => "keyboard"
+        .Mouse => "mouse"
+        .Paste => "paste"
+        .Programmatic => "programmatic"
+        .Agent => "agent"
+    }
+}
+
+/// A value a component changed. `cancel` stops the change. A controlled value never changes
+/// without its owner anyway.
+pub struct Change<T> {
+    /// The new value.
+    pub value: T
+    /// Why it changed: `list-navigation`, `item-press`, `escape-key`, `typing`, `paste`...
+    pub reason: str
+    pub source: ChangeSource
+    /// The key behind it, if one was.
+    pub key: Option<Key>
+    priv at: ChangeRef
+}
+
+/// Stops the change: the component is put back as it was, and everything else the event did still
+/// happens.
+///
+/// ```
+/// if input.changed is .Some(change) {
+///     if change.value.len() > 10 { change.cancel(mut f) } else { app.name = change.value.clone() }
+/// }
+/// ```
+pub fn Change.cancel<T>(change: Change<T>, mut f: Frame) {
+    if !(f.canceled.contains(change.at)) { f.canceled.push(change.at) }
+}
+
+/// What settled once an interaction ended: the value is final and can't be canceled. A drag
+/// commits when the pointer is released, a keyboard step when the key that moved it ends.
+pub struct Commit<T> {
+    pub value: T
+    /// `pointer-release`, `keyboard-step`...
+    pub reason: str
+    pub source: ChangeSource
+    pub key: Option<Key>
+}
+
+/// What a component's value looks like to an agent.
+pub trait AgentReadable {
+    fn agent_value(value: Self) -> AgentValue;
+}
+
+impl AgentReadable for str { fn agent_value(value: str) -> AgentValue { .Text(value.clone()) } }
+impl AgentReadable for bool { fn agent_value(value: bool) -> AgentValue { .Flag(value) } }
+impl AgentReadable for f64 { fn agent_value(value: f64) -> AgentValue { .Number(value) } }
+impl AgentReadable for i64 { fn agent_value(value: i64) -> AgentValue { .Number(value.to_f64()) } }
+impl AgentReadable for Vec<str> { fn agent_value(value: Vec<str>) -> AgentValue { .List(value.clone()) } }
+
+/// One piece of public state: the prop's value when the prop is given, and what's stored when it
+/// isn't. `Frame.set_value` changes it, and the change waits here for the app to hear it.
+pub struct Value<T> {
+    pub stored: T
+    pub change: Option<Change<T>> = .None
+}
+
+pub fn Value.new<T>(move initial: T) -> Value<T> {
+    Value { stored: initial }
+}
+
+/// The value in force: the prop's, or the one kept.
+pub fn Value.get<T>(v: Value<T>, given: Option<view T>) -> view T {
+    match given {
+        .Some(value) => value
+        .None => v.stored
+    }
+}
+
+/// Takes the change the last event made, for the component to return.
+pub fn Value.take_change<T: std.Storable>(mut v: Value<T>) -> Option<Change<T>> {
+    std.mem.replace(mut v.change, .None)
+}
+
+/// How a change is made: which value of the component, why, and whether the key being delivered
+/// caused it.
+@derive(Copy)
+pub struct Cause {
+    /// Which of the component's values: `value`, `open`, `highlighted`...
+    pub name: view str
+    pub reason: view str
+    pub by_key: bool = true
+    /// Whether a prop gives the value: the component then keeps what it had.
+    pub controlled: bool = false
+}
+
+/// Where a change comes from: `by_key` says the key being delivered caused it.
+priv fn change_source(f: Frame, by_key: bool) -> ChangeSource {
+    if f.as_agent { return .Agent }
+    if !by_key { return .Programmatic }
+    match f.key.name {
+        .Paste => .Paste
+        .Mouse => .Mouse
+        _ => .Keyboard
+    }
+}
+
+/// Changes a component's value and tells its owner. The value is stored unless a prop controls it.
+/// False when the owner canceled this change.
+pub fn Frame.set_value<T: std.Clone + Eq + AgentReadable>(
+    mut f: Frame,
+    root: Root,
+    mut v: Value<T>,
+    move next: T,
+    cause: Cause,
+) -> bool {
+    let at = ChangeRef { root: root.node, name: intern(mut f, cause.name) }
+    if f.refused.contains(at) { return false }
+    if !f.heard.contains(at) {
+        let key: Option<Key> = if cause.by_key { .Some(f.key.clone()) } else { .None }
+        v.change = .Some(Change {
+            value: next.clone()
+            reason: cause.reason.to_owned()
+            source: change_source(f, cause.by_key)
+            key
+            at
+        })
+        f.told.push(at)
+    }
+    if cause.controlled { f.controlled_changed = true }
+    if f.as_agent && !(root.privacy is .Hidden) {
+        f.agent_changes.push(AgentChange {
+            component_id: f.id_of(root).to_owned()
+            name: cause.name.to_owned()
+            value: AgentReadable.agent_value(next)
+        })
+        f.agent_secrets.push(root.privacy is .Secret)
+    }
+    if !cause.controlled { v.stored = next }
+    f.dirty = true
+    true
+}
+
+/// A value that settled, for a component to return.
+pub fn Frame.commit<T>(f: Frame, move value: T, reason: view str, by_key: bool = true) -> Commit<T> {
+    let key: Option<Key> = if by_key { .Some(f.key.clone()) } else { .None }
+    Commit { value, reason: reason.to_owned(), source: change_source(f, by_key), key }
+}
+
+// Agents
+
+/// Whether agents want to know what's drawn, in this run of the view.
+pub fn Frame.describes(f: Frame, root: Root) -> bool {
+    f.run is .Describe && !(root.privacy is .Hidden)
+}
+
+/// Tells an agent about a component: what it is, its label, and how it is now.
+pub fn Frame.describe(mut f: Frame, root: Root, component: view str, label: view str, move description: AgentDescription) {
+    let component_id = f.id_of(root).to_owned()
+    f.agents.push(AgentEntry {
+        component_id
+        component: component.to_owned()
+        label: label.to_owned()
+        secret: root.privacy is .Secret
+        description
+    })
+}
+
+/// A flag in a component's `AgentDescription.state`.
+pub fn state_flag(name: view str, value: bool) -> AgentState {
+    AgentState { name: name.to_owned(), value: .Flag(value) }
+}
+
+/// Text in a component's `AgentDescription.state`.
+pub fn state_text(name: view str, value: view str) -> AgentState {
+    AgentState { name: name.to_owned(), value: .Text(value.to_owned()) }
+}
+
+/// A number in a component's `AgentDescription.state`.
+pub fn state_number(name: view str, value: f64) -> AgentState {
+    AgentState { name: name.to_owned(), value: .Number(value) }
+}
+
+/// The action an agent calls on this component in this run of the view. Answer it with
+/// `answer_call`.
+pub fn Frame.call_for(f: Frame, root: Root) -> Option<AgentCall> {
+    if f.run is .Act && f.target_root == root.node && f.answer is .None { f.call.clone() } else { .None }
+}
+
+/// Answers an agent's call: `""` when the action ran, or why it didn't.
+pub fn Frame.answer_call(mut f: Frame, answer: view str) {
+    f.answer = .Some(answer.to_owned())
+}

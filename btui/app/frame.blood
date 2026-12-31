@@ -1,0 +1,736 @@
+// Ported from vercel-labs/tui packages/tui/src/app/frame.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The theme, glyphs and spacing a component draws with: the app's, with its own changes over them.
+pub struct LookSet {
+    pub theme: Theme
+    pub glyphs: Glyphs
+    pub spacing: Spacing
+}
+
+/// Which handler of a part a pass is for. The app loop asks one part at a time, in the order keys
+/// and clicks are routed, by running the view again with drawing muted.
+@derive(Copy, Eq, Show)
+pub enum Hear {
+    /// The part is only drawn.
+    Nothing
+    /// A key: the part has the focus, or nothing it holds took the key.
+    Keys
+    /// A key before the focused part gets it, for the layer on top.
+    KeysFirst
+    /// Escape, for the layer on top, after its own keys left it alone.
+    Escape
+    /// A press outside the layer on top.
+    OutsidePress
+    /// A click on an item, or Enter where the component says so.
+    Press
+    /// A mouse report over the part.
+    Mouse
+    /// A wheel report over the part.
+    Wheel
+    /// A drag, move or release while the part captures the pointer.
+    Capture
+    /// The capture ended without a release.
+    CaptureEnd
+}
+
+/// What a component or part can do for an agent, and how it is now.
+@derive(Eq, Show)
+pub enum AgentValue {
+    Text(str)
+    Number(f64)
+    Flag(bool)
+    List(Vec<str>)
+}
+
+@derive(Eq, Show)
+pub struct AgentItem {
+    pub value: str
+    pub label: str
+}
+
+@derive(Eq, Show)
+pub struct AgentState {
+    pub name: str
+    pub value: AgentValue
+}
+
+/// What a component tells an agent: its state, its items, and the actions it takes.
+@derive(Eq)
+pub struct AgentDescription {
+    pub state: Vec<AgentState> = []
+    pub items: Vec<AgentItem> = []
+    pub actions: Vec<str> = []
+}
+
+/// A component drawn in the last frame, as an agent sees it.
+@derive(Eq)
+pub struct AgentEntry {
+    pub component_id: str
+    pub component: str
+    pub label: str
+    pub secret: bool
+    pub description: AgentDescription = .{}
+}
+
+/// What agents see of a component: all of it, its values as `[redacted]`, or nothing.
+@derive(Copy, Eq, Show)
+pub enum Privacy {
+    Open
+    Secret
+    Hidden
+}
+
+@derive(Copy)
+pub struct PrivateRect {
+    pub rect: Rect
+    pub privacy: Privacy
+}
+
+/// Where the focus went and why.
+@derive(Eq, Show)
+pub struct FocusDetails {
+    /// The component's id.
+    pub id: str
+    /// The part that gained or lost the focus: `id/part`.
+    pub part: str
+    /// `auto`, `tab`, `shift-tab`, `click`, `programmatic`, `restore` or `removed`.
+    pub reason: str
+}
+
+@derive(Copy, Eq, Show)
+priv enum FocusReason {
+    Auto
+    Tab
+    ShiftTab
+    Click
+    Programmatic
+    Restore
+    Removed
+}
+
+priv fn focus_reason_text(reason: FocusReason) -> view str from {} {
+    match reason {
+        .Auto => "auto"
+        .Tab => "tab"
+        .ShiftTab => "shift-tab"
+        .Click => "click"
+        .Programmatic => "programmatic"
+        .Restore => "restore"
+        .Removed => "removed"
+    }
+}
+
+/// An id drawn at some time: a component's, or one of its parts'. A component's node also keeps
+/// its state while it's drawn every frame.
+priv struct Node {
+    id: str
+    /// The component a part belongs to; a component is its own.
+    root: u32
+    /// A component's parts, by the name each is drawn under.
+    parts: Vec<PartName> = []
+    /// A `std.hot` box with the component's state, or 0.
+    state: u64 = 0
+    free: Option<fn(u64) -> ()> = .None
+    /// The run of the view that made the state.
+    state_run: u64 = 0
+    /// The last frame that drew it.
+    generation: u64 = 0
+    /// The last run of the view that drew it, and the next suffix for one drawn again without an
+    /// id of its own.
+    run: u64 = 0
+    suffix_run: u64 = 0
+    suffix: u64 = 0
+}
+
+priv struct PartName {
+    name: str
+    node: u32
+}
+
+/// A part that takes keys while it has the focus. `part` counts the parts drawn, from 1.
+@derive(Copy)
+priv struct Focusable {
+    id: u32
+    root: u32
+    part: u32
+    has_keys: bool
+    /// Inside a dialog: while one is open, only its parts take keys.
+    trapped: bool
+    trap: u32
+    tab_index: Option<i64>
+    disabled: bool
+    accepts_tab: bool
+    auto_focus: bool
+}
+
+/// A part that layers over what's behind it: a dialog, or an open menu. The last one drawn is on
+/// top and hears Escape and presses outside it.
+@derive(Copy)
+priv struct Layer {
+    id: u32
+    owner: u32
+    part: u32
+    rect: Rect
+    modal: bool
+    /// More cells that count as on it: its anchor's.
+    also: Option<Rect>
+    keys_first: bool
+    /// The part whose keys are asked after the focused part left the key alone, and its component.
+    keys: u32
+    keys_owner: u32
+    escape: bool
+    outside_press: bool
+    initial_focus: u32
+    final_focus: u32
+    restore_focus: bool
+}
+
+/// Where a part was drawn, for the mouse: the last one drawn at a cell is on top.
+@derive(Copy)
+priv struct Region {
+    rect: Rect
+    part: u32
+    /// The part that takes the focus when it's clicked: this one, or the part it's drawn in.
+    owner: u32
+    root: u32
+    trapped: bool
+    disabled: bool
+    /// The nearest part with keys, for a wheel turned into arrows, and its component.
+    keys: u32
+    keys_root: u32
+    press: bool
+    mouse: bool
+    wheel: bool
+}
+
+/// Who hears drags, moves and the release from a press on.
+@derive(Copy)
+priv struct Capture {
+    /// The part that took the press, by its id, and what of it: a component's own number.
+    id: u32
+    root: u32
+    token: i64
+    cancel_on_escape: bool
+    button: Option<MouseButton>
+}
+
+/// How a pointer capture can end.
+@derive(Copy)
+pub struct CaptureOptions {
+    /// Escape ends it first: a dialog behind it and the app never see the key.
+    pub cancel_on_escape: bool = false
+    /// The button whose release ends it. Any release does unless set.
+    pub button: Option<MouseButton> = .None
+    /// The component's own number for what it drags, given back as `f.captured()`.
+    pub token: i64 = 0
+}
+
+/// An agent's call of one of a component's actions.
+@derive(Eq, Show)
+pub struct AgentCall {
+    pub action: str
+    pub args: Vec<str>
+}
+
+/// A change an agent's step made, as the component's owner heard it.
+@derive(Eq, Show)
+pub struct AgentChange {
+    pub component_id: str
+    /// Which of its values: `value`, `open`, `highlighted`...
+    pub name: str
+    pub value: AgentValue
+}
+
+/// A change by its component and name.
+@derive(Copy, Eq)
+priv struct ChangeRef {
+    root: u32
+    name: u32
+}
+
+/// What the view is being run for.
+@derive(Copy, Eq, Show)
+priv enum Run {
+    Draw
+    Hear
+    Focus
+    Describe
+    Act
+}
+
+priv struct Held {
+    base: str
+    at: f64
+}
+
+/// What a view draws into: the screen, its styles, and where the terminal's cursor goes.
+pub struct Frame {
+    pub cells: Cells
+    pub styles: Styles
+    /// What components draw with: the app's theme.
+    pub theme: Theme
+    pub glyphs: Glyphs
+    pub spacing: Spacing
+    /// The whole screen.
+    pub rect: Rect
+    /// The terminal's background as `0xrrggbb`, once it has said what it is.
+    pub background: Option<u32> = .None
+    /// The tint of the terminal's background that an `Auto` surface is drawn in; none until the
+    /// background is known, with fewer than every color, and when the app turns `surfaces` off.
+    pub tint: Option<Style> = .None
+    /// One cell's size in device pixels, as the terminal reports it.
+    pub cell_size: Option<PixelSize> = .None
+    /// The screen's size in device pixels.
+    pub pixel_size: Option<PixelSize> = .None
+    /// Where the cursor shows, or none to hide it. A text input sets it while focused.
+    pub cursor: Option<Cursor> = .None
+    /// Milliseconds from the app's start to this frame: what an animation is drawn at.
+    pub time: f64 = 0.0
+    /// Milliseconds since the frame before, 0 for the first: how far a game moves things.
+    pub delta: f64 = 0.0
+    /// The frames the terminal got in the last second, measured. Always 0 in a test app.
+    pub fps: f64 = 0.0
+    /// The cell the mouse was last at, in an app with `mouse`; -1 for both until it moves.
+    pub pointer_x: i64 = -1
+    pub pointer_y: i64 = -1
+    /// Whether the app wants the mouse captured now. It starts from the app's `mouse` option; set
+    /// it while drawing to switch capture after the frame.
+    pub mouse: bool = false
+    /// Rows a wheel report scrolls a view, from the app's `wheel_rows`.
+    pub wheel_rows: i64 = 3
+    /// Whether images are drawn with the kitty graphics protocol.
+    pub graphics: bool = false
+    /// What images send the terminal before the frame: their data and placements.
+    pub graphics_out: std.bytes.Bytes = std.bytes.Bytes.new()
+    /// Inside these bounds, only the last drag in a read moves the selection.
+    pub drag_bounds: Option<Rect> = .None
+    /// How many frames were drawn: it changes every frame.
+    pub generation: u64 = 0
+
+    priv surfaces: bool = false
+    priv surface_used: bool = false
+    priv looks: Vec<LookSet> = []
+    priv nodes: Vec<Node> = []
+    priv ids: Map<str, u32> = []
+    priv run: Run = .Draw
+    priv runs: u64 = 0
+    /// Drawn once and dropped, as a printed block is.
+    priv once: bool = false
+    priv dirty: bool = true
+    priv animating: bool = false
+    priv wake_at: Option<f64> = .None
+    priv stop_with: Option<u8> = .None
+    priv exiting: bool = false
+    priv copied: Vec<str> = []
+    priv printed: Vec<Cells> = []
+    priv wanted_rows: Option<i64> = .None
+
+    // What the last frame registered, for keys and the mouse.
+    priv parts: u32 = 0
+    priv focusables: Vec<Focusable> = []
+    priv regions: Vec<Region> = []
+    priv layers: Vec<Layer> = []
+    priv private_rects: Vec<PrivateRect> = []
+    priv focused: u32 = 0
+    priv focus_reason: FocusReason = .Auto
+    priv trap_depth: u64 = 0
+    priv trap: u32 = 0
+
+    // The part being drawn.
+    priv owner: u32 = 0
+    priv blocked: bool = false
+    priv keys_part: u32 = 0
+    priv keys_owner: u32 = 0
+
+    // What this run of the view delivers, and to whom.
+    priv hear: Hear = .Nothing
+    priv target: u32 = 0
+    /// The component the target belongs to.
+    priv target_root: u32 = 0
+    priv key: Key = Key {}
+    priv took: bool = false
+    priv capture: Option<Capture> = .None
+    /// A capture asked for while another holds the pointer: that one is ended first.
+    priv capture_token: i64 = 0
+    priv next_capture: Option<Capture> = .None
+
+    // Focus events: the part that gained the focus and the one that lost it.
+    priv focus_listened: bool = false
+    priv focus_heard: bool = false
+    priv gained: u32 = 0
+    priv lost: u32 = 0
+    priv told_reason: FocusReason = .Auto
+
+    // Changes: which were refused by the app, and which it has heard in this event.
+    priv refused: Vec<ChangeRef> = []
+    priv heard: Vec<ChangeRef> = []
+    priv told: Vec<ChangeRef> = []
+    priv canceled: Vec<ChangeRef> = []
+    priv undo: Vec<Undo> = []
+    priv controlled_changed: bool = false
+
+    // Agents.
+    priv agents: Vec<AgentEntry> = []
+    priv call: Option<AgentCall> = .None
+    priv answer: Option<str> = .None
+    priv as_agent: bool = false
+    priv agent_changes: Vec<AgentChange> = []
+    priv agent_secrets: Vec<bool> = []
+
+    // Which keys are held, and whether the terminal says when one is let go.
+    priv held: Vec<Held> = []
+    priv releases: bool = false
+    priv clock: f64 = 0.0
+}
+
+/// A component's state as it was before the event being delivered.
+priv struct Undo {
+    root: u32
+    state: u64
+    free: fn(u64) -> ()
+}
+
+priv fn new_frame(move cells: Cells, move styles: Styles, theme: Theme, move glyphs: Glyphs, spacing: Spacing) -> Frame {
+    let rect = Rect { columns: cells.columns, rows: cells.rows }
+    let frame = Frame { cells, styles, theme, glyphs, spacing, rect }
+    // Id 0 names nothing.
+    frame.nodes.push(Node { id: "", root: 0 })
+    frame
+}
+
+/// Gives back the state every component keeps. A frame that isn't closed keeps it to the end of
+/// the program.
+priv fn close_frame(mut f: Frame) {
+    drop_undo(mut f)
+    for i in 0..f.nodes.len() { free_state(mut f, i) }
+}
+
+priv fn free_state(mut f: Frame, node: u64) {
+    let raw = f.nodes[node].state
+    if raw == 0 { return }
+    if f.nodes[node].free is .Some(free) { free(raw) }
+    f.nodes[node].state = 0
+}
+
+priv fn drop_undo(mut f: Frame) {
+    for item in f.undo {
+        let free = item.free
+        free(item.state)
+    }
+    f.undo.clear()
+}
+
+// Drawing
+
+/// Writes one line of text at a point of the frame, clipped to it.
+///
+/// ```
+/// f.text(0, 0, "Ready", bold: true)
+/// f.text(0, 1, "Press q to quit", f.theme.muted)
+/// ```
+pub fn Frame.text(mut f: Frame, x: i64, y: i64, value: view str, move style: Style = .{}) {
+    let _ = f.write(x, y, value, style)
+}
+
+/// Writes one line of text clipped to `clip`.
+pub fn Frame.text_in(mut f: Frame, clip: Rect, x: i64, y: i64, value: view str, move style: Style = .{}) {
+    let _ = f.write_in(clip, x, y, value, style)
+}
+
+/// Writes text as `text` does, and gives the column after it: where the next word goes.
+pub fn Frame.write(mut f: Frame, x: i64, y: i64, value: view str, move style: Style = .{}) -> i64 {
+    let id = f.styles.style(style)
+    f.cells.write(x, y, value, id, f.rect.columns)
+}
+
+/// Writes text as `text_in` does, and gives the column after it.
+pub fn Frame.write_in(mut f: Frame, clip: Rect, x: i64, y: i64, value: view str, move style: Style = .{}) -> i64 {
+    if y < clip.y || y >= clip.y + clip.rows { return x }
+    let id = f.styles.style(style)
+    f.cells.write(x, y, value, id, clip.x + clip.columns, clip.x)
+}
+
+/// Writes `count` spaces in `style`, clipped to `clip`, and gives the column after them.
+pub fn Frame.spaces_in(mut f: Frame, clip: Rect, x: i64, y: i64, count: i64, move style: Style = .{}) -> i64 {
+    let id = f.styles.style(style)
+    let left = std.num.max(x, clip.x)
+    let right = std.num.min(x + count, clip.x + clip.columns)
+    if y >= clip.y && y < clip.y + clip.rows && right > left {
+        f.cells.fill(Rect { x: left, y, columns: right - left, rows: 1 }, id)
+    }
+    std.num.max(x, right)
+}
+
+/// Writes text cut to `columns` with an ellipsis, clipped to `clip`, and gives the column after it.
+pub fn Frame.cut_in(mut f: Frame, clip: Rect, x: i64, y: i64, value: view str, columns: i64, move style: Style = .{}) -> i64 {
+    if y < clip.y || y >= clip.y + clip.rows { return x }
+    let id = f.styles.style(style)
+    let right = clip.x + clip.columns
+    let cut = truncate_end(value, columns, ELLIPSIS, f.cells.ambiguous_width)
+    let at = f.cells.write(x, y, value[..cut.end], id, right, clip.x)
+    if cut.ellipsis { f.cells.write(at, y, ELLIPSIS, id, right, clip.x) } else { at }
+}
+
+/// Fills a rect of the frame with spaces in `style`: a background.
+pub fn Frame.paint(mut f: Frame, rect: Rect, move style: Style = .{}) {
+    let id = f.styles.style(style)
+    f.cells.fill(rect, id)
+}
+
+/// The columns a text takes on this screen.
+pub fn Frame.width(f: Frame, value: view str) -> i64 {
+    width_of(value, f.cells.ambiguous_width)
+}
+
+/// A handle for a style's `link`: text drawn with it opens `url`.
+pub fn Frame.link(mut f: Frame, url: view str) -> u32 {
+    f.styles.link(url)
+}
+
+// Asking the app loop
+
+/// Draws again.
+pub fn Frame.redraw(mut f: Frame) {
+    f.dirty = true
+}
+
+/// Asks for another frame, a sixtieth of a second from now, for something in motion. An app
+/// without `fps` draws only when something changes: while a view calls this each frame, it keeps
+/// drawing, and it stops once none does.
+pub fn Frame.animate(mut f: Frame) {
+    f.animating = true
+}
+
+/// Asks for a frame `ms` milliseconds from this one, for something that changes by itself: a
+/// message that goes away, a clock. The soonest one asked for counts.
+pub fn Frame.redraw_after(mut f: Frame, ms: f64) {
+    let at = f.time + std.num.max(0.0, ms)
+    f.wake_at = .Some(match f.wake_at {
+        .Some(sooner) => std.num.min(sooner, at)
+        .None => at
+    })
+}
+
+/// Stops the app: `run` puts the terminal back and returns 0.
+pub fn Frame.stop(mut f: Frame) {
+    f.exit(0)
+}
+
+/// Stops the app with an exit code, which `run` returns.
+pub fn Frame.exit(mut f: Frame, code: u8) {
+    if f.stop_with is .None { f.stop_with = .Some(code) }
+}
+
+/// Puts text on the system clipboard, through the terminal: it works over SSH too. Some terminals
+/// ask first, or need it turned on.
+pub fn Frame.copy_text(mut f: Frame, text: view str) {
+    f.copied.push(text.to_owned())
+}
+
+// How long a key counts as held after its last press, in a terminal that never says it's let go:
+// longer than the wait before a held key starts to repeat.
+const HOLD_WITHOUT_RELEASE: f64 = 500.0
+
+/// Whether a key is down now, by its `base`: `"w"`, `"space"`, `"up"`, `"shift"`. Only an app with
+/// `held_keys` knows.
+pub fn Frame.is_held(f: Frame, base: view str) -> bool {
+    for key in f.held {
+        if key.base == base { return f.releases || f.clock - key.at < HOLD_WITHOUT_RELEASE }
+    }
+    false
+}
+
+/// Prints `count` rows above an inline app's frame, drawn by `view` at the screen's width in the
+/// app's styles, theme, glyphs and spacing. They go to the terminal's scrollback with the next
+/// frame. A full-screen app has no scrollback and leaves them out.
+pub fn Frame.print(mut f: Frame, count: i64, view: (mut Frame) -> ()) {
+    if f.run is .Describe { return }
+    let cells = printed_cells(mut f, count, view)
+    f.printed.push(cells)
+    f.dirty = true
+}
+
+/// Changes how many rows an inline app takes from the next frame on, up to the screen's.
+pub fn Frame.set_rows(mut f: Frame, count: i64) {
+    f.wanted_rows = .Some(std.num.max(1, count))
+}
+
+/// A block of cells to print above these frames. It takes the app's background and surface tint
+/// too, so a raised component draws on the same surface.
+priv fn printed_cells(mut f: Frame, count: i64, view: (mut Frame) -> ()) -> Cells {
+    let cells = Cells.new(f.rect.columns, std.num.max(1, count))
+    cells.ambiguous_width = f.cells.ambiguous_width
+    let block = new_frame(cells, std.mem.replace(mut f.styles, Styles.new()), f.theme, f.glyphs.clone(), f.spacing)
+    block.background = f.background
+    block.tint = f.tint
+    block.surfaces = f.surfaces
+    block.generation = 1
+    // Drawn once: the components in it keep nothing.
+    block.once = true
+    begin_run(mut block, .Draw)
+    view(mut block)
+    close_frame(mut block)
+    f.styles = std.mem.replace(mut block.styles, Styles.new())
+    std.mem.replace(mut block.cells, Cells.new(0, 0))
+}
+
+// Ids
+
+priv fn intern(mut f: Frame, id: view str) -> u32 {
+    if id.is_empty() { return 0 }
+    if f.ids.get_view(id) is .Some(known) { return known }
+    let node = f.nodes.len().to_u32()
+    f.nodes.push(Node { id: id.to_owned(), root: node })
+    f.ids.insert(id.to_owned(), node)
+    node
+}
+
+/// The id of a component's part, `id/name`.
+priv fn part_node(mut f: Frame, root: u32, name: view str) -> u32 {
+    for part in f.nodes[root.to_u64()].parts {
+        if part.name == name { return part.node }
+    }
+    let id = "${f.nodes[root.to_u64()].id}/$name"
+    let node = intern(mut f, id)
+    f.nodes[node.to_u64()].root = root
+    f.nodes[root.to_u64()].parts.push(PartName { name: name.to_owned(), node })
+    node
+}
+
+/// The id of the part with the focus, or `""` when none has it.
+pub fn Frame.focused_id(f: Frame) -> view str {
+    f.nodes[f.focused.to_u64()].id
+}
+
+/// Whether a component, by its id, or one of its parts, by the part's, has the focus.
+pub fn Frame.has_focus(f: Frame, id: view str) -> bool {
+    if f.focused == 0 { return false }
+    let node = f.nodes[f.focused.to_u64()]
+    node.id == id || f.nodes[node.root.to_u64()].id == id
+}
+
+// Focus
+
+priv fn modal_open(f: Frame) -> bool {
+    for layer in f.layers {
+        if layer.modal { return true }
+    }
+    false
+}
+
+/// The parts that take the focus now: drawn, not disabled, and inside the dialog when one is open.
+priv fn eligible(f: Frame, item: Focusable, modal: bool) -> bool {
+    !item.disabled && (item.trapped || !modal)
+}
+
+priv fn focusable_by_id(f: Frame, id: u32) -> Option<Focusable> {
+    for item in f.focusables {
+        if item.id == id { return .Some(item) }
+    }
+    .None
+}
+
+priv fn first_of(f: Frame, root: u32) -> Option<Focusable> {
+    for item in f.focusables {
+        if item.root == root && !item.disabled { return .Some(item) }
+    }
+    .None
+}
+
+/// The part by its id, or the first one of a component by the component's id.
+priv fn target_of(f: Frame, id: u32) -> Option<Focusable> {
+    let exact = focusable_by_id(f, id)
+    if exact is .Some(_) { exact } else { first_of(f, id) }
+}
+
+priv fn focus_on(mut f: Frame, target: Option<Focusable>, reason: FocusReason) -> bool {
+    let .Some(item) = target else { return false }
+    if !eligible(f, item, modal_open(f)) { return false }
+    if f.focused != item.id {
+        f.focused = item.id
+        f.focus_reason = reason
+        f.dirty = true
+    }
+    true
+}
+
+/// Moves the focus to a part by its id, or to a component's id for its first part that takes keys.
+/// False when it isn't drawn, takes no keys, or a dialog keeps it out.
+pub fn Frame.focus(mut f: Frame, id: view str) -> bool {
+    let .Some(node) = f.ids.get_cloned(id) else { return false }
+    let target = target_of(f, node)
+    focus_on(mut f, target, .Programmatic)
+}
+
+/// Moves the focus to a component's own first part: a part's id never takes it.
+priv fn focus_component(mut f: Frame, id: view str) -> bool {
+    let .Some(node) = f.ids.get_cloned(id) else { return false }
+    let target = first_of(f, node)
+    focus_on(mut f, target, .Programmatic)
+}
+
+priv fn focus_matches(f: Frame, node: u32, id: view str) -> bool {
+    if node == 0 { return false }
+    let part = f.nodes[node.to_u64()]
+    part.id == id || f.nodes[part.root.to_u64()].id == id
+}
+
+priv fn focus_told(mut f: Frame, node: u32, id: view str) -> Option<FocusDetails> {
+    f.focus_listened = true
+    if !(f.run is .Focus) || !focus_matches(f, node, id) { return .None }
+    f.focus_heard = true
+    let part = f.nodes[node.to_u64()]
+    .Some(FocusDetails {
+        id: f.nodes[part.root.to_u64()].id.clone()
+        part: part.id.clone()
+        reason: focus_reason_text(f.told_reason).to_owned()
+    })
+}
+
+/// Why and where a component got the focus, when it just did. Ask each time the view runs, with
+/// the component's id or a part's.
+///
+/// ```
+/// if f.focus_gained("search") is .Some(_) { app.hint = "Type to filter" }
+/// ```
+pub fn Frame.focus_gained(mut f: Frame, id: view str) -> Option<FocusDetails> {
+    let node = f.gained
+    focus_told(mut f, node, id)
+}
+
+/// Why a component lost the focus, when it just did.
+pub fn Frame.focus_lost(mut f: Frame, id: view str) -> Option<FocusDetails> {
+    let node = f.lost
+    focus_told(mut f, node, id)
+}
+
+// The runs of a view
+
+priv fn begin_run(mut f: Frame, run: Run) {
+    f.run = run
+    f.runs += 1
+    f.parts = 0
+    f.trap_depth = 0
+    f.trap = 0
+    f.owner = 0
+    f.blocked = false
+    f.keys_part = 0
+    f.keys_owner = 0
+    f.looks.truncate(0)
+    if run is .Draw {
+        f.cells.muted = false
+        f.focusables.clear()
+        f.regions.clear()
+        f.layers.clear()
+        f.private_rects.clear()
+        f.drag_bounds = .None
+        f.cursor = .None
+        f.animating = false
+        f.wake_at = .None
+        f.surface_used = false
+        f.focus_listened = false
+    } else {
+        f.cells.muted = true
+    }
+}
