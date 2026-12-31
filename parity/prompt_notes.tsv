@@ -18,7 +18,7 @@ prop	MultiselectOptions.items	done	btui/prompt/multiselect_prompt.blood#multisel
 prop	ProgressOptions.max	done	btui/prompt/live_line.blood#progress	the second argument
 prop	PromptOptions.theme	done	btui.prompt.TextOptions.theme	each prompt's options have it, and `LineOptions` for the spinner and progress
 prop	PromptOptions.output	done	btui.prompt.TextOptions.streams	`.Stderr` keeps stdout for data
-prop	PromptOptions.input	partial	btui.prompt.TextOptions.streams	Keys and lines come from stdin, or from `.Memory` in a test. An app that types for itself runs the prompt's app form with `btui.start`, as examples/prompts.blood does
+prop	PromptOptions.input	done	btui.prompt.TextOptions.streams	`.Files` takes the descriptors of any terminal, file or pipe, and `.Memory` a test's keys
 export	btui.prompt	PromptOptions	done	btui.TextOptions	each prompt has its own struct of options
 export	btui.prompt	SpinnerOptions	done	btui.LineOptions	the message, and progress's max, are arguments
 export	btui.prompt	ProgressOptions	done	btui.LineOptions	the message, and progress's max, are arguments

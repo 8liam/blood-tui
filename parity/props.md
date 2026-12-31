@@ -708,7 +708,7 @@ Written by `tools/parity.py`. Don't edit it.
 | ProgressOptions.max | done | `btui/prompt/live_line.blood#progress` | the second argument |
 | PromptOptions.theme | done | `btui.prompt.TextOptions.theme` | each prompt's options have it, and `LineOptions` for the spinner and progress |
 | PromptOptions.output | done | `btui.prompt.TextOptions.streams` | `.Stderr` keeps stdout for data |
-| PromptOptions.input | partial | `btui.prompt.TextOptions.streams` | Keys and lines come from stdin, or from `.Memory` in a test. An app that types for itself runs the prompt's app form with `btui.start`, as examples/prompts.blood does |
+| PromptOptions.input | done | `btui.prompt.TextOptions.streams` | `.Files` takes the descriptors of any terminal, file or pipe, and `.Memory` a test's keys |
 | SelectOptions.message | done | `btui/prompt/select_prompt.blood#select` | the first argument |
 | SelectOptions.items | done | `btui/prompt/select_prompt.blood#select` | the second argument |
 | SelectOptions.defaultValue | done | `btui.SelectOptions.default_value` |  |

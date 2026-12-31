@@ -121,6 +121,25 @@ test "a prompt given an `input` that isn't a terminal reads lines from it, not f
     }
 }
 
+test "a prompt given a pair of files reads and writes those" {
+    provide { btui.Live, std.sys.SystemFs } {
+        let answers = "${std.sys.temp_dir()}/btui-prompt-${std.os.current_pid()}-${std.perf.now_ns()}"
+        let shown = "$answers-shown"
+        std.sys.Fs.write(answers, std.bytes.of_str("tui\r\nyes\n"))?
+        std.sys.Fs.write(shown, [])?
+        let input = std.os.into_raw(std.os.open(answers, std.os.O_RDONLY, 0)?)
+        let output = std.os.into_raw(std.os.open(shown, std.os.O_WRONLY, 0)?)
+        assert text("Name", streams: .Files { input, output })? == .Some("tui")
+        // The first prompt left the second one's line in the file.
+        assert confirm("Sure?", streams: .Files { input, output })? == .Some(true)
+        assert std.sys.Fs.read_text(shown)? == "? Name\n✔ Name tui\n? Sure? (Y/n)\n✔ Sure? Yes\n"
+        std.sys.close_raw(input)
+        std.sys.close_raw(output)
+        std.sys.Fs.remove(answers)?
+        std.sys.Fs.remove(shown)?
+    }
+}
+
 // From plain.test.ts, whose prompts read a pipe. tools/pty_check.py runs them in a process too.
 
 priv fn item(value: view str, label: view str) -> btui.ListboxItem {
