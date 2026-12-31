@@ -1,0 +1,26 @@
+# kind	key	status	where	reason
+test	cli-commands	build refuses --static for a non-Linux target	na		Blood has no static flag: the target triple picks the C library
+test	cli-commands	a package.json that declares CommonJS names the one line that fixes it	na		Blood has one kind of module, so a manifest can't declare a wrong one
+test	cli-commands	check reports fully static coverage for tui, including unreached Select helpers	na		Blood compiles every program ahead of time, so there is no coverage to report
+test	cli-commands	zig reports its version with the version command	na		Blood builds with clang and needs no zig
+test	cli-commands	an unmaterialized scriptc prints the one command that fixes it, for the manager in use	na		the compiler is installed by Blood's own installer, not as a package's files
+test	cli-commands	a scriptc installed with only its launcher is started through the launcher	na		the compiler is one executable with no launcher script
+test	cli-toolchain	the package manager comes from the process, then a lockfile, then the manifest	na		Blood has one package tool, blood pkg
+test	cli-toolchain	hints give each package manager its own command	na		Blood has one package tool, blood pkg
+test	cli-toolchain	the native package name follows the host	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	registry URLs and published hashes	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a tarball unpacks with its modes and long names	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a tarball that leaves its package behind is refused	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	an entry name Windows would read as a parent directory is refused	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a link in a tarball is refused, so no entry is written through one	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a chain of links in a tarball is refused at its first link	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a link that points outside the package is refused as a link	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a link already at the destination is not written through	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a package name that carries a path of its own is refused	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a version that is not exact is refused before it becomes a directory	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a missing platform package is downloaded once, then reused	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	runScriptc downloads the toolchain a package manager skipped, then runs it	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a scriptc with no launcher is reported instead of downloaded	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a failed download says what could not be fetched	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	a dependency that fails while another is pending leaves no staging directory	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+test	cli-toolchain	the mac host has its own native package	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
