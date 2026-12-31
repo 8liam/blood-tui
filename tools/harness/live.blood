@@ -1,0 +1,109 @@
+/// A small app for tools/pty_check.py. Its arguments are the modes it opens with, and each key it
+/// reads is a command. It says what every wait brought, one line for each thing. The lines end with a
+/// bare newline: raw mode here keeps the terminal turning it into a new line.
+namespace harness.live
+
+priv const FRAME_LINES: u64 = 20000
+priv const WAKE_DELAY_MS: i64 = 50
+priv const NORMAL_CODE: u8 = 7
+priv const CLOSED_CODE: u8 = 9
+
+@derive(Show)
+priv struct Boom {}
+
+priv fn say(mut terminal: btui.Terminal, line: str) needs { btui.Live } { terminal.write("$line\n") }
+
+priv fn say_size(mut terminal: btui.Terminal, word: str) needs { btui.Live } {
+    let size = terminal.size()
+    say(mut terminal, "$word ${size.columns}x${size.rows}")
+}
+
+/// A frame far bigger than a terminal takes at once. Every line is numbered, so a lost or torn one
+/// shows.
+priv fn write_big_frame(mut terminal: btui.Terminal) needs { btui.Live } {
+    let frame = std.bytes.Bytes.new()
+    for i in 0..FRAME_LINES { frame.push_str("line $i of the frame\n") }
+    terminal.write(frame.view_of())
+    say(mut terminal, "DRAWN")
+}
+
+/// Waits with a wake on its way from another thread.
+priv fn wait_for_wake(mut terminal: btui.Terminal, mut events: btui.TerminalEvents) needs { btui.Live, std.tasks.Tasks } {
+    let waker = terminal.waker()
+    scope {
+        let waking = fork {
+            std.tasks.sleep(std.time.millis(WAKE_DELAY_MS)) ?? ()
+            waker.wake()
+        }
+        terminal.wait(.None, mut events)
+        std.tasks.Task.join_ok(move waking)
+    }
+    say(mut terminal, if events.woken { "WOKEN" } else { "NOT WOKEN" })
+}
+
+/// Does what a key asks. The exit code, when it ends the app.
+priv fn act(mut terminal: btui.Terminal, key: btui.Key) -> Option<u8> needs { btui.Live, std.tasks.Tasks } fails { Boom } {
+    if key.ctrl { return .None }
+    match key.text {
+        "q" => return .Some(NORMAL_CODE)
+        "f" => fail Boom {}
+        "t" => {
+            let none: Vec<u8> = []
+            say(mut terminal, "${none[key.text.len()]}")
+        }
+        "z" => { terminal.suspend() }
+        "m" => { terminal.set_mouse(.Clicks) }
+        "s" => { terminal.set_restore(btui.CURSOR_DEFAULT) }
+        "b" => { write_big_frame(mut terminal) }
+        "w" => {
+            let events = btui.TerminalEvents.new()
+            wait_for_wake(mut terminal, mut events)
+        }
+        _ => {}
+    }
+    .None
+}
+
+/// `quiet` leaves out the line on stderr after a signal: writing it would block on a stopped terminal.
+priv fn run(mut terminal: btui.Terminal, quiet: bool) -> u8 needs { btui.Live, std.sys.Stdio, std.tasks.Tasks } fails { Boom } {
+    say_size(mut terminal, "READY")
+    let events = btui.TerminalEvents.new()
+    loop {
+        terminal.wait(.None, mut events)
+        if events.signal is .Some(name) {
+            if !quiet { std.sys.Stdio.eprintln("CLEAN $name") }
+            return name.exit_code()
+        }
+        if events.closed { return CLOSED_CODE }
+        if events.resized { say_size(mut terminal, "RESIZED") }
+        if events.resumed { say_size(mut terminal, "RESUMED") }
+        if events.pixels { say(mut terminal, "PIXELS") }
+        if events.ended { say(mut terminal, "ENDED") }
+        for i in 0..events.keys.len() {
+            let key = events.keys[i].clone()
+            say(mut terminal, "KEY ${key.name.text()} ${std.enc.hex_str(key.text)}")
+            if act(mut terminal, key)? is .Some(code) { return code }
+        }
+    }
+}
+
+pub fn main() -> u8 fails { btui.TerminalError, Boom } {
+    provide { btui.Live, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let options = btui.TerminalOptions {}
+        let quiet = false
+        let args = std.os.args()
+        for i in 0..args.len() {
+            match args[i] {
+                "inline" => { options.inline = true }
+                "mouse" => { options.mouse = .Motion }
+                "events" => { options.key_events = true }
+                "quiet" => { quiet = true }
+                "stderr" => { options.streams = .Stderr }
+                _ => {}
+            }
+        }
+        let terminal = btui.Terminal.open(options)?
+        defer btui.Terminal.restore(move terminal)
+        run(mut terminal, quiet)?
+    }
+}
