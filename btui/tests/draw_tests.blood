@@ -1,6 +1,176 @@
 // Ported from vercel-labs/tui packages/tui/test/draw.test.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
+priv const TEST_RED: i64 = 0xff_0000
+priv const TEST_BLUE: i64 = 0x00_00ff
+
+/// The style ids of the screen's cells, as last drawn.
+priv fn drawn_styles<S>(app: TestApp<S>) -> [u32] {
+    app.frame().cells.styles.view_of()
+}
+
+/// How many times a view asks for memory when it's drawn again, once it's warm.
+priv fn warm_allocs<S: std.Storable>(mut app: TestApp<S>) -> u64 {
+    for _ in 0..3 {
+        app.redraw()
+        app.settle()
+    }
+    let before = std.perf.heap_allocs()
+    app.redraw()
+    app.settle()
+    std.perf.heap_allocs() - before
+}
+
+priv struct Drawing {
+    canvas: Canvas
+    ids: [u32; 3] = [0, 0, 0]
+}
+
+test "a blocks canvas packs two pixels into each cell, and leaves empty cells as they were" {
+    let view: fn(mut Drawing, mut Frame) -> () = { mut app, mut f =>
+        std.slice.fill(mut f.cells.chars.view_of_mut(), '.')
+        app.canvas.resize(4, 1)
+        app.canvas.set(0.0, 0.0, TEST_RED)
+        app.canvas.set(1.0, 1.0, TEST_RED)
+        app.canvas.set(2.0, 0.0, TEST_RED)
+        app.canvas.set(2.0, 1.0, TEST_RED)
+        app.canvas.set(3.0, 0.0, TEST_RED)
+        app.canvas.set(3.0, 1.0, TEST_BLUE)
+        // Outside: left out.
+        app.canvas.set(9.0, 0.0, TEST_RED)
+        app.canvas.set(-1.0, 0.0, TEST_RED)
+        draw_canvas(mut f, Rect { columns: 5, rows: 2 }, app.canvas)
+        app.ids = [
+            f.styles.colors(TEST_RED, NO_PIXEL)
+            f.styles.colors(TEST_RED, TEST_BLUE)
+            f.styles.colors(TEST_RED, TEST_RED)
+        ]
+    }
+    let app = test_app(Drawing { canvas: Canvas.new() }, view, columns: 5, rows: 2)
+    let ids = app.state().ids
+    assert app.screen() == ["▀▄█▀.", "....."]
+    assert drawn_styles(app)[0] == ids[0]
+    // Both pixels the same color: a full block in it, with it as the background too.
+    assert app.frame().cells.chars[2] == 0x2588
+    assert drawn_styles(app)[2] == ids[2]
+    assert drawn_styles(app)[3] == ids[1]
+    assert ids[0] != ids[1]
+    assert ids[2] != ids[1]
+}
+
+test "a solid canvas cell stays visible when colors are off" {
+    let view: fn(mut Drawing, mut Frame) -> () = { mut app, mut f =>
+        app.canvas.resize(1, 2)
+        app.canvas.set(0.0, 0.0, TEST_RED)
+        app.canvas.set(0.0, 1.0, TEST_RED)
+        draw_canvas(mut f, Rect { columns: 2, rows: 1 }, app.canvas)
+    }
+    let app = test_app(Drawing { canvas: Canvas.new() }, view, columns: 2, rows: 1, colors: .None)
+    assert app.screen() == ["█"]
+}
+
+test "a braille canvas packs 2 by 4 dots into each cell" {
+    let view: fn(mut Drawing, mut Frame) -> () = { mut app, mut f =>
+        app.canvas.resize(2, 1)
+        // The left column of the first cell, and the bottom right dot of the second.
+        app.canvas.line(0.0, 0.0, 0.0, 3.0, TEST_RED)
+        app.canvas.set(3.0, 3.0, TEST_RED)
+        draw_canvas(mut f, f.rect, app.canvas)
+    }
+    let app = test_app(Drawing { canvas: Canvas.new(.Braille) }, view, columns: 2, rows: 1)
+    assert app.state().canvas.width == 4
+    assert app.state().canvas.height == 4
+    assert app.screen() == ["⡇⢀"]
+}
+
+test "lines, rects and circles stay on the canvas whatever they're given" {
+    let canvas = Canvas.new()
+    canvas.resize(8, 4)
+    canvas.line(0.0, 0.0, 7.0, 7.0, TEST_RED)
+    for step in 0i64..8 { assert canvas.get(step.to_f64(), step.to_f64()) == TEST_RED }
+    canvas.clear()
+    canvas.line(-100.0, 3.0, 100.0, 3.0, TEST_BLUE)
+    assert canvas.get(0.0, 3.0) == TEST_BLUE
+    assert canvas.get(7.0, 3.0) == TEST_BLUE
+    canvas.line(0.0, 0.0, std.f64.NAN, 1.0, TEST_RED)
+    canvas.clear()
+    canvas.line(2.0, 0.0, 2.0, 1e12, TEST_RED)
+    assert canvas.get(2.0, 7.0) == TEST_RED
+    canvas.clear()
+    canvas.rect(-2.0, -2.0, 4.0, 4.0, TEST_RED)
+    assert canvas.get(1.0, 1.0) == TEST_RED
+    assert canvas.get(2.0, 2.0) == NO_PIXEL
+    canvas.clear()
+    canvas.circle(4.0, 4.0, 2.0, TEST_BLUE)
+    assert canvas.get(4.0, 4.0) == TEST_BLUE
+    assert canvas.get(3.0, 3.0) == TEST_BLUE
+    assert canvas.get(1.0, 4.0) == NO_PIXEL
+    assert canvas.get(0.0, 0.0) == NO_PIXEL
+    canvas.circle(4.0, 4.0, std.f64.INFINITY, TEST_RED)
+    canvas.clear(TEST_BLUE)
+    assert canvas.get(0.0, 0.0) == TEST_BLUE
+}
+
+test "hostile coordinates neither trap nor hang" {
+    let canvas = Canvas.new(.Braille)
+    canvas.resize(6, 3)
+    let odd: Vec<f64> = [
+        std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY, std.f64.MAX, std.f64.MIN, 1e300, -1e300, 1e16, -1e16, 0.0,
+    ]
+    for a in odd {
+        for b in odd {
+            canvas.line(a, b, b, a, TEST_RED)
+            canvas.line(a, 1.0, b, 2.0, TEST_RED)
+            canvas.line(1.0, a, 2.0, b, TEST_RED)
+            canvas.rect(a, b, b, a, TEST_RED)
+            canvas.circle(a, b, 3.0, TEST_RED)
+            canvas.circle(1.0, a, b, TEST_RED)
+            canvas.set(a, b, TEST_RED)
+        }
+    }
+    canvas.clear()
+    canvas.set(std.f64.NAN, 0.0, TEST_RED)
+    assert canvas.get(0.0, 0.0) == NO_PIXEL
+    canvas.resize(std.i64.MAX, 2)
+    assert canvas.width == 0
+    canvas.resize(-3, 2)
+    assert canvas.width == 0
+}
+
+test "a canvas keeps its pixels' memory while its size stays" {
+    let canvas = Canvas.new()
+    canvas.resize(4, 2)
+    canvas.set(1.0, 1.0, TEST_RED)
+    let before = std.perf.heap_allocs()
+    canvas.resize(4, 2)
+    assert std.perf.heap_allocs() == before
+    assert canvas.get(1.0, 1.0) == NO_PIXEL
+    canvas.resize(5, 2)
+    assert std.perf.heap_allocs() > before
+    assert canvas.width == 5
+    assert canvas.height == 4
+}
+
+test "a meter fills in eighths of a cell, and clamps what it's given" {
+    let app = test_app((), { mut _, mut f =>
+        let values: [f64; 7] = [0.0, 0.5, 0.55, 1.0, 2.0, -1.0, std.f64.NAN]
+        for row in 0..values.len() {
+            draw_meter(mut f, Rect { y: row.to_i64(), columns: 4, rows: 1 }, values[row])
+        }
+    }, columns: 4, rows: 7)
+    assert app.screen() == ["░░░░", "██░░", "██▎░", "████", "████", "░░░░", "░░░░"]
+}
+
+test "a sparkline shows the newest values at the right, rising through its rows" {
+    let app = test_app((), { mut _, mut f =>
+        draw_sparkline(mut f, f.rect, [99.0, 0.0, 2.0, std.f64.NAN, 8.0, 16.0])
+    }, columns: 5, rows: 2)
+    // 99 is too old to fit; 16, the largest shown, fills both rows.
+    assert app.screen() == ["    █", " ▂ ██"]
+    let flat = test_app((), { mut _, mut f => draw_sparkline(mut f, f.rect, [5.0, 5.0], min: 5.0) }, columns: 3, rows: 1)
+    assert flat.screen() == [""]
+}
+
 test "setCell writes one cell and mends the wide character it breaks" {
     let cells = Cells.new(4, 1)
     let _ = cells.write(0, 0, "界a")
@@ -16,4 +186,104 @@ test "a color pair is one style however often it's asked for" {
     assert styles.colors(0x12_3456, -1) == id
     assert styles.style(.{ fg: hex("#123456") }) == id
     assert styles.colors(-1, -1) == 0
+}
+
+priv struct Clocked {
+    seen: Vec<(f64, f64)> = []
+}
+
+test "an app at fps draws a frame each time its clock moves, with its time and delta" {
+    let view: fn(mut Clocked, mut Frame) -> () = { mut app, mut f => app.seen.push((f.time, f.delta)) }
+    let app = test_app(Clocked {}, view, fps: 60.0, columns: 10, rows: 1)
+    app.advance(16.0)
+    app.advance(17.0)
+    assert app.state().seen == [(0.0, 0.0), (16.0, 16.0), (33.0, 17.0)]
+    let calm = test_app(Clocked {}, view, columns: 80)
+    calm.advance(100.0)
+    assert calm.state().seen == [(0.0, 0.0)]
+}
+
+priv struct Charted {
+    chart: Chart
+    primary: u32 = 0
+    second: u32 = 0
+}
+
+test "a chart draws each series as a line, with the axis labeled by the top and bottom" {
+    let view: fn(mut Charted, mut Frame) -> () = { mut app, mut f =>
+        app.chart.draw(mut f, f.rect, series: [
+            ChartSeries { values: [0.0, 10.0] }
+            ChartSeries { values: [10.0, std.f64.NAN, 0.0], style: .Some(.{ fg: .Index(1) }) }
+        ])
+        let primary = f.theme.primary
+        app.primary = f.styles.style(primary)
+        app.second = f.styles.style(.{ fg: .Index(1) })
+    }
+    let app = test_app(Charted { chart: Chart.new() }, view, columns: 8, rows: 3)
+    let screen = app.screen()
+    assert screen[0].starts_with("10┤")
+    assert screen[1].starts_with("  │")
+    assert screen[2].starts_with(" 0┤")
+    // The first series rises from the bottom left to the top right; the second has only its ends.
+    let drawn = false
+    for char in screen[1].chars() { drawn = drawn || (char >= 0x2800 && char <= 0x28ff) }
+    assert drawn
+    assert drawn_styles(app)[2 * 8 + 3] == app.state().primary
+    assert drawn_styles(app)[3] == app.state().second
+}
+
+test "a chart with nothing to show, or one value, still draws its axis" {
+    let view: fn(mut Charted, mut Frame) -> () = { mut app, mut f =>
+        app.chart.draw(mut f, f.rect, series: [ChartSeries { values: [std.f64.NAN] }, ChartSeries { values: [] }])
+    }
+    let app = test_app(Charted { chart: Chart.new() }, view, columns: 6, rows: 2)
+    assert app.screen() == ["1┤", "0┤"]
+    let percent: fn(mut Charted, mut Frame) -> () = { mut app, mut f =>
+        app.chart.draw(mut f, f.rect, series: [ChartSeries { values: [5.0] }], format: .Some({ value => "${value.to_i64()}%" }))
+    }
+    let flat = test_app(Charted { chart: Chart.new() }, percent, columns: 6, rows: 2)
+    assert flat.screen()[0].starts_with("6%┤")
+}
+
+test "an axis writes numbers as JavaScript does" {
+    let cases: Vec<(f64, str)> = [
+        (10.0, "10"), (-0.001, "0"), (0.125, "0.13"), (-1.005, "-1"), (1234.5, "1234.5"), (1e15, "1000000000000000")
+        (1e20, "100000000000000000000"), (123456789012345680000.0, "123456789012345680000"), (2.5e21, "2.5e+21")
+        (1.5e300, "1.5e+300"), (std.f64.MAX, "Infinity"), (std.f64.MIN, "-Infinity")
+    ]
+    for one in cases { assert chart_label(one.0) == one.1 }
+}
+
+test "text skips what starts left of its clip instead of shifting it in" {
+    let app = test_app((), { mut _, mut f =>
+        f.text_in(Rect { x: 0, y: 0, columns: 5, rows: 1 }, -3, 0, "hello")
+        f.text_in(Rect { x: 4, y: 1, columns: 3, rows: 1 }, 2, 1, "hello")
+        f.text_in(Rect { x: 0, y: 2, columns: 4, rows: 1 }, -1, 2, "日本")
+    }, columns: 10, rows: 3)
+    assert app.screen() == ["lo", "    llo", " 本"]
+}
+
+priv struct Everything {
+    canvas: Canvas
+    dots: Canvas
+    chart: Chart
+    values: Vec<f64>
+}
+
+test "drawing pixels, charts, bars and shaders again allocates nothing" {
+    let view: fn(mut Everything, mut Frame) -> () = { mut app, mut f =>
+        app.canvas.resize(20, 6)
+        app.canvas.circle(10.0, 6.0, 5.0, TEST_RED)
+        draw_canvas(mut f, Rect { columns: 20, rows: 6 }, app.canvas)
+        app.dots.resize(20, 6)
+        app.dots.line(0.0, 0.0, 39.0, 23.0, TEST_BLUE)
+        draw_canvas(mut f, Rect { x: 20, columns: 20, rows: 6 }, app.dots)
+        app.chart.draw(mut f, Rect { y: 6, columns: 40, rows: 5 }, series: [ChartSeries { values: app.values }])
+        draw_sparkline(mut f, Rect { y: 11, columns: 40, rows: 2 }, app.values)
+        draw_meter(mut f, Rect { y: 13, columns: 40, rows: 1 }, 0.3)
+        draw_shader(mut f, Rect { y: 14, columns: 40, rows: 6 }) { x, y, time => rgb(x / 40.0, y / 12.0, time) }
+    }
+    let state = Everything { canvas: Canvas.new(), dots: Canvas.new(.Braille), chart: Chart.new(), values: [1.0, 5.0, 2.5, 9.25] }
+    let app = test_app(state, view, columns: 40, rows: 20)
+    assert warm_allocs(mut app) == 0
 }

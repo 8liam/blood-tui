@@ -1,0 +1,235 @@
+// Ported from vercel-labs/tui packages/tui/src/draw/canvas.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How a canvas packs its pixels into cells. `Blocks` has a pixel of any color above another in
+/// each cell, for images, games and effects. `Braille` has 2 by 4 dots in each cell, one color for
+/// each cell, for sharp lines and charts.
+@derive(Copy, Eq, Show)
+pub enum CanvasMode {
+    Blocks
+    Braille
+}
+
+/// What `Canvas.get` gives for a pixel with no color, and what `set` takes to empty one.
+pub const NO_PIXEL: i64 = -1
+priv const EMPTY_PIXEL: i32 = -1
+priv const PIXEL_MASK: i64 = 0xff_ffff
+priv const UPPER_HALF: u32 = 0x2580
+priv const LOWER_HALF: u32 = 0x2584
+priv const FULL_BLOCK: u32 = 0x2588
+priv const BRAILLE_BASE: u32 = 0x2800
+// The dot of each pixel in a braille cell, by row then column.
+priv const BRAILLE_DOTS: [u32; 8] = [0x01, 0x08, 0x02, 0x10, 0x04, 0x20, 0x40, 0x80]
+priv const BRAILLE_ACROSS: u64 = 2
+priv const BRAILLE_DOWN: u64 = 4
+
+/// Pixels to draw on and then put on the screen with `draw_canvas`. Each pixel is a color,
+/// `0xrrggbb`, or empty, which leaves what's under it. Coordinates are in pixels from the top left.
+/// Fractions round down, and what falls outside is left out.
+pub struct Canvas {
+    pub mode: CanvasMode
+    /// Pixels across.
+    pub width: i64
+    /// Pixels down.
+    pub height: i64
+    priv pixels: Vec<i32>
+}
+
+/// A canvas with no pixels, until `resize` gives it some.
+pub fn Canvas.new(mode: CanvasMode = .Blocks) -> Canvas {
+    Canvas { mode, width: 0, height: 0, pixels: [] }
+}
+
+priv fn pixels_in_cell(mode: CanvasMode) -> (i64, i64) {
+    match mode {
+        .Blocks => (1, 2)
+        .Braille => (BRAILLE_ACROSS.to_i64(), BRAILLE_DOWN.to_i64())
+    }
+}
+
+priv fn pixel_of(color: i64) -> i32 {
+    if color < 0 { EMPTY_PIXEL } else { (color & PIXEL_MASK).to_i32() }
+}
+
+/// Sizes the canvas to `columns` by `rows` cells, and empties it. It keeps its memory where that's
+/// enough. A size no screen can have is no cells.
+pub fn Canvas.resize(mut canvas: Canvas, columns: i64, rows: i64) {
+    let (across, down) = pixels_in_cell(canvas.mode)
+    let (width, height, total) = screen_size(columns, rows)
+    canvas.width = width * across
+    canvas.height = height * down
+    refill(mut canvas.pixels, total * (across * down).to_u64(), EMPTY_PIXEL)
+}
+
+/// Sets every pixel to `color`, or empties them all.
+pub fn Canvas.clear(mut canvas: Canvas, color: i64 = NO_PIXEL) {
+    std.slice.fill(mut canvas.pixels.view_of_mut(), pixel_of(color))
+}
+
+priv fn Canvas.index_of(canvas: Canvas, x: f64, y: f64) -> Option<u64> {
+    let column = x.floor()
+    let row = y.floor()
+    // Written so that a coordinate that isn't a number is outside.
+    let inside = column >= 0.0 && row >= 0.0 && column < canvas.width.to_f64() && row < canvas.height.to_f64()
+    if !inside { return .None }
+    .Some((row.to_i64() * canvas.width + column.to_i64()).to_u64())
+}
+
+/// A pixel's color, or `NO_PIXEL` when it's empty or outside.
+pub fn Canvas.get(canvas: Canvas, x: f64, y: f64) -> i64 {
+    match canvas.index_of(x, y) {
+        .Some(at) => canvas.pixels[at].to_i64()
+        .None => NO_PIXEL
+    }
+}
+
+/// Sets a pixel to `color`, or empties it with `NO_PIXEL`.
+pub fn Canvas.set(mut canvas: Canvas, x: f64, y: f64, color: i64) {
+    if canvas.index_of(x, y) is .Some(at) { canvas.pixels[at] = pixel_of(color) }
+}
+
+/// The part of a line inside the canvas, from 0 to 1 along it, as `narrow` cuts it.
+@derive(Copy)
+priv struct LineRange {
+    from: f64 = 0.0
+    to: f64 = 1.0
+}
+
+/// Narrows a range to where a line stays on one side of an edge. False when it never does.
+priv fn LineRange.narrow(mut range: LineRange, direction: f64, distance: f64) -> bool {
+    if direction == 0.0 { return distance >= 0.0 }
+    let at = distance / direction
+    if direction < 0.0 {
+        if at > range.to { return false }
+        range.from = std.f64.max(range.from, at)
+    } else {
+        if at < range.from { return false }
+        range.to = std.f64.min(range.to, at)
+    }
+    true
+}
+
+/// The pixel an end of a cut line is on. Rounding can put it just off the canvas, and with ends
+/// too far apart for an `f64` to hold both, far off: that's held to one pixel past the edge, so the
+/// walk along the line stays as short as the canvas.
+priv fn line_pixel(value: f64, size: i64) -> i64 {
+    std.num.max(-1, std.num.min(size, value.floor().to_i64()))
+}
+
+/// A line from one pixel to another, both ends included. It's cut to the canvas first, so one
+/// reaching far outside costs only what it shows.
+pub fn Canvas.line(mut canvas: Canvas, x0: f64, y0: f64, x1: f64, y1: f64, color: i64) {
+    let span_x = x1 - x0
+    let span_y = y1 - y0
+    if !span_x.is_finite() || !span_y.is_finite() { return }
+    let range = LineRange {}
+    let shows = range.narrow(-span_x, x0)
+        && range.narrow(span_x, canvas.width.to_f64() - 0.5 - x0)
+        && range.narrow(-span_y, y0)
+        && range.narrow(span_y, canvas.height.to_f64() - 0.5 - y0)
+    if !shows { return }
+    let x = line_pixel(x0 + span_x * range.from, canvas.width)
+    let y = line_pixel(y0 + span_y * range.from, canvas.height)
+    let end_x = line_pixel(x0 + span_x * range.to, canvas.width)
+    let end_y = line_pixel(y0 + span_y * range.to, canvas.height)
+    let dx = (end_x - x).abs()
+    let dy = -(end_y - y).abs()
+    let step_x = if x < end_x { 1 } else { -1 }
+    let step_y = if y < end_y { 1 } else { -1 }
+    let error = dx + dy
+    for _ in 0..=dx - dy {
+        canvas.set(x.to_f64(), y.to_f64(), color)
+        if x == end_x && y == end_y { return }
+        let twice = error * 2
+        if twice >= dy {
+            error += dy
+            x += step_x
+        }
+        if twice <= dx {
+            error += dx
+            y += step_y
+        }
+    }
+}
+
+/// A filled rectangle of `width` by `height` pixels.
+pub fn Canvas.rect(mut canvas: Canvas, x: f64, y: f64, width: f64, height: f64, color: i64) {
+    if x.is_nan() || y.is_nan() || (x + width).is_nan() || (y + height).is_nan() { return }
+    let left = std.num.max(0, x.floor().to_i64())
+    let top = std.num.max(0, y.floor().to_i64())
+    let right = std.num.min(canvas.width, (x + width).floor().to_i64())
+    let bottom = std.num.min(canvas.height, (y + height).floor().to_i64())
+    if left >= right { return }
+    for row in top..bottom {
+        let start = (row * canvas.width).to_u64()
+        std.slice.fill(mut canvas.pixels.slice_mut(start + left.to_u64(), start + right.to_u64()), pixel_of(color))
+    }
+}
+
+/// A filled circle around a point.
+pub fn Canvas.circle(mut canvas: Canvas, x: f64, y: f64, radius: f64, color: i64) {
+    let reach = std.f64.maximum(0.0, radius)
+    if (y - reach).is_nan() || (y + reach).is_nan() { return }
+    let top = std.num.max(0, (y - reach).floor().to_i64())
+    let bottom = std.num.min(canvas.height - 1, (y + reach).floor().to_i64())
+    for row in top..=bottom {
+        let offset = row.to_f64() + 0.5 - y
+        let half = std.f64.maximum(0.0, reach * reach - offset * offset).sqrt()
+        canvas.rect(x - half + 0.5, row.to_f64(), half * 2.0, 1.0, color)
+    }
+}
+
+/// The dots set in a braille cell, and the first one's color, or `EMPTY_PIXEL` with none.
+priv fn braille_cell(canvas: Canvas, column: i64, row: i64) -> (u32, i32) {
+    let dots: u32 = 0
+    let color = EMPTY_PIXEL
+    let width = canvas.width.to_u64()
+    let start = row.to_u64() * BRAILLE_DOWN * width + column.to_u64() * BRAILLE_ACROSS
+    for dot in 0..BRAILLE_DOTS.len() {
+        let value = canvas.pixels[start + dot / BRAILLE_ACROSS * width + dot % BRAILLE_ACROSS]
+        if value != EMPTY_PIXEL {
+            dots |= BRAILLE_DOTS[dot]
+            if color == EMPTY_PIXEL { color = value }
+        }
+    }
+    (dots, color)
+}
+
+/// Puts a canvas on the screen at `rect`'s top left, as far as both reach. A cell with no pixels
+/// set is left as it was, so text or a background drawn first shows through.
+pub fn draw_canvas(mut f: Frame, rect: Rect, canvas: Canvas) {
+    if f.cells.muted { return }
+    let (across, down) = pixels_in_cell(canvas.mode)
+    let columns = std.num.min(rect.columns, canvas.width / across)
+    let rows = std.num.min(rect.rows, canvas.height / down)
+    for row in 0..rows {
+        for column in 0..columns {
+            let (code, style) = match canvas.mode {
+                .Blocks => blocks_cell(mut f.styles, canvas, column, row)
+                .Braille => dots_cell(mut f.styles, canvas, column, row)
+            }
+            if code != 0 { f.cells.set_cell(rect.x + column, rect.y + row, code, style) }
+        }
+    }
+}
+
+/// The character and style of a braille cell, or 0 with no dot set.
+priv fn dots_cell(mut styles: Styles, canvas: Canvas, column: i64, row: i64) -> (u32, u32) {
+    let (dots, color) = braille_cell(canvas, column, row)
+    if dots == 0 { return (0, 0) }
+    (BRAILLE_BASE + dots, styles.colors(color.to_i64(), NO_PIXEL))
+}
+
+/// The character and style of two pixels, one above the other, or 0 with neither set.
+priv fn blocks_cell(mut styles: Styles, canvas: Canvas, column: i64, row: i64) -> (u32, u32) {
+    let at = (row * 2 * canvas.width + column).to_u64()
+    let top = canvas.pixels[at].to_i64()
+    let bottom = canvas.pixels[at + canvas.width.to_u64()].to_i64()
+    if top == NO_PIXEL && bottom == NO_PIXEL { return (0, 0) }
+    // A full block in the color, with the color as its background too: the background covers the
+    // seams some terminals leave between rows, macOS's Terminal.app above all, and the block keeps
+    // the cell visible in plain output and with NO_COLOR.
+    if top == bottom { return (FULL_BLOCK, styles.colors(top, top)) }
+    if top == NO_PIXEL { return (LOWER_HALF, styles.colors(bottom, NO_PIXEL)) }
+    (UPPER_HALF, styles.colors(top, bottom))
+}

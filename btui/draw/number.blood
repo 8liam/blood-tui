@@ -1,0 +1,8 @@
+namespace btui
+
+/// The nearest whole number, a tie going up, as JavaScript's `Math.round` gives it: `-0.5` is 0,
+/// where `std.f64.round` gives -1.
+priv fn round_half_up(value: f64) -> f64 {
+    let low = value.floor()
+    if value - low >= 0.5 { low + 1.0 } else { low }
+}

@@ -1,0 +1,50 @@
+// Ported from vercel-labs/tui packages/tui/src/draw/sparkline.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// A cell filled from the bottom by one to eight eighths.
+priv const SPARK_BARS: [u32; 8] = [0x2581, 0x2582, 0x2583, 0x2584, 0x2585, 0x2586, 0x2587, 0x2588]
+
+@derive(Copy)
+pub struct SparklineOptions {
+    /// The value at the bottom.
+    pub min: f64 = 0.0
+    /// The value at the top. The largest shown by default.
+    pub max: Option<f64> = .None
+    /// The theme's `primary` by default.
+    pub style: Option<Style> = .None
+}
+
+/// A number's recent history as bars, one value for each column with the newest at the right:
+/// latency, throughput, prices. Only the last values that fit are shown, and they rise in eighths
+/// of a cell through every row of `rect`.
+pub fn draw_sparkline(mut f: Frame, rect: Rect, values: [f64], options: SparklineOptions = .{}) {
+    if f.cells.muted { return }
+    let style = f.styles.style(options.style ?? f.theme.primary)
+    let shown = std.num.min(values.len(), std.num.max(0, rect.columns).to_u64())
+    let recent = values[values.len() - shown..]
+    let most = options.max ?? largest(recent)
+    let range = most - options.min
+    if !(range > 0.0) { return }
+    let height = rect.rows.to_f64() * CELL_EIGHTHS.to_f64()
+    let x = rect.x + rect.columns - shown.to_i64()
+    for column in 0..shown {
+        let value = recent[column]
+        if value.is_nan() { continue }
+        let eighths = round_half_up((std.f64.min(most, value) - options.min) / range * height).to_i64()
+        let row = rect.rows - 1
+        while row >= 0 && eighths > 0 {
+            let bar = SPARK_BARS[(std.num.min(CELL_EIGHTHS, eighths) - 1).to_u64()]
+            f.cells.set_cell(x + column.to_i64(), rect.y + row, bar, style)
+            eighths -= CELL_EIGHTHS
+            row -= 1
+        }
+    }
+}
+
+priv fn largest(values: [f64]) -> f64 {
+    let most = std.f64.NEG_INFINITY
+    for value in values {
+        if value > most { most = value }
+    }
+    most
+}

@@ -1,0 +1,48 @@
+// Ported from vercel-labs/tui packages/tui/src/draw/meter.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// A cell filled from the left by one to seven eighths.
+priv const METER_EIGHTHS: [u32; 7] = [0x258f, 0x258e, 0x258d, 0x258c, 0x258b, 0x258a, 0x2589]
+priv const METER_TRACK: u32 = 0x2591
+priv const CELL_EIGHTHS: i64 = 8
+
+@derive(Copy)
+pub struct MeterOptions {
+    /// The filled part. The theme's `primary` by default.
+    pub style: Option<Style> = .None
+    /// The rest. The theme's `muted` by default.
+    pub track: Option<Style> = .None
+}
+
+/// The columns or rows of a rect that are on the screen, counted from the rect's own edge.
+priv fn on_screen(start: i64, size: i64, screen: i64) -> (i64, i64) {
+    let from = if start < 0 { 0i64.saturating_sub(start) } else { 0 }
+    (from, std.num.min(size, screen.saturating_sub(start)))
+}
+
+/// A bar filled from the left to `value`, from 0 to 1, in eighths of a cell: progress, a quota,
+/// CPU or memory, health. It fills every row of `rect`.
+pub fn draw_meter(mut f: Frame, rect: Rect, value: f64, options: MeterOptions = .{}) {
+    if f.cells.muted { return }
+    let style = f.styles.style(options.style ?? f.theme.primary)
+    let track = f.styles.style(options.track ?? f.theme.muted)
+    let share: f64 = if value.is_nan() { 0.0 } else { value.clamp(0.0, 1.0) }
+    let eighths = round_half_up(share * rect.columns.to_f64() * CELL_EIGHTHS.to_f64()).to_i64()
+    let full = eighths / CELL_EIGHTHS
+    let part = eighths % CELL_EIGHTHS
+    let (left, right) = on_screen(rect.x, rect.columns, f.cells.columns)
+    let (top, bottom) = on_screen(rect.y, rect.rows, f.cells.rows)
+    for row in top..bottom {
+        for column in left..right {
+            let x = rect.x + column
+            let y = rect.y + row
+            if column < full {
+                f.cells.set_cell(x, y, FULL_BLOCK, style)
+            } else if column == full && part > 0 {
+                f.cells.set_cell(x, y, METER_EIGHTHS[(part - 1).to_u64()], style)
+            } else {
+                f.cells.set_cell(x, y, METER_TRACK, track)
+            }
+        }
+    }
+}

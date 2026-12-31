@@ -1,0 +1,156 @@
+// Ported from vercel-labs/tui packages/tui/src/draw/chart.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const CHART_AXIS: u32 = 0x2502
+priv const CHART_TICK: u32 = 0x2524
+/// The axis writes values to the hundredth.
+priv const LABEL_SCALE: f64 = 100.0
+/// The power of ten from which JavaScript writes a number with an exponent.
+priv const EXPONENT_FROM: u64 = 21
+
+@derive(Copy)
+pub struct ChartSeries {
+    /// The values, spread evenly across the chart. One that isn't a number is a gap.
+    pub values: [f64]
+    /// Its line's style. The theme's `primary` by default.
+    pub style: Option<Style> = .None
+}
+
+@derive(Copy)
+pub struct ChartOptions {
+    pub series: [ChartSeries]
+    /// The value at the bottom. The smallest shown by default.
+    pub min: Option<f64> = .None
+    /// The value at the top. The largest shown by default.
+    pub max: Option<f64> = .None
+    /// How the axis writes a value. Up to two decimals by default.
+    pub format: Option<fn(f64) -> str> = .None
+}
+
+/// A line chart: series of values drawn in braille dots, 2 by 4 to a cell, with the axis on the
+/// left labeled with the top and bottom values. It keeps its pixels between frames.
+pub struct Chart {
+    priv canvas: Canvas
+    priv styles: Vec<u32>
+}
+
+pub fn Chart.new() -> Chart {
+    Chart { canvas: Canvas.new(.Braille), styles: [] }
+}
+
+/// A value to two decimals, written as JavaScript writes a number.
+priv fn chart_label(value: f64) -> str {
+    let rounded = round_half_up(value * LABEL_SCALE) / LABEL_SCALE
+    if rounded == 0.0 { return "0" }
+    if !rounded.is_finite() { return if rounded > 0.0 { "Infinity" } else { "-Infinity" } }
+    let text = "$rounded"
+    let bytes: [u8] = text
+    let mark = bytes.find_index { byte => byte == 'e' } ?? text.len()
+    // The digits before the exponent, without a fraction of zero.
+    let end = if mark >= 2 && bytes[mark - 1] == '0' && bytes[mark - 2] == '.' { mark - 2 } else { mark }
+    if mark == text.len() { return text[..end].clone() }
+    let exponent = std.num.parse_u64(text[mark + 1..]) ?? 0
+    let out = ""
+    if exponent >= EXPONENT_FROM {
+        out.push(text[..end])
+        out.push("e+$exponent")
+        return out
+    }
+    let zeros = exponent
+    let past_point = false
+    for byte in bytes[..end] {
+        if byte == '.' {
+            past_point = true
+            continue
+        }
+        if byte < 128 { out.push_byte(byte) }
+        if past_point { zeros -= 1 }
+    }
+    for _ in 0..zeros { out.push_byte('0') }
+    out
+}
+
+/// How many columns a label is given: its length in UTF-16 units, which upstream counts.
+priv fn label_room(text: view str) -> i64 {
+    let count: i64 = 0
+    for char in text.chars() { count += if char > 0xffff { 2 } else { 1 } }
+    count
+}
+
+/// The bottom and top of the chart: what the options say, or the least and most of the values.
+priv fn chart_bounds(options: ChartOptions) -> (f64, f64) {
+    let min = options.min ?? std.f64.INFINITY
+    let max = options.max ?? std.f64.NEG_INFINITY
+    for line in options.series {
+        for value in line.values {
+            if value.is_finite() {
+                if options.min is .None && value < min { min = value }
+                if options.max is .None && value > max { max = value }
+            }
+        }
+    }
+    if !min.is_finite() || !max.is_finite() { return (0.0, 1.0) }
+    (min, if max <= min { min + 1.0 } else { max })
+}
+
+pub fn Chart.draw(mut chart: Chart, mut f: Frame, rect: Rect, options: ChartOptions) {
+    if f.cells.muted { return }
+    let (min, max) = chart_bounds(options)
+    let format: fn(f64) -> str = options.format ?? chart_label
+    let top = format(max)
+    let bottom = format(min)
+    let gutter = std.num.max(label_room(top), label_room(bottom))
+    let labeled = rect.columns > gutter + 2 && rect.rows > 1
+    let left = if labeled { gutter + 1 } else { 0 }
+    if labeled { draw_axis(mut f, rect, gutter, top, bottom) }
+    chart.canvas.resize(rect.columns - left, rect.rows)
+    chart.styles.clear()
+    for line in options.series {
+        chart.styles.push(f.styles.style(line.style ?? f.theme.primary))
+        plot_line(mut chart.canvas, line.values, min, max, chart.styles.len().to_i64())
+    }
+    for row in 0..chart.canvas.height / BRAILLE_DOWN.to_i64() {
+        for column in 0..chart.canvas.width / BRAILLE_ACROSS.to_i64() {
+            let (dots, owner) = braille_cell(chart.canvas, column, row)
+            if dots != 0 {
+                let style = chart.styles[(owner - 1).to_u64()]
+                f.cells.set_cell(rect.x + left + column, rect.y + row, BRAILLE_BASE + dots, style)
+            }
+        }
+    }
+}
+
+priv fn draw_axis(mut f: Frame, rect: Rect, gutter: i64, top: str, bottom: str) {
+    let muted = f.theme.muted
+    let last = rect.rows - 1
+    f.text_in(rect, rect.x + gutter - label_room(top), rect.y, top, muted)
+    f.text_in(rect, rect.x + gutter - label_room(bottom), rect.y + last, bottom, muted)
+    let style = f.styles.style(muted)
+    let (from, to) = on_screen(rect.y, rect.rows, f.cells.rows)
+    for row in from..to {
+        let code = if row == 0 || row == last { CHART_TICK } else { CHART_AXIS }
+        f.cells.set_cell(rect.x + gutter, rect.y + row, code, style)
+    }
+}
+
+/// Draws a series' values as one line, broken at its gaps, in pixels of `color`.
+priv fn plot_line(mut canvas: Canvas, values: [f64], min: f64, max: f64, color: i64) {
+    let across = (canvas.width - 1).to_f64()
+    let down = (canvas.height - 1).to_f64()
+    let before: Option<(f64, f64)> = .None
+    for at in 0..values.len() {
+        let value = values[at]
+        if !value.is_finite() {
+            before = .None
+            continue
+        }
+        let x: f64 = if values.len() > 1 { at.to_f64() * across / (values.len() - 1).to_f64() } else { 0.0 }
+        let share = (std.f64.max(min, std.f64.min(max, value)) - min) / (max - min)
+        let y = down * (1.0 - share)
+        match before {
+            .Some((last_x, last_y)) => canvas.line(last_x, last_y, x, y, color)
+            .None => canvas.set(x, y, color)
+        }
+        before = .Some((x, y))
+    }
+}

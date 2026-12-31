@@ -1,0 +1,54 @@
+// Ported from vercel-labs/tui packages/tui/src/draw/shader.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// A 4 by 4 ordered dither: each pixel's channels round up from its threshold, so a smooth gradient
+// keeps its shades between the 32 levels a channel has.
+priv const DITHER: [f64; 16] = [
+    0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0,
+]
+priv const DITHER_SIDE: u64 = 4
+priv const DITHER_SIZE: u64 = 16
+priv const CHANNEL_MOST: f64 = 255.0
+priv const MS_IN_SECOND: f64 = 1000.0
+
+priv fn dither_threshold(at: u64) -> f64 {
+    (DITHER[at % DITHER_SIZE] + 0.5) / DITHER_SIZE.to_f64()
+}
+
+priv fn unit_channel(value: f64) -> u32 {
+    round_half_up(std.f64.maximum(0.0, std.f64.minimum(1.0, value)) * CHANNEL_MOST).to_u32()
+}
+
+/// A color from red, green and blue, each 0 to 1 and clamped: what a shader usually returns.
+pub fn rgb(red: f64, green: f64, blue: f64) -> u32 {
+    (unit_channel(red) << 16) | (unit_channel(green) << 8) | unit_channel(blue)
+}
+
+/// Fills `rect` with a shader: `shade` is called for every pixel of every frame, two to a cell, one
+/// above the other, so the rect is `columns` pixels across and `rows * 2` down. It gets where the
+/// pixel is, from the rect's top left, and the frame's time in seconds, and gives a color,
+/// `0xrrggbb`. Colors are kept in the cells' styles at 32 levels a channel, dithered, so a full
+/// screen of them adds no styles and allocates nothing.
+///
+/// ```
+/// btui.draw_shader(mut f, rect) { x, y, time => btui.rgb((x * 0.1 + time).sin(), 0.2, y * 0.05) }
+/// ```
+pub fn draw_shader(mut f: Frame, rect: Rect, shade: (f64, f64, f64) -> u32) {
+    if f.cells.muted { return }
+    let (left, right) = on_screen(rect.x, rect.columns, f.cells.columns)
+    let (top, bottom) = on_screen(rect.y, rect.rows, f.cells.rows)
+    let time = f.time / MS_IN_SECOND
+    for row in top..bottom {
+        let y = row * 2
+        let line = y.to_u64() % DITHER_SIDE * DITHER_SIDE
+        for column in left..right {
+            let x = column.to_f64()
+            let upper = shade(x, y.to_f64(), time)
+            let lower = shade(x, (y + 1).to_f64(), time)
+            // The two pixels are dithered apart: the lower's threshold is a row down the matrix.
+            let at = line + column.to_u64() % DITHER_SIDE
+            let style = Styles.rgb(upper, lower, dither_threshold(at), dither_threshold(at + DITHER_SIDE))
+            f.cells.set_cell(rect.x + column, rect.y + row, UPPER_HALF, style)
+        }
+    }
+}
