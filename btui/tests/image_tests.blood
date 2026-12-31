@@ -1,0 +1,275 @@
+// Ported from vercel-labs/tui packages/tui/test/image.test.ts (Apache-2.0). Rewritten in Blood.
+//
+// "an image's data and placement go out in one update with the frame's cells" isn't here: it runs
+// an app on a terminal, which the app loop can't do yet.
+namespace btui
+
+// Red and green over blue and nothing.
+priv fn four_pixels() -> Vec<u8> { [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0] }
+
+priv struct Pictured {
+    image: Image
+    columns: i64 = 0
+}
+
+priv fn pictured(move pixels: Vec<u8>, width: i64, height: i64) -> Pictured {
+    Pictured { image: Image.new(move pixels, width, height) }
+}
+
+priv fn picture_view(mut app: Pictured, mut f: Frame) {
+    draw_image(mut f, f.rect, mut app.image)
+}
+
+priv fn sent_by<S>(mut app: TestApp<S>) -> str {
+    std.text.from_utf8_lossy(app.graphics())
+}
+
+priv fn base64(bytes: [u8]) -> str { std.enc.base64_str(bytes, .Standard) }
+
+priv fn placeholder(row: str, column: str) -> str { "\u{10eeee}$row$column" }
+
+priv fn redrawn<S: std.Storable>(mut app: TestApp<S>) -> str {
+    app.redraw()
+    app.settle()
+    sent_by(mut app)
+}
+
+test "without the graphics protocol, an image is drawn in half blocks, fit and centered" {
+    let app = test_app(pictured(four_pixels(), 2, 2), picture_view, columns: 4, rows: 1)
+    // A 4 by 2 pixel canvas holds the 2 by 2 image in its middle.
+    assert app.screen() == [" ▀▀"]
+    assert app.cell(1, 0).fg == .Rgb(0xff_0000) && app.cell(1, 0).bg == .Rgb(0x00_00ff)
+    assert app.cell(2, 0).fg == .Rgb(0x00_ff00) && app.cell(2, 0).bg == .Default
+}
+
+test "with the graphics protocol, an image is sent once and placed again only at a new size" {
+    let view: fn(mut Pictured, mut Frame) -> () = { mut app, mut f =>
+        draw_image(mut f, Rect { x: 1, columns: app.columns, rows: 2 }, mut app.image)
+    }
+    let state = pictured(four_pixels(), 2, 2)
+    state.columns = 3
+    let app = test_app(move state, view, graphics: true, columns: 4, rows: 2)
+    let id = app.state().image.id
+    let sent = sent_by(mut app)
+    assert sent.contains("a=t,f=32,s=2,v=2,i=$id,q=2,m=0;${base64(four_pixels())}")
+    assert sent.ends_with("\u{1b}_Ga=p,U=1,i=$id,p=1,c=3,r=2,q=2\u{1b}\\")
+    // Its cells are placeholders: the row's and column's diacritics after U+10EEEE.
+    let zero = "\u{305}"
+    let one = "\u{30d}"
+    let screen = app.screen()
+    assert screen[0] == " ${placeholder(zero, zero)}${placeholder(zero, one)}${placeholder(zero, "\u{30e}")}"
+    assert screen[1].starts_with(" ${placeholder(one, zero)}")
+    assert app.cell(1, 0).fg == .Rgb(id) && app.cell(1, 0).bg == .Default
+    assert redrawn(mut app) == ""
+    app.loop_.state.columns = 2
+    assert redrawn(mut app) == "\u{1b}_Ga=p,U=1,i=$id,p=1,c=2,r=2,q=2\u{1b}\\"
+}
+
+test "an updated image is sent again under its id, and a freed one is deleted" {
+    let app = test_app(pictured(four_pixels(), 2, 2), picture_view, graphics: true, columns: 2, rows: 2)
+    let id = app.state().image.id
+    let _ = app.graphics()
+    let next: Vec<u8> = Vec.filled(3 * 1 * 4, 9)
+    let encoded = base64(next)
+    update_image(mut app.loop_.state.image, pixels: .Some(next), width: .Some(3), height: .Some(1))
+    assert redrawn(mut app)
+        == "\u{1b}_Ga=t,f=32,s=3,v=1,i=$id,q=2,m=0;$encoded\u{1b}\\\u{1b}_Ga=p,U=1,i=$id,p=1,c=2,r=2,q=2\u{1b}\\"
+    // The same pixels, changed in place.
+    std.slice.fill(mut app.loop_.state.image.pixels.view_of_mut(), 7)
+    update_image(mut app.loop_.state.image)
+    assert redrawn(mut app).contains(base64(Vec.filled<u8>(3 * 1 * 4, 7)))
+    free_image(mut app.loop_.frame, mut app.loop_.state.image)
+    assert sent_by(mut app) == "\u{1b}_Ga=d,d=I,i=$id,q=2\u{1b}\\"
+    // Freed twice, nothing more is said; drawn again, it is sent again.
+    free_image(mut app.loop_.frame, mut app.loop_.state.image)
+    assert sent_by(mut app) == ""
+    assert redrawn(mut app).starts_with("\u{1b}_Ga=t,f=32,s=3,v=1,i=$id")
+}
+
+test "an image updated and freed before it's drawn again is still deleted in the terminal" {
+    let app = test_app(pictured(four_pixels(), 2, 2), picture_view, graphics: true, columns: 4, rows: 2)
+    let id = app.state().image.id
+    let _ = app.graphics()
+    // The terminal still holds the pixels sent before the update.
+    update_image(mut app.loop_.state.image, pixels: .Some(Vec.filled(2 * 2 * 4, 0)), width: .Some(2), height: .Some(2))
+    free_image(mut app.loop_.frame, mut app.loop_.state.image)
+    assert sent_by(mut app) == "\u{1b}_Ga=d,d=I,i=$id,q=2\u{1b}\\"
+    free_image(mut app.loop_.frame, mut app.loop_.state.image)
+    assert sent_by(mut app) == ""
+    // One that was never sent has nothing to delete, updated or not.
+    let unsent = Image.new(four_pixels(), 2, 2)
+    update_image(mut unsent)
+    free_image(mut app.loop_.frame, mut unsent)
+    assert sent_by(mut app) == ""
+}
+
+test "an updated image is fitted again in half blocks, and freeing one sends nothing there" {
+    let app = test_app(pictured(four_pixels(), 2, 2), picture_view, columns: 4, rows: 1)
+    assert app.screen() == [" ▀▀"]
+    update_image(mut app.loop_.state.image, pixels: .Some(Vec.filled(2 * 2 * 4, 0)), width: .Some(2), height: .Some(2))
+    app.redraw()
+    assert app.screen() == [""]
+    free_image(mut app.loop_.frame, mut app.loop_.state.image)
+    assert sent_by(mut app) == ""
+}
+
+test "a large image is sent in pieces of 4096, and an empty one draws nothing" {
+    let view: fn(mut Pictured, mut Frame) -> () = { mut app, mut f =>
+        draw_image(mut f, f.rect, mut app.image)
+        let empty = Image.new([], 0, 0)
+        draw_image(mut f, f.rect, mut empty)
+        draw_image(mut f, Rect { rows: f.rect.rows }, mut app.image)
+    }
+    let app = test_app(pictured(Vec.filled(64 * 64 * 4, 200), 64, 64), view, graphics: true, columns: 10, rows: 5)
+    // 16384 bytes are 21848 in base64: six pieces, the last of them saying it's the last.
+    let sent = sent_by(mut app)
+    assert sent.count("m=1;") == 5
+    assert sent.count("m=0;") == 1
+    let fallback = test_app(pictured([], 0, 0), picture_view, columns: 3, rows: 1)
+    assert fallback.screen() == [""]
+}
+
+test "the graphics protocol's replies never become keys" {
+    let reader = KeyReader.new()
+    let keys = feed(mut reader, "\u{1b}_Gi=1;OK\u{1b}\\a\u{1b}_Gi=2;ENOENT")
+    assert names_of(keys) == "reply char"
+    assert keys[0].text == "Gi=1;OK" && keys[1].text == "a"
+    assert names_of(feed(mut reader, ":no such\u{1b}\\")) == "reply"
+}
+
+test "images use the graphics protocol in kitty, Ghostty and Rex, and not inside tmux or another terminal" {
+    assert graphics_of(TerminalEnv { term: "xterm-kitty" })
+    assert graphics_of(TerminalEnv { term: "xterm-ghostty" })
+    assert graphics_of(TerminalEnv { term: "xterm-rex" })
+    assert !graphics_of(TerminalEnv { term: "xterm-kitty", tmux: "/tmp/tmux-1/default,1,0" })
+    assert !graphics_of(TerminalEnv { term: "screen-256color" })
+    // A terminal started from Ghostty keeps its TERM_PROGRAM.
+    assert !graphics_of(TerminalEnv { term: "xterm-256color", term_program: "ghostty" })
+    // Rex on Windows names itself xterm-256color there.
+    assert graphics_of(TerminalEnv { term: "xterm-256color", term_program: "rex" })
+}
+
+/// What tmux answers with a client attached to a terminal of this name.
+priv fn tmux_answer(args: [str], terminal: str, allowed: str) -> str {
+    if args[0] == "display-message" { terminal.clone() } else { allowed.clone() }
+}
+
+test "inside tmux, images go through when the terminal outside draws them and tmux passes them on" {
+    let env = TerminalEnv { term: "tmux-256color", tmux: "/tmp/tmux-1/default,1,0", tmux_pane: "%3" }
+    let asked: Vec<str> = []
+    assert passthrough_of(env) { args =>
+        let question = args[0].clone()
+        for arg in args[1..] { question.push(" $arg") }
+        asked.push(question)
+        tmux_answer(args, "xterm-ghostty", "on")
+    }
+    // Each question names the pane the app draws in, not tmux's default target.
+    assert asked == ["display-message -p -t %3 #{client_termname}", "show-options -Apv -t %3 allow-passthrough"]
+    // tmux drops an escape unless allow-passthrough is on; `all` passes everything on.
+    assert !(passthrough_of(env) { args => tmux_answer(args, "xterm-ghostty", "off") })
+    assert passthrough_of(env) { args => tmux_answer(args, "xterm-ghostty", "all") }
+    // The terminal outside tmux is what draws it.
+    assert !(passthrough_of(env) { args => tmux_answer(args, "xterm-256color", "all") })
+    assert passthrough_of(env) { args => tmux_answer(args, "xterm-rex", "all") }
+    // Nothing to pass on outside tmux.
+    assert !(passthrough_of(TerminalEnv { term: "xterm-kitty" }) { args => tmux_answer(args, "xterm-rex", "all") })
+}
+
+/// Asks tmux as a process whose `TMUX` is `inside` would.
+priv fn ask_inside(inside: str, args: [str]) -> str needs { std.sys.Process, std.sys.Env } {
+    let command = tmux_command(args)
+    let path = std.sys.Env.var("PATH") ?? ""
+    command.env = .Some(["PATH=$path", "TMUX=$inside"])
+    answer_of(command)
+}
+
+test "tmux is asked through the socket in the environment, and a tmux that can't answer says nothing" {
+    provide { std.sys.Host } {
+        assert ask_tmux(["no-such-command"]) == ""
+        assert ask_inside("/tmp/btui-no-tmux-there/default,1,0", ["show-options", "-Apv", "allow-passthrough"]) == ""
+        // Nothing to pass on outside tmux, and no tmux to ask.
+        assert !(passthrough_of(TerminalEnv { term: "xterm-kitty" }) { args => ask_tmux(args) })
+        let nowhere = TerminalEnv { term: "tmux-256color", tmux: "/tmp/x/y,1,0" }
+        assert !(passthrough_of(nowhere) { args => ask_inside("/tmp/x/y,1,0", args) })
+        // The rest needs a tmux, as upstream's does.
+        if ask_tmux(["-V"]).is_empty() { return }
+        // One of this test's own, so it doesn't touch the one around it.
+        let socket = "btui-image-test-${std.sys.Process.pid()}"
+        let _ = ask_tmux(["-L", socket.clone(), "new-session", "-d", "-x", "80", "-y", "24", "sleep", "60"])
+        let _ = ask_tmux(["-L", socket.clone(), "set", "-g", "allow-passthrough", "on"])
+        // What a process started in a pane finds in TMUX: its socket, then its own pid and number.
+        let inside = "${ask_tmux(["-L", socket.clone(), "display", "-p", "#{socket_path}"])},1,0"
+        let allowed = ask_inside(inside, ["show-options", "-Apv", "allow-passthrough"])
+        let client = ask_inside(inside, ["display-message", "-p", "#{client_termname}"])
+        let _ = ask_tmux(["-L", socket.clone(), "kill-server"])
+        assert allowed == "on"
+        // No client is attached.
+        assert client == ""
+    }
+}
+
+priv fn wrapped(bytes: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    push_passthrough(mut out, bytes)
+    std.text.from_utf8_lossy(out)
+}
+
+test "inside tmux, each kitty escape is wrapped in a passthrough DCS that doubles its escapes" {
+    let transmitted = "\u{1b}_Ga=t,f=32,s=1,v=1,i=9,q=2,m=0;AAAA\u{1b}\\"
+    let placed = "\u{1b}_Ga=p,U=1,i=9,p=1,c=2,r=2,q=2\u{1b}\\"
+    let first = "\u{1b}Ptmux;\u{1b}\u{1b}_Ga=t,f=32,s=1,v=1,i=9,q=2,m=0;AAAA\u{1b}\u{1b}\\\u{1b}\\"
+    assert wrapped(transmitted) == first
+    // A large image comes as several escapes in one piece, and each gets a DCS of its own.
+    let second = "\u{1b}Ptmux;\u{1b}\u{1b}_Ga=p,U=1,i=9,p=1,c=2,r=2,q=2\u{1b}\u{1b}\\\u{1b}\\"
+    assert wrapped("$transmitted$placed") == "$first$second"
+    // An escape that is cut off is wrapped as far as it goes, and anything else is left out.
+    assert wrapped("text\u{1b}[m\u{1b}_Gx") == "\u{1b}Ptmux;\u{1b}\u{1b}_Gx\u{1b}\\"
+    assert wrapped("\u{1b}") == ""
+}
+
+test "an image's bytes are its pixels in base64, padded, whatever their count" {
+    // 4, 8 and 12 bytes end in two pads, one and none; 3,073 pixels spill into a fourth piece.
+    let sizes: Vec<(i64, i64)> = [(1, 1), (2, 1), (3, 1), (7, 439)]
+    for size in sizes {
+        let (width, height) = size
+        let bytes: Vec<u8> = Vec.from_fn((width * height * 4).to_u64()) { index => ((index * 37 + 11) & 255).to_u8() }
+        let app = test_app(pictured(bytes.clone(), width, height), picture_view, graphics: true, columns: 4, rows: 2)
+        let id = app.state().image.id
+        let sent = sent_by(mut app)
+        let pieces = sent.split("\u{1b}_G")
+        let data = ""
+        for at in 1..pieces.len() - 1 {
+            let piece = pieces[at].clone()
+            let start = piece.find(";")? + 1
+            assert at + 2 == pieces.len() || piece.len() - start - 2 == 4096
+            data.push(piece[start..piece.len() - 2])
+        }
+        assert data == base64(bytes)
+        assert sent.starts_with("\u{1b}_Ga=t,f=32,s=$width,v=$height,i=$id,q=2,m=")
+        assert sent.ends_with("\u{1b}_Ga=p,U=1,i=$id,p=1,c=4,r=2,q=2\u{1b}\\")
+    }
+}
+
+test "images made one after another get ids of their own" {
+    let ids: Vec<u32> = []
+    for _ in 0..500 {
+        let id = Image.new([], 0, 0).id
+        assert id > 0 && id <= 0xff_ffff
+        assert !ids.contains(id)
+        ids.push(id)
+    }
+}
+
+test "an image whose size its pixels don't fill is drawn from what there is" {
+    let app = test_app(pictured([255, 255, 255, 255], std.i64.MAX, std.i64.MAX), picture_view, columns: 4, rows: 2)
+    assert app.state().image.width == 0
+    let short = test_app(pictured([255, 255, 255, 255], 2, 1_000_000_000), picture_view, columns: 4, rows: 2)
+    assert short.screen() == ["", ""]
+}
+
+test "drawing an image again allocates nothing, with the graphics protocol or without" {
+    for graphics in [true, false] {
+        let app = test_app(pictured(four_pixels(), 2, 2), picture_view, graphics: graphics, columns: 8, rows: 4)
+        assert warm_allocs(mut app) == 0
+    }
+}

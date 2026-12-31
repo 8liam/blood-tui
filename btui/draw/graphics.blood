@@ -1,0 +1,97 @@
+// Ported from vercel-labs/tui packages/tui/src/app/app.ts and packages/tui/src/cli/tmux.ts
+// (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const ESCAPE: u8 = 0x1b
+priv const TMUX_TIMEOUT_NS: u64 = 1_000_000_000
+
+/// What the environment says about the terminal. An unset variable is `""`.
+@derive(Eq, Show)
+pub struct TerminalEnv {
+    /// `TERM`.
+    pub term: str = ""
+    /// `TERM_PROGRAM`.
+    pub term_program: str = ""
+    /// `TMUX`, set inside tmux.
+    pub tmux: str = ""
+    /// `TMUX_PANE`, the pane the app is in.
+    pub tmux_pane: str = ""
+}
+
+/// The terminals that draw images with the kitty graphics protocol's placeholders, by their `TERM`.
+priv fn draws_images(term: view str) -> bool {
+    term == "xterm-kitty" || term == "xterm-ghostty" || term == "xterm-rex"
+}
+
+/// Whether the terminal draws images with the kitty graphics protocol's placeholders: kitty,
+/// Ghostty and Rex do, and nothing inside tmux or screen, which don't pass it on. See
+/// `passthrough_of` for tmux.
+pub fn graphics_of(env: TerminalEnv) -> bool {
+    if !env.tmux.is_empty() || env.term.starts_with("screen") { return false }
+    // TERM, which each terminal sets for what it runs: TERM_PROGRAM passes on to a terminal started
+    // from another, and is what tells Rex apart on Windows, where it names itself xterm-256color.
+    draws_images(env.term) || env.term_program == "rex"
+}
+
+priv fn tmux_command(args: [str]) -> std.sys.Command {
+    let command = std.sys.command("tmux")
+    for arg in args { std.sys.arg(mut command, arg) }
+    std.sys.timeout(mut command, TMUX_TIMEOUT_NS)
+    command
+}
+
+/// What a command writes, trimmed, or `""` when it isn't there or fails.
+priv fn answer_of(command: std.sys.Command) -> str needs { std.sys.Process } {
+    let output = std.sys.Process.run(command) catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => return ""
+    }
+    output.stdout.trim()
+}
+
+/// What tmux answers a command with, or `""` when it isn't there or fails.
+pub fn ask_tmux(args: [str]) -> str needs { std.sys.Process } {
+    answer_of(tmux_command(args))
+}
+
+/// Inside tmux, whether the terminal tmux draws for takes the graphics protocol and tmux passes it
+/// on: since 3.3, and only with `allow-passthrough` on. The pane's own TERM names tmux, not the
+/// terminal a client draws in, so tmux is asked for it, for this pane and its set of options. `ask`
+/// is `ask_tmux`, unless a test answers instead.
+pub fn passthrough_of(env: TerminalEnv, ask: ([str]) -> str) -> bool {
+    if env.tmux.is_empty() { return false }
+    let client: Vec<str> = ["display-message", "-p"]
+    let options: Vec<str> = ["show-options", "-Apv"]
+    if !env.tmux_pane.is_empty() {
+        client.append_move(["-t", env.tmux_pane.clone()])
+        options.append_move(["-t", env.tmux_pane.clone()])
+    }
+    client.push("#{client_termname}")
+    options.push("allow-passthrough")
+    if !draws_images(ask(client)) { return false }
+    let allowed = ask(options)
+    allowed == "on" || allowed == "all"
+}
+
+/// Adds the graphics protocol's escapes in `bytes` to `out` as tmux passes them on: tmux drops an
+/// APC it doesn't know, so each escape is wrapped in a DCS of its own, with every ESC in it
+/// doubled. What isn't an escape is left out.
+pub fn push_passthrough(mut out: std.bytes.Bytes, bytes: [u8]) {
+    let at: u64 = 0
+    while at + 1 < bytes.len() {
+        // An escape, `ESC _ ... ESC \`, up to its end or the bytes'.
+        if bytes[at] != ESCAPE || bytes[at + 1] != '_' {
+            at += 1
+            continue
+        }
+        let end = at + 2
+        while end + 1 < bytes.len() && !(bytes[end] == ESCAPE && bytes[end + 1] == '\\') { end += 1 }
+        let stop = std.num.min(bytes.len(), end + 2)
+        out.push_str("\u{1b}Ptmux;")
+        for byte in bytes[at..stop] {
+            if byte == ESCAPE { out.push_byte(ESCAPE) }
+            out.push_byte(byte)
+        }
+        out.push_str("\u{1b}\\")
+        at = stop
+    }
+}
