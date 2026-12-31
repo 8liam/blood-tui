@@ -1,0 +1,105 @@
+/// A small app for tools/pty_check.py, as upstream's signal and plain output tests run one: it shows
+/// how many keys it got and its size. Its arguments say how it's drawn and how it ends.
+namespace harness.app
+
+priv const INLINE_ROWS: i64 = 3
+priv const ANIMATED_FPS: f64 = 30.0
+priv const END_AFTER_MS: f64 = 100.0
+priv const CLEANUP_MS: i64 = 250
+priv const EXIT_CODE: u8 = 7
+
+/// How the app ends by itself.
+@derive(Copy, Eq)
+priv enum Ending {
+    None
+    Trap
+    Exit
+    /// Stops after its first frame, which shows only a word.
+    Stop
+}
+
+/// What the program does once the app gave the terminal back.
+@derive(Copy, Eq)
+priv enum Cleanup {
+    None
+    Sync
+    Slow
+}
+
+priv struct Counter {
+    keys: i64 = 0
+    ending: Ending = .None
+    animates: bool = false
+}
+
+/// Writes a line. A terminal that's gone takes none, and the app is ending then.
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
+
+priv fn view(mut app: Counter, mut f: btui.Frame) needs { std.sys.Stdio } {
+    if app.ending is .Stop {
+        f.text(0, 0, "drawn")
+        f.stop()
+        return
+    }
+    f.text(0, 0, "READY k=${app.keys} size=${f.rect.columns}x${f.rect.rows}")
+    if app.animates { f.animate() }
+    if f.unhandled_key() is .Some(key) && !key.ctrl {
+        app.keys += 1
+        say("KEY ${app.keys}")
+        f.take_event()
+    }
+    if app.ending is .None { return }
+    if f.time < END_AFTER_MS {
+        f.redraw_after(END_AFTER_MS)
+        return
+    }
+    if app.ending is .Exit { f.exit(EXIT_CODE) }
+    if app.ending is .Trap {
+        let none: Vec<i64> = []
+        app.keys = none[app.keys.to_u64()]
+    }
+}
+
+priv fn signal_text(name: btui.SignalName) -> str {
+    match name {
+        .Hup => "SIGHUP"
+        .Int => "SIGINT"
+        .Quit => "SIGQUIT"
+        .Term => "SIGTERM"
+    }
+}
+
+pub fn main() -> u8 fails { btui.TerminalError } {
+    provide { btui.Live, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let options = btui.AppOptions { mouse: .Motion }
+        let app = Counter {}
+        let cleanup: Cleanup = .None
+        let args = std.os.args()
+        for i in 0..args.len() {
+            match args[i] {
+                "inline" => { options.rows = .Some(INLINE_ROWS) }
+                "animate" => {
+                    options.fps = ANIMATED_FPS
+                    app.animates = true
+                }
+                "trap" => { app.ending = .Trap }
+                "exit" => { app.ending = .Exit }
+                "stop" => { app.ending = .Stop }
+                "sync" => { cleanup = .Sync }
+                "async" => { cleanup = .Slow }
+                _ => {}
+            }
+        }
+        if cleanup is .None {
+            let _ = btui.run(move app, { mut app, mut f => view(mut app, mut f) }, options)?
+            return 0
+        }
+        let ended = btui.run_until_done(move app, { mut app, mut f => view(mut app, mut f) }, options)?
+        if ended.signal is .Some(name) {
+            say("CLEANSTART ${signal_text(name)}")
+            if cleanup is .Slow { std.tasks.sleep(std.time.millis(CLEANUP_MS)) ?? () }
+            say("CLEAN ${signal_text(name)}")
+        }
+        ended.code
+    }
+}

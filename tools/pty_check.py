@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Runs tools/harness/live.blood under pseudo-terminals of its own, and checks what a real terminal
-sees: the modes taken and given back, termios, signals, stops, resizes, and slow or closed terminals.
+"""Runs the programs in tools/harness under pseudo-terminals of its own, and checks what a real
+terminal sees: the modes taken and given back, termios, signals, stops, resizes, and slow or closed
+terminals. live.blood is a bare terminal and app.blood an app. A case named as an upstream test ports
+it, and parity/run_notes.tsv lists those.
 
 usage: tools/pty_check.py [case ...]
 """
@@ -16,6 +18,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import termios
 import time
 import traceback
@@ -72,7 +75,8 @@ class App:
     """The program in a session of its own, as a shell's job in the foreground."""
 
     def __init__(self, program: str, *modes: str, term: str = "xterm-256color",
-                 stdin: int | None = None, stdout: int | None = None) -> None:
+                 stdin: int | None = None, stdout: int | None = None, orphan: bool = False) -> None:
+        self.orphan = orphan
         self.master, self.slave = os.openpty()
         self.set_size(COLUMNS, ROWS)
         self.before = termios.tcgetattr(self.slave)
@@ -94,13 +98,20 @@ class App:
 
     def lead(self, command: list[str], env: dict[str, str], stdin: int | None, stdout: int | None,
              pid_write: int, status_write: int, hold: int) -> NoReturn:
-        os.setsid()
-        fcntl.ioctl(self.slave, termios.TIOCSCTTY, 0)
+        # An orphaned process group: its leader has no parent in its session, so the system drops a
+        # stop asked for by a key or SIGTSTP.
+        if not self.orphan:
+            os.setsid()
+            fcntl.ioctl(self.slave, termios.TIOCSCTTY, 0)
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         signal.signal(signal.SIGTTOU, signal.SIG_IGN)
         child = os.fork()
         if child == 0:
-            os.setpgid(0, 0)
+            if self.orphan:
+                os.setsid()
+                fcntl.ioctl(self.slave, termios.TIOCSCTTY, 0)
+            else:
+                os.setpgid(0, 0)
             os.tcsetpgrp(self.slave, os.getpid())
             signal.signal(signal.SIGHUP, signal.SIG_DFL)
             signal.signal(signal.SIGTTOU, signal.SIG_DFL)
@@ -505,6 +516,230 @@ def on_stderr(program: str) -> None:
     app.check_cooked()
 
 
+# Upstream's cases, by their titles, on tools/harness/app.blood.
+
+FULL_OR_INLINE = (("fullscreen", [], MOUSE_ENTER, MOUSE_LEAVE), ("inline", ["inline"], INLINE_ENTER, INLINE_LEAVE))
+KEYS_COUNTED = re.compile(rb"KEY (\d+)")
+FRAME_START = b"\x1b[?2026h"
+EXIT_CALL_CODE = 7
+
+
+def app_program(program: str) -> str:
+    return str(Path(program).with_name("app"))
+
+
+def app_case(title: str) -> Callable[[Callable[[str], None]], Callable[[str], None]]:
+    """A case of the app, which is built next to the bare terminal's program."""
+
+    def add(run: Callable[[str], None]) -> Callable[[str], None]:
+        return case(title)(lambda program: run(app_program(program)))
+
+    return add
+
+
+def check_ended(app: App, code: int, leave: bytes) -> None:
+    check(app.finish() == code, f"exit code {app.status}: {app.out!r}")
+    check(leave in app.out, f"left with {app.out!r}")
+
+
+def next_ready(app: App, since: int) -> None:
+    app.until(b"READY", since)
+    app.pump(0.05)
+
+
+def stop_app(app: App, leave: bytes, key: bytes = b"") -> None:
+    since = len(app.out)
+    if key:
+        app.send(key)
+    else:
+        app.signal("SIGTSTP")
+    app.until(leave, since)
+    app.until_stopped()
+
+
+def continue_app(app: App, enter: bytes) -> int:
+    since = len(app.out)
+    app.signal("SIGCONT")
+    app.until(enter, since)
+    next_ready(app, since)
+    return since
+
+
+def signal_app_case(name: str, code: int, screen: str, modes: list[str], leave: bytes) -> None:
+    @app_case(f"{name} puts the {screen} terminal back and exits {code}")
+    def run(program: str) -> None:
+        app = App(program, *modes)
+        next_ready(app, 0)
+        app.signal(name)
+        check_ended(app, code, leave)
+        full = screen == "fullscreen"
+        check((b"\x1b[?1049l" in app.out) == full, "the alternate screen")
+        check((b"\x1b[?1003h" in app.out) == full, "the mouse")
+        app.check_cooked()
+
+
+def cleanup_case(hook: str, name: str, screen: str, modes: list[str], leave: bytes) -> None:
+    article = "an async" if hook == "async" else "a sync"
+
+    @app_case(f"{article} cleanup runs on {name} after the {screen} terminal is back")
+    def run(program: str) -> None:
+        app = App(program, hook, *modes)
+        next_ready(app, 0)
+        app.signal(name)
+        check_ended(app, EXIT_CODES[name], leave)
+        after = app.out[app.out.index(leave) + len(leave) :].replace(b"\r", b"")
+        check(after == f"CLEANSTART {name}\nCLEAN {name}\n".encode(), f"after the terminal is back: {after!r}")
+        app.check_cooked()
+
+
+def ending_app_cases(screen: str, modes: list[str], leave: bytes) -> None:
+    @app_case(f"keyboard Ctrl+C puts the {screen} terminal back and exits 130")
+    def interrupted(program: str) -> None:
+        app = App(program, *modes)
+        next_ready(app, 0)
+        app.send(b"\x03")
+        check_ended(app, EXIT_CODES["SIGINT"], leave)
+        app.check_cooked()
+
+    # A trap is Blood's uncaught exception, and has an exit code of its own.
+    @app_case(f"an uncaught exception puts the {screen} terminal back and exits 1")
+    def trapped(program: str) -> None:
+        app = App(program, "trap", *modes)
+        check_ended(app, TRAP_CODE, leave)
+        check(b"READY" in app.out and b"blood trap" in app.out, f"said {app.out!r}")
+        app.check_cooked()
+
+    @app_case(f"process.exit puts the {screen} terminal back and keeps its code")
+    def exited(program: str) -> None:
+        app = App(program, "exit", *modes)
+        check_ended(app, EXIT_CALL_CODE, leave)
+        app.check_cooked()
+
+
+def suspend_app_cases(screen: str, modes: list[str], enter: bytes, leave: bytes) -> None:
+    for name, key in (("Ctrl+Z", b"\x1a"), ("SIGTSTP", b"")):
+
+        @app_case(f"{name} suspends a {screen} app and SIGCONT takes the terminal again")
+        def suspended(program: str, key: bytes = key) -> None:
+            app = App(program, *modes)
+            next_ready(app, 0)
+            stop_app(app, leave, key)
+            app.check_cooked()
+            continue_app(app, enter)
+            app.check_raw()
+            app.signal("SIGTERM")
+            check_ended(app, EXIT_CODES["SIGTERM"], leave)
+            app.check_cooked()
+
+    @app_case(f"Ctrl+Z draws the {screen} app again when the process can't be stopped")
+    def not_stopped(program: str) -> None:
+        app = App(program, *modes, orphan=True)
+        next_ready(app, 0)
+        since = len(app.out)
+        app.send(b"\x1a")
+        app.until(leave, since)
+        next_ready(app, app.until(enter, since))
+        check(not app.state().startswith("T"), f"stopped: {app.state()!r}")
+        app.check_raw()
+        app.signal("SIGTERM")
+        check_ended(app, EXIT_CODES["SIGTERM"], leave)
+
+    @app_case(f"one key is handled once after three suspend/resume cycles in an {screen} app")
+    def one_key(program: str) -> None:
+        app = App(program, *modes)
+        next_ready(app, 0)
+        for _ in range(3):
+            stop_app(app, leave)
+            continue_app(app, enter)
+        app.send(b"x")
+        app.pump(SETTLE_S)
+        check(KEYS_COUNTED.findall(app.out) == [b"1"], f"keys in {app.out!r}")
+        app.signal("SIGTERM")
+        check_ended(app, EXIT_CODES["SIGTERM"], leave)
+
+    @app_case(f"a resize while suspended is replayed when the {screen} app resumes")
+    def resized(program: str) -> None:
+        app = App(program, *modes)
+        next_ready(app, 0)
+        stop_app(app, leave, b"\x1a")
+        app.set_size(100, 30)
+        since = continue_app(app, enter)
+        shown = re.findall(rb"size=(\d+x\d+)", app.out[since:])
+        check(shown[-1] == (b"100x3" if modes else b"100x30"), f"drawn at {shown}")
+        app.signal("SIGTERM")
+        check_ended(app, EXIT_CODES["SIGTERM"], leave)
+
+
+for screen_name, screen_modes, screen_enter, screen_leave in FULL_OR_INLINE:
+    for signal_name, exit_code in EXIT_CODES.items():
+        signal_app_case(signal_name, exit_code, screen_name, screen_modes, screen_leave)
+    for signal_name in ("SIGHUP", "SIGTERM"):
+        for hook_name in ("sync", "async"):
+            cleanup_case(hook_name, signal_name, screen_name, screen_modes, screen_leave)
+    ending_app_cases(screen_name, screen_modes, screen_leave)
+    suspend_app_cases(screen_name, screen_modes, screen_enter, screen_leave)
+
+
+@app_case("an async cleanup stops a running loop before the terminal is restored")
+def cleanup_stops_loop(program: str) -> None:
+    app = App(program, "async", "animate")
+    next_ready(app, 0)
+    app.pump(SETTLE_S)
+    app.signal("SIGHUP")
+    check_ended(app, EXIT_CODES["SIGHUP"], MOUSE_LEAVE)
+    before, _, after = app.out.partition(MOUSE_LEAVE)
+    check(before.count(FRAME_START) > 1, "the loop was running before the signal")
+    check(after.replace(b"\r", b"") == b"CLEANSTART SIGHUP\nCLEAN SIGHUP\n", f"after it: {after!r}")
+
+
+@app_case("a cleanup still runs on a signal after a suspend and resume")
+def cleanup_after_suspend(program: str) -> None:
+    app = App(program, "sync")
+    next_ready(app, 0)
+    stop_app(app, MOUSE_LEAVE)
+    since = continue_app(app, MOUSE_ENTER)
+    app.signal("SIGHUP")
+    check_ended(app, EXIT_CODES["SIGHUP"], MOUSE_LEAVE)
+    check(app.out.index(MOUSE_LEAVE, since) < app.out.index(b"CLEAN SIGHUP", since), f"wrote {app.out[since:]!r}")
+
+
+@app_case("a second signal ends a cleanup that hangs")
+def second_signal(program: str) -> None:
+    app = App(program, "async")
+    next_ready(app, 0)
+    app.signal("SIGHUP")
+    app.until(b"CLEANSTART SIGHUP")
+    app.signal("SIGTERM")
+    check_ended(app, -signal.SIGTERM, MOUSE_LEAVE)
+    check(b"CLEAN SIGHUP" not in app.out, "the cleanup went on")
+
+
+@app_case("a fullscreen app redirected to a file writes its last frame there")
+def redirected(program: str) -> None:
+    with tempfile.TemporaryFile() as saved, open(os.devnull, "rb") as nothing:
+        done = subprocess.run([program, "stop"], stdin=nothing, stdout=saved, stderr=subprocess.PIPE, timeout=PATIENCE_S)
+        saved.seek(0)
+        drawn = saved.read()
+    check(done.returncode == 0, f"exit code {done.returncode}: {done.stderr!r}")
+    check(drawn == b"drawn\n", f"wrote {drawn!r}")
+
+
+@app_case("a dumb terminal gets plain output even on a pty")
+def dumb_app(program: str) -> None:
+    app = App(program, "stop", term="dumb")
+    check(app.finish() == 0, f"exit code {app.status}")
+    drawn = app.out.replace(PASTE_ON, b"").replace(PASTE_OFF, b"").replace(b"\r\n", b"\n")
+    check(drawn == b"drawn\n", f"wrote {drawn!r}")
+
+
+@app_case("a terminal on a pty still gets the alternate screen and escapes")
+def shiny_app(program: str) -> None:
+    app = App(program, "stop")
+    check(app.finish() == 0, f"exit code {app.status}")
+    check(app.out.startswith(MOUSE_ENTER) and app.out.endswith(MOUSE_LEAVE), f"wrote {app.out!r}")
+    check(b"drawn" in app.out, f"wrote {app.out!r}")
+
+
 def run_all(names: list[str]) -> int:
     started = time.monotonic()
 
@@ -517,7 +752,7 @@ def run_all(names: list[str]) -> int:
         return done.returncode == 0, (done.stdout + done.stderr).strip()
 
     with harness.workspace() as folder:
-        program = harness.build(Path(folder), ["live"])["live"]
+        program = harness.build(Path(folder), ["live", "app"])["live"]
         with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
             results = list(pool.map(run_one, names))
     for name, (passed, said) in zip(names, results):
