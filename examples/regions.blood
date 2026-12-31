@@ -1,0 +1,517 @@
+// Ported from vercel-labs/tui examples/regions.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.regions
+
+// A deploy going live round the world: a globe turns in the light, arcs fly from the first region
+// to the others, and each one's name, state and latency show as its arc lands.
+
+/// The map: 360 by 180, one number a degree.
+priv const MAP_W: i64 = 360
+priv const MAP_H: i64 = 180
+/// How many degrees one hex digit of `LAND_ROWS` holds.
+priv const DIGIT_BITS: u8 = 4
+
+priv const RAD: f64 = std.f64.PI / 180.0
+/// How far the globe is tipped toward the viewer.
+priv const TILT: f64 = 24.0 * RAD
+/// Where the light comes from, as the viewer sees it.
+priv const LX: f64 = -0.62
+priv const LY: f64 = 0.38
+priv const LZ: f64 = 0.685
+
+/// The first region: what the deploy starts from.
+priv const ORIGIN: u64 = 0
+/// The smallest side of the picture the glow's sizes were chosen at.
+priv const GLOW_SIDE: f64 = 90.0
+priv const MOST_GLOW: f64 = 2.0
+/// How far what's under a label is dimmed.
+priv const DIMMED: f32 = 0.72
+
+priv const WHITE: u32 = 0xffffff
+priv const DIM: u32 = 0x8a8f98
+priv const AMBER: u32 = 0xffb454
+priv const GREEN: u32 = 0x3ddc84
+priv const WAITING: u32 = 0x5a606a
+
+/// A point on the earth, or of the scene, on three axes.
+@derive(Copy)
+priv struct Point {
+    x: f64
+    y: f64
+    z: f64
+}
+
+priv struct Region {
+    name: str
+    at: Point
+    /// When its arc leaves the origin, in seconds.
+    leaves: f64
+    ms: f64
+    /// When it went live, once it has.
+    live: Option<f64> = .None
+    latency: btui.Transition
+}
+
+/// Light, or a color, as shares of red, green and blue.
+@derive(Copy)
+priv struct Rgb {
+    r: f64
+    g: f64
+    b: f64
+}
+
+priv struct App {
+    land: Vec<u8>
+    regions: Vec<Region>
+    /// The sine and cosine of `TILT`.
+    sin_t: f64
+    cos_t: f64
+    /// Halfway between the light and the viewer, for the sea's glint.
+    half: Point
+    /// The picture's size, and the globe's place in it, for the frame being drawn.
+    width: i64 = 0
+    height: i64 = 0
+    center_x: f64 = 0.0
+    center_y: f64 = 0.0
+    radius: f64 = 1.0
+    /// The longitude facing the viewer, in radians.
+    facing: f64 = 0.0
+    /// How much larger the picture is than the one the glow's sizes were chosen at.
+    scale: f64 = 1.0
+    /// Light added over the globe: arcs, pulses and region dots.
+    glow: Vec<f32> = []
+    /// The labels, drawn in pixels so they stay large on a fine grid: each pixel's ink, 0 to 1, its
+    /// color, and how far what's under it is dimmed.
+    ink: Vec<f32> = []
+    ink_color: Vec<u32> = []
+    dimmed: Vec<f32> = []
+}
+
+priv fn region_at(name: str, lat: f64, lon: f64, leaves: f64, ms: f64) -> Region {
+    let north = lat * RAD
+    let east = lon * RAD
+    Region {
+        name: name.clone()
+        at: Point { x: north.cos() * east.sin(), y: north.sin(), z: north.cos() * east.cos() }
+        leaves
+        ms
+        latency: btui.Transition.new(0.0, duration: 450.0)
+    }
+}
+
+priv fn new_app() -> App {
+    let origin = region_at("iad1", 38.9, -77.0, 0.0, 9.0)
+    // It's live a little before the first frame.
+    origin.live = .Some(-0.4)
+    origin.latency.set(origin.ms)
+    let length = (LX * LX + LY * LY + (LZ + 1.0) * (LZ + 1.0)).sqrt()
+    App {
+        land: read_land()
+        regions: [
+            origin,
+            region_at("fra1", 50.1, 8.7, 0.25, 31.0),
+            region_at("gru1", -23.5, -46.6, 0.6, 44.0),
+            region_at("sfo1", 37.6, -122.4, 1.2, 18.0),
+            region_at("hnd1", 35.5, 139.8, 2.0, 52.0),
+            region_at("syd1", -33.9, 151.2, 2.7, 67.0),
+        ]
+        sin_t: TILT.sin()
+        cos_t: TILT.cos()
+        half: Point { x: LX / length, y: LY / length, z: (LZ + 1.0) / length }
+    }
+}
+
+priv fn hex_digit(digit: u8) -> u8 { if digit <= '9' { digit - '0' } else { digit - 'a' + 10 } }
+
+/// The map's degrees, 1 where there's land.
+priv fn read_land() -> Vec<u8> {
+    let out = Vec.with_capacity<u8>((MAP_W * MAP_H).to_u64())
+    for row in 0..examples.shared.LAND_ROWS.len() {
+        for index in 0..examples.shared.LAND_ROWS[row].len() {
+            let digit = hex_digit(examples.shared.LAND_ROWS[row].byte(index))
+            for bit in 0..DIGIT_BITS { out.push((digit >> (DIGIT_BITS - 1 - bit)) & 1) }
+        }
+    }
+    out
+}
+
+priv fn land_cell(app: App, column: i64, row: i64) -> f64 {
+    app.land[(row * MAP_W + column).to_u64()].to_f64()
+}
+
+/// How much of a point is land, 0 to 1, smoothed between the map's degrees.
+priv fn land_at(app: App, lon: f64, lat: f64) -> f64 {
+    let x = (lon / RAD + 180.0 + 3600.0) % 360.0 - 0.5
+    let y = std.f64.max(0.0, std.f64.min(179.999, 90.0 - lat / RAD)) - 0.5
+    let fx = x - x.floor()
+    let fy = y - y.floor()
+    let left = (x.floor().to_i64() + MAP_W) % MAP_W
+    let right = (left + 1) % MAP_W
+    let top = std.num.max(0, y.floor().to_i64())
+    let bottom = std.num.min(MAP_H - 1, y.floor().to_i64() + 1)
+    (land_cell(app, left, top) * (1.0 - fx) + land_cell(app, right, top) * fx) * (1.0 - fy)
+        + (land_cell(app, left, bottom) * (1.0 - fx) + land_cell(app, right, bottom) * fx) * fy
+}
+
+/// Space: the air's thin glow at the globe's edge, brighter on the lit side.
+priv fn sample_space(u: f64, v: f64) -> Rgb {
+    let out = (u * u + v * v).sqrt()
+    let lit = 0.35 + 0.65 * std.f64.max(0.0, (u * LX + v * LY) / out + 0.3)
+    let air = (-(out - 1.0) * 22.0).exp() * 0.55 * lit
+    Rgb { r: 0.16 * air, g: 0.5 * air, b: 0.95 * air }
+}
+
+/// The land's own color: it runs from green to dry, and to ice near the poles.
+priv fn land_color(lon: f64, lat: f64, degrees: f64) -> Rgb {
+    let dry = 0.5 + 0.5 * (lon * 3.1 + 1.3).sin() * (lat * 5.2).sin()
+    let ice = examples.shared.unit((degrees - 62.0) / 10.0)
+    let r = 0.14 + 0.3 * dry
+    let g = 0.33 + 0.06 * dry
+    let b = 0.15 + 0.04 * dry
+    Rgb { r: r + (0.86 - r) * ice, g: g + (0.9 - g) * ice, b: b + (0.94 - b) * ice }
+}
+
+/// How bright a city's lights are at a point on the night side: some of the land away from the
+/// poles has one.
+priv fn city_at(lon: f64, lat: f64, degrees: f64, ground: f64) -> f64 {
+    if degrees >= 58.0 || ground <= 0.6 { return 0.0 }
+    let cx = ((lon / RAD) * 0.9).floor().to_i64()
+    let cy = ((lat / RAD) * 0.9).floor().to_i64()
+    if examples.shared.chance(cx, cy) > 0.8 { examples.shared.chance(cy, cx) * 0.7 + 0.2 } else { 0.0 }
+}
+
+/// One sample of the picture.
+priv fn sample(app: App, px: f64, py: f64) -> Rgb {
+    let u = (px - app.center_x) / app.radius
+    let v = (app.center_y - py) / app.radius
+    let d2 = u * u + v * v
+    if d2 > 1.0 { return sample_space(u, v) }
+    let z = (1.0 - d2).sqrt()
+    let light = u * LX + v * LY + z * LZ
+    // The point on the earth: tipped toward the viewer, then turned to the facing longitude.
+    let wy = v * app.cos_t + z * app.sin_t
+    let wz = -v * app.sin_t + z * app.cos_t
+    let lon = std.f64.atan2(u, wz) + app.facing
+    let lat = std.f64.max(-1.0, std.f64.min(1.0, wy)).asin()
+    let ground = land_at(app, lon, lat)
+    let day = examples.shared.unit((light + 0.12) / 0.34)
+    let sun = 0.1 + 0.95 * std.f64.max(0.0, light)
+    let degrees = (lat / RAD).abs()
+    let land = land_color(lon, lat, degrees)
+    let shine = std.f64.max(0.0, u * app.half.x + v * app.half.y + z * app.half.z)
+    let glint = shine.pow(160.0) * 0.22 * (1.0 - ground)
+    let city = city_at(lon, lat, degrees, ground)
+    // The air, seen edge on.
+    let rim = (1.0 - z).pow(3.0) * (0.12 + 0.6 * day)
+    let day_r = (0.015 + (land.r - 0.015) * ground) * sun + glint
+    let day_g = (0.11 + (land.g - 0.11) * ground) * sun + glint
+    let day_b = (0.26 + (land.b - 0.26) * ground) * sun + glint
+    let night_r = 0.006 + 0.012 * ground + city
+    let night_g = 0.012 + 0.012 * ground + city * 0.66
+    let night_b = 0.03 + 0.008 * ground + city * 0.26
+    Rgb {
+        r: day_r * day + night_r * (1.0 - day) + 0.14 * rim
+        g: day_g * day + night_g * (1.0 - day) + 0.45 * rim
+        b: day_b * day + night_b * (1.0 - day) + 0.9 * rim
+    }
+}
+
+/// Four samples a pixel smooth the globe's edge.
+priv fn sample_edge(app: App, x: f64, y: f64) -> Rgb {
+    let total = Rgb { r: 0.0, g: 0.0, b: 0.0 }
+    for down in [0.25f64, 0.75] {
+        for across in [0.25f64, 0.75] {
+            let one = sample(app, x + across, y + down)
+            total.r += one.r
+            total.g += one.g
+            total.b += one.b
+        }
+    }
+    Rgb { r: total.r / 4.0, g: total.g / 4.0, b: total.b / 4.0 }
+}
+
+/// A pixel of the picture: the globe or space, the glow over it, and the labels' ink over that.
+priv fn shade(app: App, x: f64, y: f64) -> u32 {
+    let column = x.to_i64()
+    let row = y.to_i64()
+    let at = (row * app.width + column).to_u64()
+    let out = std.f64.hypot(x + 0.5 - app.center_x, y + 0.5 - app.center_y)
+    let base = if (out - app.radius).abs() < 1.5 { sample_edge(app, x, y) } else { sample(app, x + 0.5, y + 0.5) }
+    // A few stars, where there's no globe.
+    let starry = out > app.radius * 1.1 && examples.shared.chance(column, row) > 0.996
+    let star = if starry { 0.1 + 0.4 * examples.shared.chance(row, column) } else { 0.0 }
+    let lit = app.glow[at].to_f64()
+    let core = std.f64.max(0.0, lit - 0.9)
+    let under = 1.0 - app.dimmed[at].to_f64()
+    let r = (base.r + star + lit * 1.0 + core * 0.6) * under
+    let g = (base.g + star + lit * 0.6 + core * 0.7) * under
+    let b = (base.b + star + lit * 0.12 + core * 0.6) * under
+    let cover = app.ink[at].to_f64()
+    if cover > 0.0 {
+        let color = app.ink_color[at]
+        r += (examples.shared.channel(color, 16) / 255.0 - r) * cover
+        g += (examples.shared.channel(color, 8) / 255.0 - g) * cover
+        b += (examples.shared.channel(color, 0) / 255.0 - b) * cover
+    }
+    btui.rgb(r, g, b)
+}
+
+/// Where a pixel is in the picture's lists, or none outside it.
+priv fn pixel_at(app: App, x: i64, y: i64) -> Option<u64> {
+    if x < 0 || y < 0 || x >= app.width || y >= app.height { return .None }
+    .Some((y * app.width + x).to_u64())
+}
+
+/// Dims the picture where a label will be, a little past it.
+priv fn back_label(mut app: App, left: i64, top: i64, across: i64) {
+    for row in top - 1..top + examples.shared.FONT_HEIGHT {
+        for column in left - 2..left + across + 1 {
+            if pixel_at(app, column, row) is .Some(at) { app.dimmed[at] = DIMMED }
+        }
+    }
+}
+
+/// Writes a label in pixels, its top left at `x`, `y`. Returns where it ended.
+priv fn draw_label(mut app: App, x: f64, y: f64, value: view str, color: u32) -> f64 {
+    let left = examples.shared.round(x).to_i64()
+    let top = examples.shared.round(y).to_i64()
+    for index in 0..value.len() {
+        let char = value.byte(index)
+        for row in 0..examples.shared.FONT_HEIGHT {
+            for column in 0..examples.shared.glyph_width(char) {
+                let cover = examples.shared.glyph_ink(char, column, row)
+                if cover > 0.0 && pixel_at(app, left + column, top + row) is .Some(at) {
+                    app.ink[at] = cover.to_f32()
+                    app.ink_color[at] = color
+                }
+            }
+        }
+        left += examples.shared.glyph_width(char)
+    }
+    left.to_f64()
+}
+
+/// A point of the scene as the viewer sees it: in pixels, how near it is, and whether it shows.
+@derive(Copy)
+priv struct Seen {
+    x: f64
+    y: f64
+    depth: f64
+    shown: bool
+}
+
+/// Places a point given on the earth's own axes, at `lift` above the ground.
+priv fn project(app: App, point: Point, lift: f64) -> Seen {
+    // Turned to the facing longitude, then tipped.
+    let sin = app.facing.sin()
+    let cos = app.facing.cos()
+    let vx = (point.x * cos - point.z * sin) * (1.0 + lift)
+    let tz = (point.x * sin + point.z * cos) * (1.0 + lift)
+    let ty = point.y * (1.0 + lift)
+    let vy = ty * app.cos_t - tz * app.sin_t
+    let vz = ty * app.sin_t + tz * app.cos_t
+    Seen {
+        x: app.center_x + vx * app.radius
+        y: app.center_y - vy * app.radius
+        depth: vz
+        // Only what's on the near side shows: nothing is drawn out past the globe's edge.
+        shown: vz > 0.02 && vx * vx + vy * vy < 1.0
+    }
+}
+
+/// Adds light round a point of the scene, when it shows.
+priv fn splat(mut app: App, spot: Seen, light: f64, size: f64) {
+    if !spot.shown { return }
+    let reach = size * app.scale
+    // Dimmer toward the globe's edge, where the ground turns away.
+    let amount = light * examples.shared.unit((spot.depth - 0.12) * 2.6)
+    let left = std.num.max(0, (spot.x - reach).floor().to_i64())
+    let right = std.num.min(app.width - 1, (spot.x + reach).ceil().to_i64())
+    let bottom = std.num.min(app.height - 1, (spot.y + reach).ceil().to_i64())
+    for row in std.num.max(0, (spot.y - reach).floor().to_i64())..=bottom {
+        for column in left..=right {
+            let distance = std.f64.hypot(column.to_f64() + 0.5 - spot.x, row.to_f64() + 0.5 - spot.y)
+            let share = std.f64.max(0.0, 1.0 - distance / reach)
+            let at = (row * app.width + column).to_u64()
+            app.glow[at] = std.f64.min(MOST_GLOW, app.glow[at].to_f64() + amount * share * share).to_f32()
+        }
+    }
+}
+
+/// A ring on the ground around a region, `spread` radians out.
+priv fn pulse(mut app: App, item: Point, spread: f64, amount: f64) {
+    // Two directions along the ground at the region.
+    let n = std.f64.hypot(item.z, item.x)
+    let ax = item.z / n
+    let az = -item.x / n
+    let bx = item.y * az
+    let by = item.z * ax - item.x * az
+    let bz = -item.y * ax
+    let sin = spread.sin()
+    let cos = spread.cos()
+    for step in 0i64..160 {
+        let angle = (step.to_f64() / 160.0) * std.f64.PI * 2.0
+        let c = angle.cos() * sin
+        let s = angle.sin() * sin
+        let point = Point {
+            x: item.x * cos + ax * c + bx * s
+            y: item.y * cos + by * s
+            z: item.z * cos + az * c + bz * s
+        }
+        splat(mut app, project(app, point, 0.0), amount / app.scale, 0.9)
+    }
+}
+
+/// The way from the origin to a region, over the ground.
+@derive(Copy)
+priv struct Arc {
+    from: Point
+    to: Point
+    /// How far apart they are, in radians.
+    angle: f64
+}
+
+/// Where the arc is, `t` of the way along it.
+priv fn seen_on(app: App, arc: Arc, t: f64) -> Seen {
+    let sine = arc.angle.sin()
+    let a = ((1.0 - t) * arc.angle).sin() / sine
+    let b = (t * arc.angle).sin() / sine
+    let lift = (std.f64.PI * t).sin() * (0.025 + 0.04 * arc.angle)
+    let point = Point {
+        x: arc.from.x * a + arc.to.x * b
+        y: arc.from.y * a + arc.to.y * b
+        z: arc.from.z * a + arc.to.z * b
+    }
+    project(app, point, lift)
+}
+
+/// Draws a region's arc as far as it has flown, and makes the region live when it lands.
+priv fn draw_arc(mut app: App, index: u64, time: f64) {
+    let from = app.regions[ORIGIN].at
+    let to = app.regions[index].at
+    let angle = std.f64.max(-1.0, std.f64.min(1.0, from.x * to.x + from.y * to.y + from.z * to.z)).acos()
+    let took = 0.85 + 0.22 * angle
+    let progress = (time - app.regions[index].leaves) / took
+    if progress <= 0.0 { return }
+    if progress >= 1.0 && app.regions[index].live is .None {
+        app.regions[index].live = .Some(app.regions[index].leaves + took)
+        app.regions[index].latency.to(app.regions[index].ms)
+    }
+    let arc = Arc { from, to, angle }
+    let end = std.f64.min(1.0, progress)
+    let steps = (angle * 70.0 * app.scale).ceil()
+    for step in 0..=steps.to_i64() {
+        let t = step.to_f64() / steps
+        if t > end { break }
+        // The line it leaves, and a bright head with a tail while it flies.
+        let tail = if progress < 1.0 { std.f64.max(0.0, 1.0 - (end - t) / 0.3) } else { 0.0 }
+        splat(mut app, seen_on(app, arc, t), (0.16 + tail * tail * 0.9) / app.scale, 1.1)
+    }
+    if progress < 1.0 { splat(mut app, seen_on(app, arc, end), 1.6, 2.6) }
+}
+
+/// A region's dot, and the rings round it once it's live: a strong one as it lands, then a soft one
+/// that repeats.
+priv fn draw_region(mut app: App, index: u64, time: f64) {
+    if index != ORIGIN { draw_arc(mut app, index, time) }
+    let at = app.regions[index].at
+    let light: f64 = 0.5
+    if app.regions[index].live is .Some(live) {
+        let since = time - live
+        if since >= 0.0 {
+            light = 1.5
+            if since < 1.1 { pulse(mut app, at, 0.03 + since * 0.3, (1.0 - since / 1.1) * 0.8) }
+            let again = (since % 1.7) / 1.7
+            pulse(mut app, at, 0.02 + again * 0.16, (1.0 - again) * 0.22)
+        }
+    }
+    splat(mut app, project(app, at, 0.0), light, 1.5)
+}
+
+/// Each region's name beside its dot, while it faces the viewer.
+priv fn draw_names(mut app: App) {
+    for index in 0..app.regions.len() {
+        let spot = project(app, app.regions[index].at, 0.0)
+        if spot.depth <= 0.3 { continue }
+        let name = app.regions[index].name.clone()
+        let x = spot.x + 4.0 * app.scale
+        let y = spot.y - examples.shared.FONT_HEIGHT.to_f64() / 2.0
+        let color = if app.regions[index].live is .Some(_) { WHITE } else { DIM }
+        let left = examples.shared.round(x).to_i64()
+        back_label(mut app, left, examples.shared.round(y).to_i64(), examples.shared.measure(name))
+        let _ = draw_label(mut app, x, y, name, color)
+    }
+}
+
+/// What's deployed, and how many of the regions are live.
+priv fn draw_header(mut app: App) {
+    let live = app.regions.count { item => item.live is .Some(_) }
+    let after = draw_label(mut app, 3.0, 1.0, "tui-web", WHITE)
+    let _ = draw_label(mut app, after + 4.0, 1.0, "production", DIM)
+    let tally = "$live/${app.regions.len()} live"
+    let x = (app.width - examples.shared.measure(tally) - 3).to_f64()
+    let _ = draw_label(mut app, x, 1.0, tally, if live == app.regions.len() { GREEN } else { WHITE })
+}
+
+/// The regions, three to a line under the globe, with their latency in milliseconds.
+priv fn draw_list(mut app: App, mut f: btui.Frame, time: f64, top: i64) {
+    let column = (app.width - 6).to_f64() / 3.0
+    let across = column.floor()
+    for index in 0..app.regions.len() {
+        let x = 4.0 + (index % 3).to_f64() * across
+        let y = (top + (index / 3).to_i64() * examples.shared.FONT_HEIGHT).to_f64()
+        let name = app.regions[index].name.clone()
+        if app.regions[index].live is .None {
+            let blink = time > app.regions[index].leaves && (time * 8.0).floor() % 2.0 == 0.0
+            let _ = draw_label(mut app, x, y, name, if blink { AMBER } else { WAITING })
+            continue
+        }
+        let next = draw_label(mut app, x, y, name, GREEN)
+        let ms = "${examples.shared.round(app.regions[index].latency.update(mut f)).to_i64()}"
+        let right = x + across - 12.0 - examples.shared.measure(ms).to_f64()
+        let _ = draw_label(mut app, std.f64.max(next + 3.0, right), y, ms, DIM)
+    }
+}
+
+/// Sizes the picture's lists to the frame, and empties them.
+priv fn clear(mut app: App, f: btui.Frame) {
+    app.width = f.rect.columns
+    app.height = f.rect.rows * 2
+    let count = (app.width * app.height).to_u64()
+    if app.glow.len() != count {
+        app.glow = Vec.filled(count, 0.0)
+        app.ink = Vec.filled(count, 0.0)
+        app.ink_color = Vec.filled(count, 0)
+        app.dimmed = Vec.filled(count, 0.0)
+    }
+    std.slice.fill(mut app.glow.view_of_mut(), 0.0)
+    std.slice.fill(mut app.ink.view_of_mut(), 0.0)
+    std.slice.fill(mut app.dimmed.view_of_mut(), 0.0)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
+    if f.cells.muted { return }
+    let time = f.time / 1000.0
+    clear(mut app, f)
+    let least = std.num.min(app.width, app.height).to_f64()
+    app.scale = least / GLOW_SIDE
+    // The globe sits between two lines of labels above it and two below. In a small window it keeps
+    // a third of the picture, under the labels.
+    let band = examples.shared.FONT_HEIGHT * 2 + 4
+    app.radius = std.f64.max(least * 0.3, (least - (band * 2).to_f64()) / 2.0 - 2.0)
+    app.center_x = app.width.to_f64() / 2.0
+    app.center_y = app.height.to_f64() / 2.0
+    app.facing = (-48.0 - 21.0 * time) * RAD
+    for index in 0..app.regions.len() { draw_region(mut app, index, time) }
+    draw_names(mut app)
+    draw_header(mut app)
+    draw_list(mut app, mut f, time, app.height - band + 2)
+    btui.draw_shader(mut f, f.rect) { x, y, _ => shade(app, x, y) }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0)?
+        ()
+    }
+}
