@@ -1,0 +1,276 @@
+// Ported from vercel-labs/tui examples/events.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.events
+
+// What a terminal sends, and what it means: every key with its modifiers, a paste as one event
+// however long it is, and the mouse's buttons, moves, and wheel. Each row is one event, beside
+// the bytes it arrived as. A script sends the bytes a terminal would until you press a key.
+
+priv const BLUE: btui.Color = .Rgb(0x3291ff)
+priv const TEAL: btui.Color = .Rgb(0x45dec5)
+priv const AMBER: btui.Color = .Rgb(0xf5a623)
+priv const GREEN: btui.Color = .Rgb(0x3ecf8e)
+priv const GREY: btui.Color = .Rgb(0x8f8f8f)
+priv const WHITE: btui.Color = .Rgb(0xffffff)
+
+/// How long the modifiers of the last event stay lit.
+priv const LIT: f64 = 1200.0
+/// How long after someone's last key the script goes on.
+priv const IDLE: f64 = 6000.0
+/// Before any key: longer ago than anything here waits.
+priv const LONG_AGO: f64 = -1e9
+priv const MOST_ENTRIES: u64 = 200
+/// The bytes are shown when this many columns of them fit.
+priv const LEAST_BYTES: i64 = 8
+
+/// The script: what a terminal sends for each of these, and how long before it.
+priv const SCRIPT: [(f64, str); 21] = [
+    (900.0, "t"),
+    (140.0, "u"),
+    (140.0, "i"),
+    (900.0, "\x1b[A"),
+    (900.0, "\x1b[1;5C"),
+    (1000.0, "\x1b[107;6u"),
+    (1000.0, "\x1bb"),
+    (1000.0, "\x1b[15;2~"),
+    (1200.0, "\x1b[200~pnpm add tui\npnpm test\x1b[201~"),
+    (1200.0, "\x1b[<35;12;5M"),
+    (90.0, "\x1b[<35;15;6M"),
+    (90.0, "\x1b[<35;18;7M"),
+    (500.0, "\x1b[<0;18;7M"),
+    (160.0, "\x1b[<0;18;7m"),
+    (900.0, "\x1b[<65;18;7M"),
+    (140.0, "\x1b[<65;18;7M"),
+    (140.0, "\x1b[<65;18;7M"),
+    (700.0, "\x1b[<64;18;7M"),
+    (1000.0, "\x1b[<2;24;4M"),
+    (160.0, "\x1b[<2;24;4m"),
+    (1000.0, "\r"),
+]
+
+@derive(Copy, Eq)
+priv enum Kind {
+    Key
+    Paste
+    Mouse
+    Wheel
+    Move
+}
+
+priv struct Entry {
+    kind: Kind
+    what: str
+    bytes: str
+    /// How many events in a row it stands for.
+    count: i64 = 1
+}
+
+priv struct App {
+    log: Vec<Entry> = []
+    ctrl: bool = false
+    alt: bool = false
+    shift: bool = false
+    /// The time of the frame on the screen when the last event came.
+    at: f64 = LONG_AGO
+    /// When someone last pressed a key, and whether they did since the last frame.
+    touched: f64 = LONG_AGO
+    touching: bool = false
+    /// The time of the last frame, and of the one before the script's last read.
+    drawn: f64 = 0.0
+    before: f64 = 0.0
+    /// The script's next line, and when it's due.
+    next: u64 = 0
+    due: f64
+    /// What the script sent, until it comes back as an event.
+    sent: str = ""
+}
+
+priv fn new_app() -> App { App { due: SCRIPT[0].0 } }
+
+priv fn kind_name(kind: Kind) -> view str from {} {
+    match kind {
+        .Key => "key"
+        .Paste => "paste"
+        .Mouse => "mouse"
+        .Wheel => "wheel"
+        .Move => "move"
+    }
+}
+
+priv fn kind_color(kind: Kind) -> btui.Color {
+    match kind {
+        .Key => BLUE
+        .Paste => TEAL
+        .Mouse => AMBER
+        .Wheel => GREEN
+        .Move => GREY
+    }
+}
+
+/// Bytes as a terminal's manual writes them: ^[ for Escape, ^M for Enter.
+priv fn caret(bytes: [u8]) -> str {
+    let out = ""
+    for byte in bytes {
+        if byte < 0x20 {
+            out.push("^")
+            out.push_scalar(byte.to_u32() + 0x40)
+        } else if byte == 0x7f {
+            out.push("^?")
+        } else if byte < 0x7f {
+            out.push_scalar(byte.to_u32())
+        } else {
+            out.push("·")
+        }
+    }
+    out
+}
+
+priv fn describe(key: btui.Key) -> str {
+    let modifiers = examples.shared.modifiers_of(key)
+    if key.name != .Char { return "$modifiers${key.name.text()}" }
+    // With Ctrl or Alt, the key itself; without, what it types.
+    if key.ctrl || key.alt { return "$modifiers${key.base}" }
+    if key.text == " " { "space" } else { key.text.clone() }
+}
+
+priv fn button_name(button: btui.MouseButton) -> view str from {} {
+    match button {
+        .Left => "left"
+        .Middle => "middle"
+        .Right => "right"
+        .None => "none"
+    }
+}
+
+/// What a mouse report is, in words.
+priv fn mouse_event(mouse: btui.Mouse) -> (Kind, str) {
+    let place = "at ${mouse.x},${mouse.y}"
+    let button = button_name(mouse.button)
+    match mouse.action {
+        .Move => (.Move, place)
+        .ScrollUp => (.Wheel, "up ${place}")
+        .ScrollDown => (.Wheel, "down ${place}")
+        .ScrollLeft => (.Wheel, "left ${place}")
+        .ScrollRight => (.Wheel, "right ${place}")
+        .Press => (.Mouse, "$button press ${place}")
+        .Release => (.Mouse, "$button release ${place}")
+        .Drag => (.Mouse, "$button drag ${place}")
+    }
+}
+
+priv fn event_of(key: btui.Key) -> (Kind, str) {
+    if key.mouse is .Some(mouse) { return mouse_event(mouse) }
+    if key.name == .Paste { return (.Paste, "${examples.shared.units_of(key.text)} characters, one event") }
+    (.Key, describe(key))
+}
+
+priv fn add(mut app: App, kind: Kind, what: str, bytes: str) {
+    let count = app.log.len()
+    // A run of the same move or wheel event is one row that counts.
+    if count > 0 && app.log[count - 1].kind == kind {
+        let same = app.log[count - 1].what == what
+        if kind == .Move || kind == .Wheel && same {
+            app.log[count - 1].what = what.clone()
+            if !bytes.is_empty() { app.log[count - 1].bytes = bytes.clone() }
+            app.log[count - 1].count += 1
+            return
+        }
+    }
+    app.log.push(Entry { kind, what: what.clone(), bytes: bytes.clone() })
+    if count >= MOST_ENTRIES {
+        // It just grew past one, so there's a first to drop.
+        let _ = try app.log.remove(0)
+    }
+}
+
+/// Every key is an event. True when it was one, and not an answer from the terminal.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if key.name == .Reply { return false }
+    let bytes = caret(f.take_input().view_of())
+    let scripted = !app.sent.is_empty() && bytes == app.sent
+    if scripted { app.sent = "" } else { app.touching = true }
+    app.ctrl = key.ctrl
+    app.alt = key.alt
+    app.shift = key.shift
+    // The script's own frame, drawn to send this, isn't one that shows anything.
+    app.at = if scripted { app.before } else { f.time }
+    let (kind, what) = event_of(key)
+    add(mut app, kind, what, bytes)
+    true
+}
+
+/// Sends the script's next line when it's due and nobody has pressed a key for a while.
+priv fn play(mut app: App, mut f: btui.Frame) {
+    if f.time >= app.due {
+        if f.time - app.touched < IDLE {
+            app.due = app.touched + IDLE
+        } else {
+            let line = SCRIPT[app.next].1
+            f.send_input(line)
+            app.sent = caret(line)
+            app.before = app.drawn
+            app.next = (app.next + 1) % SCRIPT.len()
+            app.due = f.time + SCRIPT[app.next].0
+        }
+    }
+    f.redraw_after(app.due - f.time)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) {
+        if take_key(mut app, mut f, key) { f.take_event() }
+        return
+    }
+    if app.touching {
+        app.touching = false
+        app.touched = f.time
+    }
+    play(mut app, mut f)
+    app.drawn = f.time
+    let muted = f.theme.muted
+    f.text(1, 0, "Keys and mouse", bold: true)
+    draw_modifiers(app, mut f)
+    draw_log(app, mut f)
+    if app.log.is_empty() { f.text(1, 2, "Nothing yet.", muted) }
+    f.text(1, f.rect.rows - 1, "type · paste · click · scroll", muted)
+}
+
+/// The modifiers of the last event, lit for a moment.
+priv fn draw_modifiers(app: App, mut f: btui.Frame) {
+    let recent = f.time - app.at < LIT
+    let x = f.rect.columns - 19
+    for (name, held) in [("ctrl", app.ctrl), ("alt", app.alt), ("shift", app.shift)] {
+        let style = if held && recent { btui.Style { fg: WHITE, bg: BLUE, bold: true } } else { f.theme.muted }
+        x = f.write(x, 0, " $name ", style) + 1
+    }
+    if recent { f.animate() }
+}
+
+priv fn draw_log(app: App, mut f: btui.Frame) {
+    let count = app.log.len().to_i64()
+    let shown = std.num.max(0, f.rect.rows - 4)
+    let from = std.num.max(0, count - shown)
+    for index in from..count {
+        draw_entry(mut f, 2 + index - from, app.log[index.to_u64()], index == count - 1)
+    }
+}
+
+priv fn draw_entry(mut f: btui.Frame, y: i64, entry: Entry, newest: bool) {
+    let muted = f.theme.muted
+    let columns = f.rect.columns
+    f.text(1, y, kind_name(entry.kind), fg: kind_color(entry.kind), bold: newest)
+    let what = if entry.count > 1 { "${entry.what} ×${entry.count}" } else { entry.what.clone() }
+    let end = f.write(8, y, what, if newest { .{} } else { muted })
+    // The bytes, when they say more than the key and there's room beside it.
+    let room = columns - end - 3
+    if entry.bytes != entry.what && room >= std.num.min(LEAST_BYTES, f.width(entry.bytes)) {
+        let bytes = btui.truncate(entry.bytes, room)
+        f.text(columns - 1 - f.width(bytes), y, bytes, muted)
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, mouse: .Motion)?
+        ()
+    }
+}
