@@ -1,0 +1,189 @@
+/// Replays what `tools/screens/record.mjs` recorded from upstream's examples on the ports, and
+/// compares every cell: its text, colors, attributes and link.
+namespace examples.support
+
+/// A recorded example: `parity/screens/<name>.txt`, whose form is in `tools/screens/format.mjs`.
+pub struct Recording {
+    pub name: str
+    pub columns: i64 = 80
+    pub rows: i64 = 24
+    pub steps: Vec<Step> = []
+}
+
+pub struct Step {
+    pub actions: Vec<str> = []
+    pub screen: Vec<str> = []
+}
+
+/// How many differences a failed replay shows.
+priv const SHOWN: u64 = 12
+
+/// The words of a line, by the single spaces between them.
+priv fn words(line: str) -> Vec<str> { line.split(" ") }
+
+priv fn number(word: str) -> i64 fails { std.Malformed } {
+    try { std.text.parse_i64(word)? } catch { std.Overflow => fail std.Malformed { at: 0 }, _ => ? }
+}
+
+/// Reads the recording of an example.
+pub fn Recording.read(name: str) -> Recording needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let source = std.sys.Fs.read_text("parity/screens/$name.txt")?
+    let out = Recording { name: name.clone() }
+    for line in source.split("\n") {
+        if line.starts_with("> ") {
+            out.steps.push(Step { actions: line[2..].clone().split(" ; ") })
+        } else if out.steps.is_empty() {
+            let header = words(line)
+            if header[0] == "size" {
+                out.columns = number(header[1])?
+                out.rows = number(header[2])?
+            }
+        } else if !line.is_empty() {
+            let last = out.steps.len() - 1
+            out.steps[last].screen.push(line.clone())
+        }
+    }
+    out
+}
+
+priv fn push_color(mut out: str, color: btui.Color) {
+    match color {
+        .Unset | .Default => out.push("-")
+        .Index(index) => out.push("i$index")
+        .Rgb(rgb) => {
+            out.push("#")
+            for shift in [20u32, 16, 12, 8, 4, 0] {
+                let digit = (rgb >> shift) & 15
+                out.push_scalar(if digit < 10 { 48 + digit } else { 87 + digit })
+            }
+        }
+    }
+}
+
+priv fn style_of(cell: btui.TestCell) -> str {
+    let out = ""
+    push_color(mut out, cell.fg)
+    out.push(" ")
+    push_color(mut out, cell.bg)
+    let attributes = ""
+    if cell.bold { attributes.push("b") }
+    if cell.dim { attributes.push("d") }
+    if cell.italic { attributes.push("i") }
+    if cell.underline { attributes.push("u") }
+    if cell.inverse { attributes.push("v") }
+    if cell.strikethrough { attributes.push("s") }
+    if !cell.link.is_empty() { attributes.push("@${cell.link}") }
+    if !attributes.is_empty() { out.push(" $attributes") }
+    out
+}
+
+/// The screen as the recording writes it.
+priv fn drawn<S: std.Storable>(mut app: btui.TestApp<S>) -> Vec<str> {
+    app.settle()
+    let columns = app.frame().rect.columns
+    let rows = app.frame().rect.rows
+    let out: Vec<str> = []
+    for y in 0..rows {
+        let text = ""
+        let runs: Vec<str> = []
+        let start: i64 = 0
+        let style = ""
+        for x in 0..columns {
+            let cell = app.cell(x, y)
+            text.push(cell.text)
+            let next = style_of(cell)
+            if x > 0 && next != style {
+                if style != "- -" { runs.push("=$start ${x - start} $style") }
+                start = x
+            }
+            style = next
+        }
+        if style != "- -" { runs.push("=$start ${columns - start} $style") }
+        out.push("|${text.trim_end()}")
+        for run in runs { out.push(run.clone()) }
+    }
+    if app.frame().cursor is .Some(cursor) { out.push("cursor ${cursor.x} ${cursor.y}") }
+    if app.stopped() is .Some(code) { out.push("exit $code") }
+    out
+}
+
+priv fn unescape(source: view str) -> str {
+    let out = ""
+    let rest = source
+    while rest.len() > 0 {
+        if rest.starts_with("\\u001b") {
+            out.push("\u{1b}")
+            rest = rest[6..]
+        } else if rest.starts_with("\\r") {
+            out.push("\r")
+            rest = rest[2..]
+        } else if rest.starts_with("\\n") {
+            out.push("\n")
+            rest = rest[2..]
+        } else {
+            let end = btui.cluster_boundary(rest, 1)
+            out.push(rest[..end])
+            rest = rest[end..]
+        }
+    }
+    out
+}
+
+priv fn act<S: std.Storable>(mut app: btui.TestApp<S>, action: str) fails { std.Malformed } {
+    let parts = words(action)
+    let name = parts[0].clone()
+    let rest = if action.len() > name.len() { action[name.len() + 1..] } else { "" }
+    if name == "press" {
+        for i in 1..parts.len() { app.press(parts[i]) }
+    } else if name == "type" {
+        app.type_text(rest)
+    } else if name == "input" {
+        app.input(unescape(rest))
+    } else if name == "click" {
+        app.click(number(parts[1])?, number(parts[2])?)
+    } else if name == "wheel" {
+        app.wheel(number(parts[1])?, number(parts[2])?, parts[3] == "down")
+    } else if name == "resize" {
+        app.resize(number(parts[1])?, number(parts[2])?)
+    } else if name == "advance" {
+        let times = if parts.len() > 2 { number(parts[2])? } else { 1 }
+        let ms = std.num.parse_f64(parts[1])?
+        for _ in 0..times { app.advance(ms) }
+    } else if name != "start" {
+        fail std.Malformed { at: 0 }
+    }
+}
+
+/// Runs the recording's steps on the port. Returns the lines that differ from upstream's, or "".
+/// What the port drew is left in `build/screens/<name>.txt`, to compare the two files.
+pub fn replay<S: std.Storable>(mut app: btui.TestApp<S>, recording: Recording) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let differences: Vec<str> = []
+    let whole = ""
+    for step in recording.steps {
+        for action in step.actions { act(mut app, action)? }
+        let screen = drawn(mut app)
+        whole.push("> ${std.text.join(step.actions, " ; ")}\n")
+        for line in screen { whole.push("$line\n") }
+        let y: i64 = -1
+        for i in 0..std.num.max(screen.len(), step.screen.len()) {
+            let ours = if i < screen.len() { screen[i].clone() } else { "" }
+            let theirs = if i < step.screen.len() { step.screen[i].clone() } else { "" }
+            if theirs.starts_with("|") { y += 1 }
+            if ours != theirs {
+                differences.push("after \"${std.text.join(step.actions, " ; ")}\", row $y:\n  upstream $theirs\n  port     $ours")
+                // One line more or less makes every later one differ.
+                break
+            }
+        }
+    }
+    app.close()
+    if differences.is_empty() { return "" }
+    for folder in ["build", "build/screens"] {
+        if !std.sys.Fs.exists(folder)? { std.sys.Fs.create_dir(folder)? }
+    }
+    std.sys.Fs.write_atomic("build/screens/${recording.name}.txt", whole)?
+    let shown = std.num.min(differences.len(), SHOWN)
+    let out = "${recording.name}: ${differences.len()} screens differ, see build/screens/${recording.name}.txt"
+    for i in 0..shown { out.push("\n${differences[i]}") }
+    out
+}

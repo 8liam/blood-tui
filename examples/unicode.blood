@@ -1,0 +1,181 @@
+// Ported from vercel-labs/tui examples/unicode.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.unicode
+
+// Text a terminal measures in columns, not characters: every cluster below is one cell of a
+// grid, two columns wide, and the rules between them stay in line only when each width is
+// right. The highlight walks the grid until you move it.
+
+priv const ROWS: [(str, str); 7] = [
+    ("Wide", "日本語한국어中文字かなカナ"),
+    ("Emoji", "😀🚀🎉🦊🌊🍜🎧🌵🧭🪐🫧🪿"),
+    ("Joined", "👩‍💻🧑‍🚀👨‍👩‍👧🧑‍🤝‍🧑👩‍🔬🏴‍☠️❤️‍🔥🐻‍❄️👨‍🍳🧑‍🎨👩‍🚒🐦‍🔥"),
+    ("Selectors", "☀️☁️☂️❄️☎️✂️✈️✏️⚙️⚠️♻️☘️"),
+    ("Flags", "🇯🇵🇧🇷🇫🇷🇰🇪🇨🇦🇮🇳🇳🇿🇲🇽🇸🇪🇰🇷🇪🇬🇵🇪"),
+    ("Keycaps", "1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣9️⃣0️⃣#️⃣*️⃣"),
+    (
+        "Combining",
+        "e\u{301}n\u{303}o\u{308}a\u{30A}c\u{327}\u{30C}a\u{323}\u{304}o\u{302}\u{303}g\u{306}x\u{308}\u{331}u\u{32F}y\u{304}z\u{30C}",
+    ),
+]
+
+priv const BLUE: btui.Color = .Rgb(0x3291ff)
+priv const TEAL: btui.Color = .Rgb(0x45dec5)
+priv const TINT: btui.Color = .Rgb(0x1a2b45)
+priv const GRAY: btui.Color = .Rgb(0x3d3d3d)
+
+/// How often the highlight steps on its own, and how long after a key it starts again.
+priv const STEP: f64 = 900.0
+priv const IDLE: f64 = 6000.0
+
+priv struct App {
+    grid: Vec<Vec<str>>
+    /// How many cells of each row fit, set as it's drawn.
+    across: i64 = 1
+    /// How many lines each row of the grid takes: two in a tall terminal, with a blank one between.
+    pitch: i64 = 1
+    row: i64 = 2
+    column: i64 = 0
+    touched: f64 = -1e9
+    stepped: f64 = 0.0
+}
+
+/// A row's clusters, each as it's written.
+priv fn clusters_of(value: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < value.len() {
+        let end = btui.cluster_at(value, at).end
+        out.push(value[at..end].clone())
+        at = end
+    }
+    out
+}
+
+priv fn new_app() -> App {
+    let grid: Vec<Vec<str>> = []
+    for (_, value) in ROWS { grid.push(clusters_of(value)) }
+    App { grid }
+}
+
+priv fn move_by(mut app: App, rows: i64, columns: i64) {
+    let count = app.grid.len().to_i64()
+    app.row = (app.row + rows + count) % count
+    app.column = (app.column + columns + app.across) % app.across
+}
+
+priv fn label_columns(columns: i64) -> i64 {
+    if columns < 46 { 0 } else { 12 }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    let muted = f.theme.muted
+    let columns = f.rect.columns
+    let label = label_columns(columns)
+    app.across = std.num.max(1, std.num.min(12, (columns - label - 3) / 3))
+    app.pitch = if f.rect.rows >= 21 { 2 } else { 1 }
+    app.column = std.num.min(app.column, app.across - 1)
+
+    // On its own, the highlight reads the grid like a page.
+    if f.time - app.touched > IDLE && f.time - app.stepped > STEP {
+        app.stepped = f.time
+        move_by(mut app, if app.column == app.across - 1 { 1 } else { 0 }, 1)
+    }
+
+    f.text(1, 0, "Unicode ${btui.UNICODE_VERSION}", bold: true)
+    let about = "one cluster a cell"
+    f.text(columns - f.width(about) - 1, 0, about, muted)
+    draw_grid(app, mut f, 1 + label)
+    draw_cluster(app, mut f)
+    f.text(1, f.rect.rows - 1, "←→ ↑↓ move · click a cell", muted)
+    f.animate()
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) {
+        app.touched = f.time
+        f.take_event()
+    }
+}
+
+priv fn draw_grid(app: App, mut f: btui.Frame, left: i64) {
+    for row in 0..app.grid.len().to_i64() {
+        let clusters = app.grid[row.to_u64()]
+        let y = 2 + row * app.pitch
+        let here = app.row == row
+        if left > 1 { f.text(1, y, ROWS[row.to_u64()].0, if here { .{} } else { f.theme.muted }) }
+        for column in 0..app.across {
+            let cluster = clusters[column.to_u64()]
+            let x = left + column * 3
+            let lit = here && app.column == column
+            f.text(x, y, "│", fg: if lit { BLUE } else { GRAY }, bold: lit)
+            // A cell is two columns: a cluster one column wide is followed by a space.
+            let style: btui.Style = if lit { .{ bg: TINT } } else { .{} }
+            let end = f.write(x + 1, y, cluster, style)
+            if end < x + 3 { f.text(end, y, " ", style) }
+        }
+        f.text(left + app.across * 3, y, "│", fg: GRAY)
+        if here { f.text(left + (app.column + 1) * 3, y, "│", fg: BLUE, bold: true) }
+    }
+}
+
+/// How many UTF-16 units a text takes: what `.length` says of it in JavaScript.
+priv fn units_of(value: view str) -> i64 {
+    let units: i64 = 0
+    for char in value.chars() { units += if char > 0xffff { 2 } else { 1 } }
+    units
+}
+
+/// The cluster under the highlight: what it's made of, and what it takes.
+priv fn draw_cluster(app: App, mut f: btui.Frame) {
+    let muted = f.theme.muted
+    let cluster = app.grid[app.row.to_u64()][app.column.to_u64()]
+    let width = btui.cluster_at(cluster, 0).width
+    let y = 3 + app.grid.len().to_i64() * app.pitch
+    let points: Vec<str> = []
+    for char in cluster.chars() {
+        let point = std.text.Builder.from_str("U+")
+        point.push_hex(char.to_u64(), 4, .Upper)
+        points.push(point.finish())
+    }
+    let count = points.len()
+    let x = std.num.max(f.write(1, y, cluster), 1 + width) + 2
+    x = f.write(x, y, "$width", fg: BLUE, bold: true)
+    x = f.write(x, y, if width == 1 { " column · " } else { " columns · " }, muted)
+    x = f.write(x, y, "$count", fg: TEAL, bold: true)
+    x = f.write(x, y, if count == 1 { " code point" } else { " code points" }, muted)
+    if x + 16 < f.rect.columns {
+        x = f.write(x, y, " · ", muted)
+        x = f.write(x, y, "${units_of(cluster)}", bold: true)
+        f.text(x, y, " in .length", muted)
+    }
+    f.text(1, y + 1, std.text.join(points, " "), muted)
+}
+
+/// The app's keys and clicks. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if key.mouse is .Some(mouse) {
+        let x = mouse.x - 1 - label_columns(f.rect.columns)
+        let row = mouse.y - 2
+        if !(mouse.action is .Press) || row < 0 || row % app.pitch != 0 { return false }
+        if row / app.pitch >= app.grid.len().to_i64() || x < 0 || x / 3 >= app.across { return false }
+        app.row = row / app.pitch
+        app.column = x / 3
+    } else if btui.matches_shortcut(key, "left") {
+        move_by(mut app, 0, -1)
+    } else if btui.matches_shortcut(key, "right") {
+        move_by(mut app, 0, 1)
+    } else if btui.matches_shortcut(key, "up") {
+        move_by(mut app, -1, 0)
+    } else if btui.matches_shortcut(key, "down") {
+        move_by(mut app, 1, 0)
+    } else if btui.matches_shortcut(key, "q") {
+        f.exit(0)
+    } else {
+        return false
+    }
+    true
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, mouse: .Motion)?
+        ()
+    }
+}

@@ -239,9 +239,8 @@ class Matcher:
         return f"btui.{owner}.{snake(name)}" if snake(name) in members else ""
 
     def match_example(self, key: str) -> str:
-        proof = ROOT / "parity" / "screens" / f"{key}.txt"
-        source = ROOT / "examples" / f"{key.replace('-', '_')}.blood"
-        return str(source.relative_to(ROOT)) if source.is_file() and proof.is_file() else ""
+        name = key.replace("-", "_")
+        return f"examples/{name}.blood" if f"{key} draws what upstream's does" in self.titles else ""
 
     def match_command(self, _key: str) -> str:
         return ""

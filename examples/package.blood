@@ -1,0 +1,8 @@
+/// Upstream's examples, as apps that depend on `btui` the way yours would.
+/// Run one with `blood run examples.hello.main`.
+Package {
+    name: "examples"
+    version: "0.1.0"
+    ffi: Ffi {}
+    deps: [Dep { name: "btui", source: .Path { path: "../btui" }, allow_ffi: true, caps: [.Env, .Process] }]
+}

@@ -72,6 +72,27 @@ Read `docs/DECISIONS.md` first. This page is for whoever ports a part of upstrea
 - What a component tells agents goes in `f.describes`/`f.describe`, `f.call_for`/`f.answer_call`.
   Port it with the component, since `agent.test.ts` checks it.
 
+## Examples
+
+`examples/unicode.blood` and `examples/tests/unicode_tests.blood` are the pattern.
+
+- One file per example, `namespace examples.<name>`, with a private `App` struct for the state that
+  upstream keeps in module variables, `new_app()`, `view` and `main`. Upstream's `keys` option is
+  `f.unhandled_key()` at the end of `view`, `process.exit(0)` is `f.exit(0)`, and a timer is
+  `f.redraw_after(ms)` with a time kept in `App`.
+- The proof is `parity/screens/<name>.txt`. Write its header and its `>` lines, then run
+  `node tools/screens/record.mjs <name>`: it runs upstream's example with a clock of its own and
+  writes every cell, color and attribute under each step. `tools/screens/format.mjs` describes the
+  file. The port's test replays the same steps and must draw the same cells.
+- Choose steps that reach what the example does: each key and mouse action, a resize, and time
+  passing for one that animates. Two to eight screens are enough. Never write a screen by hand.
+- An example that can't be driven that way (it reads files, prompts one after another, or uses the
+  terminal without `runApp`) is compared under a pseudo-terminal instead, with a line in
+  `parity/example_notes.tsv` that names the check.
+- Where upstream shows something of JavaScript's, like a string's `.length`, show the same value.
+- Then build it, run it in a real pseudo-terminal, and check that it draws, answers a key, and
+  restores the terminal when it quits.
+
 ## Compiler findings on 0.0.28
 
 - A function that takes `mut f: Frame` can't return a struct that holds views from another
