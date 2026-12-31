@@ -50,3 +50,6 @@ jobs:
 
       - name: Take over a pseudo-terminal
         run: python3 tools/pty_check.py
+
+      - name: Run every example
+        run: python3 tools/run_examples.py
