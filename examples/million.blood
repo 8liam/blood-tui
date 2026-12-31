@@ -1,0 +1,177 @@
+// Ported from vercel-labs/tui examples/million.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.million
+
+// A log of a million lines to start with, and two thousand more a second.
+priv const START: u64 = 1_000_000
+priv const RATE: f64 = 2000.0
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+priv const NS_PER_MS: u64 = 1_000_000
+
+// Padded to line up in columns.
+priv const LEVELS: [str; 3] = ["INFO ", "WARN ", "ERROR"]
+priv const SERVICES: [str; 6] = ["api    ", "web    ", "auth   ", "jobs   ", "edge   ", "billing"]
+priv const METHODS: [str; 6] = ["GET   ", "GET   ", "GET   ", "POST  ", "PUT   ", "DELETE"]
+priv const PATHS: [str; 6] = ["/v1/projects", "/v1/deployments", "/v1/teams", "/login", "/v1/domains", "/health"]
+priv const HINT: str = "↑↓ pgup pgdn scroll · esc clear"
+
+priv struct App {
+    lines: Vec<str> = []
+    /// Each line's level, by the line's index.
+    levels: Vec<u8> = []
+    seed: u32 = 42
+    /// The time of the newest line, in milliseconds.
+    clock: u64 = 0
+    /// How long the first million took to make, in milliseconds.
+    made: u64 = 0
+    /// The lines due that aren't added yet.
+    owed: f64 = 0.0
+    query: str = ""
+    filter: btui.Filter = btui.Filter.new()
+    /// How long a frame may search for, in milliseconds, so typing never waits.
+    search_ms: u64 = 6
+}
+
+priv fn new_app() -> App {
+    let app = App {}
+    for _ in 0..START { add_line(mut app) }
+    app
+}
+
+@overflow(wrap)
+priv fn random(mut seed: u32) -> f64 {
+    seed = seed * 1664525 + 1013904223
+    seed.to_f64() / 4294967296.0
+}
+
+/// A whole number from 0 up to `count`, which it never is.
+priv fn random_below(mut seed: u32, count: u64) -> u64 { (random(mut seed) * count.to_f64()).to_u64() }
+
+priv fn push_padded(mut out: str, value: u64, digits: u64) {
+    std.text.push_u64_pad_start(mut out, value, digits, std.text.Char('0'))
+}
+
+/// A time of day as `14:31:21.004`.
+priv fn push_time(mut out: str, ms: u64) {
+    push_padded(mut out, ms / 3_600_000 % 24, 2)
+    out.push(":")
+    push_padded(mut out, ms / 60_000 % 60, 2)
+    out.push(":")
+    push_padded(mut out, ms / 1000 % 60, 2)
+    out.push(".")
+    push_padded(mut out, ms % 1000, 3)
+}
+
+priv fn add_line(mut app: App) {
+    app.clock += 1 + random_below(mut app.seed, 3)
+    let roll = random(mut app.seed)
+    let level: u8 = if roll < 0.04 { 2 } else if roll < 0.13 { 1 } else { 0 }
+    let status = match level {
+        2 => 500 + random_below(mut app.seed, 4)
+        1 => 429
+        _ => 200
+    }
+    let ms = if level == 0 { 2 + random_below(mut app.seed, 80) } else { 200 + random_below(mut app.seed, 4000) }
+    let line = ""
+    push_time(mut line, app.clock)
+    let service = SERVICES[random_below(mut app.seed, SERVICES.len())]
+    let method = METHODS[random_below(mut app.seed, METHODS.len())]
+    let path = PATHS[random_below(mut app.seed, PATHS.len())]
+    line.push(" ${LEVELS[level.to_u64()]} $service $method $path/")
+    std.text.push_hex_u64(mut line, random_below(mut app.seed, 0xffffff), 0)
+    line.push(" $status ${ms}ms")
+    app.levels.push(level)
+    app.lines.push(line)
+}
+
+/// A whole number with a comma between each three digits.
+priv fn commas(value: u64) -> str {
+    let digits = "$value"
+    let out = ""
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+priv fn style_of(level: u8) -> btui.Style {
+    match level {
+        2 => .{ fg: .Index(1), bold: true }
+        1 => .{ fg: .Index(3) }
+        _ => .{}
+    }
+}
+
+/// The lines that match, the ones in view. The keys the filter leaves scroll them.
+priv fn draw_log(app: App, mut f: btui.Frame, body: btui.Rect) {
+    let total = app.filter.count().to_i64()
+    btui.ScrollArea.root(mut f, id: "log", label: "Log", total: .Some(total), stick_to_end: true) { mut f, area =>
+        if f.unhandled_key() is .Some(key) && area.scroll(mut f, key) { f.take_event() }
+        area.viewport_with(mut f, body) { mut f, part =>
+            let offset = area.offset(mut f)
+            for row in 0..std.num.min(part.rect.rows, total - offset) {
+                let index = app.filter.at((offset + row).to_u64())
+                btui.draw_matches(mut f, part.rect.x, part.rect.y + row, app.lines[index], app.query, style: style_of(app.levels[index]), clip: .Some(part.rect))
+            }
+        }
+    }
+    ()
+}
+
+priv fn status_of(app: App) -> str {
+    let lines = commas(app.lines.len())
+    if app.query.is_empty() { return "$lines lines, the first million made in ${app.made} ms" }
+    let searching = if app.filter.done { "" } else { " · searching ${app.filter.scanned * 100 / app.lines.len()}%" }
+    "${commas(app.filter.count())} of $lines lines$searching"
+}
+
+/// The keys stay at the right, and the status gives way to them with an ellipsis.
+priv fn draw_footer(app: App, mut f: btui.Frame, footer: btui.Rect) {
+    // The rate counts the frames of the last second: until a second has passed, it would read low.
+    let rate = if f.time > MS_PER_SECOND { " · ${std.f64.min(FPS, f.fps).to_i64()} fps" } else { "" }
+    let x = footer.columns - f.width(HINT)
+    f.text(0, footer.y, btui.truncate("${status_of(app)}$rate", std.num.max(0, x - 2)), f.theme.muted)
+    f.text(x, footer.y, HINT, f.theme.muted)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    app.owed += RATE * f.delta / MS_PER_SECOND
+    while app.owed >= 1.0 {
+        add_line(mut app)
+        app.owed -= 1.0
+    }
+    app.filter.update(app.lines, app.query, app.search_ms)
+
+    let (top, rule, body, footer) = btui.rows4(f.rect, 1, 1, -1, 1)
+    f.text(0, top.y, "❯", f.theme.primary)
+    let field = btui.Rect { x: 2, columns: top.columns - 2, ..top }
+    let input = btui.input(mut f, field, id: "filter", label: "Filter", value: .Some(app.query), placeholder: "Filter a million lines · a capital letter matches case")
+    if input.changed is .Some(change) { app.query = change.value }
+    f.text(0, rule.y, "─".repeat(rule.columns.to_u64()), f.theme.muted)
+    draw_log(app, mut f, body)
+    draw_footer(app, mut f, footer)
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "escape") {
+        app.query = ""
+    } else if btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+    } else {
+        return false
+    }
+    true
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        let started = std.perf.now_ns()
+        let app = new_app()
+        app.made = (std.perf.now_ns() - started + NS_PER_MS / 2) / NS_PER_MS
+        btui.run(move app, view, fps: FPS)?
+        ()
+    }
+}

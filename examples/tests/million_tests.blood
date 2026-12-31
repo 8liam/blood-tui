@@ -1,0 +1,15 @@
+namespace examples.million
+
+/// Longer than any search takes: upstream's is recorded with a clock that stands still, so each
+/// one ends in the frame it starts in.
+priv const WHOLE_SEARCH_MS: u64 = 600_000
+
+test "million draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("million")?
+        let app = new_app()
+        app.search_ms = WHOLE_SEARCH_MS
+        let running = btui.test_app(move app, view, columns: recording.columns, rows: recording.rows, fps: FPS)
+        assert examples.support.replay(mut running, recording)? == ""
+    }
+}
