@@ -37,6 +37,39 @@ Read `docs/DECISIONS.md` first. This page is for whoever ports a part of upstrea
 - Constants have names. No duplicated tables. Comments say why, not what.
 - No em dashes in prose or comments.
 
+## Components
+
+`btui/components/button.blood` and `dialog.blood` are the pattern. Read them, then
+`btui/primitive/primitive.blood`, before porting a component.
+
+- `XProps` (a `@derive(Copy)` struct with the fields of `RootProps` and its own), `XEvents` (what
+  the component returns), `X { root, props }` (a `Copy` handle), `XState` (private, `Clone`).
+- `btui.x(mut f, rect, props...) -> XEvents` is upstream's shorthand. `X.root(mut f, props) { mut f, x => }`
+  is `X.Root`, `x.content(mut f, rect)` is `x.Content(rect)`, and `x.content_with(mut f, rect) { mut f, part => }`
+  is the form with a body.
+- Event names: `onValueChange` is `changed`, `onOpenChange` is `open_changed`, `onHighlight` is
+  `highlighted`, `onSubmit` is `submitted`, `onValueCommit` is `committed`, `onPress` is `pressed`.
+  Each is an `Option<Change<T>>` or an `Option` of what upstream passes. Other names follow the
+  same way.
+- A controlled prop is an `Option`: `open: .Some(app.open)`. Pass `controlled:` in `Cause`.
+- State: `take_state(root) { => first }`, work on it, `put_state(root, move state)`. Put it back
+  before running a body or calling a function that takes it again. A component's `root` runs its
+  body before it takes the changes out of the state and returns them.
+- A part hears only what `open_part` was told it takes (`keys`, `press`, `mouse`, `wheel`, a
+  `layer`). Match `part.hears`, read `f.event_key()` or `f.event_mouse()`, and call
+  `f.take_event()` when it was handled. Not calling it is upstream's `return false`.
+- `f.first_key(part)` is a key prop that comes before the part's own handling (`keys_first`).
+- The view runs several times for one frame, so drawing code has no side effects outside `f`, the
+  state box, and what an event changes.
+- A body closure can't change app state that the same call's props borrow (`live_view`). Pass
+  clones, or change it from the returned events. Test views must do this too.
+- `f.text(x, y, text, style)` returns nothing. `f.write_in(clip, x, y, text, style)` returns the
+  column after the text. Glyphs come from `f.glyphs_of(root)`, never from literals.
+- `Theme.found` is upstream's `match` role, a keyword in Blood.
+- In tests, `test_app(state, view, columns:, rows:)` is `createTestApp`. Close it at the end.
+- What a component tells agents goes in `f.describes`/`f.describe`, `f.call_for`/`f.answer_call`.
+  Port it with the component, since `agent.test.ts` checks it.
+
 ## Compiler findings on 0.0.28
 
 - A function that takes `mut f: Frame` can't return a struct that holds views from another
@@ -47,6 +80,14 @@ Read `docs/DECISIONS.md` first. This page is for whoever ports a part of upstrea
 - `match mut x` doesn't exist. Use `match move x` and put the value back.
 - There are no const generics and no array patterns. A tuple can be taken apart: `let (a, b) = pair()`.
 - `?` and `??` handle `std.Vec.replace`, which fails `NotFound`.
+- There is no `Drop` trait, and a capturing closure can only be passed straight into a call.
+- A generic function is stored in a field as `{ x => f<T>(x) }`.
+- `region`, `match`, `copy` and `clone` can't be names. A struct literal can't stand in an `if`
+  header: bind it first.
+- `.None` with no expected type needs one: `let x: Option<T> = .None`. `Option<T>` doesn't become
+  `Option<view T>`.
+- A default of `.{}` is refused for an options struct in a generic function.
+- Labels can't skip a plain parameter that has a default. Use an options struct as the last one.
 
 ## Commands
 

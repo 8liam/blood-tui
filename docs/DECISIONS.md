@@ -62,3 +62,12 @@ as every `str` in Blood does, and always fall between characters.
 
 Upstream tells `bold: undefined` from `bold: false` when it merges styles. `Style.bold: false`
 means unset here, and `off: btui.BOLD` turns it off.
+
+## State lives in one box for each component
+
+A component's state is a value in a `std.hot` box, kept by the frame under the component's id and
+freed by a stored function that knows its type. Taking it out and putting it back allocates
+nothing. The copy that `cancel` restores is made only while an event is delivered.
+
+`cancel` on a change that a program makes while drawing has nothing to restore, since no event is
+being delivered. Upstream's `cancel` works there.
