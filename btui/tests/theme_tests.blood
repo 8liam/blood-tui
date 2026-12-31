@@ -37,3 +37,363 @@ test "components and prompts draw with the app's theme" {
     assert prompt.cell(0, 0).bold && prompt.cell(0, 0).fg == .Rgb(0xff5f00)
     prompt.close()
 }
+
+test "Markdown draws with the theme it's given" {
+    let styles = Styles.new()
+    let theme = Theme { code: .{ fg: .Rgb(0x00ff00) }, ..default_theme() }
+    let markdown = Markdown.new(theme, .{})
+    let green = styles.style(.{ fg: .Rgb(0x00ff00) })
+    let found = false
+    for span in markdown.lines(mut styles, "Run `it`", 20)[0] {
+        if span.text == "it" { found = span.style == green }
+    }
+    assert found
+}
+
+test "a merged style takes each setting from the style over it" {
+    let merged = merge_styles(.{ fg: .Index(1), bold: true }, .{ fg: .Index(2), italic: true })
+    assert merged == Style { fg: .Index(2), bold: true, italic: true }
+}
+
+/// A highlight with no color of its own, so each row's own color shows under it.
+priv fn plain_highlight() -> Theme {
+    Theme { highlight: .{ inverse: true }, ..default_theme() }
+}
+
+test "a theme prop overrides roles for one instance, and the keys keep their roles" {
+    let app = test_app(look_choices(), { mut choices, mut f =>
+        let rect = f.rect
+        let (left, right) = columns2(rect, 10, -1)
+        let _ = listbox(mut f, left, id: "plain", items: choices, value: .Some("a"))
+        let own = Theme { selected: .{ fg: .Index(1) }, highlight: .{ bg: .Index(4) } }
+        let _ = listbox(mut f, right, id: "warm", items: choices, value: .Some("a"), look: .{ theme: .Some(own) })
+    }, columns: 20, rows: 2, theme: plain_highlight())
+    let plain = app.cell(0, 0)
+    let warm = app.cell(10, 0)
+    // Both are the chosen item, and bold; only the second takes the instance's color.
+    assert plain.bold && plain.fg == .Default
+    assert warm.bold && warm.fg == .Index(1)
+    // The focus starts on the first list, so only its item is highlighted.
+    assert plain.inverse && !warm.inverse
+    app.press("tab")
+    assert !app.cell(0, 0).inverse
+    let focused = app.cell(10, 0)
+    assert focused.bg == .Index(4) && focused.fg == .Index(1) && focused.bold
+    app.press("down")
+    assert app.cell(10, 0).bg == .Default
+    assert app.cell(10, 1).bg == .Index(4)
+    app.close()
+}
+
+test "a style prop draws an instance's content over its theme roles" {
+    let app = test_app(look_choices(), { mut choices, mut f =>
+        let _ = listbox(mut f, look_row(0, 2, 30), id: "list", items: choices, value: .Some("a"), style: .{ fg: .Index(2), italic: true })
+        let _ = input(mut f, look_row(2, 1, 30), id: "input", default_value: "hi", style: .{ fg: .Index(3), underline: true })
+        let rows = [TableRow { value: "r", cells: ["row"] }]
+        let _ = table(mut f, look_row(3, 3, 30), id: "table", columns: [TableColumn { label: "Name" }], rows: rows, style: .{ fg: .Index(5) })
+    }, columns: 30, rows: 6)
+    let item = app.cell(0, 0)
+    assert item.fg == .Index(2) && item.italic && item.bold
+    let typed = app.cell(0, 2)
+    assert typed.fg == .Index(3) && typed.underline
+    assert app.cell(0, 3).fg == .Index(5)
+    assert app.cell(0, 4).fg == .Index(5)
+    app.close()
+}
+
+test "tabs and checkboxes draw their instance's style over their roles" {
+    let app = test_app(look_choices(), { mut choices, mut f =>
+        let _ = tabs(mut f, look_row(0, 1, 20), id: "tabs", items: choices, default_value: "a", style: .{ fg: .Index(6) })
+        let _ = checkbox_group(mut f, look_row(1, 2, 20), id: "checks", items: choices, default_value: ["a"], style: .{ fg: .Index(3) })
+    }, columns: 20, rows: 3)
+    assert app.cell(0, 0).fg == .Index(6)
+    assert app.cell(0, 1).fg == .Index(3)
+    assert app.cell(0, 2).fg == .Index(3)
+    app.close()
+}
+
+@derive(Copy)
+priv enum RaisedList {
+    Listbox
+    Tree
+    Table
+    Select
+}
+
+@derive(Copy)
+priv struct RaisedCase {
+    list: RaisedList
+    style: Style = .{ bg: .Index(5) }
+}
+
+priv fn raised_list_view(mut app: RaisedCase, mut f: Frame) {
+    let rect = f.rect
+    let choices = look_choices()
+    match app.list {
+        .Listbox => {
+            let _ = listbox(mut f, rect, id: "list", items: choices, default_highlighted: "b", style: app.style, auto_focus: true)
+        }
+        .Tree => {
+            let nodes = [look_branch("all", [look_branch("a", []), look_branch("b", [])])]
+            let _ = tree(mut f, rect, id: "tree", items: nodes, default_expanded: ["all"], default_highlighted: "b", style: app.style, auto_focus: true)
+        }
+        .Table => {
+            let rows = [TableRow { value: "a", cells: ["A"] }, TableRow { value: "b", cells: ["B"] }]
+            let _ = table(mut f, rect, id: "table", columns: [TableColumn { label: "Name" }], rows: rows, default_highlighted: "b", style: app.style, auto_focus: true)
+        }
+        .Select => {
+            let _ = select(mut f, rect, id: "select", items: choices, default_value: "a", style: app.style, auto_focus: true)
+        }
+    }
+}
+
+priv fn raised_list(state: RaisedCase) -> TestApp<RaisedCase> {
+    let theme = Theme { highlight: .{ bg: .Index(4), fg: .Index(0) }, ..default_theme() }
+    test_app(state, raised_list_view, columns: 12, rows: 4, theme: theme)
+}
+
+/// What each of the app's first `count` rows is filled with.
+priv fn row_fills(mut app: TestApp<RaisedCase>, count: i64) -> Vec<Color> {
+    let fills: Vec<Color> = []
+    for y in 0..count { fills.push(app.cell(2, y).bg) }
+    fills
+}
+
+test "on a raised surface, a list's highlight keeps its own background" {
+    let list = raised_list(RaisedCase { list: .Listbox })
+    assert row_fills(mut list, 2) == [.Index(5), .Index(4)]
+    assert list.cell(2, 1).fg == .Index(0)
+    list.close()
+    let tree = raised_list(RaisedCase { list: .Tree })
+    assert row_fills(mut tree, 3) == [.Index(5), .Index(5), .Index(4)]
+    tree.close()
+    let table = raised_list(RaisedCase { list: .Table })
+    assert row_fills(mut table, 3) == [.Index(5), .Index(5), .Index(4)]
+    table.close()
+    let select = raised_list(RaisedCase { list: .Select })
+    select.press("enter")
+    select.press("down")
+    // The focused field and the row the keys are on are highlighted; the other row is the surface.
+    assert row_fills(mut select, 3) == [.Index(4), .Index(5), .Index(4)]
+    select.close()
+    // A style's background still fills a part whose role sets none, and its other settings win.
+    let plain = raised_list(RaisedCase { list: .Listbox, style: .{ bg: .Index(5), fg: .Index(3) } })
+    assert plain.cell(2, 0).fg == .Index(3)
+    assert plain.cell(2, 1).bg == .Index(4)
+    assert plain.cell(2, 1).fg == .Index(3)
+    plain.close()
+}
+
+test "a custom surface's foreground and text attributes reach raised controls" {
+    let theme = Theme { surface: .Own(.{ bg: .Index(5), fg: .Index(3), bold: true }), ..default_theme() }
+    let app = test_app(0i64, { mut _app, mut f =>
+        let _ = input(mut f, look_row(0, 1, 12), id: "name", default_value: "abc")
+    }, columns: 12, rows: 1, theme: theme)
+    assert app.cell(0, 0) == TestCell { text: "a", bg: .Index(5), fg: .Index(3), bold: true }
+    app.close()
+}
+
+test "an unfocused list's selected row keeps its own colors on a surface" {
+    let theme = Theme { selected: .{ bg: .Index(4), fg: .Index(0) }, surface: .Own(.{ bg: .Index(5), fg: .Index(3) }), ..default_theme() }
+    let app = test_app(look_choices(), { mut choices, mut f =>
+        let _ = button(mut f, look_row(0, 1, 12), id: "go", label: "Go", auto_focus: true)
+        let _ = listbox(mut f, look_row(1, 3, 12), id: "list", items: choices, default_value: "b", default_highlighted: "b")
+    }, columns: 12, rows: 4, theme: theme)
+    assert app.cell(0, 2).bg == .Index(4)
+    assert app.cell(0, 2).fg == .Index(0)
+    app.close()
+}
+
+test "buttons, radios, switches, selects and sliders draw their instance style" {
+    let app = test_app(look_choices(), { mut choices, mut f =>
+        let _ = button(mut f, look_row(0, 1, 30), id: "button", label: "Go", style: .{ fg: .Index(6) })
+        let _ = radio_group(mut f, look_row(1, 1, 30), id: "radio", items: choices, default_value: "a", style: .{ fg: .Index(3) })
+        let _ = switch(mut f, look_row(2, 1, 30), id: "switch", label: "On", default_checked: true, style: .{ fg: .Index(2) })
+        let _ = select(mut f, look_row(3, 1, 30), id: "select", items: choices, default_value: "a", style: .{ fg: .Index(1) })
+        let _ = slider(mut f, look_row(4, 1, 30), id: "slider", label: "Vol", default_value: .Some(50.0), style: .{ fg: .Index(4) })
+    }, columns: 30, rows: 6)
+    let colors: Vec<Color> = [.Index(6), .Index(3), .Index(2), .Index(1), .Index(4)]
+    for y in 0..colors.len() { assert app.cell(0, y.to_i64()).fg == colors[y] }
+    app.close()
+}
+
+test "a controlled value and an uncontrolled one keep their instance's style by mouse and key" {
+    let first: Vec<str> = []
+    let app = test_app(first, { mut picked, mut f =>
+        let choices = look_choices()
+        let rect = f.rect
+        let (left, right) = columns2(rect, 10, -1)
+        let own = Theme { selected: .{ fg: .Index(1) }, highlight: .{ bg: .Index(6) } }
+        let held = listbox(mut f, left, id: "controlled", items: choices, value: .Some("a"), look: .{ theme: .Some(own) })
+        if held.changed is .Some(change) { picked.push(change.value.clone()) }
+        let green = Theme { selected: .{ fg: .Index(2) } }
+        let _ = listbox(mut f, right, id: "uncontrolled", items: choices, default_value: "a", activation: .Automatic, look: .{ theme: .Some(green) })
+    }, columns: 20, rows: 2, mouse: .Motion, theme: plain_highlight())
+    app.click(2, 1)
+    assert app.state() == ["b"]
+    // The controlled value stays "a": the chosen item keeps its color, and the click only moves
+    // the highlight.
+    assert app.cell(0, 0).fg == .Index(1)
+    assert app.cell(0, 1).bg == .Index(6)
+    app.press("tab")
+    app.press("down")
+    assert app.cell(10, 1).fg == .Index(2)
+    app.close()
+}
+
+/// A component of the app's own, with one part, and the theme it drew with.
+priv fn badge(mut f: Frame, y: i64, props: RootProps) -> Theme {
+    let root = f.open_root("badge", props)
+    let theme = f.theme_of(root)
+    let part = f.open_part(root, look_row(y, 1, 10), name: "label", style: if props.disabled { theme.disabled } else { theme.warning })
+    f.text_in(part.rect, part.rect.x, part.rect.y, "Badge", part.style)
+    part.close(mut f)
+    theme
+}
+
+test "a custom primitive takes the instance's roles and style" {
+    let app = test_app(default_theme(), { mut seen, mut f =>
+        let own = Theme { warning: .{ fg: .Index(5) } }
+        seen = badge(mut f, 0, id: "warn", look: .{ theme: .Some(own) })
+        let _ = badge(mut f, 1, id: "off", disabled: true, style: .{ italic: true })
+    }, columns: 20, rows: 2)
+    assert app.cell(0, 0).fg == .Index(5) && app.cell(0, 0).bold
+    assert app.state().warning.fg == .Index(5)
+    assert app.cell(0, 1).dim && app.cell(0, 1).italic
+    app.close()
+}
+
+test "an agent acts on a component with its own theme" {
+    let app = test_app(look_choices(), { mut choices, mut f =>
+        let rect = f.rect
+        let own = Theme { selected: .{ fg: .Index(1) } }
+        let _ = listbox(mut f, rect, id: "files", items: choices, look: .{ theme: .Some(own) })
+    }, columns: 10, rows: 2, theme: plain_highlight())
+    assert agent_step(mut app, "files", "select", ["b"]) == ""
+    assert agent_state(mut app, "files", "value") == .Some(.Text("b"))
+    assert app.cell(0, 1).fg == .Index(1)
+    app.close()
+}
+
+test "the default theme has a style for each state, and a theme merges by role" {
+    let base = default_theme()
+    assert base.disabled == Style { dim: true }
+    assert base.hover == Style { underline: true }
+    assert base.active == Style { fg: .Index(6), bold: true, underline: true }
+    assert base.warning == Style { fg: .Index(3), bold: true }
+    assert base.info == Style { fg: .Index(4) }
+    assert base.selection == Style { bg: .Index(8) }
+    assert base.focus_border == Style { fg: .Index(6), bold: true }
+    assert merge_themes(base, Theme {}) == base
+    let merged = merge_themes(base, Theme { warning: .{ fg: .Index(5) }, selection: .{ fg: .Index(7) } })
+    assert merged == Theme { warning: .{ fg: .Index(5), bold: true }, selection: .{ fg: .Index(7), bg: .Index(8) }, ..base }
+    // A theme's surface survives an override of any ordinary role, and a surface override merges.
+    let blue = Surface.Own(.{ bg: .Index(5) })
+    let kept = merge_themes(Theme { surface: blue, ..base }, Theme { primary: .{ fg: .Index(5) } })
+    assert kept.surface == blue
+    assert merge_themes(base, Theme { surface: blue }).surface == blue
+    let both = merge_themes(Theme { surface: blue, ..base }, Theme { surface: .Own(.{ bold: true }) })
+    assert both.surface == .Own(.{ bg: .Index(5), bold: true })
+}
+
+priv fn disabled_kit_view(mut _app: i64, mut f: Frame) {
+    let choices = look_choices()
+    let checked: Vec<str> = ["a"]
+    let rows = [TableRow { value: "a", cells: ["A"] }, TableRow { value: "b", cells: ["B"] }]
+    let nodes = [look_branch("a", []), look_branch("b", [])]
+    let _ = button(mut f, look_row(0, 1, 30), id: "button", label: "Go", disabled: true)
+    let _ = switch(mut f, look_row(1, 1, 30), id: "switch", label: "On", disabled: true)
+    let _ = radio_group(mut f, look_row(2, 2, 30), id: "radio", items: choices, value: .Some("a"), disabled: true)
+    let _ = select(mut f, look_row(4, 1, 30), id: "select", items: choices, value: .Some("a"), disabled: true)
+    let _ = slider(mut f, look_row(5, 1, 30), id: "slider", default_value: .Some(50.0), disabled: true)
+    let _ = listbox(mut f, look_row(6, 2, 30), id: "list", items: choices, disabled: true)
+    let _ = table(mut f, look_row(8, 3, 30), id: "table", columns: [TableColumn { label: "Name" }], rows: rows, disabled: true)
+    let _ = checkbox_group(mut f, look_row(11, 2, 30), id: "checks", items: choices, value: .Some(checked), disabled: true)
+    let _ = tree(mut f, look_row(13, 2, 30), id: "tree", items: nodes, disabled: true)
+    let _ = tabs(mut f, look_row(15, 1, 30), id: "tabs", items: choices, value: .Some("a"), disabled: true)
+    let _ = input(mut f, look_row(16, 1, 30), id: "input", default_value: "text", disabled: true)
+    let _ = textarea(mut f, look_row(17, 2, 30), id: "area", default_value: "text", disabled: true)
+}
+
+test "a disabled component draws with the disabled role" {
+    let theme = Theme { disabled: .{ fg: .Index(5) }, ..default_theme() }
+    let app = test_app(0i64, disabled_kit_view, columns: 30, rows: 24, theme: theme)
+    // Each one's first drawn cell, by the column its text starts in and the row it starts on.
+    let cells: [(str, i64, i64); 14] = [
+        ("button", 0, 0),
+        ("switch", 0, 1),
+        ("radio mark", 0, 2),
+        ("radio label", 2, 2),
+        ("select", 0, 4),
+        ("slider track", 0, 5),
+        ("list", 1, 6),
+        ("table row", 0, 9),
+        ("checkbox mark", 0, 11),
+        ("checkbox label", 2, 11),
+        ("tree", 2, 13),
+        ("tabs", 1, 15),
+        ("input", 0, 16),
+        ("textarea", 0, 17),
+    ]
+    let wrong: Vec<str> = []
+    for (name, x, y) in cells {
+        if app.cell(x, y).fg != .Index(5) { wrong.push("$name") }
+    }
+    assert wrong == []
+    app.close()
+}
+
+priv fn placeholders_view(mut disabled: bool, mut f: Frame) {
+    let off = disabled
+    let _ = slider(mut f, look_row(0, 1, 30), id: "slider", label: "Volume", default_value: .Some(50.0), disabled: off)
+    let _ = input(mut f, look_row(1, 1, 30), id: "input", placeholder: "Name", disabled: off)
+    let _ = textarea(mut f, look_row(2, 2, 30), id: "area", placeholder: "Notes", disabled: off)
+}
+
+test "every cell of a disabled slider, and a disabled field's placeholder, is the disabled role" {
+    let marked = Theme { muted: .{ fg: .Index(3) }, disabled: .{ fg: .Index(5) }, ..default_theme() }
+    let app = test_app(true, placeholders_view, columns: 30, rows: 4, theme: marked)
+    let screen = app.screen()
+    assert screen[0].starts_with("Volume")
+    assert screen[1] == "Name"
+    assert screen[2] == "Notes"
+    for x in 0..30i64 {
+        let cell = app.cell(x, 0)
+        assert cell.text == " " || cell.fg == .Index(5)
+    }
+    assert app.cell(0, 1).fg == .Index(5)
+    assert app.cell(0, 2).fg == .Index(5)
+    app.close()
+    // Not disabled, the label, the rest of the track and a placeholder are muted.
+    let live = test_app(false, placeholders_view, columns: 30, rows: 4, theme: marked)
+    assert live.cell(0, 0).fg == .Index(3)
+    assert live.cell(0, 1).fg == .Index(3)
+    live.close()
+}
+
+test "a dialog's border and a scroll bar are drawn on the instance's style" {
+    let app = test_app(numbered_lines(6, 0), { mut lines, mut f =>
+        let _ = scroll_area(mut f, look_row(0, 3, 6), id: "scroll", lines: lines, style: .{ bg: .Index(4) })
+        let _ = Dialog.root(mut f, id: "dialog", open: .Some(true), title: "T", style: .{ bg: .Index(5) }) { mut f, dialog =>
+            dialog.content(mut f, Rect { x: 8, columns: 10, rows: 4 }) { mut _f, _part => }
+        }
+    }, columns: 20, rows: 8)
+    // The thumb, then the track under it.
+    assert app.cell(5, 0).bg == .Index(4)
+    assert app.cell(5, 2).bg == .Index(4)
+    // A corner of the border, its title, and the inside.
+    assert app.cell(8, 0).bg == .Index(5)
+    assert app.cell(10, 0).bg == .Index(5)
+    assert app.cell(9, 1).bg == .Index(5)
+    app.close()
+}
+
+test "a select with nothing chosen draws its placeholder muted" {
+    let theme = Theme { muted: .{ fg: .Index(8) }, ..plain_highlight() }
+    let app = test_app(look_choices(), { mut choices, mut f =>
+        let _ = select(mut f, look_row(0, 1, 20), id: "select", items: choices, placeholder: "Pick")
+    }, columns: 20, rows: 2, theme: theme)
+    assert app.screen()[0] == "Pick ▾"
+    assert app.cell(0, 0).fg == .Index(8)
+    app.close()
+}
