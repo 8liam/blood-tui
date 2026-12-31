@@ -1,0 +1,327 @@
+// Ported from vercel-labs/tui examples/graph.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.graph
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+
+// A monorepo: each package, and the packages it depends on, with a space between. The apps come
+// first.
+priv const PACKAGES: [(str, str); 23] = [
+    ("web", "ui auth analytics i18n hooks"),
+    ("docs", "ui search i18n"),
+    ("admin", "ui auth billing db"),
+    ("api", "db auth queue cache email billing"),
+    ("mobile", "ui hooks auth"),
+    ("cli", "utils config logger"),
+    ("ui", "tokens icons hooks utils"),
+    ("auth", "db utils schema"),
+    ("db", "schema logger"),
+    ("billing", "db email"),
+    ("search", "cache utils"),
+    ("hooks", "utils"),
+    ("analytics", "utils"),
+    ("email", "utils"),
+    ("queue", "logger"),
+    ("cache", "logger"),
+    ("i18n", ""),
+    ("tokens", "config"),
+    ("icons", ""),
+    ("utils", "config"),
+    ("schema", ""),
+    ("logger", ""),
+    ("config", ""),
+]
+priv const APPS: u64 = 6
+
+priv struct Node {
+    name: str
+    app: bool
+    x: f64
+    y: f64
+    vx: f64 = 0.0
+    vy: f64 = 0.0
+    /// Where it was a tick ago, to draw it between ticks.
+    from_x: f64 = 0.0
+    from_y: f64 = 0.0
+    /// Whether it's the grabbed package or depends on it.
+    lit: bool = false
+}
+
+@derive(Copy)
+priv struct Edge {
+    from: u64
+    to: u64
+}
+
+priv struct App {
+    nodes: Vec<Node> = []
+    edges: Vec<Edge> = []
+    canvas: btui.Canvas
+    fixed: btui.FixedStep
+    /// The picture's size in dots.
+    width: f64 = 160.0
+    height: f64 = 160.0
+    /// The node in hand, and the one under the pointer.
+    grabbed: Option<u64> = .None
+    hovered: Option<u64> = .None
+    /// Where the pointer has the grabbed node go, in dots from the middle.
+    pull_x: f64 = 0.0
+    pull_y: f64 = 0.0
+}
+
+// The physics: how long an edge is at rest and how hard it pulls, how hard two nodes push apart,
+// how fast all drift to the middle, and how fast they slow.
+priv const TICK_RATE: f64 = 120.0
+priv const REST: f64 = 40.0
+priv const SPRING: f64 = 9.0
+priv const REPEL: f64 = 15000.0
+priv const DRIFT: f64 = 0.45
+priv const DRAG: f64 = 2.6
+// The node in hand follows the pointer on a stiff spring, so it glides between cells.
+priv const GRIP: f64 = 320.0
+priv const GRIP_DRAG: f64 = 22.0
+/// The share of its speed a node keeps when it bounces off an edge of the screen.
+priv const BOUNCE: f64 = -0.5
+/// How near the pointer has to be to a node to grab it, in dots.
+priv const REACH: f64 = 15.0
+
+priv const BACK: u32 = 0x0a0d12
+priv const EDGE: i64 = 0x566070
+priv const EDGE_LIT: i64 = 0x3ddc84
+
+priv fn index_of(name: str) -> Option<u64> {
+    for index in 0..PACKAGES.len() {
+        if PACKAGES[index].0 == name { return .Some(index) }
+    }
+    .None
+}
+
+priv fn new_app() -> App {
+    let app = App { canvas: btui.Canvas.new(.Braille), fixed: btui.FixedStep.new(rate: TICK_RATE) }
+    for index in 0..PACKAGES.len() {
+        // They start in a knot at the middle and burst apart.
+        let angle = index.to_f64() * 2.399
+        let out = 2.0 + index.to_f64() * 0.25
+        app.nodes.push(Node {
+            name: PACKAGES[index].0.clone()
+            app: index < APPS
+            x: angle.cos() * out
+            y: angle.sin() * out
+        })
+        for need in PACKAGES[index].1.split(" ") {
+            if index_of(need) is .Some(to) { app.edges.push(Edge { from: index, to }) }
+        }
+    }
+    app
+}
+
+/// Every pair pushes apart.
+priv fn repel(mut nodes: Vec<Node>, a: u64, seconds: f64) {
+    for b in a + 1..nodes.len() {
+        // Labels are wide, so two on a row count as nearer than they are.
+        let dx = (nodes[a].x - nodes[b].x) * 0.62
+        let dy = nodes[a].y - nodes[b].y
+        let square = std.f64.max(16.0, dx * dx + dy * dy)
+        let distance = square.sqrt()
+        let push = REPEL / square * seconds
+        nodes[a].vx += dx / distance * push
+        nodes[a].vy += dy / distance * push
+        nodes[b].vx -= dx / distance * push
+        nodes[b].vy -= dy / distance * push
+    }
+}
+
+/// Each edge is a spring.
+priv fn attract(mut nodes: Vec<Node>, edge: Edge, seconds: f64) {
+    let dx = nodes[edge.to].x - nodes[edge.from].x
+    let dy = nodes[edge.to].y - nodes[edge.from].y
+    let distance = std.f64.max(0.01, std.f64.hypot(dx, dy))
+    let pull = (distance - REST) * SPRING * seconds
+    nodes[edge.from].vx += dx / distance * pull
+    nodes[edge.from].vy += dy / distance * pull
+    nodes[edge.to].vx -= dx / distance * pull
+    nodes[edge.to].vy -= dy / distance * pull
+}
+
+/// Keeps a node inside an edge of the screen: where it is, and its speed.
+priv fn hold(at: f64, speed: f64, most: f64) -> (f64, f64) {
+    if at.abs() > most { (std.f64.signum(at) * most, speed * BOUNCE) } else { (at, speed) }
+}
+
+/// Moves a node by its speed, and slows it.
+priv fn Node.glide(mut node: Node, half_x: f64, half_y: f64, drag: f64, seconds: f64) {
+    node.vx *= (-drag * seconds).exp()
+    node.vy *= (-drag * seconds).exp()
+    let (x, vx) = hold(node.x + node.vx * seconds, node.vx, half_x)
+    let (y, vy) = hold(node.y + node.vy * seconds, node.vy, half_y)
+    node.x = x
+    node.y = y
+    node.vx = vx
+    node.vy = vy
+}
+
+priv fn move_node(mut app: App, index: u64, seconds: f64) {
+    let held = app.grabbed == .Some(index)
+    if held {
+        app.nodes[index].vx += (app.pull_x - app.nodes[index].x) * GRIP * seconds
+        app.nodes[index].vy += (app.pull_y - app.nodes[index].y) * GRIP * seconds
+    }
+    let drag = if held { GRIP_DRAG } else { DRAG }
+    app.nodes[index].glide(app.width / 2.0 - 8.0, app.height / 2.0 - 10.0, drag, seconds)
+}
+
+priv fn tick(mut app: App, seconds: f64) {
+    for node in mut app.nodes {
+        node.from_x = node.x
+        node.from_y = node.y
+    }
+    for index in 0..app.nodes.len() {
+        repel(mut app.nodes, index, seconds)
+        // And all drift to the middle.
+        app.nodes[index].vx -= app.nodes[index].x * DRIFT * seconds
+        app.nodes[index].vy -= app.nodes[index].y * DRIFT * seconds
+    }
+    for edge in app.edges { attract(mut app.nodes, edge, seconds) }
+    for index in 0..app.nodes.len() { move_node(mut app, index, seconds) }
+}
+
+/// Lights a package and all that depend on it, however far up.
+priv fn light(mut app: App, index: Option<u64>) {
+    for node in mut app.nodes { node.lit = false }
+    let .Some(first) = index else { return }
+    app.nodes[first].lit = true
+    let queue = [first].to_vec()
+    while (try queue.pop()).ok() is .Some(at) {
+        for edge in app.edges {
+            if edge.to == at && !app.nodes[edge.from].lit {
+                app.nodes[edge.from].lit = true
+                queue.push(edge.from)
+            }
+        }
+    }
+}
+
+/// The node nearest a cell, if one is within reach.
+priv fn node_at(app: App, column: i64, row: i64) -> Option<u64> {
+    let best: Option<u64> = .None
+    let nearest = REACH
+    for index in 0..app.nodes.len() {
+        let node = app.nodes[index]
+        // A label is wide, so across counts for less than down.
+        let across = ((column * 2 + 1).to_f64() - (node.x + app.width / 2.0)).abs()
+        let dx = std.f64.max(0.0, across - node.name.len().to_f64())
+        let dy = ((row * 4 + 2).to_f64() - (node.y + app.height / 2.0)).abs()
+        let distance = std.f64.hypot(dx, dy)
+        if distance < nearest {
+            nearest = distance
+            best = .Some(index)
+        }
+    }
+    best
+}
+
+priv fn take_mouse(mut app: App, mouse: btui.Mouse) {
+    if mouse.action is .Press && mouse.button is .Left {
+        app.grabbed = node_at(app, mouse.x, mouse.y)
+        light(mut app, app.grabbed)
+    }
+    if app.grabbed is .Some(_) && mouse.action is .Press | .Drag {
+        app.pull_x = (mouse.x * 2 + 1).to_f64() - app.width / 2.0
+        app.pull_y = (mouse.y * 4 + 2).to_f64() - app.height / 2.0
+    }
+    if mouse.action is .Release {
+        app.hovered = app.grabbed
+        app.grabbed = .None
+    }
+    if app.grabbed is .None && mouse.action is .Move {
+        let over = node_at(app, mouse.x, mouse.y)
+        if over != app.hovered {
+            app.hovered = over
+            light(mut app, over)
+        }
+    }
+}
+
+priv fn between(from: f64, to: f64, amount: f64) -> f64 { from + (to - from) * amount }
+
+priv fn draw_edges(mut app: App, alpha: f64, lit: bool) {
+    let middle_x = app.width / 2.0
+    let middle_y = app.height / 2.0
+    for edge in app.edges {
+        let one = app.nodes[edge.from]
+        let other = app.nodes[edge.to]
+        if (one.lit && other.lit) != lit { continue }
+        app.canvas.line(
+            middle_x + between(one.from_x, one.x, alpha),
+            middle_y + between(one.from_y, one.y, alpha),
+            middle_x + between(other.from_x, other.x, alpha),
+            middle_y + between(other.from_y, other.y, alpha),
+            if lit { EDGE_LIT } else { EDGE },
+        )
+    }
+}
+
+priv fn style_of(node: Node, held: bool) -> btui.Style {
+    if held { return .{ fg: .Rgb(0x1f1300), bg: .Rgb(0xffb454), bold: true } }
+    if node.lit { return .{ fg: .Rgb(0x04210f), bg: .Rgb(0x3ddc84), bold: true } }
+    if node.app { return .{ fg: .Rgb(0x0a0a0a), bg: .Rgb(0xe6e8eb), bold: true } }
+    .{ fg: .Rgb(0xe6e8eb), bg: .Rgb(0x1b2026) }
+}
+
+priv fn draw_nodes(app: App, mut f: btui.Frame, alpha: f64) {
+    for index in 0..app.nodes.len() {
+        let node = app.nodes[index]
+        let x = app.width / 2.0 + between(node.from_x, node.x, alpha)
+        let y = app.height / 2.0 + between(node.from_y, node.y, alpha)
+        let label = " ${node.name} "
+        let length = label.len().to_i64()
+        let column = (x / 2.0 - length.to_f64() / 2.0 + 0.5).floor().to_i64()
+        let row = std.num.max(1, std.num.min(f.rect.rows - 2, (y / 4.0).floor().to_i64()))
+        let left = std.num.max(0, std.num.min(f.rect.columns - length, column))
+        f.text(left, row, label, style_of(node, app.grabbed == .Some(index)))
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    app.width = (f.rect.columns * 2).to_f64()
+    app.height = (f.rect.rows * 4).to_f64()
+    for _ in 0..app.fixed.due(mut f) { tick(mut app, app.fixed.seconds()) }
+    let alpha = app.fixed.alpha
+    app.canvas.resize(f.rect.columns, f.rect.rows)
+    // The lit edges first: a cell of dots has one color, its first dot's.
+    draw_edges(mut app, alpha, true)
+    draw_edges(mut app, alpha, false)
+    // The app paints its own background, so it looks the same in a light terminal theme.
+    f.cells.fill(f.rect, f.styles.style(bg: .Rgb(BACK)))
+    examples.shared.draw_braille(mut f, f.rect, app.canvas, BACK.to_i64())
+    draw_nodes(app, mut f, alpha)
+    if f.time > MS_PER_SECOND {
+        // Mouse reports draw frames of their own on top of the timer's: what's shown is the rate
+        // the app asked for at most.
+        let rate = "${std.f64.min(FPS, f.fps).to_i64()} fps"
+        let x = f.rect.columns - rate.len().to_i64() - 1
+        f.text(x, f.rect.rows - 1, rate, fg: .Rgb(0x6b7280), bg: .Rgb(BACK))
+    }
+}
+
+/// The app's keys and the mouse. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if key.mouse is .Some(mouse) {
+        take_mouse(mut app, mouse)
+        return true
+    }
+    if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+        return true
+    }
+    false
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS, mouse: .Motion)?
+        ()
+    }
+}
