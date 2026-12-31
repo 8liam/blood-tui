@@ -69,9 +69,11 @@ test "stopping gives the code, the state and whether run returns" {
 
 test "a key after the one that stops the app goes nowhere" {
     provide { Live } {
-        let s = typed_session(streams: .Memory(SCREEN))?
-        let _ = send_read(mut s, typed_view, "aqb")
-        assert close_session(move s, typed_view).state.text == "a"
+        for read in ["aqb", "a\u{3}b"] {
+            let s = typed_session(streams: .Memory(SCREEN))?
+            let _ = send_read(mut s, typed_view, "$read")
+            assert close_session(move s, typed_view).state.text == "a"
+        }
     }
 }
 

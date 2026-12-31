@@ -348,9 +348,13 @@ priv fn Session.feed<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame
     let keys = std.mem.replace(mut s.events.keys, [])
     let sent = std.mem.replace(mut s.l.frame.sent, [])
     for batch in [keys, sent] {
-        feed_keys(mut s.l, view, batch) { _, key =>
+        feed_keys(mut s.l, view, batch) { mut l, key =>
             if key.ctrl && !key.alt && !key.shift {
-                if key.text == "c" || key.base == "c" { interrupts = true }
+                if key.text == "c" || key.base == "c" {
+                    interrupts = true
+                    // The app is over: the rest of the read goes nowhere.
+                    l.frame.stop_with = .Some(INTERRUPTED)
+                }
                 if key.text == "z" || key.base == "z" { suspends = true }
             }
         }
