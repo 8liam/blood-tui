@@ -57,11 +57,14 @@ jobs:
           python3 tools/check_docs.py
           python3 tools/api_docs.py check
 
-      # Written again from this machine's test results, which `blood test` has just stored.
-      - name: Check the parity tables
+      # Written again from the results of every test and of tools/pty_check.py, which it runs. The tables
+      # are the same on both systems, and the macOS runner is too slow to do this twice.
+      - name: Check the parity tables, and take over a pseudo-terminal
+        if: runner.os == 'Linux'
         run: python3 tools/parity.py check --run
 
       - name: Take over a pseudo-terminal
+        if: runner.os == 'macOS'
         run: python3 tools/pty_check.py
 
       - name: Run every example

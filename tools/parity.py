@@ -5,15 +5,17 @@ usage: tools/parity.py upstream       read upstream's tests, exports, parts, exa
        tools/parity.py write [--run]  write parity/*.md
        tools/parity.py check [--run]  fail when parity/*.md or a claim in a notes file is out of date
 
-Without --run it uses the results of the last `blood test`, kept in .cache/tests.json.
+Without --run it uses the results of the last run, kept in .cache/tests.json and .cache/pty.json.
 
 An upstream test counts as done only when a Blood test with the same title, in the file of the same
-name, passed. Everything else is matched by name, or by a line in parity/*notes.tsv:
+name, passed. An example needs the test that compares its cells with upstream's. Everything else is
+matched by name, which says that it exists and not that it behaves the same, or by a line in
+parity/*notes.tsv:
 
     kind <tab> key <tab> status <tab> where <tab> reason
 
 `where` names the Blood symbol, test title or file that proves a `done` or `partial`, and is looked
-up. `na` (not applicable) and `partial` need a reason.
+up. `file#name` names a symbol in a Blood file, or a case of tools/pty_check.py that passed. `na` (not applicable) and `partial` need a reason.
 """
 
 import argparse
@@ -33,6 +35,8 @@ PACKAGE = UPSTREAM / "packages" / "tui"
 LISTS = ROOT / "parity" / "upstream"
 NOTES = ROOT / "parity"
 RESULTS = ROOT / ".cache" / "tests.json"
+PTY_CHECK = "tools/pty_check.py"
+PTY_RESULTS = ROOT / ".cache" / "pty.json"
 STATUSES = ("done", "partial", "missing", "na")
 WORDS = {"done": "done", "partial": "partial", "missing": "missing", "na": "not applicable"}
 KINDS = {
@@ -45,6 +49,13 @@ KINDS = {
 }
 TESTED = ("btui", "examples", "launcher")
 TEST_TIMEOUT_S = 600
+# These build whole apps, or time a big input, next to the other packages' tests.
+SLOW_TEST_S = 180
+SLOW_TESTS = (
+    "launcher.init, check, build, and run work end to end",
+    "launcher.the generated app builds with npx scriptc build",
+    "btui.megabytes of markers, unclosed fences and broken HTML take linear time",
+)
 
 
 def snake(name: str) -> str:
@@ -132,10 +143,15 @@ def run_tests() -> None:
     RESULTS.parent.mkdir(exist_ok=True)
     with ThreadPoolExecutor(len(TESTED)) as pool:
         RESULTS.write_text(json.dumps([case for cases in pool.map(run_package, TESTED) for case in cases]))
+    # Alone, because its cases time what a terminal sees.
+    done = subprocess.run([sys.executable, PTY_CHECK], cwd=ROOT, capture_output=True, text=True, timeout=TEST_TIMEOUT_S)
+    if done.returncode:
+        sys.exit(f"{PTY_CHECK} failed:\n{done.stdout[-4000:]}{done.stderr[-2000:]}")
 
 
 def run_package(package: str) -> list[dict[str, Any]]:
-    done = subprocess.run(["blood", "test", package, "--json"], cwd=ROOT, capture_output=True, text=True, timeout=TEST_TIMEOUT_S)
+    limits = [f"--timeout={name}={SLOW_TEST_S}" for name in SLOW_TESTS if name.startswith(f"{package}.")]
+    done = subprocess.run(["blood", "test", package, "--json", *limits], cwd=ROOT, capture_output=True, text=True, timeout=TEST_TIMEOUT_S)
     lines = done.stdout.strip().splitlines()
     if not lines or not (cases := json.loads(lines[-1]).get("choices")):
         sys.exit(f"blood test {package} ran nothing:\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
@@ -158,6 +174,12 @@ def passed_tests() -> set[tuple[str, str]]:
             file = Path(case["path"]).name.removesuffix("_tests.blood").replace("_", "-")
             passed.add((file, title_of(case["name"])))
     return passed
+
+
+def passed_in_terminal() -> set[str]:
+    if not PTY_RESULTS.exists():
+        sys.exit(f"no results of {PTY_CHECK}: run this with --run")
+    return set(json.loads(PTY_RESULTS.read_text()))
 
 
 def title_of(name: str) -> str:
@@ -224,13 +246,17 @@ class Matcher:
         self.passed = passed_tests()
         self.titles = {title for _, title in self.passed}
         self.shared = Counter(line.split("\t")[1] for line in (LISTS / "test.tsv").read_text().splitlines())
+        self.terminal = passed_in_terminal()
         self.symbols = blood_symbols()
         self.notes = notes()
         self.used: set[tuple[str, str]] = set()
 
     def proven(self, where: str) -> bool:
         where = where.removeprefix("btui.")
-        return where in self.symbols or where in self.titles or (ROOT / where.split("#")[0]).is_file() or (
+        file, _, name = where.partition("#")
+        if name:
+            return name in self.terminal if file == PTY_CHECK else (ROOT / file).is_file() and name in self.symbols
+        return where in self.symbols or where in self.titles or (ROOT / where).is_file() or (
             "." in where and where.split(".")[-1] in self.symbols.get(where.split(".")[-2], set())
         )
 
@@ -329,7 +355,7 @@ def summary(totals: dict[str, Counter[str]]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=("upstream", "write", "check"))
-    parser.add_argument("--run", action="store_true", help="run `blood test` first")
+    parser.add_argument("--run", action="store_true", help="run `blood test` and tools/pty_check.py first")
     options = parser.parse_args()
     if options.action == "upstream":
         read_upstream()

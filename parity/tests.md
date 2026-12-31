@@ -354,7 +354,7 @@ Written by `tools/parity.py`. Don't edit it.
 | filter: a mismatch anywhere in a long pattern leaves no match | done | `btui/tests/filter_tests.blood` |  |
 | filter: a resumed search finds what a scan restarted at every position finds | done | `btui/tests/filter_tests.blood` |  |
 | filter: long periodic and non-periodic queries find what the plain scan finds | done | `btui/tests/filter_tests.blood` |  |
-| filter: a fractional, missing or resumed offset keeps the start it always had | done | `btui/tests/filter_tests.blood` |  |
+| filter: a fractional, missing or resumed offset keeps the start it always had | partial | `a fractional, missing or resumed offset keeps the start it always had` | Offsets are whole numbers, so the fractional and NaN cases can't be written |
 | filter: a long match allocates nothing | done | `btui/tests/filter_tests.blood` |  |
 | filter: alternating long near misses allocate nothing | done | `btui/tests/filter_tests.blood` |  |
 | filter: a near miss of many kilobytes allocates nothing | done | `btui/tests/filter_tests.blood` |  |
@@ -776,7 +776,7 @@ Written by `tools/parity.py`. Don't edit it.
 | press: modified presses, other keys, and other mouse actions do not press | done | `btui/tests/press_tests.blood` |  |
 | press: space can be left to the app | done | `btui/tests/press_tests.blood` |  |
 | press: a press the control did not take lets the key bubble | done | `btui/tests/press_tests.blood` |  |
-| press: a disabled control presses nothing | done | `btui/tests/press_tests.blood` |  |
+| press: a disabled control presses nothing | partial | `a disabled control presses nothing` | Keys, clicks and Enter press nothing. What `usePress` returns upstream has no copy here, so its `press()` and `disabled()` can't be asked |
 | press: a primitive can wire createPress into its keys, mouse, and api | done | `btui/tests/press_tests.blood` |  |
 | prompt: a text prompt takes a line, checks it, and leaves the answer | done | `btui/tests/prompt_tests.blood` |  |
 | prompt: Enter on an empty text prompt takes its default; Escape cancels | done | `btui/tests/prompt_tests.blood` |  |

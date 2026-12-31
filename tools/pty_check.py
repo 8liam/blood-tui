@@ -35,6 +35,8 @@ IDLE_S = 3.0
 # A 3 second idle run costs only its startup. A spinning wait would cost seconds.
 IDLE_CPU_S = 0.1
 COLUMNS, ROWS = 80, 24
+# tools/parity.py looks up here what a real terminal has shown to work.
+RESULTS = Path(__file__).resolve().parent.parent / ".cache" / "pty.json"
 
 ENTER = b"\x1b[?1049h\x1b[?2004h\x1b[>1u\x1b[H\x1b[2J"
 LEAVE = b"\x1b[0m\x1b[?25h\x1b[<u\x1b[?1007l\x1b[?2004l\x1b[?1049l"
@@ -1096,6 +1098,9 @@ def run_all(names: list[str]) -> int:
             results = list(pool.map(run_one, names))
     for name, (passed, said) in zip(names, results):
         print(f"{'ok  ' if passed else 'FAIL'} {name}" + (f"\n     {said}" if said else ""))
+    if len(names) == len(CASES):
+        RESULTS.parent.mkdir(exist_ok=True)
+        RESULTS.write_text(json.dumps([name for name, (passed, _) in zip(names, results) if passed]))
     failed = sum(not passed for passed, _ in results)
     print(f"{len(names) - failed} passed, {failed} failed in {time.monotonic() - started:.1f} s")
     return 1 if failed else 0

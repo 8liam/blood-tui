@@ -29,9 +29,9 @@ command	tui	done	the launcher runs a chosen example and returns to the list	`btu
 command	tui <example>	done	tui <example> runs one directly	`btui <example>`
 command	tui examples [name]	done	examples lists the examples, and a name runs one	
 command	tui init [directory]	done	init, check, build, and run work end to end	writes `app.blood`, `package.blood` and a test
-command	tui build [entry]	done	init, check, build, and run work end to end	
+command	tui build [entry]	done	init, check, build, and run work end to end	without scriptc's own `--static`, `--strict` and `--define`
 command	tui run [entry]	done	init, check, build, and run work end to end	
-command	tui check [entry]	done	init, check, build, and run work end to end	
+command	tui check [entry]	done	init, check, build, and run work end to end	`blood check`, so without scriptc's own `--strict`, `--define` and `--explain-dynamic`
 command	tui doctor	done	doctor --json reports the compiler, toolchain, and project	
 command	tui --help	done	--help lists the commands	
 command	tui --version	done	--version prints the package version	
