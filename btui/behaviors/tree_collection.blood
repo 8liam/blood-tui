@@ -1,0 +1,453 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/tree-collection.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What a tree needs of a node, besides what a list does.
+pub trait Nested {
+    /// The nodes under it, drawn when it's expanded.
+    fn children(item: Self) -> [Self];
+}
+
+/// A node of a tree.
+pub struct TreeItem {
+    /// What the owner stores for the node. It's unique in the tree.
+    pub value: str
+    /// What's drawn, and what typeahead matches; the value when empty.
+    pub label: str = ""
+    /// The nodes under this one, drawn when it's expanded.
+    pub children: Vec<TreeItem> = []
+    /// Whether the keys skip it.
+    pub disabled: bool = false
+}
+
+impl ListItem for TreeItem {
+    fn value(item: TreeItem) -> view str { item.value }
+    fn label(item: TreeItem) -> view str { label_or(item.label, item.value) }
+    fn disabled(item: TreeItem) -> bool { item.disabled }
+}
+
+impl Nested for TreeItem {
+    fn children(item: TreeItem) -> [TreeItem] { item.children }
+}
+
+/// A visible row of a tree.
+@derive(Eq, Show)
+pub struct TreeRow {
+    pub value: str
+    pub label: str
+    /// How many parents it has: 0 for a root node.
+    pub depth: i64
+    /// Its parent's value, or "" for a root node.
+    pub parent: str
+    pub has_children: bool
+    /// Whether its children are drawn.
+    pub expanded: bool
+    pub disabled: bool
+}
+
+impl ListItem for TreeRow {
+    fn value(item: TreeRow) -> view str { item.value }
+    fn label(item: TreeRow) -> view str { item.label }
+    fn disabled(item: TreeRow) -> bool { item.disabled }
+}
+
+/// The visible rows of a tree, in drawing order: each root, then the children of the expanded
+/// nodes, depth first. Read the tree into it once a frame: a read that finds what it found before
+/// allocates nothing.
+pub struct TreeRows {
+    priv rows: Vec<TreeRow> = []
+    /// Rows written by the read going on.
+    priv count: u64 = 0
+    /// The expanded values as they were read, and the same ones to look up.
+    priv opened: Vec<str> = []
+    priv open: Map<str, u64> = []
+}
+
+priv fn keep_text(mut kept: str, now: view str) {
+    if kept != now { kept = now.to_owned() }
+}
+
+priv fn TreeRows.write<T: ListItem>(mut t: TreeRows, item: T, depth: i64, parent: view str, has_children: bool, expanded: bool) {
+    let value = ListItem.value(item)
+    let label = label_or(ListItem.label(item), value)
+    let disabled = ListItem.disabled(item)
+    let at = t.count
+    t.count += 1
+    if at == t.rows.len() {
+        t.rows.push(TreeRow { value: value.to_owned(), label: label.to_owned(), depth, parent: parent.to_owned(), has_children, expanded, disabled })
+        return
+    }
+    keep_text(mut t.rows[at].value, value)
+    keep_text(mut t.rows[at].label, label)
+    keep_text(mut t.rows[at].parent, parent)
+    t.rows[at].depth = depth
+    t.rows[at].has_children = has_children
+    t.rows[at].expanded = expanded
+    t.rows[at].disabled = disabled
+}
+
+/// How deep a walk calls itself, a level at a time, before it goes on with a stack of its own: a
+/// tree this deep draws without allocating, and a deeper one doesn't run out of call stack.
+const MOST_NESTED_WALKS: i64 = 64
+
+/// Writes a node's row, and says whether its children come next.
+priv fn TreeRows.visit<T: ListItem + Nested>(mut t: TreeRows, item: T, depth: i64, parent: view str) -> bool {
+    let has_children = !Nested.children(item).is_empty()
+    let expanded = has_children && holds(t.open, ListItem.value(item))
+    t.write(item, depth, parent, has_children, expanded)
+    expanded
+}
+
+priv fn TreeRows.walk<T: ListItem + Nested>(mut t: TreeRows, items: [T], depth: i64, parent: view str) {
+    if depth >= MOST_NESTED_WALKS {
+        t.walk_deep(items, depth, parent)
+        return
+    }
+    for item in items {
+        if t.visit(item, depth, parent) { t.walk(Nested.children(item), depth + 1, ListItem.value(item)) }
+    }
+}
+
+/// A list of nodes a walk is in the middle of.
+@derive(Copy)
+priv struct TreeLevel<T> {
+    items: [T]
+    next: u64
+    /// The value of the node they're under, or "".
+    parent: view str
+    /// Its place among the nodes read, or -1.
+    place: i64
+}
+
+priv fn TreeRows.walk_deep<T: ListItem + Nested>(mut t: TreeRows, items: [T], depth: i64, parent: view str) {
+    let levels: Vec<TreeLevel<T>> = [TreeLevel { items, next: 0, parent, place: -1 }]
+    while !levels.is_empty() {
+        let last = levels.len() - 1
+        let level = levels[last]
+        if level.next >= level.items.len() {
+            let _ = levels.try_pop()
+            continue
+        }
+        levels[last].next = level.next + 1
+        let list = level.items
+        if t.visit(list[level.next], depth + last.to_i64(), level.parent) {
+            levels.push(TreeLevel { items: Nested.children(list[level.next]), next: 0, parent: ListItem.value(list[level.next]), place: -1 })
+        }
+    }
+}
+
+/// Reads the tree with these nodes expanded.
+pub fn TreeRows.read<T: ListItem + Nested>(mut t: TreeRows, items: [T], expanded: Vec<str>) {
+    if t.opened != expanded {
+        t.opened = expanded.clone()
+        t.open = value_counts(expanded)
+    }
+    t.count = 0
+    t.walk(items, 0, "")
+    t.rows.truncate(t.count)
+}
+
+/// The visible rows, as last read.
+pub fn TreeRows.rows(t: TreeRows) -> [TreeRow] { t.rows }
+
+/// The visible rows of a tree with these nodes expanded.
+pub fn flatten_tree<T: ListItem + Nested>(items: [T], expanded: Vec<str>) -> Vec<TreeRow> {
+    let tree = TreeRows {}
+    tree.read(items, expanded)
+    tree.rows
+}
+
+/// Whether a value is in the tree, visible or not.
+priv fn tree_has<T: ListItem + Nested>(items: [T], value: view str) -> bool {
+    let lists: Vec<[T]> = [items]
+    while lists.try_pop() is .Some(list) {
+        for item in list {
+            if ListItem.value(item) == value { return true }
+            if !Nested.children(item).is_empty() { lists.push(Nested.children(item)) }
+        }
+    }
+    false
+}
+
+/// The branch a node is folded in: the nearest one above it that's a visible row. None when the
+/// node is visible itself, or the tree doesn't have it.
+priv fn folded_in<T: ListItem + Nested>(items: [T], value: view str, open: Map<str, u64>) -> Option<view str> from { items } {
+    let levels: Vec<TreeLevel<T>> = [TreeLevel { items, next: 0, parent: "", place: -1 }]
+    while !levels.is_empty() {
+        let last = levels.len() - 1
+        let level = levels[last]
+        if level.next >= level.items.len() {
+            let _ = levels.try_pop()
+            continue
+        }
+        levels[last].next = level.next + 1
+        let list = level.items
+        if ListItem.value(list[level.next]) == value {
+            // From the root down, the first folded branch is the last one drawn.
+            for above in levels {
+                if !above.parent.is_empty() && !holds(open, above.parent) { return .Some(above.parent) }
+            }
+            return .None
+        }
+        if !Nested.children(list[level.next]).is_empty() {
+            levels.push(TreeLevel { items: Nested.children(list[level.next]), next: 0, parent: ListItem.value(list[level.next]), place: -1 })
+        }
+    }
+    .None
+}
+
+/// A node anywhere in a tree, as a `TreeCollection` keeps it.
+pub struct TreeNode {
+    pub value: str
+    pub label: str
+    pub disabled: bool
+    /// Its parent's place among the nodes, or -1.
+    priv parent: i64
+    /// The place after the last node under it: nodes are kept depth first.
+    priv end: u64
+    priv has_children: bool
+}
+
+/// Reads a tree once: its visible rows, and the nodes anywhere in it with their parents, children
+/// and branches. A `Tree` component walks only what it draws; use this for questions about folded
+/// branches.
+pub struct TreeCollection {
+    priv visible: TreeRows = .{}
+    /// Each visible value's row.
+    priv row_places: Map<str, u64> = []
+    /// Every node, depth first.
+    priv nodes: Vec<TreeNode> = []
+    priv places: Map<str, u64> = []
+    priv generation: Option<u64> = .None
+}
+
+priv fn TreeCollection.add<T: ListItem + Nested>(mut c: TreeCollection, items: [T]) {
+    let levels: Vec<TreeLevel<T>> = [TreeLevel { items, next: 0, parent: "", place: -1 }]
+    while !levels.is_empty() {
+        let last = levels.len() - 1
+        let level = levels[last]
+        if level.next >= level.items.len() {
+            if level.place >= 0 { c.nodes[level.place.to_u64()].end = c.nodes.len() }
+            let _ = levels.try_pop()
+            continue
+        }
+        levels[last].next = level.next + 1
+        let list = level.items
+        let at = level.next
+        let place = c.nodes.len()
+        let has_children = !Nested.children(list[at]).is_empty()
+        let value = ListItem.value(list[at])
+        c.nodes.push(TreeNode {
+            value: value.to_owned()
+            label: label_or(ListItem.label(list[at]), value).to_owned()
+            disabled: ListItem.disabled(list[at])
+            parent: level.place
+            end: place + 1
+            has_children
+        })
+        c.places.insert(value.to_owned(), place)
+        if has_children {
+            levels.push(TreeLevel { items: Nested.children(list[at]), next: 0, parent: value, place: place.to_i64() })
+        }
+    }
+}
+
+/// Reads the tree with these nodes expanded. With a `generation`, a counter that changes when the
+/// items or the expansion do, a second read at the same one is skipped: a frame's is enough to
+/// read once a frame.
+pub fn TreeCollection.read<T: ListItem + Nested>(mut c: TreeCollection, items: [T], expanded: Vec<str>, generation: Option<u64> = .None) {
+    if generation is .Some(now) && c.generation is .Some(last) && now == last { return }
+    c.generation = generation
+    c.visible.read(items, expanded)
+    c.row_places.clear()
+    for at in 0..c.visible.rows.len() { c.row_places.insert(c.visible.rows[at].value.clone(), at) }
+    c.nodes.clear()
+    c.places.clear()
+    c.add(items)
+}
+
+/// The visible rows in draw order.
+pub fn TreeCollection.rows(c: TreeCollection) -> [TreeRow] { c.visible.rows }
+
+/// The visible values in draw order.
+pub fn TreeCollection.values(c: TreeCollection) -> Vec<str> {
+    let values: Vec<str> = []
+    for row in c.visible.rows { values.push(row.value.clone()) }
+    values
+}
+
+/// A visible row, or none.
+pub fn TreeCollection.row(c: TreeCollection, value: view str) -> Option<view TreeRow> {
+    match c.row_places.get_view_str(value) {
+        .Some(at) => c.visible.rows.get_view(at)
+        .None => .None
+    }
+}
+
+/// A visible value's row, or -1.
+pub fn TreeCollection.index_of(c: TreeCollection, value: view str) -> i64 {
+    match c.row_places.get_view_str(value) {
+        .Some(at) => at.to_i64()
+        .None => -1
+    }
+}
+
+/// A node's place, or -1.
+priv fn TreeCollection.place(c: TreeCollection, value: view str) -> i64 {
+    match c.places.get_view_str(value) {
+        .Some(at) => at.to_i64()
+        .None => -1
+    }
+}
+
+/// A node anywhere in the tree, visible or not.
+pub fn TreeCollection.node(c: TreeCollection, value: view str) -> Option<view TreeNode> {
+    match c.places.get_view_str(value) {
+        .Some(at) => c.nodes.get_view(at)
+        .None => .None
+    }
+}
+
+priv fn TreeCollection.parent_place(c: TreeCollection, value: view str) -> i64 {
+    let at = c.place(value)
+    if at < 0 { -1 } else { c.nodes[at.to_u64()].parent }
+}
+
+/// A node's parent, or "".
+pub fn TreeCollection.parent_of(c: TreeCollection, value: view str) -> view str from { c } {
+    let at = c.parent_place(value)
+    if at < 0 { "" } else { c.nodes[at.to_u64()].value }
+}
+
+/// The values of a node's children, visible or not.
+pub fn TreeCollection.children_of(c: TreeCollection, value: view str) -> Vec<str> {
+    let found: Vec<str> = []
+    let at = c.place(value)
+    if at < 0 { return found }
+    let next = at.to_u64() + 1
+    while next < c.nodes[at.to_u64()].end {
+        found.push(c.nodes[next].value.clone())
+        next = c.nodes[next].end
+    }
+    found
+}
+
+/// A node's ancestors, root first.
+pub fn TreeCollection.ancestors_of(c: TreeCollection, value: view str) -> Vec<str> {
+    let found: Vec<str> = []
+    let at = c.parent_place(value)
+    while at >= 0 {
+        found.push(c.nodes[at.to_u64()].value.clone())
+        at = c.nodes[at.to_u64()].parent
+    }
+    found.reverse()
+    found
+}
+
+/// Every value under a node, depth first.
+pub fn TreeCollection.descendants_of(c: TreeCollection, value: view str) -> Vec<str> {
+    let found: Vec<str> = []
+    let at = c.place(value)
+    if at < 0 { return found }
+    for i in at.to_u64() + 1..c.nodes[at.to_u64()].end { found.push(c.nodes[i].value.clone()) }
+    found
+}
+
+/// Whether a node is disabled.
+pub fn TreeCollection.is_disabled(c: TreeCollection, value: view str) -> bool {
+    let at = c.place(value)
+    at >= 0 && c.nodes[at.to_u64()].disabled
+}
+
+/// The nearest visible ancestor of a value inside a folded branch, or "".
+pub fn TreeCollection.visible_above(c: TreeCollection, value: view str) -> view str from { c } {
+    let at = c.parent_place(value)
+    while at >= 0 {
+        if c.index_of(c.nodes[at.to_u64()].value) >= 0 { return c.nodes[at.to_u64()].value }
+        at = c.nodes[at.to_u64()].parent
+    }
+    ""
+}
+
+/// Every branch, depth first; or, with a `parent`, the branches among its children. "" is the
+/// parent of the roots.
+pub fn TreeCollection.branch_values(c: TreeCollection, parent: Option<view str> = .None) -> Vec<str> {
+    let found: Vec<str> = []
+    let under = match parent {
+        .Some(value) => c.place(value)
+        .None => -1
+    }
+    if parent is .Some(value) && under < 0 && !value.is_empty() { return found }
+    for node in c.nodes {
+        if node.has_children && (parent is .None || node.parent == under) { found.push(node.value.clone()) }
+    }
+    found
+}
+
+/// Every branch at or under a node, depth first.
+pub fn TreeCollection.subtree_branches(c: TreeCollection, value: view str) -> Vec<str> {
+    let found: Vec<str> = []
+    let at = c.place(value)
+    if at < 0 { return found }
+    for i in at.to_u64()..c.nodes[at.to_u64()].end {
+        if c.nodes[i].has_children { found.push(c.nodes[i].value.clone()) }
+    }
+    found
+}
+
+/// A file or folder on the way to being a `TreeItem`.
+priv struct PathEntry {
+    name: str
+    /// The path down to it.
+    value: str
+    folder: bool
+    parent: i64
+    children: Vec<TreeItem>
+}
+
+/// Whether a built node is a folder: its label says so.
+priv fn is_folder(item: TreeItem) -> bool { item.label.ends_with("/") }
+
+/// Folders first, then by name whatever the case.
+priv fn path_order(left: TreeItem, right: TreeItem) -> std.Ordering {
+    let folders = is_folder(right).cmp(is_folder(left))
+    if !(folders is .Equal) { return folders }
+    let names = std.text.lower(left.label).cmp(std.text.lower(right.label))
+    if names is .Equal { left.label.cmp(right.label) } else { names }
+}
+
+/// Builds nested items from slash-separated paths, folders first at every level. A path that ends
+/// in a slash is a folder, whether or not anything is in it.
+pub fn tree_from_paths(paths: Vec<str>) -> Vec<TreeItem> {
+    let entries: Vec<PathEntry> = []
+    // Each entry's place by its parent's place and its name, which has no slash in it.
+    let places: Map<str, u64> = []
+    for path in paths {
+        let parent: i64 = -1
+        for name in path.split("/") {
+            if name.is_empty() { continue }
+            let key = "$parent/$name"
+            let at = match places.get_view_str(key) {
+                .Some(known) => known
+                .None => {
+                    let value: str = if parent < 0 { name.clone() } else { "${entries[parent.to_u64()].value}/$name" }
+                    entries.push(PathEntry { name: name.clone(), value, folder: false, parent, children: [] })
+                    places.insert(key, entries.len() - 1)
+                    entries.len() - 1
+                }
+            }
+            parent = at.to_i64()
+        }
+        if parent >= 0 { entries[parent.to_u64()].folder = path.ends_with("/") }
+    }
+    let roots: Vec<TreeItem> = []
+    // Children come after their parent, so from the end each one is whole before its parent is.
+    while entries.try_pop() is .Some(entry) {
+        entry.children.sort_by(path_order)
+        let folder = entry.folder || !entry.children.is_empty()
+        let label: str = if folder { "${entry.name}/" } else { entry.name.clone() }
+        let item = TreeItem { value: entry.value, label, children: entry.children }
+        if entry.parent < 0 { roots.push(item) } else { entries[entry.parent.to_u64()].children.push(item) }
+    }
+    roots.sort_by(path_order)
+    roots
+}
