@@ -163,6 +163,7 @@ priv struct Scrub {
     id: str = "scrub"
     rect: Rect = Rect { x: 2, y: 2, columns: 4, rows: 1 }
     cancel_on_escape: bool = false
+    focusable: bool = true
     /// Whether it takes the reports it hears, or leaves them to the app.
     takes: bool = true
     events: Vec<str> = []
@@ -171,7 +172,7 @@ priv struct Scrub {
 
 priv fn draw_scrub(mut scrub: Scrub, mut f: Frame) {
     let root = f.open_root("scrub", id: scrub.id)
-    let part = f.open_part(root, scrub.rect, name: "content", focusable: true, mouse: true)
+    let part = f.open_part(root, scrub.rect, name: "content", focusable: scrub.focusable, mouse: true)
     if part.hears is .CaptureEnd { scrub.canceled += 1 }
     if f.event_mouse() is .Some(mouse) {
         if part.hears is .Mouse && mouse.action is .Press && mouse.button is .Left {
@@ -294,6 +295,77 @@ test "an agent step can't blur-cancel a capture it doesn't allow" {
 
 test "an agent step can't escape-cancel a capture it doesn't allow" {
     check_gated_cancel(Scrub { cancel_on_escape: true }, "\u{1b}")
+}
+
+/// An input and a scrub below it that an agent may not touch.
+priv struct GuardedDrag {
+    text: str = ""
+    scrub: Scrub = Scrub { id: "denied", rect: Rect { x: 2, y: 1, columns: 4, rows: 1 } }
+}
+
+priv fn guarded_drag_view(mut app: GuardedDrag, mut f: Frame) {
+    let made = input(mut f, Rect { rows: 1, ..f.rect }, id: "allowed", value: .Some(app.text))
+    if made.changed is .Some(change) { app.text = change.value.clone() }
+    draw_scrub(mut app.scrub, mut f)
+}
+
+priv fn allow_all_but_the_scrub(action: AgentAction, mut app: GuardedDrag) -> bool {
+    action.component_id != app.scrub.id
+}
+
+priv fn press_step(id: view str, key: view str) -> Vec<AgentStep> {
+    [AgentStep { component_id: id.to_owned(), action: "press", args: [key.to_owned()] }]
+}
+
+test "an agent's blur shortcut can't cancel a denied component's capture" {
+    let app = test_app(GuardedDrag {}, guarded_drag_view, columns: 20, rows: 4, mouse: .Motion)
+    assert app.focused() == "allowed/field"
+    app.input(press_at(2, 1))
+    assert app.focused() == "denied/content"
+    let blurred = app.act(press_step("allowed", "blur"), .Some(allow_all_but_the_scrub))
+    assert !blurred.ok
+    assert blurred.error == "allowed press: not a key an agent can press: \"blur\""
+    let focused = app.act(press_step("allowed", "focus"), .Some(allow_all_but_the_scrub))
+    assert focused.error == "allowed press: not a key an agent can press: \"focus\""
+    assert app.state().scrub.canceled == 0
+    app.input(drag_to(1, 3))
+    assert app.state().scrub.events == ["drag 1,3"]
+    app.close()
+}
+
+/// A component an agent may act on, with a scrub inside that it may not.
+priv fn nested_scrub_view(mut app: GuardedDrag, mut f: Frame) {
+    let root = f.open_root("shell", RootProps {})
+    if f.describes(root) { f.describe(root, "Shell", "", AgentDescription {}) }
+    let part = f.open_part(root, Rect { columns: 10, rows: 3 }, name: "content", focusable: true)
+    draw_scrub(mut app.scrub, mut f)
+    part.close(mut f)
+}
+
+test "an agent's Escape can't cancel a denied part nested in an allowed component" {
+    let inner = Scrub {
+        id: "inner"
+        rect: Rect { x: 2, y: 1, columns: 4, rows: 1 }
+        cancel_on_escape: true
+        focusable: false
+    }
+    let app = test_app(GuardedDrag { scrub: inner }, nested_scrub_view, columns: 12, rows: 4, mouse: .Motion)
+    assert app.focused() == "shell/content"
+    app.input(press_at(2, 1))
+    assert app.focused() == "shell/content"
+    let by_component = app.act(press_step("shell", "escape"), .Some(allow_all_but_the_scrub))
+    assert by_component.error == ""
+    assert by_component.ok
+    let by_keys = app.act(press_step("", "escape"), .Some(allow_all_but_the_scrub))
+    assert by_keys.error == ""
+    assert by_keys.ok
+    app.advance(LONE_ESCAPE_MS)
+    assert app.state().scrub.canceled == 0
+    app.input(drag_to(1, 3))
+    assert app.state().scrub.events == ["drag 1,3"]
+    app.press("escape")
+    assert app.state().scrub.canceled == 1
+    app.close()
 }
 
 test "losing the terminal's focus cancels a capture" {
