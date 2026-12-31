@@ -1,0 +1,941 @@
+// Ported from vercel-labs/tui packages/tui/src/terminal/keys.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const ESC: u8 = 27
+priv const BEL: u8 = 7
+priv const DEL: u8 = 127
+priv const PASTE_START: [u8; 6] = b"\x1b[200~"
+priv const PASTE_END: [u8; 6] = b"\x1b[201~"
+/// The most bytes of `PASTE_END` a read can end with and still need the rest.
+priv const PASTE_END_PREFIX: u64 = 5
+priv const REPLY_OSC: [u8; 2] = b"\x1b]"
+/// The kitty graphics protocol's answers are an APC: `ESC _ G ... ESC \`.
+priv const REPLY_APC: [u8; 2] = b"\x1b_"
+priv const HELD_ESC: [u8; 1] = b"\x1b"
+priv const HELD_ALT_ESC: [u8; 2] = b"\x1b\x1b"
+/// The introducer of an SS3 sequence, which F1 to F4 and a few keys start with.
+priv const HELD_SS3: [u8; 2] = b"\x1bO"
+
+/// An unfinished sequence this long, in UTF-16 units as upstream counts them, is given up.
+priv const OSC_HOLD_LIMIT: u64 = 256
+priv const APC_HOLD_LIMIT: u64 = 4096
+priv const CSI_HOLD_LIMIT: u64 = 32
+
+/// Room for an ordinary read, so the first keys don't grow the buffer.
+priv const CHUNK_CAPACITY: u64 = 256
+
+priv const SHIFT_BIT: u32 = 1
+priv const ALT_BIT: u32 = 2
+priv const CTRL_BIT: u32 = 4
+/// Super, Hyper and Meta: with one held, as Cmd is, the key is the system's.
+priv const SYSTEM_BITS: u32 = 56
+priv const SUPER_BIT: u32 = 8
+priv const KITTY_HELD_BITS: u32 = 63
+priv const ENTER_BITS: u32 = 7
+
+/// The kitty keyboard protocol's own codes, in Unicode's private use area.
+priv const PRIVATE_START: u32 = 57344
+priv const PRIVATE_END: u32 = 63743
+priv const LAST_SCALAR: u32 = 0x10ffff
+priv const SURROGATE_START: u32 = 0xd800
+priv const SURROGATE_END: u32 = 0xdfff
+priv const REPLACEMENT: u32 = 0xfffd
+priv const BYTE_ORDER_MARK: u32 = 0xfeff
+/// A kitty key's typed text can't hold control codes: these and below are left out.
+priv const LAST_CONTROL: f64 = 31.0
+/// Its lower case is two characters, `i` and a combining dot: no other character's is.
+priv const CAPITAL_I_DOT: u32 = 0x130
+priv const COMBINING_DOT: u32 = 0x307
+
+/// The keypad's characters, from code 57399.
+priv const KEYPAD_TEXT: str = "0123456789./*-+"
+priv const KEYPAD_START: u32 = 57399
+
+/// Mouse reports from this code on are the extra buttons, which have no name here.
+priv const MOUSE_EXTRA: f64 = 128.0
+priv const MOUSE_WHEEL_BIT: u32 = 64
+priv const MOUSE_MOTION_BIT: u32 = 32
+
+/// Whole numbers up to here are exact as `f64`, and every double past it is a multiple of 2.
+priv const EXACT_INTEGERS: f64 = 9007199254740992.0
+/// A field this short always fits in a `u64` and is exact.
+priv const EXACT_DIGITS: u64 = 15
+priv const MANTISSA_BITS: u64 = 52
+priv const EXPONENT_BIAS: u64 = 1023
+
+priv const ALL_KEY_NAMES: [KeyName; 37] = [
+    .Char, .Enter, .Newline, .Tab, .Backspace, .Delete, .Insert, .Escape, .Up, .Down, .Left, .Right,
+    .Home, .End, .PageUp, .PageDown, .F1, .F2, .F3, .F4, .F5, .F6, .F7, .F8, .F9, .F10, .F11, .F12,
+    .Copy, .Paste, .Reply, .Shift, .Ctrl, .Alt, .Focus, .Blur, .Mouse,
+]
+
+/// The key's lowercase name, as shortcuts and `Key.base` spell it.
+pub fn KeyName.text(name: KeyName) -> view str from {} {
+    match name {
+        .Char => "char"
+        .Enter => "enter"
+        .Newline => "newline"
+        .Tab => "tab"
+        .Backspace => "backspace"
+        .Delete => "delete"
+        .Insert => "insert"
+        .Escape => "escape"
+        .Up => "up"
+        .Down => "down"
+        .Left => "left"
+        .Right => "right"
+        .Home => "home"
+        .End => "end"
+        .PageUp => "pageup"
+        .PageDown => "pagedown"
+        .F1 => "f1"
+        .F2 => "f2"
+        .F3 => "f3"
+        .F4 => "f4"
+        .F5 => "f5"
+        .F6 => "f6"
+        .F7 => "f7"
+        .F8 => "f8"
+        .F9 => "f9"
+        .F10 => "f10"
+        .F11 => "f11"
+        .F12 => "f12"
+        .Copy => "copy"
+        .Paste => "paste"
+        .Reply => "reply"
+        .Shift => "shift"
+        .Ctrl => "ctrl"
+        .Alt => "alt"
+        .Focus => "focus"
+        .Blur => "blur"
+        .Mouse => "mouse"
+    }
+}
+
+/// The key a lowercase name stands for.
+pub fn key_name_of(text: str) -> Option<KeyName> {
+    for i in 0..ALL_KEY_NAMES.len() {
+        if ALL_KEY_NAMES[i].text() == text { return .Some(ALL_KEY_NAMES[i]) }
+    }
+    .None
+}
+
+/// How long the reader holds a prefix that may be the start of a longer sequence.
+@derive(Copy, Eq, Show)
+pub struct KeyReaderOptions {
+    /// How long a lone Esc waits for the rest of a sequence before it comes as `Escape`. Zero gives
+    /// it at the end of its read, so a split sequence can't arrive.
+    pub escape_delay_ms: i64 = 25
+    /// How long an unfinished CSI, SS3, OSC or APC waits for its rest before it's dropped. A started
+    /// paste waits for its end however long it takes. Zero drops it at the end of its read.
+    pub sequence_delay_ms: i64 = 250
+}
+
+/// A reply too long to hold is dropped up to its end: an OSC's BEL or ST, an APC's ST.
+@derive(Copy, Eq)
+priv enum Discarding {
+    None
+    Osc
+    Apc
+}
+
+/// Turns what the terminal sends into keys, across reads: a paste, a reply or a character can
+/// arrive in pieces. A read that ends partway through a sequence holds its start for the next one;
+/// `flush_delay` says how long to wait, and `flush` releases it. Unknown sequences are skipped
+/// whole, so their bytes never become text.
+pub struct KeyReader {
+    priv options: KeyReaderOptions
+    priv decoder: Utf8Decoder
+    /// Between reads, the held prefix. During one, that prefix and then the new text.
+    priv chunk: std.bytes.Bytes
+    priv held_delay_ms: i64
+    /// Whether a held lone Esc was the only typed key in its read.
+    priv held_alone: bool
+    priv pasting: bool
+    priv pasted: std.bytes.Bytes
+    priv discarding: Discarding
+}
+
+pub fn KeyReader.new(options: KeyReaderOptions = .{}) -> KeyReader {
+    KeyReader {
+        options
+        decoder: Utf8Decoder {}
+        chunk: std.bytes.Bytes.with_capacity(CHUNK_CAPACITY)
+        held_delay_ms: 0
+        held_alone: false
+        pasting: false
+        pasted: std.bytes.Bytes.new()
+        discarding: .None
+    }
+}
+
+/// Appends the keys in one read to `out`. Reading ordinary keys allocates nothing once `out` has
+/// grown.
+pub fn KeyReader.read(mut reader: KeyReader, bytes: [u8], mut out: Vec<Key>) {
+    let first = out.len()
+    let chunk = std.mem.replace(mut reader.chunk, std.bytes.Bytes.new())
+    let held_len = chunk.len()
+    reader.decoder.decode(bytes, mut chunk)
+    if held_len > 0 && !reader.pasting && starts_at(chunk, held_len, HELD_ESC)
+        && !starts_at(chunk, 0, REPLY_OSC) && !starts_at(chunk, 0, REPLY_APC)
+    {
+        // The read starts another sequence. A lone Esc before it is the Alt prefix of the doubled
+        // Esc that starts it, so keep both; a held Alt+Esc is a key of its own.
+        let held = chunk.view_range(0, held_len)
+        let alt_escape = held == HELD_ALT_ESC[..]
+        let lone_escape = held == HELD_ESC[..]
+        if alt_escape {
+            let escape = named_key(.Escape, ALT_BIT, .Press)
+            escape.alone = true
+            out.push(move escape)
+        }
+        if !lone_escape { chunk.consume(held_len) }
+    }
+    reader.held_delay_ms = 0
+    reader.held_alone = false
+    let held_from = reader.scan(chunk.view_of(), mut out)
+    let held = chunk.view_range(held_from, chunk.len())
+    let held_key = is_held_key(held)
+    let typed: u64 = 0
+    for i in first..out.len() {
+        if is_typed(out[i]) { typed += 1 }
+    }
+    // A trailing Escape or Alt+Escape is still part of its read, so it keeps an earlier key from
+    // being the read's only keystroke.
+    if typed + (if held_key { 1u64 } else { 0u64 }) == 1 {
+        for i in first..out.len() {
+            if is_typed(out[i]) && out[i].name != .Paste { out[i].alone = true }
+        }
+    }
+    if held_key { reader.held_alone = typed == 0 }
+    chunk.consume(held_from)
+    reader.chunk = move chunk
+    // A delay of zero has no deadline to wait for: what the read held back, and the reply it was
+    // dropping, come with it.
+    if (!reader.chunk.is_empty() && reader.held_delay_ms == 0)
+        || (reader.discarding != .None && reader.options.sequence_delay_ms == 0)
+    {
+        reader.flush(mut out)
+    }
+}
+
+/// How many ms to wait after a read before calling `flush`, or 0 when nothing waits.
+pub fn KeyReader.flush_delay(reader: KeyReader) -> i64 {
+    // A reply that's still arriving gets the same deadline, so an end that never comes can't
+    // swallow what's typed after it.
+    if reader.discarding != .None { return reader.options.sequence_delay_ms }
+    if reader.chunk.is_empty() { 0 } else { reader.held_delay_ms }
+}
+
+/// Releases what a read held back: a lone Esc becomes `Escape`, a held SS3 introducer Alt+Shift+O,
+/// and an unfinished sequence is dropped. A paste that's still arriving is left alone.
+pub fn KeyReader.flush(mut reader: KeyReader, mut out: Vec<Key>) {
+    if reader.pasting { return }
+    let held = reader.chunk.view_of()
+    let found: Option<Key> = if reader.discarding != .None {
+        .None
+    } else if held == HELD_ESC[..] {
+        .Some(named_key(.Escape, 0, .Press))
+    } else if held == HELD_ALT_ESC[..] {
+        .Some(named_key(.Escape, ALT_BIT, .Press))
+    } else if held == HELD_SS3[..] {
+        // An SS3 introducer with no final byte is the Alt+Shift+O that stands for it.
+        .Some(char_key('O', SHIFT_BIT | ALT_BIT, .Press))
+    } else {
+        .None
+    }
+    if found is .Some(_) {
+        let key = found ?? Key {}
+        key.alone = reader.held_alone
+        out.push(move key)
+    }
+    reader.discarding = .None
+    reader.chunk.clear()
+    reader.held_delay_ms = 0
+    reader.held_alone = false
+}
+
+/// Whether what a read held is a key of its own when nothing follows it.
+priv fn is_held_key(held: [u8]) -> bool {
+    held == HELD_ESC[..] || held == HELD_ALT_ESC[..] || held == HELD_SS3[..]
+}
+
+/// Reads the keys in `chunk`, and returns where the part to hold for the next read starts.
+priv fn KeyReader.scan(mut reader: KeyReader, chunk: [u8], mut out: Vec<Key>) -> u64 {
+    let index: u64 = 0
+    while index < chunk.len() {
+        if reader.pasting {
+            let close = std.bytes.find(chunk, index, chunk.len(), PASTE_END)
+            if close == chunk.len() {
+                // The end marker can arrive in pieces: keep its longest start for the next read.
+                let from = chunk.len() - paste_end_prefix(chunk[index..])
+                reader.pasted.push_bytes(chunk[index..from])
+                return from
+            }
+            reader.pasted.push_bytes(chunk[index..close])
+            out.push(text_key(.Paste, reader.pasted.view_of()))
+            reader.pasting = false
+            reader.pasted.clear()
+            index = close + PASTE_END.len()
+            continue
+        }
+        if reader.discarding != .None {
+            let close = reply_end(chunk, index, reader.discarding == .Osc)
+            if close == chunk.len() {
+                // A split ST's first half waits whole for the next read.
+                if chunk[chunk.len() - 1] == ESC {
+                    reader.held_delay_ms = reader.options.sequence_delay_ms
+                    return chunk.len() - 1
+                }
+                return chunk.len()
+            }
+            reader.discarding = .None
+            index = after_reply(chunk, close)
+            continue
+        }
+        if starts_at(chunk, index, PASTE_START) {
+            reader.pasting = true
+            index += PASTE_START.len()
+            continue
+        }
+        let osc = starts_at(chunk, index, REPLY_OSC)
+        if osc || starts_at(chunk, index, REPLY_APC) {
+            let body = index + REPLY_OSC.len()
+            let close = reply_end(chunk, body, osc)
+            if close == chunk.len() {
+                let limit = if osc { OSC_HOLD_LIMIT } else { APC_HOLD_LIMIT }
+                if utf16_len(chunk[index..], limit) < limit {
+                    reader.held_delay_ms = reader.options.sequence_delay_ms
+                    return index
+                }
+                // Past what can be held: drop the rest up to its end rather than type it.
+                reader.discarding = if osc { .Osc } else { .Apc }
+                index = body
+                continue
+            }
+            out.push(text_key(.Reply, chunk[body..close]))
+            index = after_reply(chunk, close)
+            continue
+        }
+        let byte = chunk[index]
+        if byte == ESC {
+            match reader.scan_escape(chunk, index, mut out) {
+                .Next(next) => { index = next }
+                .Hold => return index
+            }
+        } else if is_control(byte) {
+            out.push(control_key(byte, false))
+            index += 1
+        } else {
+            let (scalar, size) = scalar_at(chunk, index)
+            out.push(char_key(scalar, 0, .Press))
+            index += size
+        }
+    }
+    chunk.len()
+}
+
+@derive(Copy)
+priv enum Scan {
+    Next(u64)
+    Hold
+}
+
+/// Reads what an Esc at `index` starts, when it isn't a paste or a reply.
+priv fn KeyReader.scan_escape(mut reader: KeyReader, chunk: [u8], index: u64, mut out: Vec<Key>) -> Scan {
+    // Without the kitty keyboard protocol, a terminal sends Alt as an Esc before the key: a doubled
+    // Esc before a sequence is Alt held with it, and the pair is Alt+Escape before any other key.
+    let alt = starts_at(chunk, index, HELD_ALT_ESC)
+    let at = if alt { index + 1 } else { index }
+    if alt && (starts_at(chunk, at, PASTE_START) || starts_at(chunk, at, REPLY_OSC) || starts_at(chunk, at, REPLY_APC)) {
+        // A paste or a reply is not a key: the stray Esc before it is a plain Escape.
+        out.push(named_key(.Escape, 0, .Press))
+        return .Next(at)
+    }
+    if at + 1 >= chunk.len() {
+        reader.held_delay_ms = reader.options.escape_delay_ms
+        return .Hold
+    }
+    let symbol = chunk[at + 1]
+    if symbol == '[' || symbol == 'O' {
+        let params = at + 2
+        let end = params
+        while end < chunk.len() && chunk[end] >= 0x30 && chunk[end] <= 0x3f { end += 1 }
+        while end < chunk.len() && chunk[end] >= 0x20 && chunk[end] <= 0x2f { end += 1 }
+        if end >= chunk.len() {
+            // Everything in an unfinished CSI is ASCII, so its bytes are its UTF-16 units.
+            if chunk.len() - index < CSI_HOLD_LIMIT {
+                reader.held_delay_ms = reader.options.sequence_delay_ms
+                return .Hold
+            }
+            return .Next(end)
+        }
+        if csi_key(chunk[params..end], chunk[end]) is .Some(found) {
+            let key = found.clone()
+            if alt { key.alt = true }
+            out.push(move key)
+            return .Next(end + 1)
+        }
+        let (scalar, size) = scalar_at(chunk, end)
+        if !alt && end == params && !is_control(chunk[end]) {
+            // A bare introducer and an unknown final byte: the prefix was abandoned, so the
+            // character is typed text rather than the sequence's swallowed end.
+            out.push(char_key(scalar, 0, .Press))
+        }
+        return .Next(end + size)
+    }
+    if alt {
+        // The pair is Alt+Escape; the key after it is a key of its own, not Alt-held.
+        out.push(named_key(.Escape, ALT_BIT, .Press))
+        return .Next(at + 1)
+    }
+    if is_control(symbol) {
+        out.push(control_key(symbol, true))
+        return .Next(at + 2)
+    }
+    let (scalar, size) = scalar_at(chunk, at + 1)
+    out.push(char_key(scalar, ALT_BIT, .Press))
+    .Next(at + 1 + size)
+}
+
+priv fn starts_at(bytes: [u8], at: u64, prefix: [u8]) -> bool {
+    at <= bytes.len() && bytes.len() - at >= prefix.len() && bytes[at..at + prefix.len()] == prefix
+}
+
+priv fn is_control(byte: u8) -> bool { byte < 0x20 || byte == DEL }
+
+/// How many bytes at the end of `tail` may be the start of a paste's end marker.
+priv fn paste_end_prefix(tail: [u8]) -> u64 {
+    let size = std.num.min(PASTE_END_PREFIX, tail.len())
+    while size > 0 {
+        if tail[tail.len() - size..] == PASTE_END[..size] { return size }
+        size -= 1
+    }
+    0
+}
+
+/// Where the BEL or ST that ends a reply is, or the length when it hasn't come.
+priv fn reply_end(chunk: [u8], from: u64, bell_ends: bool) -> u64 {
+    let at = from
+    loop {
+        at = std.bytes.find_byte2(chunk, at, chunk.len(), ESC, if bell_ends { BEL } else { ESC })
+        if at == chunk.len() || chunk[at] == BEL { return at }
+        if at + 1 < chunk.len() && chunk[at + 1] == '\\' { return at }
+        at += 1
+    }
+}
+
+priv fn after_reply(chunk: [u8], close: u64) -> u64 { close + (if chunk[close] == BEL { 1u64 } else { 2u64 }) }
+
+/// How many UTF-16 units `bytes` is, counted no further than `limit`.
+priv fn utf16_len(bytes: [u8], limit: u64) -> u64 {
+    let units: u64 = 0
+    for byte in bytes {
+        if units >= limit { break }
+        if byte < 0x80 || byte >= 0xc0 { units += if byte >= 0xf0 { 2u64 } else { 1u64 } }
+    }
+    units
+}
+
+/// The character at `at` and its size. The decoder only lets whole characters through.
+priv fn scalar_at(bytes: [u8], at: u64) -> (u32, u64) {
+    if bytes[at] < 0x80 { return (bytes[at].to_u32(), 1) }
+    try {
+        let found = std.bytes.decode_utf8_at(bytes, at)?
+        let scalar: u32 = found.c
+        (scalar, found.len)
+    } catch {
+        std.Malformed { .. } => (REPLACEMENT, 1)
+    }
+}
+
+/// `scalar`'s lower case, as JavaScript's `toLowerCase` gives it for one character.
+priv fn push_lower(mut out: str, scalar: u32) {
+    if scalar == CAPITAL_I_DOT {
+        out.push_scalar('i')
+        out.push_scalar(COMBINING_DOT)
+    } else {
+        out.push_scalar(lower_scalar(scalar))
+    }
+}
+
+priv fn lower_scalar(scalar: u32) -> u32 {
+    if scalar < 0x80 {
+        return if scalar >= 'A' && scalar <= 'Z' { scalar + 32 } else { scalar }
+    }
+    if std.text.Char.check(scalar) is .Some(c) { std.text.lower_char(c) } else { scalar }
+}
+
+/// A key other than a character.
+priv fn named_key(name: KeyName, bits: u32, event: KeyEvent) -> Key {
+    Key {
+        name
+        base: name.text().to_owned()
+        event
+        ctrl: bits & CTRL_BIT != 0
+        alt: bits & ALT_BIT != 0
+        shift: bits & SHIFT_BIT != 0
+    }
+}
+
+priv fn char_key(scalar: u32, bits: u32, event: KeyEvent) -> Key {
+    let key = named_key(.Char, bits, event)
+    let text = ""
+    text.push_scalar(scalar)
+    key.text = move text
+    key.base = char_base(scalar)
+    key
+}
+
+priv fn char_base(scalar: u32) -> str {
+    if scalar == ' ' { return "space" }
+    let base = ""
+    push_lower(mut base, scalar)
+    base
+}
+
+priv fn text_key(name: KeyName, text: [u8]) -> Key {
+    let key = named_key(name, 0, .Press)
+    key.text = std.text.from_utf8_lossy(text)
+    key
+}
+
+priv fn newline_key(bits: u32, from: NewlineByte, event: KeyEvent) -> Key {
+    let key = named_key(.Newline, bits, event)
+    key.newline = .Some(from)
+    key
+}
+
+priv fn control_key(code: u8, alt: bool) -> Key {
+    let bits: u32 = if alt { ALT_BIT } else { 0 }
+    match code {
+        0x0d => if alt { newline_key(bits, .Cr, .Press) } else { named_key(.Enter, 0, .Press) }
+        0x0a => newline_key(bits, .Lf, .Press)
+        0x09 => named_key(.Tab, bits, .Press)
+        DEL => named_key(.Backspace, bits, .Press)
+        0x00 => char_key(' ', bits | CTRL_BIT, .Press)
+        _ => char_key(code.to_u32() + 96, bits | CTRL_BIT, .Press)
+    }
+}
+
+/// The key a kitty or modify-other-keys sequence names by its character.
+priv fn coded_key(code: u32, bits: u32, event: KeyEvent, move typed: str) -> Key {
+    match code {
+        // Only Shift, Alt or Ctrl turn Enter into a newline: the lock bits, which the protocol also
+        // sets, leave it the Enter key.
+        13 => if bits & ENTER_BITS != 0 { newline_key(bits, .Cr, event) } else { named_key(.Enter, 0, event) }
+        9 => named_key(.Tab, bits, event)
+        27 => named_key(.Escape, bits, event)
+        127 | 8 => named_key(.Backspace, bits, event)
+        _ => {
+            let key = char_key(code, bits, event)
+            if !typed.is_empty() { key.text = move typed }
+            key
+        }
+    }
+}
+
+/// The character a code names, unless it's one a key can't have: a missing field, zero, a
+/// surrogate, or the kitty protocol's private use area.
+priv fn typed_scalar(code: f64) -> Option<u32> {
+    if !(code > 0.0) || code > LAST_SCALAR.to_f64() { return .None }
+    let scalar = code.to_u32()
+    if (scalar >= SURROGATE_START && scalar <= SURROGATE_END) || (scalar >= PRIVATE_START && scalar <= PRIVATE_END) {
+        return .None
+    }
+    .Some(scalar)
+}
+
+/// Where the `n`th part of `bytes` split at `separator` starts and ends, as JavaScript's `split`
+/// counts them.
+priv fn part_range(bytes: [u8], n: u64, separator: u8) -> Option<(u64, u64)> {
+    let from: u64 = 0
+    let left = n
+    loop {
+        let end = std.bytes.find_byte(bytes, from, bytes.len(), separator)
+        if left == 0 { return .Some((from, end)) }
+        if end == bytes.len() { return .None }
+        from = end + 1
+        left -= 1
+    }
+}
+
+priv fn part_or_empty(bytes: [u8], n: u64, separator: u8) -> [u8] from { bytes } {
+    let (from, end) = part_range(bytes, n, separator) ?? (0, 0)
+    bytes[from..end]
+}
+
+priv fn is_digit(byte: u8) -> bool { byte >= '0' && byte <= '9' }
+
+priv fn all_digits(bytes: [u8]) -> bool {
+    for byte in bytes {
+        if !is_digit(byte) { return false }
+    }
+    !bytes.is_empty()
+}
+
+/// The number `bytes` starts with, as JavaScript's `parseInt` reads it: NaN when there's none.
+priv fn parse_int(bytes: [u8]) -> f64 {
+    let size: u64 = 0
+    let value: u64 = 0
+    while size < bytes.len() && is_digit(bytes[size]) {
+        if size < EXACT_DIGITS { value = value * 10 + (bytes[size] - '0').to_u64() }
+        size += 1
+    }
+    if size == 0 { return std.f64.NAN }
+    if size <= EXACT_DIGITS { return value.to_f64() }
+    try {
+        std.num.parse_f64(std.text.from_utf8_lossy(bytes[..size]))?
+    } catch {
+        std.Malformed { .. } => std.f64.INFINITY
+    }
+}
+
+/// `value || otherwise`, as JavaScript reads a missing number.
+priv fn number_or(value: f64, otherwise: f64) -> f64 {
+    if value.is_nan() || value == 0.0 { otherwise } else { value }
+}
+
+/// The low 32 bits of a whole number, as JavaScript's `&` takes them, however large it is.
+priv fn low_bits(value: f64) -> u32 {
+    if !(value > 0.0) || value.is_infinite() { return 0 }
+    if value < EXACT_INTEGERS { return (value.to_u64() & 0xffff_ffff).to_u32() }
+    let raw = value.to_bits()
+    let shift = (raw >> MANTISSA_BITS) - EXPONENT_BIAS - MANTISSA_BITS
+    if shift >= 32 { return 0 }
+    ((raw << shift) & 0xffff_ffff).to_u32()
+}
+
+/// What happened to the key, from a `modifiers:event` field.
+priv fn event_of(field: [u8]) -> KeyEvent {
+    let event = part_or_empty(field, 1, ':')
+    if event == b"2"[..] {
+        .Repeat
+    } else if event == b"3"[..] {
+        .Release
+    } else {
+        .Press
+    }
+}
+
+priv fn tilde_key(code: [u8]) -> Option<KeyName> {
+    if code.len() == 0 || code.len() > 2 || code[0] == '0' || !all_digits(code) { return .None }
+    match parse_int(code).to_u32() {
+        1 | 7 => .Some(.Home)
+        2 => .Some(.Insert)
+        3 => .Some(.Delete)
+        4 | 8 => .Some(.End)
+        5 => .Some(.PageUp)
+        6 => .Some(.PageDown)
+        11 => .Some(.F1)
+        12 => .Some(.F2)
+        13 => .Some(.F3)
+        14 => .Some(.F4)
+        15 => .Some(.F5)
+        17 => .Some(.F6)
+        18 => .Some(.F7)
+        19 => .Some(.F8)
+        20 => .Some(.F9)
+        21 => .Some(.F10)
+        23 => .Some(.F11)
+        24 => .Some(.F12)
+        _ => .None
+    }
+}
+
+priv fn letter_key(final: u8) -> Option<KeyName> {
+    match final {
+        'A' => .Some(.Up)
+        'B' => .Some(.Down)
+        'C' => .Some(.Right)
+        'D' => .Some(.Left)
+        'H' => .Some(.Home)
+        'F' => .Some(.End)
+        'P' => .Some(.F1)
+        'Q' => .Some(.F2)
+        'R' => .Some(.F3)
+        'S' => .Some(.F4)
+        _ => .None
+    }
+}
+
+/// The modifiers as keys of their own, and the keypad's keys that aren't characters.
+priv fn kitty_modifier(code: u32) -> Option<KeyName> {
+    match code {
+        57441 | 57447 => .Some(.Shift)
+        57442 | 57448 => .Some(.Ctrl)
+        57443 | 57449 => .Some(.Alt)
+        _ => .None
+    }
+}
+
+priv fn keypad_key(code: u32) -> Option<KeyName> {
+    match code {
+        57414 => .Some(.Enter)
+        57417 => .Some(.Left)
+        57418 => .Some(.Right)
+        57419 => .Some(.Up)
+        57420 => .Some(.Down)
+        57421 => .Some(.PageUp)
+        57422 => .Some(.PageDown)
+        57423 => .Some(.Home)
+        57424 => .Some(.End)
+        57425 => .Some(.Insert)
+        57426 => .Some(.Delete)
+        _ => .None
+    }
+}
+
+/// A `CSI code ; modifiers:event ; text u` key: the kitty keyboard protocol's form.
+priv fn kitty_key(params: [u8], bits: u32, event: KeyEvent) -> Option<Key> {
+    let number = number_or(parse_int(part_or_empty(part_or_empty(params, 0, ';'), 0, ':')), 0.0)
+    if number > LAST_SCALAR.to_f64() { return .None }
+    let code = number.to_u32()
+    if kitty_modifier(code) is .Some(name) { return .Some(named_key(name, bits, event)) }
+    if bits & SYSTEM_BITS != 0 {
+        return if code == 'c' && bits & KITTY_HELD_BITS == SUPER_BIT { .Some(named_key(.Copy, bits, event)) } else { .None }
+    }
+    if code >= KEYPAD_START && (code - KEYPAD_START).to_u64() < KEYPAD_TEXT.len() {
+        return .Some(char_key(KEYPAD_TEXT.byte((code - KEYPAD_START).to_u64()).to_u32(), bits, event))
+    }
+    if keypad_key(code) is .Some(name) { return .Some(named_key(name, bits, event)) }
+    let .Some(scalar) = typed_scalar(number) else { return .None }
+    let typed = ""
+    let field = part_or_empty(params, 2, ';')
+    let from: u64 = 0
+    while from < field.len() {
+        let end = std.bytes.find_byte(field, from, field.len(), ':')
+        let point = parse_int(field[from..end])
+        if point > LAST_CONTROL && typed_scalar(point) is .Some(c) { typed.push_scalar(c) }
+        from = end + 1
+    }
+    .Some(coded_key(scalar, bits, event, move typed))
+}
+
+/// An SGR mouse report: `ESC [ < button ; x ; y M`, or `m` as a button is let go.
+priv fn mouse_key(params: [u8], final: u8) -> Option<Key> {
+    let number = parse_int(part_or_empty(params, 0, ';'))
+    let x = parse_int(part_or_empty(params, 1, ';'))
+    let y = parse_int(part_or_empty(params, 2, ';'))
+    if !(number >= 0.0 && number < MOUSE_EXTRA && x >= 1.0 && y >= 1.0) || (final != 'M' && final != 'm') {
+        return .None
+    }
+    let column = std.num.min(x, EXACT_INTEGERS).to_i64() - 1
+    let row = std.num.min(y, EXACT_INTEGERS).to_i64() - 1
+    let code = number.to_u32()
+    let wheel = code & MOUSE_WHEEL_BIT != 0
+    let button: MouseButton = match code & 3 {
+        0 => .Left
+        1 => .Middle
+        2 => .Right
+        _ => .None
+    }
+    let action: MouseAction = if wheel {
+        match code & 3 {
+            0 => .ScrollUp
+            1 => .ScrollDown
+            2 => .ScrollLeft
+            _ => .ScrollRight
+        }
+    } else if code & MOUSE_MOTION_BIT != 0 {
+        if button == .None { .Move } else { .Drag }
+    } else if final == 'm' {
+        .Release
+    } else {
+        .Press
+    }
+    let key = named_key(.Mouse, (code >> 2) & 7, .Press)
+    key.mouse = .Some(Mouse { action, button: if wheel { .None } else { button }, x: column, y: row })
+    .Some(key)
+}
+
+/// A size the terminal reports: `CSI 4 ; height ; width t` for the screen in pixels, or `CSI 6 ;
+/// height ; width t` for one cell. The text keeps its introducer, so it can't be mistaken for an
+/// OSC or APC reply.
+priv fn size_key(params: [u8]) -> Option<Key> {
+    for n in 0u64..3u64 {
+        if !all_digits(part_or_empty(params, n, ';')) { return .None }
+    }
+    if part_range(params, 3, ';') is .Some(_) { return .None }
+    let key = named_key(.Reply, 0, .Press)
+    key.text = "["
+    key.text.push(std.text.from_utf8_lossy(params))
+    key.text.push("t")
+    .Some(key)
+}
+
+/// A CSI sequence's key: `ESC [ params final`.
+priv fn csi_key(params: [u8], final: u8) -> Option<Key> {
+    if starts_at(params, 0, b"<") { return mouse_key(params[1..], final) }
+    if params.is_empty() && (final == 'I' || final == 'O') {
+        return .Some(named_key(if final == 'I' { .Focus } else { .Blur }, 0, .Press))
+    }
+    if starts_at(params, 0, b"?") { return .None }
+    if final == 't' { return size_key(params) }
+    let field = part_or_empty(params, 1, ';')
+    let bits = low_bits(number_or(parse_int(field), 1.0) - 1.0)
+    let event = event_of(field)
+    if final == '~' {
+        let code = part_or_empty(params, 0, ';')
+        if code == b"27"[..] && part_range(params, 2, ';') is .Some(_) {
+            let .Some(scalar) = typed_scalar(parse_int(part_or_empty(params, 2, ';'))) else { return .None }
+            return .Some(coded_key(scalar, bits, event, ""))
+        }
+        let .Some(name) = tilde_key(code) else { return .None }
+        return .Some(named_key(name, bits, event))
+    }
+    if final == 'u' { return kitty_key(params, bits, event) }
+    if final == 'Z' { return .Some(named_key(.Tab, SHIFT_BIT, event)) }
+    let .Some(name) = letter_key(final) else { return .None }
+    .Some(named_key(name, bits, event))
+}
+
+/// A keystroke or a paste: not a reply, a release, a modifier alone, the focus or the mouse.
+priv fn is_typed(key: Key) -> bool {
+    key.event != .Release && !(key.name is .Reply | .Focus | .Blur | .Shift | .Ctrl | .Alt | .Mouse)
+}
+
+/// Turns bytes into UTF-8 text as a streaming `TextDecoder` does: a character split across reads is
+/// kept, each broken sequence becomes U+FFFD, and a byte order mark that starts the input is
+/// dropped.
+@derive(Copy)
+priv struct Utf8Decoder {
+    started: bool = false
+    scalar: u32 = 0
+    /// How many more bytes the character needs, and the range the next one has to be in.
+    needed: u64 = 0
+    lower: u8 = 0x80
+    upper: u8 = 0xbf
+}
+
+priv fn Utf8Decoder.decode(mut decoder: Utf8Decoder, bytes: [u8], mut out: std.bytes.Bytes) {
+    let at: u64 = 0
+    while at < bytes.len() {
+        let byte = bytes[at]
+        if decoder.needed == 0 {
+            if byte < 0x80 {
+                let end = std.bytes.find_non_ascii(bytes, at, bytes.len())
+                out.push_bytes(bytes[at..end])
+                decoder.started = true
+                at = end
+                continue
+            }
+            decoder.lead(byte, mut out)
+            at += 1
+            continue
+        }
+        if byte < decoder.lower || byte > decoder.upper {
+            // The byte that broke the sequence may start the next one, so it's read again.
+            decoder.reset()
+            decoder.emit(REPLACEMENT, mut out)
+            continue
+        }
+        decoder.lower = 0x80
+        decoder.upper = 0xbf
+        decoder.scalar = (decoder.scalar << 6) | (byte & 0x3f).to_u32()
+        decoder.needed -= 1
+        at += 1
+        if decoder.needed == 0 {
+            let scalar = decoder.scalar
+            decoder.reset()
+            decoder.emit(scalar, mut out)
+        }
+    }
+}
+
+/// Takes the first byte of a character that isn't ASCII, by the WHATWG decoder's table.
+priv fn Utf8Decoder.lead(mut decoder: Utf8Decoder, byte: u8, mut out: std.bytes.Bytes) {
+    if byte >= 0xc2 && byte <= 0xdf {
+        decoder.needed = 1
+        decoder.scalar = (byte & 0x1f).to_u32()
+    } else if byte >= 0xe0 && byte <= 0xef {
+        if byte == 0xe0 { decoder.lower = 0xa0 }
+        if byte == 0xed { decoder.upper = 0x9f }
+        decoder.needed = 2
+        decoder.scalar = (byte & 0x0f).to_u32()
+    } else if byte >= 0xf0 && byte <= 0xf4 {
+        if byte == 0xf0 { decoder.lower = 0x90 }
+        if byte == 0xf4 { decoder.upper = 0x8f }
+        decoder.needed = 3
+        decoder.scalar = (byte & 0x07).to_u32()
+    } else {
+        decoder.emit(REPLACEMENT, mut out)
+    }
+}
+
+priv fn Utf8Decoder.reset(mut decoder: Utf8Decoder) {
+    decoder.scalar = 0
+    decoder.needed = 0
+    decoder.lower = 0x80
+    decoder.upper = 0xbf
+}
+
+priv fn Utf8Decoder.emit(mut decoder: Utf8Decoder, scalar: u32, mut out: std.bytes.Bytes) {
+    if decoder.started || scalar != BYTE_ORDER_MARK { let _ = out.push_scalar(scalar) }
+    decoder.started = true
+}
+
+/// Reads a text's characters in lower case, one at a time and without building the text.
+@derive(Copy)
+priv struct LowerScan {
+    at: u64 = 0
+    pending: u32 = 0
+}
+
+priv fn LowerScan.next(mut scan: LowerScan, text: str) -> Option<u32> {
+    if scan.pending != 0 {
+        let scalar = scan.pending
+        scan.pending = 0
+        return .Some(scalar)
+    }
+    if scan.at >= text.len() { return .None }
+    let (scalar, size) = scalar_at(text, scan.at)
+    scan.at += size
+    if scalar == CAPITAL_I_DOT {
+        scan.pending = COMBINING_DOT
+        return .Some('i')
+    }
+    .Some(lower_scalar(scalar))
+}
+
+priv fn same_lower(a: str, b: str) -> bool {
+    let left = LowerScan {}
+    let right = LowerScan {}
+    loop {
+        let x = left.next(a)
+        if x != right.next(b) { return false }
+        if x is .None { return true }
+    }
+}
+
+/// Whether a shortcut has `name` as one of its parts.
+priv fn shortcut_has(shortcut: view str, name: str) -> bool {
+    let from: u64 = 0
+    loop {
+        let end = std.bytes.find_byte(shortcut, from, shortcut.len(), '+')
+        let found: view str = shortcut[from..end]
+        if same_lower(found, name) { return true }
+        if end == shortcut.len() { return false }
+        from = end + 1
+    }
+}
+
+priv fn shortcut_name(shortcut: view str) -> view str {
+    let from = shortcut.len()
+    while from > 0 && shortcut.byte(from - 1) != '+' { from -= 1 }
+    shortcut[from..]
+}
+
+/// Whether a key is the one a shortcut like `"ctrl+k"`, `"alt+enter"`, `"shift+tab"` or
+/// `"ctrl+space"` names. Allocates nothing.
+pub fn matches_shortcut(key: Key, shortcut: view str) -> bool {
+    let copy = same_lower(shortcut, "cmd+c")
+    let wants_ctrl = !copy && shortcut_has(shortcut, "ctrl")
+    let wants_alt = !copy && shortcut_has(shortcut, "alt")
+    let wants_shift = !copy && shortcut_has(shortcut, "shift")
+    if wants_ctrl != key.ctrl || wants_alt != key.alt || wants_shift != key.shift { return false }
+    let name: view str = if copy { "copy" } else { shortcut_name(shortcut) }
+    if key.name != .Char { return same_lower(name, key.name.text()) }
+    if key.text == " " { return same_lower(name, "space") }
+    same_lower(name, key.text)
+}

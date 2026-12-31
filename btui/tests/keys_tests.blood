@@ -1,0 +1,630 @@
+// Ported from vercel-labs/tui packages/tui/test/keys.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv fn feed(mut reader: KeyReader, input: [u8]) -> Vec<Key> {
+    let keys = Vec.new<Key>()
+    reader.read(input, mut keys)
+    keys
+}
+
+priv fn release(mut reader: KeyReader) -> Vec<Key> {
+    let keys = Vec.new<Key>()
+    reader.flush(mut keys)
+    keys
+}
+
+priv fn read_keys(input: [u8]) -> Vec<Key> {
+    let reader = KeyReader.new()
+    feed(mut reader, input)
+}
+
+/// The keys' names, with a space between.
+priv fn names_of(keys: Vec<Key>) -> str {
+    let out = ""
+    for i in 0..keys.len() {
+        if i > 0 { out.push(" ") }
+        out.push(keys[i].name.text())
+    }
+    out
+}
+
+priv fn read_names(input: [u8]) -> str { names_of(read_keys(input)) }
+
+priv fn texts_of(keys: Vec<Key>) -> str {
+    let out = ""
+    for i in 0..keys.len() { out.push(keys[i].text) }
+    out
+}
+
+priv fn delays(escape: i64, sequence: i64) -> KeyReaderOptions {
+    KeyReaderOptions { escape_delay_ms: escape, sequence_delay_ms: sequence }
+}
+
+/// How many keys a reader gives for an oversize reply fed in `step` sized reads.
+priv fn oversize_reply(mut reader: KeyReader, intro: str, body: str, step: u64, end: str) -> u64 {
+    let count: u64 = 0
+    loop (at: u64 = 0) {
+        if at >= body.len() { break }
+        let piece = if at == 0 { intro.clone() } else { "" }
+        piece.push(body[at..std.num.min(at + step, body.len())])
+        count += feed(mut reader, piece).len()
+        continue(at + step)
+    }
+    count + feed(mut reader, end).len()
+}
+
+test "keys, modifiers and sequences" {
+    assert read_names("\x1b[A\x1b[1;5C\x1b[5~\x1bOP\x1b[Z") == "up right pageup f1 tab"
+    assert read_keys("\x1b[1;5C")[0].ctrl
+    assert matches_shortcut(read_keys("\x0b")[0], "ctrl+k")
+    assert matches_shortcut(read_keys("\x1bx")[0], "alt+x")
+    assert matches_shortcut(read_keys("\x1b[Z")[0], "shift+tab")
+    assert read_names("\r") == "enter"
+    assert read_names("\n") == "newline"
+    assert read_names("\x1b\r") == "newline"
+    assert read_names("\x1b[13;2u") == "newline"
+    assert read_names("\x1b[27;2;13~") == "newline"
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b").len() == 0
+    assert names_of(release(mut reader)) == "escape"
+    assert read_names("\x1b[999q") == ""
+}
+
+test "Ctrl+H keeps its own key beside Backspace" {
+    let keys = read_keys("\x08")
+    assert keys[0].name == .Char
+    assert keys[0].base == "h"
+    assert keys[0].ctrl
+    assert matches_shortcut(keys[0], "ctrl+h")
+    assert !matches_shortcut(keys[0], "backspace")
+    assert read_names("\x7f") == "backspace"
+}
+
+test "a newline says which byte it came from" {
+    let cr = read_keys("\x1b\r")
+    assert cr[0].name == .Newline
+    assert cr[0].newline == .Some(.Cr)
+    let lf = read_keys("\x1b\n")
+    assert lf[0].name == .Newline
+    assert lf[0].newline == .Some(.Lf)
+    assert matches_shortcut(lf[0], "alt+newline")
+    assert read_keys("\n")[0].newline == .Some(.Lf)
+    assert read_keys("\r")[0].newline is .None
+}
+
+test "a held ESC O that times out is Alt+Shift+O" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1bO").len() == 0
+    assert reader.flush_delay() == 250
+    let recovered = release(mut reader)
+    assert recovered[0].name == .Char
+    assert recovered[0].text == "O"
+    assert matches_shortcut(recovered[0], "alt+shift+o")
+    assert recovered[0].alone
+    assert read_names("\x1bOP") == "f1"
+    assert read_names("\x1b[27;3;79~") == "char"
+}
+
+test "an escaped Enter keeps its alt modifier" {
+    let keys = read_keys("\x1b\r")
+    assert keys[0].name == .Newline
+    assert keys[0].alt
+    assert matches_shortcut(keys[0], "alt+newline")
+    assert !matches_shortcut(keys[0], "alt+enter")
+    assert read_names("\r") == "enter"
+}
+
+test "a lone Esc is held for its deadline, then comes as Escape" {
+    let reader = KeyReader.new(delays(10, 20))
+    assert feed(mut reader, "\x1b").len() == 0
+    assert reader.flush_delay() == 10
+    let escape = release(mut reader)
+    assert escape[0].name == .Escape
+    assert escape[0].alone
+    assert reader.flush_delay() == 0
+    assert release(mut reader).len() == 0
+}
+
+test "a zero escape delay delivers a lone Esc with its read" {
+    let reader = KeyReader.new(.{ escape_delay_ms: 0 })
+    let escape = feed(mut reader, "\x1b")
+    assert escape[0].name == .Escape
+    assert escape[0].alone
+    assert reader.flush_delay() == 0
+    let letter = feed(mut reader, "a")
+    assert letter[0].name == .Char
+    assert !letter[0].alt
+}
+
+test "a zero sequence delay releases an unfinished sequence with its read" {
+    let reader = KeyReader.new(.{ sequence_delay_ms: 0 })
+    assert feed(mut reader, "\x1b[").len() == 0
+    assert reader.flush_delay() == 0
+    let letter = feed(mut reader, "a")
+    assert letter[0].name == .Char
+    assert !letter[0].alt
+    let other = KeyReader.new(.{ sequence_delay_ms: 0 })
+    assert matches_shortcut(feed(mut other, "\x1bO")[0], "alt+shift+o")
+}
+
+test "a partial CSI waits longer than a lone Esc and is discarded, not typed" {
+    let reader = KeyReader.new(delays(10, 20))
+    assert feed(mut reader, "\x1b[").len() == 0
+    assert reader.flush_delay() == 20
+    assert release(mut reader).len() == 0
+    let keys = feed(mut reader, "a")
+    assert keys.len() == 1
+    assert keys[0].text == "a"
+}
+
+test "a held Esc joins the rest of a sequence in the next read" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b").len() == 0
+    assert feed(mut reader, "[A")[0].name == .Up
+    assert reader.flush_delay() == 0
+}
+
+test "a split CSI with modifiers joins into one key" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b[1;5").len() == 0
+    let right = feed(mut reader, "C")
+    assert right[0].name == .Right
+    assert right[0].ctrl
+}
+
+test "a held ESC [ does not eat the next read's text" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b[").len() == 0
+    let typed = feed(mut reader, "a")
+    assert typed[0].name == .Char
+    assert typed[0].text == "a"
+    assert typed[0].alone
+}
+
+test "an abandoned CSI prefix types a non-BMP character whole" {
+    let split = KeyReader.new()
+    assert feed(mut split, "\x1b[").len() == 0
+    let keys = feed(mut split, "👋")
+    assert keys.len() == 1
+    assert keys[0].name == .Char
+    assert keys[0].text == "👋"
+    let whole = read_keys("\x1b[👋")
+    assert whole.len() == 1
+    assert whole[0].text == "👋"
+}
+
+test "an unknown CSI with parameters discards a non-BMP character whole" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b[999").len() == 0
+    assert feed(mut reader, "👋").len() == 0
+}
+
+test "a trailing Esc keeps another key in its read from being alone" {
+    let letter = read_keys("y\x1b")
+    assert letter[0].name == .Char
+    assert !letter[0].alone
+    let enter = read_keys("\r\x1b")
+    assert enter[0].name == .Enter
+    assert !enter[0].alone
+    let lone = KeyReader.new()
+    assert feed(mut lone, "\x1b").len() == 0
+    assert release(mut lone)[0].alone
+}
+
+test "a split SGR mouse report is one event wherever it's split" {
+    let report = "\x1b[<64;3;7M"
+    for split in 1..report.len() {
+        let reader = KeyReader.new()
+        let keys = Vec.new<Key>()
+        reader.read(report[..split], mut keys)
+        reader.read(report[split..], mut keys)
+        assert keys.len() == 1
+        assert keys[0].name == .Mouse
+        assert keys[0].mouse == .Some(Mouse { action: .ScrollUp, button: .None, x: 2, y: 6 })
+    }
+}
+
+test "a split bracketed paste stays one paste, start marker and all" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b[20").len() == 0
+    assert feed(mut reader, "0~two\r\n").len() == 0
+    assert reader.flush_delay() == 0
+    let keys = feed(mut reader, "lines\x1b[201~y")
+    assert keys[0].name == .Paste
+    assert keys[0].text == "two\r\nlines"
+    assert keys[1].text == "y"
+}
+
+test "an unfinished OSC prefix is discarded at its deadline" {
+    let reader = KeyReader.new(.{ sequence_delay_ms: 20 })
+    assert feed(mut reader, "\x1b]11;rgb:ffff").len() == 0
+    assert reader.flush_delay() == 20
+    assert release(mut reader).len() == 0
+    assert texts_of(feed(mut reader, "y")) == "y"
+}
+
+test "a paste is one key, across reads, and never acts" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b[200~rm -rf\r").len() == 0
+    let keys = feed(mut reader, "\x1b[B\x1b[201~y")
+    assert keys[0].name == .Paste
+    assert keys[0].text == "rm -rf\r\x1b[B"
+    assert !keys[0].alone
+    assert keys[1].text == "y"
+}
+
+test "a paste's end marker is recognized across reads, wherever it is split" {
+    let prefix = "\x1b[200~two\r\nlines"
+    let marker = "\x1b[201~"
+    let input = prefix.clone()
+    input.push(marker)
+    input.push("tail")
+    for split in prefix.len()..prefix.len() + marker.len() + 1 {
+        let reader = KeyReader.new()
+        let keys = Vec.new<Key>()
+        reader.read(input[..split], mut keys)
+        reader.read(input[split..], mut keys)
+        assert names_of(keys) == "paste char char char char"
+        assert keys[0].text == "two\r\nlines"
+        assert texts_of(keys) == "two\r\nlinestail"
+    }
+}
+
+test "only a key alone in its read is a keystroke of its own" {
+    assert read_keys("y")[0].alone
+    let keys = read_keys("yes\r")
+    assert keys.len() == 4
+    for i in 0..keys.len() { assert !keys[i].alone }
+}
+
+test "a reply is kept whole across reads and never typed" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b]11;rgb:ffff/ffff").len() == 0
+    let keys = feed(mut reader, "/ffff\x07y")
+    assert keys[0].name == .Reply
+    assert keys[0].text == "11;rgb:ffff/ffff/ffff"
+    assert keys[1].alone
+}
+
+test "an oversize OSC reply is discarded whole, not typed" {
+    let reader = KeyReader.new()
+    assert oversize_reply(mut reader, "\x1b]", "x".repeat(2000), 64, "\x07") == 0
+    assert names_of(feed(mut reader, "y")) == "char"
+}
+
+test "an oversize reply holds its control bytes back" {
+    let body = "x".repeat(1500)
+    body.push("\x03")
+    body.push("x".repeat(1500))
+    let reader = KeyReader.new()
+    assert oversize_reply(mut reader, "\x1b]", body, 100, "\x07") == 0
+}
+
+test "an oversize APC reply is discarded up to its ST" {
+    let reader = KeyReader.new()
+    assert oversize_reply(mut reader, "\x1b_", "G".repeat(8000), 200, "\x1b\\") == 0
+    assert names_of(feed(mut reader, "y")) == "char"
+}
+
+/// `intro` with `count` of `letter` after it.
+priv fn long_reply(intro: str, letter: str, count: u64) -> str {
+    let out = intro.clone()
+    out.push(letter.repeat(count))
+    out
+}
+
+test "an oversize reply finds its ST split across reads" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, long_reply("\x1b]", "x", 400)).len() == 0
+    assert feed(mut reader, "\x1b").len() == 0
+    assert reader.flush_delay() == 250
+    assert names_of(feed(mut reader, "\\y")) == "char"
+}
+
+test "an oversize reply with no terminator still gets a flush deadline" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, long_reply("\x1b]", "x", 400)).len() == 0
+    assert reader.flush_delay() == 250
+    assert release(mut reader).len() == 0
+    assert names_of(feed(mut reader, "y")) == "char"
+
+    let apc = KeyReader.new()
+    assert feed(mut apc, long_reply("\x1b_", "G", 5000)).len() == 0
+    assert apc.flush_delay() == 250
+    assert release(mut apc).len() == 0
+    assert matches_shortcut(feed(mut apc, "\x03")[0], "ctrl+c")
+}
+
+test "a flush ends an oversize reply's discard" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, long_reply("\x1b]", "x", 400)).len() == 0
+    assert release(mut reader).len() == 0
+    let typed = feed(mut reader, "y")
+    assert typed[0].name == .Char
+    assert !typed[0].alt
+
+    let held = KeyReader.new()
+    let input = long_reply("\x1b_", "G", 5000)
+    input.push("\x1b")
+    assert feed(mut held, input).len() == 0
+    assert release(mut held).len() == 0
+    assert feed(mut held, "y")[0].name == .Char
+}
+
+test "a zero sequence delay ends an oversize reply's discard with the read" {
+    let osc = KeyReader.new(.{ sequence_delay_ms: 0 })
+    assert feed(mut osc, long_reply("\x1b]", "x", 254)).len() == 0
+    assert names_of(feed(mut osc, "go\r")) == "char char enter"
+
+    let apc = KeyReader.new(.{ sequence_delay_ms: 0 })
+    assert feed(mut apc, long_reply("\x1b_", "G", 4094)).len() == 0
+    assert names_of(feed(mut apc, "ok")) == "char char"
+
+    let held = KeyReader.new(.{ sequence_delay_ms: 0 })
+    assert feed(mut held, long_reply("\x1b]", "x", 253)).len() == 0
+    assert feed(mut held, long_reply("\x1b_", "G", 4093)).len() == 0
+    assert names_of(feed(mut held, "go")) == "char char"
+}
+
+test "the kitty keyboard protocol's keys: Shift+Enter, Escape, Ctrl and Alt, and never Cmd as text" {
+    let reader = KeyReader.new()
+    let keys = feed(mut reader, "\x1b[13;2u\x1b[27u\x1b[99;5u\x1b[98;3u\x1b[97;6u")
+    assert keys[0].name == .Newline
+    assert keys[0].shift
+    assert keys[1].name == .Escape
+    assert matches_shortcut(keys[2], "ctrl+c")
+    assert matches_shortcut(keys[3], "alt+b")
+    assert keys[4].ctrl && keys[4].shift && keys[4].text == "a"
+    let copy = feed(mut reader, "\x1b[99;9u")
+    assert matches_shortcut(copy[0], "cmd+c")
+    assert copy[0].text == ""
+    assert !matches_shortcut(copy[0], "ctrl+c")
+    assert matches_shortcut(feed(mut reader, "\x1b[99;69u")[0], "ctrl+c")
+}
+
+test "with every key's events: presses, repeats and releases, each key by its base" {
+    let reader = KeyReader.new()
+    let events = feed(mut reader, "\x1b[119u\x1b[119;1:2u\x1b[119;1:3u\x1b[1;1:3A")
+    assert events.len() == 4
+    assert events[0].base == "w" && events[0].event == .Press
+    assert events[1].base == "w" && events[1].event == .Repeat
+    assert events[2].base == "w" && events[2].event == .Release
+    assert events[3].base == "up" && events[3].event == .Release
+    let typed = feed(mut reader, "\x1b[97;2;65u\x1b[49;2;33u\x1b[32;1;32u")
+    assert typed[0].text == "A"
+    assert typed[0].base == "a"
+    assert typed[0].shift
+    assert typed[1].text == "!"
+    assert typed[1].base == "1"
+    assert typed[2].base == "space"
+    assert feed(mut reader, "\x1b[120u\x1b[120;1:3u")[0].alone
+}
+
+test "with every key's events: modifiers, the keypad, the focus, and what's never text" {
+    let reader = KeyReader.new()
+    let seen = feed(mut reader, "\x1b[57441;2u\x1b[57442;5u\x1b[57401u\x1b[57414u\x1b[57419u\x1b[I\x1b[O")
+    assert names_of(seen) == "shift ctrl char enter up focus blur"
+    assert texts_of(seen) == "2"
+    assert names_of(feed(mut reader, "\x1b[?27u\x1b[57376u\x1b[99;9u\x1b[57444;9u")) == "copy"
+    assert feed(mut reader, "\x1b[99;10u\x1b[118;9u\x1b[99;17u").len() == 0
+    assert feed(mut reader, "\x1b[97;1;7:57400u")[0].text == "a"
+}
+
+test "kitty's lock modifiers leave Enter the Enter key" {
+    let locked = ["\x1b[13u", "\x1b[13;65u", "\x1b[13;129u", "\x1b[13;193u"]
+    for i in 0..locked.len() {
+        let keys = read_keys(locked[i])
+        assert names_of(keys) == "enter"
+        assert !keys[0].ctrl && !keys[0].alt && !keys[0].shift
+    }
+    let held = ["\x1b[13;2u", "\x1b[13;3u", "\x1b[13;5u"]
+    for i in 0..held.len() { assert read_names(held[i]) == "newline" }
+}
+
+test "a kitty key's code point has to be one a character can have" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b[0u\x1b[;1u\x1b[55296u\x1b[56319u\x1b[1114112u").len() == 0
+    let bare = feed(mut reader, "\x1b[u")
+    assert bare.len() == 1
+    assert bare[0].text == "u"
+    let typed = feed(mut reader, "\x1b[97;1;55296u")
+    assert typed[0].name == .Char
+    assert typed[0].text == "a"
+    assert feed(mut reader, "\x1b[97;1;97:55296:98u")[0].text == "ab"
+}
+
+test "the space bar matches the shortcut space, with its modifiers" {
+    let reader = KeyReader.new()
+    let space = feed(mut reader, " ")
+    assert space[0].name == .Char
+    assert matches_shortcut(space[0], "space")
+    assert matches_shortcut(space[0], "Space")
+    assert !matches_shortcut(space[0], "ctrl+space")
+    assert !matches_shortcut(space[0], "a")
+    let ctrl = ["\x00", "\x1b[32;5u"]
+    for i in 0..ctrl.len() {
+        let keys = feed(mut reader, ctrl[i])
+        assert matches_shortcut(keys[0], "ctrl+space")
+        assert !matches_shortcut(keys[0], "space")
+    }
+    assert matches_shortcut(feed(mut reader, "\x1b[32;2u")[0], "shift+space")
+    assert matches_shortcut(feed(mut reader, "\x1b ")[0], "alt+space")
+    assert matches_shortcut(feed(mut reader, "\x1b[32;6u")[0], "ctrl+shift+space")
+    assert !matches_shortcut(feed(mut reader, "a")[0], "space")
+}
+
+test "an escaped Escape and an escaped arrow keep their alt modifier" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, "\x1b\x1b").len() == 0
+    let escape = release(mut reader)
+    assert escape[0].name == .Escape
+    assert escape[0].alt
+    assert matches_shortcut(escape[0], "alt+escape")
+    let arrows = ["\x1b\x1b[A", "\x1b\x1bOA"]
+    for i in 0..arrows.len() {
+        let up = read_keys(arrows[i])
+        assert up[0].name == .Up
+        assert up[0].alt
+    }
+    let ctrl_up = read_keys("\x1b\x1b[1;5A")
+    assert ctrl_up[0].name == .Up
+    assert ctrl_up[0].alt && ctrl_up[0].ctrl
+    let split = KeyReader.new()
+    assert feed(mut split, "\x1b\x1b[").len() == 0
+    let split_up = feed(mut split, "A")
+    assert split_up[0].name == .Up
+    assert split_up[0].alt
+}
+
+test "a stray Esc before a paste or a reply is a plain Escape" {
+    let pasted = read_keys("\x1b\x1b[200~hi\x1b[201~")
+    assert names_of(pasted) == "escape paste"
+    assert !pasted[0].alt
+    assert pasted[1].text == "hi"
+    let replied = read_keys("\x1b\x1b]11;rgb:ffff/ffff/ffff\x07")
+    assert names_of(replied) == "escape reply"
+    assert !replied[0].alt
+    assert replied[1].text == "11;rgb:ffff/ffff/ffff"
+}
+
+test "input without a doubled Esc reads as before" {
+    let up = read_keys("\x1b[A")
+    assert up[0].name == .Up
+    assert !up[0].alt
+    let alt_a = read_keys("\x1ba")
+    assert alt_a[0].text == "a"
+    assert alt_a[0].alt
+    let alt_enter = read_keys("\x1b\r")
+    assert alt_enter[0].name == .Newline
+    assert alt_enter[0].alt
+}
+
+test "an Alt+Escape before an ordinary key keeps both keys" {
+    let letter = read_keys("\x1b\x1bA")
+    assert names_of(letter) == "escape char"
+    assert letter[0].alt
+    assert letter[1].text == "A"
+    assert !letter[1].alt
+    let enter = read_keys("\x1b\x1b\r")
+    assert names_of(enter) == "escape enter"
+    assert enter[0].alt
+    assert !enter[1].alt
+}
+
+test "a burst ending in Alt+Escape marks neither key standalone" {
+    let reader = KeyReader.new()
+    let letter = feed(mut reader, "y\x1b\x1b")
+    assert letter[0].name == .Char
+    assert !letter[0].alone
+    let escape = release(mut reader)
+    assert escape[0].name == .Escape
+    assert escape[0].alt
+    assert !escape[0].alone
+    let lone = KeyReader.new()
+    assert feed(mut lone, "\x1b\x1b").len() == 0
+    assert release(mut lone)[0].alone
+}
+
+test "a modify-other-keys sequence with no character is skipped" {
+    let skipped = ["\x1b[27;1;99999999~", "\x1b[27;1;0~", "\x1b[27;1;55296~", "\x1b[27;1;57344~", "\x1b[27;1;~"]
+    for i in 0..skipped.len() { assert read_keys(skipped[i]).len() == 0 }
+    let newline = read_keys("\x1b[27;2;13~")
+    assert newline[0].name == .Newline
+    assert newline[0].shift
+}
+
+// What the port adds: input is bytes here, and reading must not allocate.
+
+test "a character split across reads comes whole" {
+    let text = "é€👋"
+    let bytes: [u8] = text
+    for split in 1..bytes.len() {
+        let reader = KeyReader.new()
+        let keys = Vec.new<Key>()
+        reader.read(bytes[..split], mut keys)
+        reader.read(bytes[split..], mut keys)
+        assert keys.len() == 3
+        assert texts_of(keys) == text
+    }
+}
+
+test "broken UTF-8 becomes U+FFFD, one for each broken sequence" {
+    // The results of `new TextDecoder().decode` for the same bytes.
+    assert texts_of(read_keys(b"\xff")) == "\u{fffd}"
+    assert texts_of(read_keys(b"\xe2\x82A")) == "\u{fffd}A"
+    assert texts_of(read_keys(b"\xc0\xaf")) == "\u{fffd}\u{fffd}"
+    assert texts_of(read_keys(b"\xed\xa0\x80")) == "\u{fffd}\u{fffd}\u{fffd}"
+    assert texts_of(read_keys(b"\xf4\x90\x80\x80")) == "\u{fffd}\u{fffd}\u{fffd}\u{fffd}"
+    assert texts_of(read_keys(b"\xf0\x9f\x91\xf0\x9f\x91\x8b")) == "\u{fffd}👋"
+    assert texts_of(read_keys(b"\xef\xbb\xbfa\xef\xbb\xbf")) == "a\u{feff}"
+}
+
+test "a held character that never finishes gives way to the next key" {
+    let reader = KeyReader.new()
+    assert feed(mut reader, b"\xf0\x9f").len() == 0
+    assert reader.flush_delay() == 0
+    let keys = feed(mut reader, "\x1b[A")
+    assert names_of(keys) == "char up"
+    assert keys[0].text == "\u{fffd}"
+}
+
+test "huge parameters neither trap nor name a key" {
+    let long = "\x1b["
+    long.push("9".repeat(400))
+    let kitty = long.clone()
+    kitty.push("u")
+    assert read_keys(kitty).len() == 0
+    let modified = "\x1b[1;"
+    modified.push("9".repeat(400))
+    modified.push("A")
+    assert read_names(modified) == "up"
+    let mouse = "\x1b[<0;"
+    mouse.push("9".repeat(400))
+    mouse.push(";1M")
+    assert read_names(mouse) == "mouse"
+    assert read_keys("\x1b[99999999999999999999u\x1b[4294967309u").len() == 0
+}
+
+test "a shortcut matches whatever its case, and a plus sign has no name" {
+    let a = read_keys("A")
+    assert matches_shortcut(a[0], "a")
+    assert !matches_shortcut(a[0], "shift+a")
+    assert matches_shortcut(read_keys("\x1b[1;3A")[0], "ALT+Up")
+    assert matches_shortcut(read_keys("É")[0], "é")
+    assert !matches_shortcut(read_keys("+")[0], "+")
+    assert matches_shortcut(read_keys("\x1b[99;9u")[0], "CMD+C")
+}
+
+test "a key's name reads back" {
+    assert key_name_of("pageup") == .Some(.PageUp)
+    assert key_name_of("mouse") == .Some(.Mouse)
+    assert key_name_of("PageUp") is .None
+    for i in 0..ALL_KEY_NAMES.len() {
+        assert key_name_of(ALL_KEY_NAMES[i].text()) == .Some(ALL_KEY_NAMES[i])
+    }
+}
+
+/// Reads a few keys of each kind, whole and split, and counts the ones a shortcut matches.
+priv fn read_ordinary_keys(mut reader: KeyReader, mut keys: Vec<Key>) -> u64 {
+    keys.clear()
+    reader.read("a👋\x1b[1;5C\x1b[<0;3;7M\x1b[97;2;65u\x1bx\r", mut keys)
+    reader.read("\x1b[1;5", mut keys)
+    reader.read("C\x1b", mut keys)
+    reader.flush(mut keys)
+    let matched: u64 = 0
+    for i in 0..keys.len() {
+        if matches_shortcut(keys[i], "ctrl+right") { matched += 1 }
+    }
+    matched
+}
+
+test "reading ordinary keys and matching shortcuts allocates nothing once warm" {
+    let reader = KeyReader.new()
+    let keys = Vec.new<Key>()
+    let matched = read_ordinary_keys(mut reader, mut keys)
+    let before = std.perf.heap_allocs()
+    for _ in 0..100 { matched += read_ordinary_keys(mut reader, mut keys) }
+    let after = std.perf.heap_allocs()
+    assert after == before
+    assert matched == 202
+}
