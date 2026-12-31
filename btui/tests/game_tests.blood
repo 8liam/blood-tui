@@ -1,0 +1,321 @@
+// Ported from vercel-labs/tui packages/tui/test/game.test.ts (Apache-2.0). Rewritten in Blood.
+//
+// A view's rect counts cells in `i64` here, so upstream's rects of `Infinity` cells are rects of a
+// negative size, the only ones that aren't a size.
+namespace btui
+
+priv fn room() -> Vec<str> { ["#######", "#.....#", "#..*..#", "#.....#", "#######"] }
+
+priv fn room_tiles() -> Vec<(str, Tile)> {
+    [("#", Tile { solid: true, style: .{ fg: hex("#888888") } }), (".", Tile { char: .Some(" ") })]
+}
+
+priv fn room_map() -> Tilemap { Tilemap.new(room(), room_tiles()) }
+
+priv fn body(x: f64, y: f64, columns: f64 = 1.0, rows: f64 = 1.0) -> Body { Body { x, y, columns, rows } }
+
+priv struct Mapped {
+    map: Tilemap
+    camera: Camera
+    rect: Rect
+}
+
+/// The screen a map is on, seen through a rect and a camera at the same place.
+priv fn seen_through(art: [str], rect: Rect, columns: i64, rows: i64) -> Vec<str> {
+    let view: fn(mut Mapped, mut Frame) -> () = { mut app, mut f => draw_tilemap(mut f, app.map, app.rect, app.camera) }
+    let camera = Camera { x: rect.x.to_f64(), y: rect.y.to_f64() }
+    let app = test_app(Mapped { map: Tilemap.new(art, room_tiles()), camera, rect }, view, columns: columns, rows: rows)
+    app.screen()
+}
+
+test "a sprite draws its art at a rounded cell, and a space shows what's under it" {
+    let view: fn(mut Sprite, mut Frame) -> () = { mut ship, mut f =>
+        std.slice.fill(mut f.cells.chars.view_of_mut(), '.')
+        draw_sprite(mut f, ship, 1.4, 0.6)
+    }
+    let ship = Sprite.new([" ^ ", "<r>"], [("r", Paint { char: .Some("█"), style: .{ fg: hex("#ff0000") } })])
+    assert ship.columns == 3
+    assert ship.rows == 2
+    let app = test_app(move ship, view, columns: 6, rows: 3)
+    assert app.screen() == ["......", "..^...", ".<█>.."]
+    assert app.cell(2, 2).fg == .Rgb(0xff_0000)
+}
+
+test "a sprite is clipped to its rect, and leaves out characters that aren't one cell wide" {
+    let view: fn(mut Sprite, mut Frame) -> () = { mut art, mut f =>
+        draw_sprite(mut f, art, -1.0, 0.0)
+        draw_sprite(mut f, art, 3.0, 0.0, .Some(Rect { columns: 5, rows: 1 }))
+    }
+    let app = test_app(Sprite.new(["a😀b"]), view, columns: 6, rows: 1)
+    assert app.screen()[0] == " b a"
+}
+
+test "a tilemap draws what the camera sees, and the camera stays inside the map" {
+    let map = room_map()
+    let camera = Camera {}
+    camera.follow(5.0, 3.0, 4, 3, map)
+    assert camera == Camera { x: 3.0, y: 2.0 }
+    camera.follow(0.0, 0.0, 4, 3, map)
+    assert camera == Camera {}
+    camera.follow(3.0, 2.0, 20, 20, map)
+    assert camera == Camera {}
+    camera.follow(std.f64.NAN, 2.0, 4, 3, map)
+    camera.follow(3.0, std.f64.INFINITY, 4, 3, map)
+    assert camera == Camera {}
+    let view: fn(mut Mapped, mut Frame) -> () = { mut app, mut f =>
+        app.camera.follow(3.0, 3.0, 4, 3, app.map)
+        draw_tilemap(mut f, app.map, f.rect, app.camera)
+    }
+    let app = test_app(Mapped { map, camera, rect: Rect {} }, view, columns: 4, rows: 3)
+    assert app.screen() == ["  *", "", "####"]
+    assert app.cell(0, 2).fg == .Rgb(0x88_8888)
+}
+
+test "a tilemap finds, reads and changes its tiles, and is solid outside" {
+    let map = room_map()
+    assert map.find("*") == [Point { x: 3, y: 2 }]
+    assert map.find("?").is_empty()
+    assert map.get(3.7, 2.2) == "*"
+    assert map.get(-1.0, 0.0) == ""
+    map.set(3.0, 2.0, ".")
+    map.set(99.0, 99.0, "*")
+    assert map.get(3.0, 2.0) == "."
+    assert map.solid(0.0, 0.0)
+    assert !map.solid(1.0, 1.0)
+    assert map.solid(-1.0, 2.0)
+    assert map.solid(7.0, 2.0)
+    assert map.get(std.f64.NAN, 2.0) == ""
+    assert map.solid(std.f64.NAN, 2.0)
+}
+
+test "boxes overlap only when they share some area" {
+    let a = body(0.0, 0.0, 2.0, 2.0)
+    assert overlaps(a, body(1.5, 1.5))
+    assert !overlaps(a, body(2.0, 0.0))
+    assert !overlaps(a, body(0.0, -1.0))
+}
+
+test "a body stops flush against walls, and says which side it hit" {
+    let map = room_map()
+    let mover = body(2.0, 2.0)
+    assert move_body(map, mut mover, 1.25, 0.0) == 0
+    assert mover.x == 3.25
+    assert move_body(map, mut mover, 10.0, 0.0) == HIT_RIGHT
+    assert mover.x == 5.0
+    assert move_body(map, mut mover, -10.0, 0.0) == HIT_LEFT
+    assert mover.x == 1.0
+    assert move_body(map, mut mover, 0.0, 5.0) == HIT_BOTTOM
+    assert mover.y == 3.0
+    assert move_body(map, mut mover, 3.0, -0.4) == 0
+    assert move_body(map, mut mover, 0.0, -9.0) == HIT_TOP
+    assert mover.y == 1.0
+    // Both at once, into the corner.
+    assert move_body(map, mut mover, 9.0, 9.0) == HIT_RIGHT | HIT_BOTTOM
+    assert mover == body(5.0, 3.0)
+    assert touches(map, body(2.5, 2.0), "*")
+    assert !touches(map, body(1.0, 1.0), "*")
+}
+
+test "a fast body doesn't pass through a thin wall" {
+    let map = Tilemap.new(["#...#...#"], room_tiles())
+    let mover = body(1.0, 0.0)
+    assert move_body(map, mut mover, 40.0, 0.0) == HIT_RIGHT
+    assert mover.x == 3.0
+}
+
+test "a body whose move or box isn't a number stays put, and a huge move stops at the edge" {
+    let map = room_map()
+    let mover = body(2.0, 2.0)
+    let moves: Vec<(f64, f64)> = [
+        (std.f64.NAN, 0.0), (0.0, std.f64.INFINITY), (std.f64.NEG_INFINITY, std.f64.NAN),
+    ]
+    for step in moves { assert move_body(map, mut mover, step.0, step.1) == 0 }
+    let broken = body(2.0, 2.0, std.f64.NAN)
+    assert move_body(map, mut broken, 1e16, 1e16) == 0
+    assert mover == body(2.0, 2.0)
+    assert move_body(map, mut mover, 1e16, 0.0) == HIT_RIGHT
+    assert mover.x == 5.0
+    assert move_body(map, mut mover, -1e16, -1e16) == HIT_LEFT | HIT_TOP
+    assert mover == body(1.0, 1.0)
+}
+
+test "a box with no cell under it, or one the map can't hold, moves as far as it likes" {
+    let map = room_map()
+    let flat = body(-5.0, 0.0, 1.0, 0.0)
+    assert move_body(map, mut flat, 0.5, 0.0) == 0
+    assert flat.x == -4.5
+    let reversed = body(1e16, 0.0, -1e16)
+    assert move_body(map, mut reversed, 1e16, 0.0) == 0
+    assert reversed.x == 2e16
+    let tiny = body(0.0, 0.0, 1e-7)
+    assert move_body(Tilemap.new(["."], [(".", Tile {})]), mut tiny, 1e16, 0.0) == HIT_RIGHT
+    assert (tiny.x - (1.0 - 1e-7)).abs() < 1e-12
+}
+
+test "a box the map can't hold is read only where the map is" {
+    let map = room_map()
+    assert touches(map, body(-100.0, 2.0, 200.0), "*")
+    assert !touches(map, body(0.0, 0.0, std.f64.INFINITY), "*")
+    assert !touches(map, body(0.0, 0.0, std.f64.NAN), "*")
+    assert !touches(map, body(0.0, 0.0, 0.0, 0.0), "")
+}
+
+/// A fixed step in an app of its own. `clock` stands in for the frame's time when it's set.
+@derive(Copy)
+priv struct Stepped {
+    fixed: FixedStep
+    clock: Option<f64> = .None
+}
+
+priv fn step_view(mut app: Stepped, mut f: Frame) {
+    f.time = app.clock ?? f.time
+    let _ = app.fixed.due(mut f)
+}
+
+priv fn step_app(rate: f64, most: f64 = 250.0) -> TestApp<Stepped> {
+    test_app(Stepped { fixed: FixedStep.new(rate: rate, most: most) }, step_view, columns: 2, rows: 1)
+}
+
+priv fn near(a: f64, b: f64) -> bool { (a - b).abs() < 1e-9 }
+
+priv struct Ticking {
+    fixed: FixedStep
+    ticks: u64 = 0
+    seconds: f64 = 0.0
+    alpha: f64 = -1.0
+}
+
+test "a fixed step ticks at its rate whatever the frames, and keeps an app without fps drawing" {
+    let view: fn(mut Ticking, mut Frame) -> () = { mut app, mut f =>
+        let ticks: u64 = 0
+        let seconds = app.seconds
+        app.alpha = app.fixed.update(mut f) { step =>
+            ticks += 1
+            seconds = step
+        }
+        app.ticks += ticks
+        app.seconds = seconds
+    }
+    let app = test_app(Ticking { fixed: FixedStep.new(rate: 50.0) }, view, columns: 4, rows: 1)
+    assert app.state().ticks == 0
+    app.advance(10.0)
+    assert app.state().ticks == 0
+    assert near(app.state().alpha, 0.5)
+    app.advance(35.0)
+    assert app.state().ticks == 2
+    assert app.state().seconds == 0.02
+    assert near(app.state().alpha, 0.25)
+    assert app.state().fixed.ticks == 2
+    // A stall catches up at most 250 ms.
+    app.advance(5000.0)
+    assert app.state().ticks == 2 + 12
+    // Upstream resets from outside the app too, without a frame for it.
+    app.loop_.state.fixed.reset()
+    assert app.state().fixed.alpha == 0.0
+    app.advance(1000.0)
+    assert app.state().ticks == 14
+    app.advance(20.0)
+    assert app.state().ticks == 15
+}
+
+test "lerp is between its ends" {
+    assert lerp(2.0, 4.0, 0.0) == 2.0
+    assert lerp(2.0, 4.0, 0.5) == 3.0
+    assert lerp(2.0, 4.0, 1.0) == 4.0
+}
+
+test "a fixed step falls back to 60 a second and 250 ms when its options can't be used" {
+    let rates: Vec<f64> = [std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY, 0.0, -60.0]
+    for rate in rates {
+        let run = step_app(rate)
+        run.advance(20.0)
+        assert run.state().fixed.ticks == 1
+        assert near(run.state().fixed.alpha, 0.2)
+    }
+    let mosts: Vec<f64> = [std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY, -5.0]
+    for most in mosts {
+        let run = step_app(50.0, most)
+        run.advance(5000.0)
+        assert run.state().fixed.ticks == 12
+        assert near(run.state().fixed.alpha, 0.5)
+    }
+    let fast = step_app(2000.0)
+    fast.advance(100.0)
+    assert fast.state().fixed.ticks == 100
+}
+
+test "a fixed step runs 1000 ticks at most, however long a pause it catches up" {
+    let capped = step_app(60.0, 1e6)
+    capped.advance(1e16)
+    let fixed = capped.state().fixed
+    assert fixed.ticks == 1000 && fixed.alpha >= 0.0 && fixed.alpha < 1e-9
+    let carry = step_app(60.0, 1e6)
+    carry.loop_.state.clock = .Some(16.66666666666)
+    carry.advance(15.0)
+    assert carry.state().fixed.ticks == 0
+    assert carry.state().fixed.alpha > 0.99 && carry.state().fixed.alpha < 1.0
+    carry.loop_.state.clock = .Some(1e6)
+    carry.advance(15.0)
+    let after = carry.state().fixed
+    assert after.ticks <= 1000 && after.alpha >= 0.0 && after.alpha < 1.0
+}
+
+test "a fixed step keeps its clock when a frame's time isn't a number" {
+    let run = step_app(50.0)
+    run.advance(10.0)
+    assert run.state().fixed.alpha == 0.5
+    run.loop_.state.clock = .Some(std.f64.NAN)
+    run.advance(10.0)
+    assert run.state().fixed.alpha == 0.5
+    run.loop_.state.clock = .Some(30.0)
+    run.advance(20.0)
+    assert run.state().fixed.ticks == 1
+    assert run.state().fixed.alpha == 0.5
+}
+
+priv const FAR: i64 = 10_000_000_000_000_000
+
+test "a tilemap stops a far-off view at the map's last column and row" {
+    let across = Rect { x: -FAR, y: 0, columns: 2 * FAR, rows: 2 }
+    assert seen_through(["abc", "def"], across, 4, 2) == ["abc", "def"]
+    assert seen_through(["a", "b"], across, 4, 2) == ["a", "b"]
+    let down = Rect { x: 0, y: -FAR, columns: 3, rows: 2 * FAR }
+    assert seen_through(["abc", "def", "ghi"], down, 3, 4) == ["abc", "def", "ghi", ""]
+    assert seen_through(["abc"], down, 3, 4) == ["abc", "", "", ""]
+}
+
+test "a tilemap draws only what its screen holds, and nothing through a view that isn't a size" {
+    assert seen_through(room(), Rect { columns: FAR, rows: FAR }, 4, 2) == ["####", "#"]
+    assert seen_through(room(), Rect { columns: -1, rows: 2 }, 4, 2) == ["", ""]
+}
+
+test "a rect, camera or place at the ends of its range draws nothing and never traps" {
+    let f = new_frame(Cells.new(4, 2), Styles.new(), default_theme(), default_glyphs(), default_spacing())
+    let map = room_map()
+    let sprite = Sprite.new(["ab", "cd"])
+    let odd: Vec<f64> = [std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY, std.f64.MAX, std.f64.MIN, 1e18, -1e18]
+    for a in odd {
+        draw_sprite(mut f, sprite, a, 0.0)
+        draw_sprite(mut f, sprite, 0.0, a)
+        draw_tilemap(mut f, map, f.rect, Camera { x: a, y: 0.0 })
+        draw_tilemap(mut f, map, f.rect, Camera { x: 0.0, y: a })
+    }
+    for start in [std.i64.MIN, std.i64.MAX] {
+        draw_tilemap(mut f, map, Rect { x: start, y: start, columns: std.i64.MAX, rows: std.i64.MAX }, Camera {})
+    }
+    assert f.cells.row_text(0) == "    "
+}
+
+priv struct Scene {
+    map: Tilemap
+    sprite: Sprite
+}
+
+test "drawing a tilemap and sprites again allocates nothing" {
+    let view: fn(mut Scene, mut Frame) -> () = { mut app, mut f =>
+        draw_tilemap(mut f, app.map, f.rect, Camera {})
+        draw_sprite(mut f, app.sprite, f.time / 100.0, 1.0)
+    }
+    let app = test_app(Scene { map: room_map(), sprite: Sprite.new(["<r>"]) }, view, columns: 20, rows: 6)
+    assert warm_allocs(mut app) == 0
+}

@@ -1,0 +1,507 @@
+// Ported from vercel-labs/tui packages/tui/src/game/game.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// A tiny amount under a cell: a box whose edge is exactly on a cell's edge isn't in that cell.
+priv const BOX_EDGE: f64 = 1e-6
+// The longest move a body makes at once, in cells, so a fast one can't pass through a wall.
+priv const BODY_REACH: f64 = 0.5
+priv const MAX_TICKS: u64 = 1000
+priv const DEFAULT_RATE: f64 = 60.0
+priv const MAX_RATE: f64 = 1000.0
+priv const DEFAULT_CATCH_UP: f64 = 250.0
+priv const BLANK_TILE: str = " "
+
+/// A box in cells, which can be fractions of one: where a thing in a game is.
+@derive(Copy, Eq, Show)
+pub struct Body {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub columns: f64 = 0.0
+    pub rows: f64 = 0.0
+}
+
+priv fn Body.is_finite(body: Body) -> bool {
+    body.x.is_finite() && body.y.is_finite() && body.columns.is_finite() && body.rows.is_finite()
+}
+
+/// How a sprite draws one of its characters: the character it draws, when that isn't the character
+/// itself, and its style.
+pub struct Paint {
+    /// What it draws instead of the key: `("r", Paint { char: .Some("█"), style: .{ fg: red } })`.
+    pub char: Option<str> = .None
+    pub style: Style = .{}
+}
+
+/// One kind of tile of a tilemap: how it draws, and whether bodies stop at it.
+pub struct Tile {
+    /// What it draws instead of the key.
+    pub char: Option<str> = .None
+    pub style: Style = .{}
+    /// Whether `move_body` stops a body at it.
+    pub solid: bool = false
+}
+
+/// The code point drawn for a key, or 0 for one that isn't a cell wide.
+priv fn drawn_of(key: view str, char: Option<str>) -> u32 {
+    let first = match char {
+        .Some(drawn) => first_scalar(drawn)
+        .None => first_scalar(key)
+    }
+    if code_point_width(first) == 1 { first } else { 0 }
+}
+
+priv fn first_scalar(text: view str) -> u32 {
+    if text.is_empty() { 0 } else { scalar_at(text, 0).code }
+}
+
+/// The style id of the paint drawn last, so a run of one paint asks for its style once. Ids aren't
+/// kept between draws, so a table of styles that starts over is never drawn from.
+@derive(Copy)
+priv struct LastPaint {
+    index: Option<u32> = .None
+    id: u32 = 0
+}
+
+priv fn LastPaint.id_of(mut last: LastPaint, mut styles: Styles, paints: [Style], index: u32) -> u32 {
+    if last.index != .Some(index) {
+        last.index = .Some(index)
+        last.id = styles.style(paints[index.to_u64()])
+    }
+    last.id
+}
+
+/// The characters in the longest of the rows.
+priv fn widest_row(rows: [str]) -> u64 {
+    let widest: u64 = 0
+    for row in rows {
+        let count: u64 = 0
+        for _ in row.chars() { count += 1 }
+        widest = std.num.max(widest, count)
+    }
+    widest
+}
+
+/// A picture of characters, a string a row, that a game draws where its thing is. Each character
+/// draws as itself, or as its palette says. A space, and a character that isn't one cell wide, is
+/// transparent: what's under it shows through.
+pub struct Sprite {
+    pub columns: i64
+    pub rows: i64
+    /// Each cell's code point, 0 where it's transparent, and the index of its style.
+    priv chars: Vec<u32>
+    priv paints: Vec<u32>
+    priv styles: Vec<Style>
+}
+
+/// ```
+/// btui.Sprite.new([" ^ ", "<r>"], [("r", btui.Paint { char: .Some("█"), style: .{ fg: btui.hex("#ff5f5f") } })])
+/// ```
+pub fn Sprite.new(art: [str], palette: [(str, Paint)] = []) -> Sprite {
+    let columns = widest_row(art)
+    let sprite = Sprite {
+        columns: columns.to_i64()
+        rows: art.len().to_i64()
+        chars: Vec.filled(columns * art.len(), 0)
+        paints: Vec.filled(columns * art.len(), 0)
+        styles: [.{}]
+    }
+    for paint in palette { sprite.styles.push(paint.1.style) }
+    for row in 0..art.len() {
+        let at = row * columns
+        for char in art[row].chars() {
+            let key = std.text.from_scalar(char)
+            if key != BLANK_TILE {
+                let known = palette_index(palette, key)
+                let paint: Option<str> = if known > 0 { palette[known - 1].1.char.clone() } else { .None }
+                sprite.chars[at] = drawn_of(key, paint)
+                sprite.paints[at] = known.to_u32()
+            }
+            at += 1
+        }
+    }
+    sprite
+}
+
+/// Where a key is in a palette, from 1, or 0 when it isn't there. The last of two for one key wins.
+priv fn palette_index<T>(palette: [(str, T)], key: str) -> u64 {
+    let index = palette.len()
+    while index > 0 && palette[index - 1].0 != key { index -= 1 }
+    index
+}
+
+/// Draws a sprite with its top left at a cell, rounded, and only inside `clip`: the frame by
+/// default, or the part of the screen the game is in.
+pub fn draw_sprite(mut f: Frame, sprite: Sprite, x: f64, y: f64, clip: Option<Rect> = .None) {
+    if f.cells.muted || x.is_nan() || y.is_nan() { return }
+    let bounds = clip ?? f.rect
+    let left = round_half_up(x).to_i64()
+    let top = round_half_up(y).to_i64()
+    let right = bounds.x.saturating_add(bounds.columns)
+    let bottom = bounds.y.saturating_add(bounds.rows)
+    let last = LastPaint {}
+    for row in 0..sprite.rows {
+        let screen_y = top.saturating_add(row)
+        if screen_y < bounds.y || screen_y >= bottom { continue }
+        for column in 0..sprite.columns {
+            let screen_x = left.saturating_add(column)
+            let at = (row * sprite.columns + column).to_u64()
+            let code = sprite.chars[at]
+            if code != 0 && screen_x >= bounds.x && screen_x < right {
+                let style = last.id_of(mut f.styles, sprite.styles, sprite.paints[at])
+                f.cells.set_cell(screen_x, screen_y, code, style)
+            }
+        }
+    }
+}
+
+/// A grid of tiles, a string a row, a character a tile: `#` for a wall, `.` for the floor, as its
+/// tiles say. A character they don't name draws as itself, and isn't solid. Outside the map is
+/// solid, so nothing walks off it.
+pub struct Tilemap {
+    pub columns: i64
+    pub rows: i64
+    /// Each cell's tile, by its index in the lists below.
+    priv cells: Vec<u32>
+    priv keys: Vec<str> = []
+    priv drawn: Vec<u32> = []
+    priv styles: Vec<Style> = []
+    priv solids: Vec<bool> = []
+}
+
+/// ```
+/// btui.Tilemap.new(["####", "#..#", "####"], [("#", btui.Tile { solid: true }), (".", btui.Tile { char: .Some(" ") })])
+/// ```
+pub fn Tilemap.new(rows: [str], tiles: [(str, Tile)] = []) -> Tilemap {
+    let columns = widest_row(rows)
+    let map = Tilemap { columns: columns.to_i64(), rows: rows.len().to_i64(), cells: Vec.filled(columns * rows.len(), 0) }
+    // A blank comes first: the cells past the end of a short row are 0.
+    map.add_tile(BLANK_TILE, tiles)
+    for tile in tiles {
+        if !map.keys.contains(tile.0) { map.add_tile(tile.0, tiles) }
+    }
+    for row in 0..rows.len() {
+        let at = row * columns
+        for char in rows[row].chars() {
+            let key = std.text.from_scalar(char)
+            map.cells[at] = map.tile_of(key)
+            at += 1
+        }
+    }
+    map
+}
+
+priv fn Tilemap.add_tile(mut map: Tilemap, key: str, tiles: [(str, Tile)]) {
+    let known = palette_index(tiles, key)
+    map.keys.push(key.clone())
+    if known == 0 {
+        map.drawn.push(drawn_of(key, .None))
+        map.styles.push(.{})
+        map.solids.push(false)
+        return
+    }
+    map.drawn.push(drawn_of(key, tiles[known - 1].1.char))
+    map.styles.push(tiles[known - 1].1.style)
+    map.solids.push(tiles[known - 1].1.solid)
+}
+
+/// The index of a tile by its key, which is a new one when the map hasn't seen it.
+priv fn Tilemap.tile_of(mut map: Tilemap, key: str) -> u32 {
+    if map.keys.find_index({ known => known == key }) is .Some(index) { return index.to_u32() }
+    map.add_tile(key, [])
+    (map.keys.len() - 1).to_u32()
+}
+
+/// Where a cell is in the map's list, or none outside the map. A place that isn't a number is.
+priv fn Tilemap.cell_at(map: Tilemap, x: f64, y: f64) -> Option<u64> {
+    let column = x.floor()
+    let row = y.floor()
+    let inside = column >= 0.0 && row >= 0.0 && column < map.columns.to_f64() && row < map.rows.to_f64()
+    if !inside { return .None }
+    .Some((row.to_i64() * map.columns + column.to_i64()).to_u64())
+}
+
+/// The tile's character at a cell, or `""` outside the map.
+pub fn Tilemap.get(map: Tilemap, x: f64, y: f64) -> view str {
+    match map.cell_at(x, y) {
+        .Some(at) => map.keys[map.cells[at].to_u64()]
+        .None => ""
+    }
+}
+
+/// Puts a tile at a cell: a gem picked up becomes floor. Outside the map it does nothing.
+pub fn Tilemap.set(mut map: Tilemap, x: f64, y: f64, key: str) {
+    if map.cell_at(x, y) is .Some(at) { map.cells[at] = map.tile_of(key) }
+}
+
+/// Whether the cell is a solid tile, or outside the map.
+pub fn Tilemap.solid(map: Tilemap, x: f64, y: f64) -> bool {
+    match map.cell_at(x, y) {
+        .Some(at) => map.solids[map.cells[at].to_u64()]
+        .None => true
+    }
+}
+
+/// Where each tile of a character is, top to bottom: where the player and gems start.
+pub fn Tilemap.find(map: Tilemap, key: str) -> Vec<Point> {
+    let out: Vec<Point> = []
+    let .Some(index) = map.keys.find_index { known => known == key } else { return out }
+    for at in 0..map.cells.len() {
+        if map.cells[at].to_u64() == index {
+            out.push(Point { x: at.to_i64() % map.columns, y: at.to_i64() / map.columns })
+        }
+    }
+    out
+}
+
+/// Where a game's view of a map is: the map cell at the view's top left. `follow` keeps a point,
+/// the player, in the middle of the view, and the view inside the map.
+@derive(Copy, Eq, Show)
+pub struct Camera {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+}
+
+/// Centers `x`, `y` in a view of `columns` by `rows`, kept inside `map` when it's bigger.
+pub fn Camera.follow(mut camera: Camera, x: f64, y: f64, columns: i64, rows: i64, map: Tilemap) {
+    if !x.is_finite() || !y.is_finite() { return }
+    camera.x = follow_axis(x, columns.to_f64(), map.columns.to_f64())
+    camera.y = follow_axis(y, rows.to_f64(), map.rows.to_f64())
+}
+
+priv fn follow_axis(center: f64, size: f64, whole: f64) -> f64 {
+    let last = whole - size
+    if last < 0.0 { return 0.0 }
+    round_half_up((center - size / 2.0).clamp(0.0, last))
+}
+
+/// Draws the part of a map that `camera` sees into `rect`. Draw the map first, then the sprites at
+/// `rect.x + x - camera.x`, `rect.y + y - camera.y`. A camera set between two cells finds no tiles,
+/// so it draws blanks: round it, as `follow` does.
+pub fn draw_tilemap(mut f: Frame, map: Tilemap, rect: Rect, camera: Camera) {
+    if f.cells.muted || !camera.x.is_finite() || !camera.y.is_finite() { return }
+    let across = visible_tiles(rect.x, rect.columns, f.cells.columns, camera.x, map.columns)
+    let down = visible_tiles(rect.y, rect.rows, f.cells.rows, camera.y, map.rows)
+    let last = LastPaint {}
+    for y in 0..down.count {
+        let row = (down.map + y.to_f64()) * map.columns.to_f64() + across.map
+        for x in 0..across.count {
+            let at = row + x.to_f64()
+            let index = if at == at.floor() { map.cells[at.to_u64()] } else { 0 }
+            let code = map.drawn[index.to_u64()]
+            if code != 0 {
+                let style = last.id_of(mut f.styles, map.styles, index)
+                f.cells.set_cell(across.screen + x, down.screen + y, code, style)
+            }
+        }
+    }
+}
+
+/// The cells of a map a view shows along one axis: the first on the screen and in the map, and how
+/// many.
+@derive(Copy)
+priv struct VisibleTiles {
+    screen: i64
+    map: f64
+    count: i64
+}
+
+priv fn visible_tiles(start: i64, size: i64, screen: i64, camera: f64, whole: i64) -> VisibleTiles {
+    let skipped = std.num.max(0, std.num.max(0i64.saturating_sub(start), (-camera).ceil().to_i64()))
+    let first = start.saturating_add(skipped)
+    let map = skipped.to_f64() + camera
+    let left = (whole.to_f64() - map).ceil().to_i64()
+    let count = std.num.min(size.saturating_sub(skipped), std.num.min(screen.saturating_sub(first), left))
+    VisibleTiles { screen: first, map, count }
+}
+
+/// Whether two boxes overlap. Boxes that only touch don't.
+pub fn overlaps(a: Body, b: Body) -> bool {
+    a.x < b.x + b.columns && b.x < a.x + a.columns && a.y < b.y + b.rows && b.y < a.y + a.rows
+}
+
+/// The first and last cell under a box on each axis. One that isn't a number stays that way.
+@derive(Copy)
+priv struct CellSpan {
+    left: f64
+    right: f64
+    top: f64
+    bottom: f64
+}
+
+priv fn cells_under(box: Body) -> CellSpan {
+    CellSpan {
+        left: (box.x + BOX_EDGE).floor()
+        right: (box.x + box.columns - BOX_EDGE).floor()
+        top: (box.y + BOX_EDGE).floor()
+        bottom: (box.y + box.rows - BOX_EDGE).floor()
+    }
+}
+
+/// Whether any cell under the box is solid. A box that reaches outside the map is solid too, since
+/// the map is solid there.
+priv fn blocked(map: Tilemap, box: Body) -> bool {
+    let under = cells_under(box)
+    if under.left > under.right || under.top > under.bottom { return false }
+    let inside = under.left >= 0.0 && under.top >= 0.0
+        && under.right < map.columns.to_f64() && under.bottom < map.rows.to_f64()
+    if !inside { return true }
+    for y in under.top.to_i64()..=under.bottom.to_i64() {
+        for x in under.left.to_i64()..=under.right.to_i64() {
+            if map.solid(x.to_f64(), y.to_f64()) { return true }
+        }
+    }
+    false
+}
+
+/// Which sides of a body `move_body` stopped it on: `hit & HIT_BOTTOM != 0` is standing on the
+/// ground.
+pub const HIT_LEFT: u8 = 1
+pub const HIT_RIGHT: u8 = 2
+pub const HIT_TOP: u8 = 4
+pub const HIT_BOTTOM: u8 = 8
+
+/// Moves a body by `dx` across then `dy` down, and stops it against the map's solid tiles: it ends
+/// flush with what it hit. Returns the sides it hit, as the bits of `HIT_LEFT` and the others, 0
+/// when it hit nothing. The map's edge stops it like a wall, so it never walks past it. A body or a
+/// move that isn't a number stays where it is, and a box with no cell under it passes through the
+/// map.
+pub fn move_body(map: Tilemap, mut body: Body, dx: f64, dy: f64) -> u8 {
+    if !body.is_finite() { return 0 }
+    let hit: u8 = 0
+    if dx.is_finite() {
+        let step = stride(map, mut body, dx, true)
+        if step > 0.0 {
+            body.x = (body.x + body.columns - BOX_EDGE).floor() - body.columns
+            hit |= HIT_RIGHT
+        } else if step < 0.0 {
+            body.x = (body.x + BOX_EDGE).floor() + 1.0
+            hit |= HIT_LEFT
+        }
+    }
+    if dy.is_finite() {
+        let step = stride(map, mut body, dy, false)
+        if step > 0.0 {
+            body.y = (body.y + body.rows - BOX_EDGE).floor() - body.rows
+            hit |= HIT_BOTTOM
+        } else if step < 0.0 {
+            body.y = (body.y + BOX_EDGE).floor() + 1.0
+            hit |= HIT_TOP
+        }
+    }
+    hit
+}
+
+/// Moves a body along one axis until it's in something solid, and gives the step that put it there,
+/// or 0 when it got all the way. The caller puts it back at the edge of the cell it moved into.
+priv fn stride(map: Tilemap, mut body: Body, distance: f64, across: bool) -> f64 {
+    let left = distance
+    // Enough to cross the map. What's left after that is one step, past anything solid.
+    let strides = 2 * (if across { map.columns } else { map.rows }) + 4
+    while left != 0.0 {
+        let step = if strides > 0 { left.clamp(-BODY_REACH, BODY_REACH) } else { left }
+        strides -= 1
+        left -= step
+        if across { body.x += step } else { body.y += step }
+        if blocked(map, body) { return step }
+    }
+    0.0
+}
+
+/// Whether any cell under the box holds one of a tile's character: a player on a gem, or in lava.
+pub fn touches(map: Tilemap, box: Body, key: view str) -> bool {
+    let under = cells_under(box)
+    if !(under.left <= under.right && under.top <= under.bottom) { return false }
+    let last_column = (map.columns - 1).to_f64()
+    let last_row = (map.rows - 1).to_f64()
+    let outside = under.left < 0.0 || under.top < 0.0 || under.right > last_column || under.bottom > last_row
+    if key.is_empty() && outside { return true }
+    let right = std.f64.min(last_column, under.right).to_i64()
+    let bottom = std.f64.min(last_row, under.bottom).to_i64()
+    for y in std.f64.max(0.0, under.top).to_i64()..=bottom {
+        for x in std.f64.max(0.0, under.left).to_i64()..=right {
+            if map.get(x.to_f64(), y.to_f64()) == key { return true }
+        }
+    }
+    false
+}
+
+@derive(Copy)
+pub struct FixedStepOptions {
+    /// How many times a second a tick runs, 1000 at most.
+    pub rate: f64 = DEFAULT_RATE
+    /// The most time one frame catches up, in milliseconds: after a stall, the game slows for a
+    /// moment rather than running hundreds of ticks at once. 1000 ticks at most.
+    pub most: f64 = DEFAULT_CATCH_UP
+}
+
+/// Runs a game's ticks at a fixed rate, whatever the frame rate: the same moves give the same game
+/// on every machine. Ask it each frame how many ticks the time since the last frame holds, and run
+/// them. Then `alpha` is how far it is to the next one, to draw things between where they were and
+/// where they are with `lerp`. It asks for the next frame, so an app without `fps` keeps drawing.
+///
+/// ```
+/// for _ in 0..app.steps.due(mut f) { tick(mut app, app.steps.seconds()) }
+/// ```
+@derive(Copy)
+pub struct FixedStep {
+    /// How far it is between the last tick and the next, 0 to 1, as of the last frame.
+    pub alpha: f64 = 0.0
+    /// The ticks it has run.
+    pub ticks: u64 = 0
+    priv step: f64
+    priv most: f64
+    /// The frame time it last ran to.
+    priv last: f64 = NOT_STARTED
+    priv owed: f64 = 0.0
+}
+
+pub fn FixedStep.new(options: FixedStepOptions = .{}) -> FixedStep {
+    let usable = options.rate.is_finite() && options.rate > 0.0
+    let rate = if usable { std.f64.min(options.rate, MAX_RATE) } else { DEFAULT_RATE }
+    let step = MS_IN_SECOND / std.f64.max(1.0, rate)
+    let wanted = if options.most.is_finite() && options.most >= 0.0 { options.most } else { DEFAULT_CATCH_UP }
+    FixedStep { step, most: std.f64.max(step, std.f64.min(wanted, step * MAX_TICKS.to_f64())) }
+}
+
+/// How long a tick is, in seconds.
+pub fn FixedStep.seconds(fixed: FixedStep) -> f64 {
+    fixed.step / MS_IN_SECOND
+}
+
+/// How many ticks this frame owes, for the caller to run now.
+pub fn FixedStep.due(mut fixed: FixedStep, mut f: Frame) -> u64 {
+    f.animate()
+    if f.time.is_finite() {
+        if fixed.last >= 0.0 { fixed.owed += (f.time - fixed.last).clamp(0.0, fixed.most) }
+        fixed.last = f.time
+    }
+    let ran: u64 = 0
+    while fixed.owed >= fixed.step && ran < MAX_TICKS {
+        fixed.owed -= fixed.step
+        ran += 1
+    }
+    if fixed.owed >= fixed.step { fixed.owed = 0.0 }
+    fixed.ticks += ran
+    fixed.alpha = fixed.owed / fixed.step
+    ran
+}
+
+/// Runs `tick` for each tick this frame owes, with its length in seconds, and returns `alpha`. A
+/// `tick` can't change the state that holds `fixed`: use `due` for that.
+pub fn FixedStep.update(mut fixed: FixedStep, mut f: Frame, tick: (f64) -> ()) -> f64 {
+    let seconds = fixed.seconds()
+    for _ in 0..fixed.due(mut f) { tick(seconds) }
+    fixed.alpha
+}
+
+/// Starts again from the next frame, after a pause: the time paused isn't caught up.
+pub fn FixedStep.reset(mut fixed: FixedStep) {
+    fixed.last = NOT_STARTED
+    fixed.owed = 0.0
+    fixed.alpha = 0.0
+}
+
+/// The number `amount` of the way from `from` to `to`: where to draw a thing between ticks.
+pub fn lerp(from: f64, to: f64, amount: f64) -> f64 {
+    from + (to - from) * amount
+}

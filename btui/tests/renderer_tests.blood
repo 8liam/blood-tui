@@ -1,9 +1,4 @@
 // Ported from vercel-labs/tui packages/tui/test/renderer.test.ts (Apache-2.0). Rewritten in Blood.
-//
-// Two upstream cases wait for the parts they draw with, and aren't here yet:
-// "control codes in cells, sprites, and tilemaps never reach the terminal" (sprites, tilemaps) and
-// "a style table that fills leaves the caches of styles asking again" (Markdown, sprites). The
-// first one's cells are covered by "control codes in cells never reach the terminal".
 namespace btui
 
 priv const NOTHING_CHANGED: str = "\u{1b}[?2026h\u{1b}[?25l\u{1b}[?2026l"
@@ -342,7 +337,38 @@ test "a link opens where its style starts and ends where it stops, and at the fr
         .contains("\u{1b}]8;;https://example.com/]bad\u{1b}\\")
 }
 
-test "control codes in cells never reach the terminal" {
+/// Whether a frame's bytes hold no control code but the ones of the renderer's own sequences,
+/// which are all CSI.
+priv fn holds_only_moves(output: str) -> bool {
+    let bytes: [u8] = output
+    for at in 0..bytes.len() {
+        let starts = bytes[at] == 0x1b && at + 1 < bytes.len() && bytes[at + 1] == '['
+        // A C1 code is two bytes in UTF-8, from `C2 80` to `C2 9F`.
+        let c1 = bytes[at] == 0xc2 && at + 1 < bytes.len() && bytes[at + 1] < 0xa0
+        if (bytes[at] < 0x20 && !starts) || bytes[at] == 0x7f || c1 { return false }
+    }
+    moves_are_whole(output)
+}
+
+test "control codes in cells, sprites, and tilemaps never reach the terminal" {
+    let cells = Cells.new(12, 3)
+    // What a terminal reads as a clipboard write (OSC 52), from untrusted art and map data.
+    let attack = "\u{1b}]52;c;aGk=\u{7}"
+    let codes: [u8] = attack
+    for x in 0..codes.len() { cells.set_cell(x.to_i64(), 0, codes[x].to_u32()) }
+    cells.set_cluster(0, 1, "a\u{1b}")
+    let sprite = Sprite.new([attack[..6].clone()])
+    let map = Tilemap.new([attack[..6].clone()])
+    let frame = new_frame(move cells, Styles.new(), default_theme(), default_glyphs(), default_spacing())
+    draw_sprite(mut frame, sprite, 6.0, 1.0)
+    draw_tilemap(mut frame, map, Rect { y: 2, columns: 6, rows: 1 }, Camera {})
+    let renderer = Renderer.new()
+    assert holds_only_moves(frame_of(mut renderer, frame.cells, frame.styles))
+    assert frame.cells.row_text(0).starts_with("␛]")
+    assert frame.cells.row_text(1).starts_with("\u{fffd}")
+}
+
+test "control codes put past the drawing functions never reach the terminal" {
     let styles = Styles.new()
     let cells = Cells.new(12, 2)
     // What a terminal reads as a clipboard write (OSC 52), and codes put past `set_cell`.
@@ -561,6 +587,25 @@ test "randomized frames leave the screen the cells describe, at every color dept
         }
     }
     assert frames >= 200
+}
+
+// The sprite's half of upstream's case. Its Markdown half waits for `createMarkdown`'s port.
+test "a style table that fills leaves the caches of styles asking again" {
+    let sprite = Sprite.new(["x"], [("x", Paint { char: .Some("█"), style: .{ fg: hex("#ff0000") } })])
+    let frame = new_frame(Cells.new(8, 1), Styles.new(), default_theme(), default_glyphs(), default_spacing())
+    // Styles before it, so its id differs in the table that starts over.
+    let _ = frame.styles.style(bold: true)
+    let _ = frame.styles.style(dim: true)
+    draw_sprite(mut frame, sprite, 0.0, 0.0)
+    let first = frame.cells.styles[0]
+    assert first == frame.styles.style(.{ fg: hex("#ff0000") })
+    let started = frame.styles.generation()
+    // Fill the table so every id from before it is gone.
+    fill_styles(mut frame.styles)
+    assert frame.styles.generation() > started
+    draw_sprite(mut frame, sprite, 0.0, 0.0)
+    assert frame.cells.styles[0] != first
+    assert frame.cells.styles[0] == frame.styles.style(.{ fg: hex("#ff0000") })
 }
 
 test "a style table that fills starts over, and the next frame is drawn whole" {
