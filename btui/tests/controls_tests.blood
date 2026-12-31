@@ -391,3 +391,136 @@ test "an agent opens and chooses in a select" {
     assert agent_state(mut app, "fruit", "value") == .Some(.Text("banana"))
     app.close()
 }
+
+// Selects
+
+test "a select opens below its field, moves, chooses and closes" {
+    let app = shown_select(SelectApp { items: fruit_items(), label: "Fruit", placeholder: "Pick one", default_open: false })
+    assert app.screen() == ["Fruit: Pick one ▾", "", "", ""]
+    app.press("enter")
+    assert app.screen() == ["Fruit: Pick one ▴", "  Apple", "  Banana", "  Cherry"]
+    app.press("down")
+    app.press("down")
+    app.press("enter")
+    assert app.screen() == ["Fruit: Cherry ▾", "", "", ""]
+    assert app.state().changes == ["cherry"]
+    assert app.state().reasons == ["item-press"]
+    app.close()
+}
+
+test "Escape closes a select without choosing, and a click chooses a row" {
+    let app = shown_select(SelectApp { items: fruit_items(), default_value: "banana", default_open: false })
+    app.press("enter")
+    assert app.screen()[2] == "✓ Banana"
+    app.press("escape")
+    assert app.state().changes.is_empty()
+    assert app.screen()[2] == ""
+    app.click(2, 0)
+    assert app.screen()[0] == "Banana ▴"
+    app.click(2, 3)
+    assert app.state().changes == ["cherry"]
+    assert app.screen()[0] == "Cherry ▾"
+    app.close()
+}
+
+test "an open select reads a middle value changed in place on the next arrow" {
+    let app = shown_select(SelectApp { items: numbered_items(2000, "item", "Item"), default_highlighted: "item-1000" })
+    app.press("down")
+    assert app.state().highlights == ["item-1001"]
+    app.update { mut state => state.items[1002] = ListboxItem { value: "changed", label: "Changed" } }
+    app.press("down")
+    assert app.state().highlights == ["item-1001", "changed"]
+    app.close()
+}
+
+/// A row that counts how often its value is read, in a `std.hot` box.
+priv struct CountedRow {
+    value: str
+    reads: u64
+}
+
+impl ListItem for CountedRow {
+    fn value(item: CountedRow) -> view str {
+        std.hot.box_put(item.reads, std.hot.box_take<i64>(item.reads) + 1)
+        item.value
+    }
+}
+
+// A select's items are plain values that can't count, so this asks the list under it for the row
+// the keys are on, as each row drawn in one run of the view does.
+test "an open select reads each item's value once a frame" {
+    let reads = std.hot.box_new(0i64)
+    let rows: Vec<CountedRow> = []
+    for i in 0..1000 { rows.push(CountedRow { value: "item-$i", reads }) }
+    let list = List.new("item-999", "item-999")
+    let chosen: i64 = -1
+    for run in 1u64..4 {
+        for _ in rows { chosen = current_in_run(mut list, run, rows, .{}) }
+        assert chosen == 999
+        assert std.hot.box_take<i64>(reads) <= 1000
+        std.hot.box_put(reads, 0i64)
+    }
+    std.hot.box_drop<i64>(reads)
+}
+
+test "an open select finds the first of repeated values, as it draws and moves" {
+    let items: Vec<ListboxItem> = [ListboxItem { value: "a", label: "First" }, ListboxItem { value: "b", label: "Second" }, ListboxItem { value: "a", label: "Again" }, ListboxItem { value: "c", label: "Last" }]
+    let app = shown_select(SelectApp { items, default_value: "a" })
+    app.resize(20, 5)
+    assert app.screen() == ["First ▴", "✓ First", "  Second", "✓ Again", "  Last"]
+    app.press("down")
+    assert app.state().highlights == ["b"]
+    app.press("down")
+    assert app.state().highlights == ["b", "a"]
+    app.close()
+}
+
+test "an open select reads a value removed in place before the next key" {
+    let items: Vec<ListboxItem> = [ListboxItem { value: "a", label: "Alpha" }, ListboxItem { value: "b", label: "Beta" }, ListboxItem { value: "c", label: "Gamma" }]
+    let app = shown_select(SelectApp { items, default_highlighted: "b" })
+    // Nothing is drawn between the change and the key.
+    app.loop_.state.items = [ListboxItem { value: "a", label: "Alpha" }, ListboxItem { value: "c", label: "Gamma" }]
+    app.press("enter")
+    assert app.state().changes == ["a"]
+    app.close()
+}
+
+test "an open select reads loop from the current props" {
+    let app = shown_select(SelectApp { items: fruit_items() })
+    app.press("up")
+    assert app.state().highlights == ["cherry"]
+    app.update { mut state => state.loops = false }
+    app.press("down")
+    // The last item stays when looping is off.
+    assert app.state().highlights[app.state().highlights.len() - 1] == "cherry"
+    app.close()
+}
+
+test "a controlled select reports opening and choosing while the owner decides" {
+    let app = shown_select(SelectApp { items: fruit_items(), value: .Some("apple"), open: .Some(false) })
+    app.press("enter")
+    assert app.state().opens == [true]
+    assert app.screen() == ["Apple ▾", "", "", ""]
+    app.press("down")
+    app.press("enter")
+    assert app.state().changes.is_empty()
+    assert app.screen() == ["Apple ▾", "", "", ""]
+    app.close()
+}
+
+test "a disabled select is skipped and does not open" {
+    let app = shown_select(SelectApp { items: fruit_items(), placeholder: "Pick one", default_open: false, disabled: true, beside: true })
+    assert app.focused() == "next/content"
+    app.press("enter")
+    assert app.screen() == ["Pick one ▾", "", "", "[ Next ]"]
+    assert app.cell(1, 0).dim
+    app.close()
+}
+
+test "a select scrolls its list to keep the highlight in view" {
+    let app = shown_select(SelectApp { items: numbered_items(10, "v", "Item"), default_value: "v-0", default_open: false })
+    app.press("enter")
+    app.press("end")
+    assert app.screen() == ["Item 0 ▴", "  Item 7", "  Item 8", "  Item 9"]
+    app.close()
+}

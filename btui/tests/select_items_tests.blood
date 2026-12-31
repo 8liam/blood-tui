@@ -4,9 +4,21 @@ namespace btui
 
 priv struct SelectApp {
     items: Vec<ListboxItem>
+    label: str = ""
+    placeholder: str = ""
     default_value: str = ""
     default_open: bool = true
+    default_highlighted: str = ""
+    /// Controlled when they're set: the app never changes them.
+    value: Option<str> = .None
+    open: Option<bool> = .None
+    loops: bool = true
+    disabled: bool = false
+    /// Draws a button on the row under it.
+    beside: bool = false
     changes: Vec<str> = []
+    /// Why each change was made.
+    reasons: Vec<str> = []
     highlights: Vec<str> = []
     opens: Vec<bool> = []
     /// Where the chosen item was found last.
@@ -16,9 +28,22 @@ priv struct SelectApp {
 priv fn hole() -> ListboxItem { ListboxItem { value: "" } }
 
 priv fn select_view(mut app: SelectApp, mut f: Frame) {
-    let rect = f.rect
+    let rect = if app.beside { Rect { rows: f.rect.rows - 1, ..f.rect } } else { f.rect }
     let hint: i64 = -1
-    let events = Select.root(mut f, id: "fruit", items: app.items, default_value: app.default_value, default_open: app.default_open) { mut f, select =>
+    let props = SelectProps {
+        id: "fruit"
+        label: app.label
+        items: app.items
+        value: text_view(app.value)
+        default_value: app.default_value
+        open: app.open
+        default_open: app.default_open
+        default_highlighted: app.default_highlighted
+        placeholder: app.placeholder
+        loops: app.loops
+        disabled: app.disabled
+    }
+    let events = Select.root(mut f, props) { mut f, select =>
         select.content(mut f, rect)
         let state = f.take_state(select.root) { => SelectState { list: List.new(), open: Value.new(false) } }
         hint = state.list.known_chosen
@@ -26,12 +51,20 @@ priv fn select_view(mut app: SelectApp, mut f: Frame) {
     }
     app.hint = hint
     if events.highlighted is .Some(change) { app.highlights.push(change.value.clone()) }
-    if events.changed is .Some(change) { app.changes.push(change.value.clone()) }
+    if events.changed is .Some(change) {
+        app.changes.push(change.value.clone())
+        app.reasons.push(change.reason.clone())
+    }
+    if app.beside { let _ = button(mut f, Rect { y: rect.rows, rows: 1, ..rect }, id: "next", label: "Next") }
     if events.open_changed is .Some(change) { app.opens.push(change.value) }
 }
 
 priv fn select_app(move items: Vec<ListboxItem>, value: view str = "") -> TestApp<SelectApp> {
-    test_app(SelectApp { items, default_value: value.to_owned() }, select_view, columns: 20, rows: 4, mouse: .Clicks)
+    shown_select(SelectApp { items, default_value: value.to_owned() })
+}
+
+priv fn shown_select(move state: SelectApp) -> TestApp<SelectApp> {
+    test_app(state, select_view, columns: 20, rows: 4, mouse: .Clicks)
 }
 
 priv fn apple() -> ListboxItem { ListboxItem { value: "apple", label: "Apple" } }
