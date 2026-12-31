@@ -260,13 +260,21 @@ pub fn Frame.take_state<T: std.Storable + std.Clone>(mut f: Frame, root: Root, f
         f.nodes[at].state_run = f.runs
     }
     let state = std.hot.box_take<T>(f.nodes[at].state)
-    let handles = f.run is .Hear | .Act
-    if handles && root.node == f.target_root && f.undo.is_empty() {
-        // The app can cancel a change the event makes, which puts the component back.
-        let kept = std.hot.box_new(state.clone())
-        f.undo.push(Undo { root: root.node, state: kept, free: { raw => std.hot.box_drop<T>(raw) } })
-    }
+    // The app can cancel a change the event makes, which puts the component back.
+    if root.node == f.target_root { f.keep_undo(root, state) }
     state
+}
+
+/// Keeps a component's state as it is now, for an app that cancels what the event does. A component
+/// that the event isn't for, such as a form around the field that has the focus, calls it before it
+/// changes: `take_state` does it for the one the event is for.
+pub fn Frame.keep_undo<T: std.Storable + std.Clone>(mut f: Frame, root: Root, state: T) {
+    if !(f.run is .Hear | .Act) { return }
+    for kept in f.undo {
+        if kept.root == root.node { return }
+    }
+    let kept = std.hot.box_new(state.clone())
+    f.undo.push(Undo { root: root.node, state: kept, free: { raw => std.hot.box_drop<T>(raw) } })
 }
 
 /// Gives back the state `take_state` took.
