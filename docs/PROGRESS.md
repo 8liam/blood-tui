@@ -35,8 +35,8 @@ the counts, written by `tools/parity.py write --run`. The plan and its reasons a
 
 ## Next
 
-1. `bench/RESULTS.md`, run alone on an idle machine.
-2. The measured numbers in the README, and a parity audit by a reviewer who didn't write the code.
+1. A parity audit by a reviewer who didn't write the code, and fixes for what it finds.
+2. `bench/RESULTS.md` again after the last change to `btui/`, alone on an idle machine.
 
 ## Known gaps
 

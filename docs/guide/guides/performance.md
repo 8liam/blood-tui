@@ -2,7 +2,7 @@
 
 A view describes the whole screen in each frame. btui compares the cells with what the terminal shows and sends the ones that changed. This page says what costs time in that, and how to measure it.
 
-There are no numbers here yet. When they have been measured on an idle machine, they will be in `bench/RESULTS.md`. tui's own numbers don't apply to btui.
+[bench/RESULTS.md](../../../bench/RESULTS.md) has the numbers, next to those of tui's own native build and of tui under Node.js.
 
 ## When a view runs
 
