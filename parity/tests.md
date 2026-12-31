@@ -413,18 +413,18 @@ Written by `tools/parity.py`. Don't edit it.
 | form: a disabled form takes no focus, edits, or submits | missing |  |  |
 | form: an agent reads a form's values and can submit it | missing |  |  |
 | form: a form with focusable: false takes no focus, typing or submissions | missing |  |  |
-| frame: percent, min and max keep a sidebar in range while the content fills the rest | missing |  |  |
-| frame: percentages and cells never exceed the rect and rounding sums exactly | missing |  |  |
-| frame: gaps are taken out before the parts are measured | missing |  |  |
-| frame: a rect too small for its sizes gives zero-size parts, never negative ones | missing |  |  |
-| frame: parts keep their minimum when their sizes exceed the rect | missing |  |  |
-| frame: the numeric forms keep their old results | missing |  |  |
-| frame: every small numeric split matches the old last-share results | missing |  |  |
-| frame: grow parts share the rest and respect their limits | missing |  |  |
-| frame: nested splits stay inside their parent and fill it | missing |  |  |
-| frame: align places a rect at the start, center or end and clips it to its parent | missing |  |  |
-| frame: align on an odd gap keeps every cell inside the parent | missing |  |  |
-| frame: center clips, floors and clamps sizes the way align does | missing |  |  |
+| frame: percent, min and max keep a sidebar in range while the content fills the rest | done | `btui/tests/frame_tests.blood` |  |
+| frame: percentages and cells never exceed the rect and rounding sums exactly | done | `btui/tests/frame_tests.blood` |  |
+| frame: gaps are taken out before the parts are measured | done | `btui/tests/frame_tests.blood` |  |
+| frame: a rect too small for its sizes gives zero-size parts, never negative ones | done | `btui/tests/frame_tests.blood` |  |
+| frame: parts keep their minimum when their sizes exceed the rect | done | `btui/tests/frame_tests.blood` |  |
+| frame: the numeric forms keep their old results | done | `btui/tests/frame_tests.blood` |  |
+| frame: every small numeric split matches the old last-share results | done | `btui/tests/frame_tests.blood` |  |
+| frame: grow parts share the rest and respect their limits | done | `btui/tests/frame_tests.blood` |  |
+| frame: nested splits stay inside their parent and fill it | done | `btui/tests/frame_tests.blood` |  |
+| frame: align places a rect at the start, center or end and clips it to its parent | done | `btui/tests/frame_tests.blood` |  |
+| frame: align on an odd gap keeps every cell inside the parent | done | `btui/tests/frame_tests.blood` |  |
+| frame: center clips, floors and clamps sizes the way align does | done | `btui/tests/frame_tests.blood` |  |
 | fuzzy: an empty query matches with no positions; a missing character does not match | missing |  |  |
 | fuzzy: a match is a case-insensitive subsequence, at the indexes it takes | missing |  |  |
 | fuzzy: word starts and consecutive characters score higher | missing |  |  |

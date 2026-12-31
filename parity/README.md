@@ -6,7 +6,7 @@ Don't edit it: the `notes.tsv` files hold what the script can't match by name.
 
 | | Upstream has | Done | Partial | Missing | Not applicable |
 |---|---:|---:|---:|---:|---:|
-| [Test cases](tests.md) | 1180 | 123 | 0 | 1057 | 0 |
+| [Test cases](tests.md) | 1180 | 135 | 0 | 1045 | 0 |
 | [Exports](exports.md) | 318 | 67 | 0 | 251 | 0 |
 | [Component parts and methods](parts.md) | 44 | 4 | 0 | 40 | 0 |
 | [Options and props](props.md) | 753 | 163 | 0 | 590 | 0 |

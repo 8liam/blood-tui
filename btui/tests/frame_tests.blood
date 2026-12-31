@@ -1,0 +1,227 @@
+// Ported from vercel-labs/tui packages/tui/test/frame.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv fn wide(columns: i64, rows: i64 = 4) -> Rect { Rect { columns, rows } }
+
+priv fn lengths(parts: [Rect]) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for part in parts { out.push(part.columns) }
+    out
+}
+
+priv fn heights(parts: [Rect]) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for part in parts { out.push(part.rows) }
+    out
+}
+
+priv fn cells_of(count: i64) -> SplitSize { SplitSize { cells: .Some(count) } }
+priv fn grow_of(weight: f64) -> SplitSize { SplitSize { grow: weight } }
+priv fn part_of(percent: f64) -> SplitSize { SplitSize { percent } }
+
+priv fn columns_of(width: i64, sizes: [SplitSize], gap: i64 = 0) -> Vec<i64> {
+    lengths(split_sizes(wide(width), .Columns, sizes, gap))
+}
+
+/// The numeric split before constraint sizes: the last share took the rounding.
+priv fn legacy_sizes(total: i64, parts: [i64], gap: i64) -> Vec<i64> {
+    let fixed = gap * std.num.max(0, parts.len().to_i64() - 1)
+    let shares: i64 = 0
+    for size in parts {
+        if size >= 0 { fixed += size } else { shares -= size }
+    }
+    let left = std.num.max(0, total - fixed)
+    let out: Vec<i64> = []
+    let at: i64 = 0
+    let given: i64 = 0
+    for index in 0..parts.len() {
+        let size = parts[index]
+        let length = if size >= 0 { size } else { left * (0 - size) / std.num.max(1, shares) }
+        if size < 0 {
+            given += length
+            let last = true
+            for later in parts[index + 1..] {
+                if later < 0 { last = false }
+            }
+            if last { length += left - given }
+        }
+        length = std.num.max(0, std.num.min(length, total - at))
+        out.push(length)
+        at += length + gap
+    }
+    out
+}
+
+test "percent, min and max keep a sidebar in range while the content fills the rest" {
+    let sidebar = SplitSize { percent: 30.0, min: 18, max: .Some(32) }
+    let cases: [(i64, i64); 3] = [(80, 24), (40, 18), (200, 32)]
+    for (width, side) in cases {
+        let parts = split_sizes(wide(width), .Columns, [sidebar, grow_of(1.0)])
+        assert lengths(parts) == [side, width - side]
+        assert parts[1].x == parts[0].x + parts[0].columns
+    }
+}
+
+test "percentages and cells never exceed the rect and rounding sums exactly" {
+    assert columns_of(7, [part_of(50.0), part_of(50.0)]) == [3, 4]
+    assert columns_of(5, [part_of(50.0), part_of(50.0)]) == [2, 3]
+    assert columns_of(1, [part_of(50.0), part_of(50.0)]) == [0, 1]
+    assert columns_of(10, [cells_of(5), part_of(100.0)]) == [5, 5]
+    assert columns_of(10, [cells_of(2), part_of(60.0), grow_of(1.0)]) == [2, 6, 2]
+    assert columns_of(20, [SplitSize { percent: 50.0, max: .Some(1) }, part_of(50.0)]) == [1, 19]
+    let widths: [i64; 6] = [1, 2, 3, 7, 9, 11]
+    for width in widths {
+        let sum: i64 = 0
+        for length in columns_of(width, [part_of(33.0), cells_of(2), part_of(67.0), grow_of(1.0)]) {
+            assert length >= 0
+            sum += length
+        }
+        assert sum == width
+    }
+}
+
+test "gaps are taken out before the parts are measured" {
+    let halves = split(wide(10), .Columns, [-1, -1], 2)
+    assert (halves[0].x, halves[0].columns, halves[1].x, halves[1].columns) == (0, 4, 6, 4)
+    let rest = split_sizes(wide(10), .Columns, [cells_of(2), grow_of(1.0)], 3)
+    assert (rest[0].columns, rest[1].x, rest[1].columns) == (2, 5, 5)
+    assert columns_of(3, [cells_of(1), cells_of(1), cells_of(1)], 1) == [1, 0, 0]
+}
+
+test "a rect too small for its sizes gives zero-size parts, never negative ones" {
+    assert lengths(split(wide(1), .Columns, [1, 1])) == [1, 0]
+    assert columns_of(1, [cells_of(5), grow_of(1.0), part_of(80.0)], 2) == [0, 0, 0]
+    assert heights(split(wide(0, 0), .Rows, [-1, 2, -1])) == [0, 0, 0]
+}
+
+test "parts keep their minimum when their sizes exceed the rect" {
+    let least5 = SplitSize { cells: .Some(8), min: 5 }
+    assert columns_of(10, [least5, least5]) == [5, 5]
+    let least6 = SplitSize { cells: .Some(8), min: 6 }
+    let parts = split_sizes(wide(10), .Columns, [least6, least6])
+    assert lengths(parts) == [6, 4]
+    assert parts[0].x + parts[0].columns == parts[1].x
+    assert parts[1].x + parts[1].columns == 10
+}
+
+test "the numeric forms keep their old results" {
+    let cases: Vec<(i64, Vec<i64>, Vec<i64>, i64)> = [
+        (9, [-8, -1, -1], [7, 0, 2], 0),
+        (9, [-1, -1, -1], [3, 3, 3], 0),
+        (10, [-1, -1, -1], [3, 3, 4], 0),
+        (10, [-1, 5, -1], [2, 5, 3], 0),
+        (10, [-2, -1], [6, 4], 0),
+        (5, [0, -1, -1], [0, 2, 3], 0),
+        (1, [-1, -1], [0, 1], 0),
+        (3, [10, -1], [3, 0], 0),
+        (9, [3, -1, -2], [3, 2, 4], 0),
+        (5, [1, -1, 1], [1, 3, 1], 0),
+        (7, [2, 5, 5], [2, 5, 0], 0),
+        (10, [-8, -1, -1], [6, 0, 2], 1),
+    ]
+    for (total, parts, expected, gap) in cases {
+        assert lengths(split(wide(total), .Columns, parts, gap)) == expected
+    }
+    let parts = split(wide(40), .Columns, [24, -1], 1)
+    assert (parts[0].x, parts[0].columns, parts[1].x, parts[1].columns) == (0, 24, 25, 15)
+}
+
+test "every small numeric split matches the old last-share results" {
+    let values: [i64; 7] = [-4, -3, -1, 0, 1, 3, 5]
+    let cases: Vec<Vec<i64>> = []
+    for first in values {
+        cases.push([first])
+        for second in values {
+            cases.push([first, second])
+            for third in values { cases.push([first, second, third]) }
+        }
+    }
+    let totals: [i64; 10] = [0, 1, 2, 3, 4, 5, 7, 9, 11, 13]
+    let gaps: [i64; 3] = [0, 1, 2]
+    for total in totals {
+        for gap in gaps {
+            for parts in cases {
+                assert lengths(split(wide(total), .Columns, parts, gap)) == legacy_sizes(total, parts, gap)
+            }
+        }
+    }
+}
+
+test "the tuple splits agree with the ones that take a list" {
+    let sizes: [i64; 5] = [-2, -1, 0, 3, 7]
+    let gaps: [i64; 3] = [0, 1, 2]
+    let totals: [i64; 8] = [0, 1, 2, 3, 5, 8, 10, 13]
+    for total in totals {
+        for gap in gaps {
+            for a in sizes {
+                for b in sizes {
+                    let two = columns2(wide(total), a, b, gap)
+                    assert [two.0, two.1] == split(wide(total), .Columns, [a, b], gap)
+                    for c in sizes {
+                        let three = rows3(wide(4, total), a, b, c, gap)
+                        assert [three.0, three.1, three.2] == split(wide(4, total), .Rows, [a, b, c], gap)
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "grow parts share the rest and respect their limits" {
+    assert columns_of(12, [SplitSize { grow: 1.0, max: .Some(5) }, grow_of(1.0)]) == [5, 7]
+    assert columns_of(12, [SplitSize { grow: 1.0, min: 8 }, grow_of(1.0)]) == [10, 2]
+    assert columns_of(12, [grow_of(2.0), grow_of(1.0)]) == [8, 4]
+    assert columns_of(9, [grow_of(1.0), grow_of(1.0)], 2) == [3, 4]
+}
+
+test "nested splits stay inside their parent and fill it" {
+    let screen = Rect { x: 1, y: 2, columns: 41, rows: 11 }
+    let outer = split_sizes(screen, .Rows, [cells_of(1), grow_of(1.0)], 1)
+    let inner = split_sizes(outer[1], .Columns, [SplitSize { percent: 30.0, min: 10 }, grow_of(1.0)], 1)
+    let panes = split_sizes(inner[1], .Rows, [part_of(50.0), part_of(50.0)])
+    assert (outer[0].y, outer[0].rows, outer[1].y, outer[1].rows) == (2, 1, 4, 9)
+    assert (inner[0].x, inner[0].columns, inner[1].x, inner[1].columns) == (1, 12, 14, 28)
+    assert inner[0].columns + inner[1].columns + 1 == screen.columns
+    assert panes[0].rows + panes[1].rows == inner[1].rows
+    assert panes[1].y == panes[0].y + panes[0].rows
+    assert panes[0].x == inner[1].x
+}
+
+test "align places a rect at the start, center or end and clips it to its parent" {
+    let parent = Rect { x: 2, y: 3, columns: 41, rows: 11 }
+    let (ten, four): (Option<i64>, Option<i64>) = (.Some(10), .Some(4))
+    assert align(parent, width: ten, height: four, horizontal: .Center, vertical: .Center)
+        == Rect { x: 17, y: 6, columns: 10, rows: 4 }
+    assert align(parent, width: ten, height: four) == Rect { x: 2, y: 3, columns: 10, rows: 4 }
+    assert align(parent, width: ten, height: four, horizontal: .End, vertical: .End)
+        == Rect { x: 33, y: 10, columns: 10, rows: 4 }
+    assert align(parent, width: .Some(100), height: .Some(100), horizontal: .Center) == parent
+    assert align(parent, width: .Some(0), height: .Some(0), horizontal: .End, vertical: .End)
+        == Rect { x: 43, y: 14, columns: 0, rows: 0 }
+    assert align(parent, width: .Some(-5), height: .Some(-5)) == Rect { x: 2, y: 3, columns: 0, rows: 0 }
+}
+
+test "align on an odd gap keeps every cell inside the parent" {
+    let parent = wide(7, 5)
+    let widths: [i64; 5] = [0, 1, 2, 6, 7]
+    let places: [Align; 3] = [.Start, .Center, .End]
+    for horizontal in places {
+        for width in widths {
+            let part = align(parent, width: .Some(width), horizontal: horizontal)
+            assert part.x >= parent.x && part.x + part.columns <= parent.x + parent.columns
+        }
+    }
+}
+
+test "center clips, floors and clamps sizes the way align does" {
+    // Sizes are whole numbers here, so there is nothing to floor.
+    let parent = Rect { x: 2, y: 3, columns: 41, rows: 11 }
+    let cases: [(i64, i64); 4] = [(10, 4), (100, 100), (0, 0), (-5, -5)]
+    for (width, height) in cases {
+        let part = center(parent, width, height)
+        assert part == align(parent, width: .Some(width), height: .Some(height), horizontal: .Center, vertical: .Center)
+        assert part.columns >= 0 && part.rows >= 0
+        assert part.x >= parent.x && part.x + part.columns <= parent.x + parent.columns
+        assert part.y >= parent.y && part.y + part.rows <= parent.y + parent.rows
+    }
+}
