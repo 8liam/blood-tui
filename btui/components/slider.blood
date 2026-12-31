@@ -1,0 +1,348 @@
+// Ported from vercel-labs/tui packages/tui/src/components/slider.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy)
+pub struct SliderProps {
+    pub id: view str = ""
+    /// Drawn before the track, and what agents call it.
+    pub label: view str = ""
+    /// The value, controlled.
+    pub value: Option<f64> = .None
+    /// Where it starts. At `min` unless set.
+    pub default_value: Option<f64> = .None
+    /// The low end.
+    pub min: f64 = 0.0
+    /// The high end.
+    pub max: f64 = 100.0
+    /// How far a key moves it.
+    pub step: f64 = 1.0
+    /// The value as text, beside the track: a unit or a name for it. The number itself unless set.
+    pub format: Option<fn(f64) -> str> = .None
+    /// Whether the value is drawn beside the track.
+    pub show_value: bool = true
+    /// Whether it leaves keys and clicks alone. A disabled slider draws with the `disabled` role
+    /// and Tab skips it.
+    pub disabled: bool = false
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// What happened to a slider in this run of the view.
+pub struct SliderEvents {
+    /// It moved. Reasons: `list-navigation`, `item-press` or `imperative`.
+    pub changed: Option<Change<f64>> = .None
+}
+
+/// A number in a range. Left and Down lower it, Right and Up raise it, Home and End go to either
+/// end, and the page keys move by ten steps. A click on the track sets it, and a drag from there
+/// keeps setting it.
+@derive(Copy)
+pub struct Slider {
+    pub root: Root
+    pub props: SliderProps
+}
+
+priv struct SliderState {
+    value: Value<f64>
+    drag: Drag = .{}
+    /// The track the drag started on: the pointer keeps setting the value from it after it leaves
+    /// the slider.
+    track: Rect = .{}
+    /// The last run of the view that drew the track.
+    track_run: u64 = 0
+}
+
+/// The range a slider moves in.
+@derive(Copy)
+priv struct SliderBounds {
+    min: f64
+    max: f64
+    step: f64
+}
+
+const SLIDER_MAX: f64 = 100.0
+
+priv fn SliderProps.bounds(props: SliderProps) -> SliderBounds {
+    let min = if props.min.is_finite() { props.min } else { 0.0 }
+    let high = if props.max.is_finite() { props.max } else { SLIDER_MAX }
+    SliderBounds {
+        min
+        max: if high > min { high } else { min + 1.0 }
+        step: if props.step > 0.0 { props.step } else { 1.0 }
+    }
+}
+
+/// Draws a slider in `rect`: its label, its track and its value.
+///
+/// ```
+/// let volume = btui.slider(mut f, rect, label: "Volume", max: 10, value: .Some(app.volume))
+/// if volume.changed is .Some(change) { app.volume = change.value }
+/// ```
+pub fn slider(mut f: Frame, rect: Rect, props: SliderProps) -> SliderEvents {
+    Slider.root(mut f, props) { mut f, slider => slider.content(mut f, rect) }
+}
+
+/// Starts a slider whose parts `body` draws.
+pub fn Slider.root(mut f: Frame, props: SliderProps, body: (mut Frame, Slider) -> ()) -> SliderEvents {
+    let root = f.open_root(
+        "slider",
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            auto_focus: props.auto_focus
+            tab_index: props.tab_index
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+    )
+    let slider = Slider { root, props }
+    if f.describes(root) {
+        let value = slider.value(mut f)
+        let bounds = props.bounds()
+        f.describe(
+            root,
+            "slider",
+            props.label,
+            state: [
+                state_number("value", value),
+                state_number("min", bounds.min),
+                state_number("max", bounds.max),
+                state_flag("disabled", props.disabled),
+            ],
+            actions: ["setValue", "stepBy"],
+        )
+    }
+    if f.call_for(root) is .Some(call) { slider.act(mut f, call) }
+    body(mut f, slider)
+    let state = slider.take(mut f)
+    let changed = state.value.take_change()
+    f.put_state(root, move state)
+    SliderEvents { changed }
+}
+
+/// A number an agent wrote. Nothing but spaces is 0, as upstream reads it.
+priv fn slider_number(text: view str) -> Option<f64> {
+    let trimmed = text.trim()
+    if trimmed.is_empty() { return .Some(0.0) }
+    let .Some(value) = (try std.num.parse_f64(trimmed)).ok() else { return .None }
+    if value.is_finite() { .Some(value) } else { .None }
+}
+
+priv fn Slider.act(slider: Slider, mut f: Frame, call: AgentCall) {
+    let sets = call.action == "setValue"
+    if !sets && call.action != "stepBy" { return }
+    let given = call.args.get_cloned(0) ?? (if sets { "" } else { "1" })
+    let .Some(number) = slider_number(given) else {
+        f.answer_call("not a number \"$given\"")
+        return
+    }
+    if slider.props.disabled {
+        f.answer_call("it is disabled")
+        return
+    }
+    let _ = if sets { slider.set_value(mut f, number) } else { slider.step_by(mut f, number) }
+    f.answer_call("")
+}
+
+priv fn Slider.take(slider: Slider, mut f: Frame) -> SliderState {
+    let props = slider.props
+    f.take_state(slider.root) { => SliderState { value: Value.new(props.default_value ?? props.bounds().min) } }
+}
+
+/// The value now.
+pub fn Slider.value(slider: Slider, mut f: Frame) -> f64 {
+    if slider.props.value is .Some(given) { return given }
+    let state = slider.take(mut f)
+    let value = state.value.stored
+    f.put_state(slider.root, move state)
+    value
+}
+
+/// Sets the value, moved to the nearest step and kept in the range. False when it's disabled, not
+/// a finite number, or the change was canceled.
+pub fn Slider.set_value(slider: Slider, mut f: Frame, value: f64) -> bool {
+    slider.change(mut f, value, "imperative", false)
+}
+
+/// Moves by `amount` steps.
+pub fn Slider.step_by(slider: Slider, mut f: Frame, amount: f64) -> bool {
+    let value = slider.value(mut f)
+    slider.set_value(mut f, value + amount * slider.props.bounds().step)
+}
+
+priv fn Slider.change(slider: Slider, mut f: Frame, value: f64, reason: view str, by_key: bool) -> bool {
+    if slider.props.disabled || !value.is_finite() { return false }
+    let bounds = slider.props.bounds()
+    let next = snap_to_step(value, bounds.min, bounds.max, bounds.step)
+    let state = slider.take(mut f)
+    let changed = slider.store(mut f, mut state, next, reason, by_key)
+    f.put_state(slider.root, move state)
+    changed
+}
+
+priv fn Slider.store(slider: Slider, mut f: Frame, mut state: SliderState, value: f64, reason: view str, by_key: bool) -> bool {
+    let cause = Cause { name: "value", reason, by_key, controlled: slider.props.value is .Some(_) }
+    f.set_value(slider.root, mut state.value, value, cause)
+}
+
+/// What a key does to the slider, as `content` does with it. True when it did something.
+pub fn Slider.navigate(slider: Slider, mut f: Frame, key: Key) -> bool {
+    if slider.props.disabled { return false }
+    let bounds = slider.props.bounds()
+    let value = slider.value(mut f)
+    let .Some(next) = range_key(value, key, bounds.min, bounds.max, bounds.step) else { return false }
+    let now = std.num.max(bounds.min, std.num.min(bounds.max, value))
+    if next != now { let _ = slider.change(mut f, next, "list-navigation", true) }
+    true
+}
+
+/// Sets the value from where the pointer is on the track.
+priv fn Slider.follow(slider: Slider, mut f: Frame, mut state: SliderState, at: DragSample) -> bool {
+    if slider.props.disabled { return false }
+    let bounds = slider.props.bounds()
+    let value = value_at_cell(at.x, at.y, state.track, bounds.min, bounds.max, bounds.step)
+    let _ = slider.store(mut f, mut state, value, "item-press", true)
+    true
+}
+
+/// A press on the track sets the value there, then the slider follows the pointer until it's
+/// released, inside the slider's rect or outside it.
+priv fn Slider.point(slider: Slider, mut f: Frame, part: Part) {
+    if part.hears is .Mouse {
+        if slider.props.disabled || part.rect.columns <= 0 { return }
+    } else if !(part.hears is .Capture | .CaptureStart | .CaptureEnd) {
+        return
+    }
+    let state = slider.take(mut f)
+    // Read before the drag starts: from then on, the track stays where it was.
+    if part.hears is .Mouse && !state.drag.is_dragging() { state.track = part.rect }
+    let drag = state.drag.hear(mut f, part)
+    if drag.started is .Some(at) { let _ = slider.follow(mut f, mut state, at) }
+    if drag.moved is .Some(at) && !slider.follow(mut f, mut state, at) {
+        // A slider disabled partway through a drag lets go of the pointer.
+        let _ = state.drag.cancel(mut f)
+    }
+    f.put_state(slider.root, move state)
+}
+
+/// The part that takes keys and clicks, drawn as the label, the track and the value.
+pub fn Slider.content(slider: Slider, mut f: Frame, rect: Rect) {
+    slider.content_with(mut f, rect) { mut f, part => slider.draw(mut f, part) }
+}
+
+/// The part that takes keys and clicks, drawn by `body`. A body that draws no `track` leaves the
+/// whole part as the track.
+pub fn Slider.content_with(slider: Slider, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let live = !slider.props.disabled
+    let part = f.open_part(slider.root, rect, name: "content", focusable: live, keys: live, mouse: live)
+    if part.hears is .Keys {
+        if slider.navigate(mut f, f.event_key()) { f.take_event() }
+    }
+    body(mut f, part)
+    let state = slider.take(mut f)
+    let drawn = state.track_run == f.runs
+    f.put_state(slider.root, move state)
+    if !drawn || !(part.hears is .Mouse) { slider.point(mut f, part) }
+    part.close(mut f)
+}
+
+/// The track: a click on it sets the value.
+pub fn Slider.track(slider: Slider, mut f: Frame, rect: Rect) {
+    slider.track_with(mut f, rect) { mut f, part => slider.draw_track(mut f, part) }
+}
+
+/// The track, drawn by `body`. The part's style is the knob's: the highlight is on it with the
+/// focus.
+pub fn Slider.track_with(slider: Slider, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let theme = f.theme_of(slider.root)
+    let live = !slider.props.disabled
+    let style = if !live {
+        theme.disabled
+    } else if slider.root.focus_within {
+        merge_styles(theme.primary, theme.highlight)
+    } else {
+        theme.primary
+    }
+    let state = slider.take(mut f)
+    state.track_run = f.runs
+    f.put_state(slider.root, move state)
+    let part = f.open_part(slider.root, rect, name: "track", mouse: live, style: style)
+    slider.point(mut f, part)
+    body(mut f, part)
+    part.close(mut f)
+}
+
+priv fn Slider.role(slider: Slider, theme: Theme, role: Style) -> Style {
+    instance_style(if slider.props.disabled { theme.disabled } else { role }, slider.root.style)
+}
+
+priv fn Slider.draw_track(slider: Slider, mut f: Frame, part: Part) {
+    let rect = part.rect
+    let width = rect.columns
+    if width <= 0 { return }
+    let theme = f.theme_of(slider.root)
+    let bounds = slider.props.bounds()
+    let value = slider.value(mut f)
+    let knob = std.num.min(width - 1, std.num.max(0, cell_of_value(value, bounds.min, bounds.max, width)))
+    let filled = f.glyphs_of(slider.root).slider_filled.clone()
+    let empty = f.glyphs_of(slider.root).slider_empty.clone()
+    let mark = f.glyphs_of(slider.root).slider_knob.clone()
+    let at = f.repeat_in(rect, rect.x, filled, knob, slider.role(theme, theme.primary))
+    at = f.write_in(rect, at, rect.y, mark, part.style)
+    let _ = f.repeat_in(rect, at, empty, width - knob - 1, slider.role(theme, theme.muted))
+}
+
+/// Writes a glyph `count` times on the first row of `rect`, and gives the column after it.
+priv fn Frame.repeat_in(mut f: Frame, rect: Rect, x: i64, glyph: view str, count: i64, style: Style) -> i64 {
+    let at = x
+    for _ in 0..std.num.max(0, count) { at = f.write_in(rect, at, rect.y, glyph, style) }
+    at
+}
+
+priv fn Slider.draw(slider: Slider, mut f: Frame, part: Part) {
+    let theme = f.theme_of(slider.root)
+    let gap = f.spacing_of(slider.root).gap
+    let rect = part.rect
+    let columns = std.num.max(0, rect.columns)
+    let label = slider.props.label
+    let label_width = if label.is_empty() { 0 } else { std.num.min(f.width(label) + gap, columns) }
+    let room = columns - label_width
+    // The value takes the room the label leaves it, and its gap goes before any digit does.
+    let shown = ""
+    let shown_gap: i64 = 0
+    let value_width: i64 = 0
+    if slider.props.show_value {
+        let value = slider.value(mut f)
+        shown = match slider.props.format {
+            .Some(format) => format(value)
+            .None => number_text(value)
+        }
+        let whole = f.width(shown)
+        if gap + whole <= room {
+            shown_gap = gap
+            value_width = gap + whole
+        } else {
+            shown = truncate(shown, room, ELLIPSIS, f.cells.ambiguous_width)
+            value_width = f.width(shown)
+        }
+    }
+    if label_width > 0 {
+        let muted = slider.role(theme, theme.muted)
+        let at = f.write_in(rect, rect.x, rect.y, label, muted)
+        let _ = f.spaces_in(rect, at, rect.y, gap, muted)
+    }
+    // In a rect with no rows there is no track to draw or to click.
+    if rect.rows > 0 {
+        slider.track(mut f, Rect { x: rect.x + label_width, y: rect.y, columns: room - value_width, rows: 1 })
+    }
+    let style = slider.role(theme, if part.focused { theme.highlight } else { Style {} })
+    let at = f.spaces_in(rect, rect.x + columns - value_width, rect.y, shown_gap, style)
+    let _ = f.write_in(rect, at, rect.y, shown, style)
+}
