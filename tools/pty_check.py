@@ -957,6 +957,128 @@ def idle_spinner(program: str) -> None:
     check(app.status is not None and app.status["cpu"] < IDLE_CPU_S, f"used {app.status}")
 
 
+class McpClient:
+    """`picker mcp`, asked over its stdin and stdout."""
+
+    def __init__(self, program: str) -> None:
+        self.process = subprocess.Popen([program, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.last_id = 0
+        self.held = b""
+
+    def write(self, line: str) -> None:
+        self.process.stdin.write(line.encode() + b"\n")
+        self.process.stdin.flush()
+
+    def read(self, app: App | None) -> dict:
+        """The next answer. The app's terminal is read meanwhile, or drawing would block it."""
+        out = self.process.stdout.fileno()
+        end = time.monotonic() + PATIENCE_S
+        while b"\n" not in self.held:
+            check(time.monotonic() < end, f"no answer, only {self.held!r}")
+            if app is not None:
+                app.pump(0.01)
+            if select.select([out], [], [], 0.01)[0]:
+                chunk = os.read(out, 65536)
+                check(chunk != b"", "the server ended")
+                self.held += chunk
+        line, _, self.held = self.held.partition(b"\n")
+        return json.loads(line)
+
+    def ask(self, app: App | None, method: str, params: dict) -> dict:
+        self.last_id += 1
+        self.write(json.dumps({"jsonrpc": "2.0", "id": self.last_id, "method": method, "params": params}))
+        answer = self.read(app)
+        check(answer["jsonrpc"] == "2.0" and answer["id"] == self.last_id, f"answered {answer}")
+        return answer
+
+    def call(self, app: App | None, tool: str, arguments: dict) -> tuple[bool, str]:
+        """Whether the tool call is an error, and its text."""
+        result = self.ask(app, "tools/call", {"name": tool, "arguments": arguments})["result"]
+        return result["isError"], result["content"][0]["text"]
+
+    def end(self) -> None:
+        self.process.stdin.close()
+        check(self.process.wait(PATIENCE_S) == 0, "the server ends with its input")
+        said = self.process.stderr.read()
+        check(said == b"", f"wrote {said!r} to stderr")
+
+
+def picker_case(name: str) -> Callable[[Callable[[str], None]], None]:
+    def add(run: Callable[[str], None]) -> None:
+        @case(name)
+        def isolated(program: str) -> None:
+            # Its own folder for sockets, so no other picker on this computer is asked.
+            with tempfile.TemporaryDirectory(prefix="btui-agents-", dir="/tmp") as folder:
+                os.environ["TMPDIR"] = folder
+                run(str(Path(program).with_name("picker")))
+
+    return add
+
+
+def sockets() -> list[Path]:
+    return list(Path(os.environ["TMPDIR"]).glob("btui-agent-*/picker/*.sock"))
+
+
+@picker_case("an agent drives a running app through its mcp command")
+def agent_drives_app(program: str) -> None:
+    app = App(program)
+    app.until(b"Lemon")
+    check([path.stat().st_mode & 0o777 for path in sockets()] == [0o600], "one socket, only for this user")
+    client = McpClient(program)
+    started = client.ask(app, "initialize", {"protocolVersion": "2025-06-18"})["result"]
+    check(started["protocolVersion"] == "2025-06-18" and started["serverInfo"]["name"] == "picker", f"{started}")
+    client.write('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+    tools = client.ask(app, "tools/list", {})["result"]["tools"]
+    check([tool["name"] for tool in tools] == ["snapshot", "act"], f"tools: {tools}")
+
+    is_error, seen = client.call(app, "snapshot", {})
+    check(not is_error, seen)
+    refs = [component["ref"] for component in json.loads(seen)["components"]]
+    check(refs == ["tabs", "search", "fruits", "log", "add"], f"components: {refs}")
+
+    since = len(app.out)
+    steps = [{"ref": "Filter", "action": "type", "args": ["ch"]}, {"ref": "fruits", "action": "select", "args": ["Cherry"]}]
+    is_error, acted = client.call(app, "act", {"steps": steps})
+    result = json.loads(acted)
+    check(not is_error and result["ok"], acted)
+    check(any("Picked Cherry" in line for line in result["snapshot"]["screen"]), acted)
+    app.until(b"Picked Cherry", since)
+
+    client.write("nope")
+    check(client.read(app)["error"]["code"] == -32700, "bad JSON is answered")
+    app.send(b"\x03")
+    check(app.finish() == EXIT_CODES["SIGINT"], f"exit code {app.status}")
+    check(sockets() == [], "the socket goes with the app")
+    is_error, gone = client.call(None, "act", {"steps": steps})
+    check(is_error and gone.startswith("picker isn't running."), gone)
+    client.end()
+
+
+@picker_case("an app that agents can use costs nothing while it waits")
+def agent_app_idles(program: str) -> None:
+    app = App(program)
+    app.until(b"Lemon")
+    client = McpClient(program)
+    client.call(app, "snapshot", {})
+    app.pump(IDLE_S)
+    app.signal("SIGTERM")
+    check(app.finish() == EXIT_CODES["SIGTERM"], f"exit code {app.status}")
+    check(app.status["cpu"] < IDLE_CPU_S, f"used {app.status['cpu']} s of CPU")
+    check(sockets() == [], "the socket goes with the app")
+    client.end()
+
+
+@picker_case("an app whose agent socket can't be made says why, and runs")
+def agent_socket_fails(program: str) -> None:
+    os.environ["TMPDIR"] = "/dev/null"
+    app = App(program)
+    app.until(b"Lemon")
+    check(app.out.startswith(b"btui: picker can't listen for agents: "), f"wrote {app.out[:200]!r}")
+    app.send(b"\x03")
+    check(app.finish() == EXIT_CODES["SIGINT"], f"exit code {app.status}")
+    app.check_cooked()
+
+
 def run_all(names: list[str]) -> int:
     started = time.monotonic()
 
@@ -969,7 +1091,7 @@ def run_all(names: list[str]) -> int:
         return done.returncode == 0, (done.stdout + done.stderr).strip()
 
     with harness.workspace() as folder:
-        program = harness.build(Path(folder), ["live", "app", "prompt"])["live"]
+        program = harness.build(Path(folder), ["live", "app", "prompt", "picker"])["live"]
         with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
             results = list(pool.map(run_one, names))
     for name, (passed, said) in zip(names, results):

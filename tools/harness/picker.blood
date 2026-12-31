@@ -1,0 +1,82 @@
+// Ported from vercel-labs/tui examples/picker.ts (Apache-2.0). Rewritten in Blood.
+/// The app tools/pty_check.py has an agent drive: `picker` takes the terminal, and `picker mcp`
+/// serves its tools.
+namespace harness.picker
+
+priv const DIALOG_COLUMNS: i64 = 30
+priv const DIALOG_ROWS: i64 = 3
+priv const HINT: str = "tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits"
+
+priv struct Picker {
+    query: str = ""
+    fruits: Vec<str> = ["Apple", "Apricot", "Banana", "Blueberry", "Cherry", "Fig", "Grape", "Kiwi", "Lemon"]
+    picked: Vec<str> = []
+    adding: bool = false
+    draft: str = ""
+}
+
+priv fn matching(app: Picker) -> Vec<btui.ListboxItem> {
+    let query = app.query.lower()
+    let items: Vec<btui.ListboxItem> = []
+    for fruit in app.fruits {
+        if fruit.lower().contains(query) { items.push(btui.ListboxItem { value: fruit.clone(), label: fruit.clone() }) }
+    }
+    items
+}
+
+priv fn fruits(mut app: Picker, mut f: btui.Frame, body: btui.Rect) {
+    let sides = btui.split(body, .Columns, [-1, -1], 1)
+    let rows = btui.split(sides[0], .Rows, [1, -1])
+    let search = btui.input(mut f, rows[0], id: "search", label: "Filter", value: .Some(app.query), placeholder: "Filter")
+    if search.changed is .Some(change) { app.query = change.value.clone() }
+    let list = btui.listbox(mut f, rows[1], id: "fruits", label: "Fruit", items: matching(app))
+    if list.changed is .Some(change) { app.picked.push("Picked ${change.value}") }
+    let _ = btui.scroll_area(mut f, sides[1], id: "log", lines: app.picked)
+}
+
+priv fn add_dialog(mut app: Picker, mut f: btui.Frame) {
+    let place = btui.center(f.rect, DIALOG_COLUMNS, DIALOG_ROWS)
+    let events = btui.Dialog.root(mut f, .{ id: "add", open: .Some(app.adding), title: "Add a fruit" }) { mut f, dialog =>
+        dialog.content(mut f, place) { mut f, part =>
+            let draft = btui.input(mut f, part.rect, id: "draft", value: .Some(app.draft), submits: true)
+            if draft.changed is .Some(change) { app.draft = change.value.clone() }
+            if draft.submitted is .Some(change) {
+                let name = change.value.trim()
+                if !name.is_empty() { app.fruits.push(name) }
+                app.draft = ""
+                app.adding = false
+            }
+        }
+    }
+    if events.open_changed is .Some(change) { app.adding = change.value }
+}
+
+priv fn view(mut app: Picker, mut f: btui.Frame) {
+    let rows = btui.split(f.rect, .Rows, [1, -1, 1])
+    let tabs: Vec<btui.ListboxItem> = [btui.ListboxItem { value: "all", label: "All" }, btui.ListboxItem { value: "picked", label: "Picked" }]
+    let _ = btui.Tabs.root(mut f, .{ id: "tabs", label: "View", items: tabs }) { mut f, tabs =>
+        tabs.list(mut f, rows[0])
+        if tabs.value(mut f) == "picked" {
+            let _ = btui.scroll_area(mut f, rows[1], id: "log", label: "Picked", lines: app.picked, stick_to_end: true)
+        } else {
+            fruits(mut app, mut f, rows[1])
+        }
+    }
+    let muted = f.theme.muted
+    f.text(1, rows[2].y, HINT, muted)
+    add_dialog(mut app, mut f)
+    if f.unhandled_key() is .Some(key) && btui.matches_shortcut(key, "ctrl+o") {
+        app.adding = true
+        f.take_event()
+    }
+}
+
+priv fn allow_all(action: btui.AgentAction) -> bool { true }
+
+pub fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        // An agent may do anything a person can here.
+        let agent = btui.AgentServer { name: "picker", allow: allow_all }
+        let _ = btui.run(Picker {}, { mut app, mut f => view(mut app, mut f) }, .{ mouse: .Motion, agent: .Some(agent) })?
+    }
+}
