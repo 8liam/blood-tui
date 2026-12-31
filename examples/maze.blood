@@ -1,0 +1,591 @@
+// Ported from vercel-labs/tui examples/maze.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.maze
+
+// A walk through a vault of standing lights, in first person: a ray for every column finds the
+// wall, and a shader colors every pixel of it, the floor that mirrors it, and the ceiling.
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+
+// `#` is a wall, and a digit a monolith that glows in that color.
+priv const MAP: [str; 14] = [
+    "####################",
+    "#..................#",
+    "#..................#",
+    "#...#....2....#....#",
+    "#..................#",
+    "#..................#",
+    "#......#....#......#",
+    "#.0..............1.#",
+    "#......#....#......#",
+    "#..................#",
+    "#...#....0....#....#",
+    "#..................#",
+    "#..................#",
+    "####################",
+]
+priv const ACROSS: i64 = 20
+priv const DOWN: i64 = 14
+/// The corners of the walk it takes by itself, as cells, around and back to the first.
+priv const ROUTE: [(f64, f64); 12] = [
+    (2.0, 2.0), (16.0, 2.0), (16.0, 5.0), (10.0, 5.0), (10.0, 9.0), (16.0, 9.0),
+    (16.0, 11.0), (2.0, 11.0), (2.0, 9.0), (6.0, 9.0), (6.0, 5.0), (2.0, 5.0),
+]
+/// Amber, teal and rose: the monoliths' colors, the lights along the walls, and the orbs.
+priv const HUES: [[f64; 3]; 3] = [[1.0, 0.62, 0.24], [0.2, 0.92, 0.82], [1.0, 0.3, 0.62]]
+
+/// A light: across, down, and its color.
+@derive(Copy)
+priv struct Light {
+    x: f64
+    y: f64
+    hue: u64
+}
+
+/// Orbs that float where nobody walks.
+priv const ORBS: [Light; 4] = [
+    Light { x: 14.5, y: 7.5, hue: 2 },
+    Light { x: 5.5, y: 10.5, hue: 1 },
+    Light { x: 13.5, y: 3.5, hue: 0 },
+    Light { x: 6.5, y: 3.5, hue: 2 },
+]
+
+// The width of the lens, how far a light reaches, and how fast the dark closes in.
+priv const PLANE: f64 = 1.0
+priv const REACH: f64 = 4.6
+priv const FOG: f64 = 0.1
+/// The most cells a ray crosses.
+priv const RAY_STEPS: i64 = 64
+/// How near an orb can be and still be drawn.
+priv const ORB_NEAR: f64 = 0.15
+/// How long after the last key it walks by itself, in milliseconds.
+priv const ALONE_AFTER: f64 = 5000.0
+/// How close to a wall it walks, in cells.
+priv const ELBOW: f64 = 0.22
+
+/// What's in a cell of the map.
+@derive(Copy, Eq)
+priv enum Tile {
+    Floor
+    Wall
+    Monolith(u64)
+}
+
+@derive(Copy)
+priv struct Rgb {
+    r: f64 = 0.0
+    g: f64 = 0.0
+    b: f64 = 0.0
+}
+
+priv fn Rgb.scaled(c: Rgb, by: f64) -> Rgb { Rgb { r: c.r * by, g: c.g * by, b: c.b * by } }
+priv fn Rgb.plus(c: Rgb, o: Rgb) -> Rgb { Rgb { r: c.r + o.r, g: c.g + o.g, b: c.b + o.b } }
+priv fn Rgb.times(c: Rgb, o: Rgb) -> Rgb { Rgb { r: c.r * o.r, g: c.g * o.g, b: c.b * o.b } }
+priv fn hue_of(hue: u64) -> Rgb { Rgb { r: HUES[hue][0], g: HUES[hue][1], b: HUES[hue][2] } }
+
+/// What a column's ray found: how far, what, where across the wall, and the wall's light.
+@derive(Copy)
+priv struct Column {
+    depth: f64
+    top: f64
+    bottom: f64
+    across: f64
+    ray_x: f64
+    ray_y: f64
+    light: Rgb
+    tile: Tile
+    /// Which color the room's lines of light have, and which cell the wall is.
+    zone: u64
+    block: i64
+}
+
+/// An orb on the screen: where, how big, and how far.
+@derive(Copy)
+priv struct Orb {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    size: f64 = 0.0
+    depth: f64 = 0.0
+    hue: u64 = 0
+}
+
+@derive(Copy)
+priv struct Camera {
+    x: f64 = 2.5
+    y: f64 = 2.5
+    angle: f64 = 0.0
+    /// How far along the route it is.
+    along: f64 = 0.0
+    /// How long since the last key, in milliseconds.
+    idle: f64 = 99999.0
+    /// Whether a key has taken it off the route.
+    moved: bool = false
+}
+
+/// What the frame being drawn sees with: its size in pixels, the lens, and the time in seconds.
+@derive(Copy)
+priv struct Scene {
+    width: f64 = 0.0
+    height: f64 = 0.0
+    horizon: f64 = 0.0
+    focal: f64 = 1.0
+    now: f64 = 0.0
+}
+
+priv struct App {
+    grid: Vec<Tile> = []
+    /// Every light: the monoliths, then the orbs.
+    lights: Vec<Light> = []
+    /// How far along the route each corner is, and then the whole way around.
+    corners: Vec<f64> = []
+    camera: Camera = .{}
+    scene: Scene = .{}
+    columns: Vec<Column> = []
+    orbs: Vec<Orb> = []
+    map: btui.Canvas
+}
+
+priv fn new_app() -> App {
+    let app = App { map: btui.Canvas.new() }
+    for row in 0..MAP.len() { read_row(mut app, row) }
+    for orb in ORBS { app.lights.push(orb) }
+    let along: f64 = 0.0
+    app.corners.push(along)
+    for corner in 0..ROUTE.len() {
+        let (x, y) = ROUTE[corner]
+        let (next_x, next_y) = ROUTE[(corner + 1) % ROUTE.len()]
+        along += (next_x - x).abs() + (next_y - y).abs()
+        app.corners.push(along)
+    }
+    app
+}
+
+/// Reads a row of the map: its walls, its monoliths, and the light each gives.
+priv fn read_row(mut app: App, row: u64) {
+    for column in 0..MAP[row].len() {
+        let mark = MAP[row].byte(column)
+        if mark == '#' {
+            app.grid.push(.Wall)
+        } else if mark == '.' {
+            app.grid.push(.Floor)
+        } else {
+            let hue = (mark - '0').to_u64()
+            app.grid.push(.Monolith(hue))
+            app.lights.push(Light { x: column.to_f64() + 0.5, y: row.to_f64() + 0.5, hue })
+        }
+    }
+}
+
+priv fn tile_at(app: App, column: i64, row: i64) -> Tile {
+    if column < 0 || row < 0 || column >= ACROSS || row >= DOWN { return .Wall }
+    app.grid[(row * ACROSS + column).to_u64()]
+}
+
+priv fn is_open(app: App, x: f64, y: f64) -> bool {
+    tile_at(app, x.floor().to_i64(), y.floor().to_i64()) is .Floor
+}
+
+/// The part of a number after its point, counted up from the whole number below.
+priv fn fraction(value: f64) -> f64 { value - value.floor() }
+
+priv fn noise(seed: f64) -> f64 { fraction((seed * 127.1).sin() * 43758.5453) }
+
+/// Where the walk is, a distance along the route.
+priv fn place(app: App, distance: f64) -> (f64, f64) {
+    let lap = app.corners[ROUTE.len()]
+    let along = (distance % lap + lap) % lap
+    let corner: u64 = 0
+    while corner < ROUTE.len() - 1 && app.corners[corner + 1] <= along { corner += 1 }
+    let from = app.corners[corner]
+    let share = (along - from) / std.f64.max(0.001, app.corners[corner + 1] - from)
+    let (x, y) = ROUTE[corner]
+    let (next_x, next_y) = ROUTE[(corner + 1) % ROUTE.len()]
+    (x + (next_x - x) * share + 0.5, y + (next_y - y) * share + 0.5)
+}
+
+/// The light that reaches a point, facing `nx, ny`, or any way when both are 0.
+priv fn illuminate(app: App, x: f64, y: f64, lift: f64, nx: f64, ny: f64) -> Rgb {
+    let sum = Rgb { r: 0.2, g: 0.22, b: 0.34 }
+    for index in 0..app.lights.len() {
+        let light = app.lights[index]
+        let dx = light.x - x
+        let dy = light.y - y
+        let square = dx * dx + dy * dy + lift
+        if square >= REACH * REACH { continue }
+        let fade = 1.0 - square / (REACH * REACH)
+        let power = fade * fade * (1.05 + 0.15 * (app.scene.now * 1.7 + index.to_f64() * 2.4).sin())
+        if nx != 0.0 || ny != 0.0 {
+            power *= 0.25 + 0.75 * std.f64.max(0.0, (nx * dx + ny * dy) / (square + 0.02).sqrt())
+        }
+        let hue = hue_of(light.hue)
+        // On a surface, a light is paler than it looks itself.
+        sum.r += (0.3 + 0.7 * hue.r) * power
+        sum.g += (0.3 + 0.7 * hue.g) * power
+        sum.b += (0.3 + 0.7 * hue.b) * power
+    }
+    sum
+}
+
+/// One way a ray crosses the map: the cell it's in, which way it goes, how far it is between two
+/// cells, and how far to the next.
+@derive(Copy)
+priv struct Axis {
+    cell: i64
+    step: i64
+    delta: f64
+    side: f64
+}
+
+priv fn axis_of(from: f64, ray: f64) -> Axis {
+    let cell = from.floor()
+    let delta = (1.0 / (if ray == 0.0 { 0.00001 } else { ray })).abs()
+    Axis {
+        cell: cell.to_i64()
+        step: if ray < 0.0 { -1 } else { 1 }
+        delta
+        side: (if ray < 0.0 { from - cell } else { cell + 1.0 - from }) * delta
+    }
+}
+
+priv fn Axis.advance(mut axis: Axis) {
+    axis.side += axis.delta
+    axis.cell += axis.step
+}
+
+/// Where a ray met a wall, and whether on a side it reached going across.
+@derive(Copy)
+priv struct Hit {
+    tile: Tile
+    across: Axis
+    down: Axis
+    sideways: bool
+}
+
+priv fn follow(app: App, ray_x: f64, ray_y: f64) -> Hit {
+    let hit = Hit {
+        tile: .Floor
+        across: axis_of(app.camera.x, ray_x)
+        down: axis_of(app.camera.y, ray_y)
+        sideways: true
+    }
+    for _ in 0..RAY_STEPS {
+        hit.sideways = hit.across.side < hit.down.side
+        if hit.sideways { hit.across.advance() } else { hit.down.advance() }
+        hit.tile = tile_at(app, hit.across.cell, hit.down.cell)
+        if !(hit.tile is .Floor) { break }
+    }
+    hit
+}
+
+/// The wall a column's ray meets, and the light on it.
+priv fn cast_column(app: App, ray_x: f64, ray_y: f64) -> Column {
+    let hit = follow(app, ray_x, ray_y)
+    let along = if hit.sideways { hit.across.side - hit.across.delta } else { hit.down.side - hit.down.delta }
+    let far = std.f64.max(0.05, along)
+    let x = app.camera.x + ray_x * far
+    let y = app.camera.y + ray_y * far
+    let half = 0.5 * app.scene.focal / far
+    let nx: f64 = if hit.sideways { (-hit.across.step).to_f64() } else { 0.0 }
+    let ny: f64 = if hit.sideways { 0.0 } else { (-hit.down.step).to_f64() }
+    Column {
+        depth: far
+        top: app.scene.horizon - half
+        bottom: app.scene.horizon + half
+        across: fraction(if hit.sideways { y } else { x })
+        ray_x
+        ray_y
+        light: illuminate(app, x, y, 0.0, nx, ny)
+        tile: hit.tile
+        zone: (((hit.across.cell >> 2) + (hit.down.cell >> 2) * 2 + 1) % 3).to_u64()
+        block: hit.down.cell * ACROSS + hit.across.cell
+    }
+}
+
+/// A ray for each column, and each orb from the world to the screen.
+priv fn cast(mut app: App) {
+    let (dir_y, dir_x) = app.camera.angle.sin_cos()
+    let plane_x = -dir_y * PLANE
+    let plane_y = dir_x * PLANE
+    app.columns.clear()
+    for index in 0..app.scene.width.to_i64() {
+        let lens = 2.0 * (index.to_f64() + 0.5) / app.scene.width - 1.0
+        app.columns.push(cast_column(app, dir_x + plane_x * lens, dir_y + plane_y * lens))
+    }
+    let scale = 1.0 / (plane_x * dir_y - dir_x * plane_y)
+    app.orbs.clear()
+    for index in 0..ORBS.len() {
+        let dx = ORBS[index].x - app.camera.x
+        let dy = ORBS[index].y - app.camera.y
+        let far = scale * (-plane_y * dx + plane_x * dy)
+        let side = scale * (dir_y * dx - dir_x * dy)
+        app.orbs.push(orb_of(app.scene, index, far, side))
+    }
+}
+
+priv fn orb_of(scene: Scene, index: u64, far: f64, side: f64) -> Orb {
+    let hue = ORBS[index].hue
+    if far <= ORB_NEAR { return Orb { depth: far, hue } }
+    let bob = (scene.now * 1.3 + index.to_f64() * 2.0).sin()
+    Orb {
+        x: scene.width / 2.0 * (1.0 + side / far)
+        y: scene.horizon + bob * 0.06 * scene.focal / far
+        size: 0.15 * scene.focal / far
+        depth: far
+        hue
+    }
+}
+
+/// A monolith: threads of light that run down it, each at its own pace.
+priv fn monolith(u: f64, v: f64, hue: u64, now: f64) -> Rgb {
+    let thread = (u * 9.0).floor()
+    let pace = noise(thread + (hue + 2).to_f64() * 17.0)
+    let pulse = fraction(v * (1.2 + pace) + pace * 9.0 - now * (0.25 + pace * 0.5))
+    let edge = (u * 9.0 - thread - 0.5).abs()
+    let glow = (0.22 + 1.5 * pulse * pulse * pulse) * (if edge < 0.32 { 1.0 } else { 0.3 })
+    hue_of(hue).scaled(glow).plus(Rgb { r: 0.05, g: 0.05, b: 0.06 })
+}
+
+/// Stone in panels, with a seam where two meet and a course a third of the way down.
+priv fn stone(column: Column, v: f64) -> Rgb {
+    let u = column.across
+    let grain = 0.72 + 0.28 * noise((u * 4.0).floor() * 7.0 + (v * 5.0).floor() * 31.0)
+    let seam: f64 = if u < 0.03 || u > 0.97 || (v - 0.36).abs() < 0.012 { 0.6 } else { 1.0 }
+    // Darker toward the ceiling, where less light falls.
+    let shade = grain * seam * (0.62 + 0.38 * v)
+    Rgb { r: 0.44 * shade, g: 0.45 * shade, b: 0.58 * shade }.times(column.light)
+}
+
+/// How bright a wall's own lights are: a line near the floor, a fainter one near the ceiling, and a
+/// small lit pane in some panels, so a wall up close has something to show.
+priv fn glow_at(column: Column, v: f64, now: f64) -> f64 {
+    let low = (v - 0.86).abs()
+    let high = (v - 0.1).abs()
+    let line = (if low < 0.014 { 1.6 } else { 0.0 })
+        + 0.5 * (-low * 16.0).exp()
+        + (if high < 0.01 { 0.7 } else { 0.0 })
+        + 0.18 * (-high * 22.0).exp()
+    let panel = (column.across * 4.0).floor()
+    let inside = column.across * 4.0 - panel
+    let block = column.block.to_f64()
+    let framed = inside > 0.3 && inside < 0.7 && v > 0.5 && v < 0.62
+    if framed && noise(block * 3.1 + panel) > 0.55 {
+        line + (0.45 + 0.12 * (now * 2.0 + panel + block).sin())
+    } else {
+        line
+    }
+}
+
+/// The color of a column's wall, `v` of the way down it.
+priv fn wall(column: Column, v: f64, now: f64) -> Rgb {
+    if column.tile is .Monolith(hue) { return monolith(column.across, v, hue, now) }
+    stone(column, v).plus(hue_of(column.zone).scaled(glow_at(column, v, now)))
+}
+
+/// The floor: dark tiles, polished enough to mirror the wall behind them.
+priv fn floor(column: Column, at: (f64, f64), far: f64, y: f64, light: Rgb, now: f64) -> Rgb {
+    let tx = at.0 * 2.0
+    let ty = at.1 * 2.0
+    // The lines between tiles fade with distance, where they'd only shimmer.
+    let line = fraction(tx) < 0.05 || fraction(ty) < 0.05
+    let grout: f64 = if line { std.f64.min(1.0, 0.5 + far * 0.09) } else { 1.0 }
+    let tile = (0.8 + 0.2 * noise(tx.floor() + ty.floor() * 57.0)) * grout
+    let color = Rgb { r: 0.26 * tile, g: 0.27 * tile, b: 0.36 * tile }.times(light)
+    let mirrored = (y - column.bottom) / (column.bottom - column.top)
+    if mirrored >= 1.0 { return color }
+    let shine = 0.6 * (1.0 - mirrored) * (1.0 - mirrored) * grout
+    color.plus(wall(column, 1.0 - mirrored, now).scaled(shine))
+}
+
+/// The ceiling: beams a unit apart that fade with distance, and a line of pale light down every
+/// other bay.
+priv fn ceiling(at: (f64, f64), far: f64, light: Rgb) -> Rgb {
+    let by = fraction(at.1)
+    let beam: f64 = if fraction(at.0) < 0.1 || by < 0.1 { std.f64.min(1.0, 0.4 + far * 0.1) } else { 1.0 }
+    let lit = at.1.floor().to_i64() & 1 == 0 && (by - 0.55).abs() < 0.07
+    let lamp: f64 = if lit { 0.6 } else { 0.0 }
+    Rgb { r: 0.16 * beam, g: 0.16 * beam, b: 0.24 * beam }
+        .times(light)
+        .plus(Rgb { r: lamp * 0.6, g: lamp * 0.7, b: lamp })
+}
+
+/// What an orb adds to a pixel in front of its column's wall: a bright core and a halo around it.
+priv fn orb_glow(orb: Orb, depth: f64, x: f64, y: f64) -> Rgb {
+    if orb.depth <= ORB_NEAR || orb.depth > depth { return Rgb {} }
+    let dx = x + 0.5 - orb.x
+    if dx.abs() > orb.size * 8.0 { return Rgb {} }
+    let dy = y + 0.5 - orb.y
+    let ratio = (dx * dx + dy * dy) / (orb.size * orb.size)
+    let halo = std.f64.max(0.0, 0.4 / (1.0 + ratio * 0.12) - 0.046)
+    let glow = (1.3 / (1.0 + ratio + ratio * ratio * 0.6) + halo) * (-orb.depth * 0.08).exp()
+    let core: f64 = if ratio < 0.6 { 0.7 } else { 0.0 }
+    hue_of(orb.hue).plus(Rgb { r: core, g: core, b: core }).scaled(glow)
+}
+
+/// The room's color at a pixel, and how far away it is.
+priv fn surface(app: App, column: Column, y: f64) -> (Rgb, f64) {
+    let scene = app.scene
+    if y >= column.top && y < column.bottom {
+        let v = (y + 0.5 - column.top) / (column.bottom - column.top)
+        return (wall(column, v, scene.now), column.depth)
+    }
+    let below = y + 0.5 - scene.horizon
+    let far = 0.5 * scene.focal / std.f64.max(0.5, below.abs())
+    let at = (app.camera.x + column.ray_x * far, app.camera.y + column.ray_y * far)
+    let light = illuminate(app, at.0, at.1, 0.2, 0.0, 0.0)
+    if below > 0.0 { return (floor(column, at, far, y, light, scene.now), far) }
+    (ceiling(at, far, light), far)
+}
+
+priv fn shade(app: App, x: f64, y: f64) -> u32 {
+    let column = app.columns[x.to_u64()]
+    let (color, far) = surface(app, column, y)
+    let clear = (-far * FOG).exp()
+    let seen = color.scaled(clear).plus(Rgb { r: 0.022, g: 0.028, b: 0.075 }.scaled(1.0 - clear))
+    for orb in app.orbs { seen = seen.plus(orb_glow(orb, column.depth, x, y)) }
+    // Darker toward the corners, as a lens is.
+    let cx = (x / app.scene.width - 0.5) * 1.5
+    let cy = (y / app.scene.height - 0.5) * 1.5
+    let lens = 1.0 - (cx * cx + cy * cy) * 0.3
+    btui.rgb(seen.r * lens, seen.g * lens, seen.b * lens)
+}
+
+/// Which way held keys push: 1, -1, or 0 for neither or both.
+priv fn push_of(ahead: bool, back: bool) -> f64 {
+    if ahead == back { 0.0 } else if ahead { 1.0 } else { -1.0 }
+}
+
+/// Which way a number points: 1, -1, or 0.
+priv fn sign(value: f64) -> f64 { if value == 0.0 { 0.0 } else { std.f64.signum(value) } }
+
+priv fn steer(mut app: App, turn: f64, ahead: f64, seconds: f64) {
+    app.camera.angle += turn * 2.2 * seconds
+    let dx = app.camera.angle.cos() * ahead * 2.4 * seconds
+    let dy = app.camera.angle.sin() * ahead * 2.4 * seconds
+    // Each way by itself, so it slides along a wall it walks into.
+    if is_open(app, app.camera.x + dx + sign(dx) * ELBOW, app.camera.y) { app.camera.x += dx }
+    if is_open(app, app.camera.x, app.camera.y + dy + sign(dy) * ELBOW) { app.camera.y += dy }
+}
+
+/// The place on the route nearest the camera, as a distance along it.
+priv fn nearest_place(app: App) -> f64 {
+    let nearest: f64 = 999.0
+    let found = app.camera.along
+    let distance: f64 = 0.0
+    while distance < app.corners[ROUTE.len()] {
+        let (x, y) = place(app, distance)
+        let gap = std.f64.hypot(x - app.camera.x, y - app.camera.y)
+        if gap < nearest {
+            nearest = gap
+            found = distance
+        }
+        distance += 0.25
+    }
+    found
+}
+
+/// Walks the route by itself, from the nearest place on it.
+priv fn wander(mut app: App, seconds: f64) {
+    if app.camera.moved {
+        app.camera.moved = false
+        app.camera.along = nearest_place(app)
+    }
+    app.camera.along += 1.35 * seconds
+    let (x, y) = place(app, app.camera.along)
+    let ease = 1.0 - (-seconds * 5.0).exp()
+    app.camera.x += (x - app.camera.x) * ease
+    app.camera.y += (y - app.camera.y) * ease
+    // It looks to where it'll be in a moment, so it turns before the corner.
+    let (ahead_x, ahead_y) = place(app, app.camera.along + 2.0)
+    let wanted = std.f64.atan2(ahead_y - app.camera.y, ahead_x - app.camera.x)
+    let (sin, cos) = (wanted - app.camera.angle).sin_cos()
+    app.camera.angle += std.f64.atan2(sin, cos) * (1.0 - (-seconds * 2.6).exp())
+}
+
+priv fn walk(mut app: App, f: btui.Frame) {
+    let seconds = std.f64.min(0.1, f.delta / MS_PER_SECOND)
+    let turn = push_of(f.is_held("right") || f.is_held("d"), f.is_held("left") || f.is_held("a"))
+    let ahead = push_of(f.is_held("up") || f.is_held("w"), f.is_held("down") || f.is_held("s"))
+    if turn != 0.0 || ahead != 0.0 {
+        app.camera.idle = 0.0
+        app.camera.moved = true
+    } else {
+        app.camera.idle += f.delta
+    }
+    if app.camera.idle < ALONE_AFTER { steer(mut app, turn, ahead, seconds) } else { wander(mut app, seconds) }
+}
+
+priv const MAP_BACK: i64 = 0x090b18
+priv const MAP_WALL: i64 = 0x2b3050
+priv const MAP_AHEAD: i64 = 0x8f96c4
+priv const MAP_HERE: i64 = 0xffffff
+
+/// The map in the corner: a pixel for each cell, the camera, and what's ahead of it.
+priv fn draw_plan(mut app: App, mut f: btui.Frame, x: i64, y: i64) {
+    app.map.resize(ACROSS, DOWN / 2)
+    app.map.clear(MAP_BACK)
+    for row in 0..DOWN {
+        for column in 0..ACROSS {
+            let color = match tile_at(app, column, row) {
+                .Floor => continue
+                .Wall => MAP_WALL
+                .Monolith(hue) => {
+                    let lit = hue_of(hue).scaled(0.9)
+                    btui.rgb(lit.r, lit.g, lit.b).to_i64()
+                }
+            }
+            app.map.set(column.to_f64(), row.to_f64(), color)
+        }
+    }
+    let camera = app.camera
+    app.map.set(camera.x + camera.angle.cos() * 0.9, camera.y + camera.angle.sin() * 0.9, MAP_AHEAD)
+    app.map.set(camera.x, camera.y, MAP_HERE)
+    btui.draw_canvas(mut f, btui.Rect { x, y, columns: ACROSS, rows: DOWN / 2 }, app.map)
+}
+
+priv fn draw_footer(app: App, mut f: btui.Frame, footer: btui.Rect) {
+    let alone = app.camera.idle >= ALONE_AFTER
+    let state = if alone { "walking by itself · press an arrow to take over" } else { "←→ turn · ↑↓ walk" }
+    f.text_in(footer, 2, footer.y, state, f.theme.muted)
+    // The rate counts the frames of the last second: until a second has passed, it would read low.
+    let rate = if f.time > MS_PER_SECOND { " · ${std.f64.min(FPS, f.fps).to_i64()} fps" } else { "" }
+    let size = "${app.scene.width.to_i64()}×${app.scene.height.to_i64()} pixels"
+    // Where it starts once the rate shows, so the size doesn't move when it does.
+    let at = footer.columns - f.width(size) - f.width(" · 60 fps") - 2
+    f.text_in(footer, at, footer.y, "$size$rate", f.theme.muted)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && quits(key) {
+        f.exit(0)
+        f.take_event()
+    }
+    if f.cells.muted { return }
+    let (stage, footer) = btui.rows2(f.rect, -1, 1)
+    if stage.columns < 1 || stage.rows < 1 { return }
+    let width = stage.columns.to_f64()
+    let height = (stage.rows * 2).to_f64()
+    let now = f.time / MS_PER_SECOND
+    // A step's sway, while it walks.
+    let horizon = height / 2.0 + (now * 5.2).sin() * height * 0.006
+    app.scene = Scene { width, height, horizon, focal: width / 2.0 / PLANE, now }
+    walk(mut app, f)
+    cast(mut app)
+    btui.draw_shader(mut f, stage) { x, y, _ => shade(app, x, y) }
+
+    if stage.columns >= 50 && stage.rows >= 14 {
+        draw_plan(mut app, mut f, stage.x + stage.columns - ACROSS - 2, stage.y + 1)
+    }
+    f.text(2, stage.y + 1, " ◇ vault ", fg: .Rgb(0xffd9a0), bg: .Rgb(0x090b18), bold: true)
+    draw_footer(app, mut f, footer)
+}
+
+priv fn quits(key: btui.Key) -> bool {
+    btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c")
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS, held_keys: true)?
+        ()
+    }
+}
