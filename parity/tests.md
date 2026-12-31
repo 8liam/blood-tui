@@ -101,7 +101,7 @@ Written by `tools/parity.py`. Don't edit it.
 | checkbox-group: an agent cannot toggle or submit a disabled checkbox group | missing |  |  |
 | checkbox-group: an agent checks items and submits | missing |  |  |
 | cjk-line-breaks: wrap breaks a run of Chinese text beside its characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
-| cjk-line-breaks: markdown breaks a paragraph beside Chinese characters | missing |  |  |
+| cjk-line-breaks: markdown breaks a paragraph beside Chinese characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: a textarea wraps its rows beside Chinese characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: closing punctuation does not start a row and an opening bracket does not end one | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: Latin and Korean words stay whole | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
@@ -350,22 +350,22 @@ Written by `tools/parity.py`. Don't edit it.
 | ember: every drone starts where it fits | missing |  |  |
 | ember: no drone is in rock, or flies on the spot for a second, in two minutes of the demo | missing |  |  |
 | ember: a bolt fired beside a wall one tile thick stops at it | missing |  |  |
-| filter: a query without a capital ignores case; one with a capital matches it | missing |  |  |
-| filter: a mismatch anywhere in a long pattern leaves no match | missing |  |  |
-| filter: a resumed search finds what a scan restarted at every position finds | missing |  |  |
-| filter: long periodic and non-periodic queries find what the plain scan finds | missing |  |  |
-| filter: a fractional, missing or resumed offset keeps the start it always had | missing |  |  |
-| filter: a long match allocates nothing | missing |  |  |
-| filter: alternating long near misses allocate nothing | missing |  |  |
-| filter: a near miss of many kilobytes allocates nothing | missing |  |  |
-| filter: drawing repeated long matches allocates nothing | missing |  |  |
-| filter: a long line and a long query take time in proportion to their length | missing |  |  |
-| filter: a filter finds every match however its work is split, as the list grows and the query changes | missing |  |  |
-| filter: an update that finishes says whether the matches changed | missing |  |  |
-| filter: drawMatches styles each match's cells, after wide characters too | missing |  |  |
+| filter: a query without a capital ignores case; one with a capital matches it | done | `btui/tests/filter_tests.blood` |  |
+| filter: a mismatch anywhere in a long pattern leaves no match | done | `btui/tests/filter_tests.blood` |  |
+| filter: a resumed search finds what a scan restarted at every position finds | done | `btui/tests/filter_tests.blood` |  |
+| filter: long periodic and non-periodic queries find what the plain scan finds | done | `btui/tests/filter_tests.blood` |  |
+| filter: a fractional, missing or resumed offset keeps the start it always had | done | `btui/tests/filter_tests.blood` |  |
+| filter: a long match allocates nothing | done | `btui/tests/filter_tests.blood` |  |
+| filter: alternating long near misses allocate nothing | done | `btui/tests/filter_tests.blood` |  |
+| filter: a near miss of many kilobytes allocates nothing | done | `btui/tests/filter_tests.blood` |  |
+| filter: drawing repeated long matches allocates nothing | done | `btui/tests/filter_tests.blood` |  |
+| filter: a long line and a long query take time in proportion to their length | done | `btui/tests/filter_tests.blood` |  |
+| filter: a filter finds every match however its work is split, as the list grows and the query changes | done | `btui/tests/filter_tests.blood` |  |
+| filter: an update that finishes says whether the matches changed | done | `btui/tests/filter_tests.blood` |  |
+| filter: drawMatches styles each match's cells, after wide characters too | done | `btui/tests/filter_tests.blood` |  |
 | filter: a table of many rows moves by key without searching them all | missing |  |  |
-| filter: drawMatches keeps its highlights on the text after a left clip | missing |  |  |
-| filter: drawMatches leaves a wide match that straddles the left clip unstyled | missing |  |  |
+| filter: drawMatches keeps its highlights on the text after a left clip | done | `btui/tests/filter_tests.blood` |  |
+| filter: drawMatches leaves a wide match that straddles the left clip unstyled | done | `btui/tests/filter_tests.blood` |  |
 | focus-trap: a focus trap defaults to a modal trap that restores focus | missing |  |  |
 | focus-trap: a focus trap reads its targets and rules each time | missing |  |  |
 | focus-trap: a config object reads its options again on every access | missing |  |  |
@@ -496,18 +496,18 @@ Written by `tools/parity.py`. Don't edit it.
 | input-history: submitting through the api starts the next walk at the newest entry | done | `btui/tests/input_history_tests.blood` |  |
 | input-history: a recalled entry is cut to the field's maxLength | done | `btui/tests/input_history_tests.blood` |  |
 | input-history: a recall reports the key that asked for it | done | `btui/tests/input_history_tests.blood` |  |
-| keymap: a focused scope wins over a global binding, and a false when falls through | missing |  |  |
-| keymap: every key in a binding runs its action, and scopes nest innermost first | missing |  |  |
-| keymap: a disabled scope is skipped, by option and while the app runs | missing |  |  |
-| keymap: help lists active bindings with descriptions, in declaration order | missing |  |  |
-| keymap: drawHelp draws one muted line and never splits a wide character | missing |  |  |
-| keymap: drawHelp puts a separator between hints and follows the rect | missing |  |  |
-| keymap: a binding matches every key it lists, with its modifiers and chords | missing |  |  |
-| keymap: matching agrees with matchesShortcut on modifiers, case and edges | missing |  |  |
-| keymap: case folds the way toLowerCase does, past ASCII | missing |  |  |
-| keymap: an ASCII key match lowercases nothing | missing |  |  |
-| keymap: when runs with its binding as this, and a false falls through | missing |  |  |
-| keymap: bindings edited or added after creation take effect | missing |  |  |
+| keymap: a focused scope wins over a global binding, and a false when falls through | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: every key in a binding runs its action, and scopes nest innermost first | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: a disabled scope is skipped, by option and while the app runs | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: help lists active bindings with descriptions, in declaration order | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: drawHelp draws one muted line and never splits a wide character | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: drawHelp puts a separator between hints and follows the rect | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: a binding matches every key it lists, with its modifiers and chords | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: matching agrees with matchesShortcut on modifiers, case and edges | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: case folds the way toLowerCase does, past ASCII | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: an ASCII key match lowercases nothing | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: when runs with its binding as this, and a false falls through | done | `btui/tests/keymap_tests.blood` |  |
+| keymap: bindings edited or added after creation take effect | done | `btui/tests/keymap_tests.blood` |  |
 | keys: keys, modifiers and sequences | done | `btui/tests/keys_tests.blood` |  |
 | keys: Ctrl+H keeps its own key beside Backspace | done | `btui/tests/keys_tests.blood` |  |
 | keys: a newline says which byte it came from | done | `btui/tests/keys_tests.blood` |  |
@@ -617,57 +617,57 @@ Written by `tools/parity.py`. Don't edit it.
 | list: a plain list without a selection or typeahead only moves the highlight | missing |  |  |
 | list: a typeahead without a selection moves the highlight only | missing |  |  |
 | list: an item source reads a row by its index and sees an edit made in place | missing |  |  |
-| markdown-html: an HTML block shows its text without the tags | missing |  |  |
-| markdown-html: inline HTML drops its tags and keeps the text around it | missing |  |  |
-| markdown-html: a <br> starts a new line | missing |  |  |
-| markdown-html: an HTML block that holds no text takes no rows | missing |  |  |
-| markdown-html: a complete tag on its own line does not interrupt a paragraph | missing |  |  |
-| markdown-html: quoted angle brackets stay inside the tag and literal comparisons stay visible | missing |  |  |
-| markdown-html: an HTML block keeps its Markdown characters literally | missing |  |  |
-| markdown-html: adversarial tags and huge HTML blocks parse in linear time | missing |  |  |
-| markdown-html: an unpaired tag is a literal comparison | missing |  |  |
-| markdown-html: an autolink keeps an apostrophe in its URL | missing |  |  |
-| markdown-html: whitespace around an attribute's equals still starts an HTML block | missing |  |  |
-| markdown-html: a long run of < is scanned once in a paragraph and an HTML block | missing |  |  |
-| markdown-html: unmatched quotes and tag prefixes are scanned once in paragraphs and blocks | missing |  |  |
-| markdown-html: an unmatched quote only blocks its own fragment | missing |  |  |
-| markdown-html: quoted-only closes, unterminated comments and later tags stay linear at 2k to 64k | missing |  |  |
-| markdown-tables: a table is boxed by default, with a rule between body rows and wrapped cells | missing |  |  |
-| markdown-tables: the open table style keeps the header rule and no border | missing |  |  |
-| markdown-tables: a boxed table still breaks inside a word wider than its column | missing |  |  |
-| markdown-tables: a narrow boxed table keeps wide characters aligned | missing |  |  |
-| markdown-tables: a table with 200k columns fits its width in linear time | missing |  |  |
-| markdown: paragraphs wrap and join their lines; blocks are a row apart | missing |  |  |
-| markdown: inline code, strong, emphasis, strikethrough, links, and escapes | missing |  |  |
-| markdown: a style table that fills doesn't rebind a cached render's links | missing |  |  |
-| markdown: a render that fills the table itself lays out every span in the table it leaves | missing |  |  |
-| markdown: aliases flooding one link keep every autolink its own target | missing |  |  |
-| markdown: a link address keeps balanced parentheses and an angle address loses its brackets | missing |  |  |
-| markdown: a link title in quotes or parentheses is dropped, not part of the address | missing |  |  |
-| markdown: a run of brackets looks for its label once | missing |  |  |
-| markdown: brackets that find no close are text, and a link after them still draws | missing |  |  |
-| markdown: an unmatched bracket still ends the address at the first close, as before | missing |  |  |
-| markdown: a link or image with no text shows its address | missing |  |  |
-| markdown: an image links its alt text to the address | missing |  |  |
-| markdown: angled addresses fall back when text or a stray `>` follows | missing |  |  |
-| markdown: parentheses inside an angle address are part of it | missing |  |  |
-| markdown: many short angle links without a close are scanned once | missing |  |  |
-| markdown: hostile link openers are scanned once | missing |  |  |
-| markdown: emphasis closes at the markers it always did | missing |  |  |
-| markdown: an opener that cannot close does not rescan the text after it | missing |  |  |
-| markdown: hostile nesting lays its words out instead of overflowing the stack | missing |  |  |
-| markdown: unclosed code fences are searched once | missing |  |  |
-| markdown: link and image openers are searched once | missing |  |  |
-| markdown: an address that finds no close is read once, however many openers share it | missing |  |  |
-| markdown: a quoted title after heavy whitespace is found without rescanning it | missing |  |  |
-| markdown: a title that never closes is searched once across the text | missing |  |  |
-| markdown: a whitespace-heavy table divider is tested once | missing |  |  |
-| markdown: a long paragraph is joined once | missing |  |  |
-| markdown: lists nest and hang their lines; tasks show their state; quotes have a bar | missing |  |  |
-| markdown: code blocks keep their spaces and break anywhere; tables fit their width | missing |  |  |
-| markdown: a table too large for a spread lays out without a RangeError | missing |  |  |
-| markdown: deeply nested quotes and lists lay their words out instead of overflowing | missing |  |  |
-| markdown: a source is laid out once for each width | missing |  |  |
+| markdown-html: an HTML block shows its text without the tags | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: inline HTML drops its tags and keeps the text around it | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: a <br> starts a new line | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: an HTML block that holds no text takes no rows | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: a complete tag on its own line does not interrupt a paragraph | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: quoted angle brackets stay inside the tag and literal comparisons stay visible | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: an HTML block keeps its Markdown characters literally | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: adversarial tags and huge HTML blocks parse in linear time | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: an unpaired tag is a literal comparison | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: an autolink keeps an apostrophe in its URL | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: whitespace around an attribute's equals still starts an HTML block | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: a long run of < is scanned once in a paragraph and an HTML block | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: unmatched quotes and tag prefixes are scanned once in paragraphs and blocks | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: an unmatched quote only blocks its own fragment | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-html: quoted-only closes, unterminated comments and later tags stay linear at 2k to 64k | done | `btui/tests/markdown_html_tests.blood` |  |
+| markdown-tables: a table is boxed by default, with a rule between body rows and wrapped cells | done | `btui/tests/markdown_tables_tests.blood` |  |
+| markdown-tables: the open table style keeps the header rule and no border | done | `btui/tests/markdown_tables_tests.blood` |  |
+| markdown-tables: a boxed table still breaks inside a word wider than its column | done | `btui/tests/markdown_tables_tests.blood` |  |
+| markdown-tables: a narrow boxed table keeps wide characters aligned | done | `btui/tests/markdown_tables_tests.blood` |  |
+| markdown-tables: a table with 200k columns fits its width in linear time | done | `btui/tests/markdown_tables_tests.blood` |  |
+| markdown: paragraphs wrap and join their lines; blocks are a row apart | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: inline code, strong, emphasis, strikethrough, links, and escapes | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a style table that fills doesn't rebind a cached render's links | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a render that fills the table itself lays out every span in the table it leaves | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: aliases flooding one link keep every autolink its own target | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a link address keeps balanced parentheses and an angle address loses its brackets | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a link title in quotes or parentheses is dropped, not part of the address | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a run of brackets looks for its label once | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: brackets that find no close are text, and a link after them still draws | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: an unmatched bracket still ends the address at the first close, as before | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a link or image with no text shows its address | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: an image links its alt text to the address | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: angled addresses fall back when text or a stray `>` follows | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: parentheses inside an angle address are part of it | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: many short angle links without a close are scanned once | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: hostile link openers are scanned once | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: emphasis closes at the markers it always did | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: an opener that cannot close does not rescan the text after it | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: hostile nesting lays its words out instead of overflowing the stack | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: unclosed code fences are searched once | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: link and image openers are searched once | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: an address that finds no close is read once, however many openers share it | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a quoted title after heavy whitespace is found without rescanning it | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a title that never closes is searched once across the text | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a whitespace-heavy table divider is tested once | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a long paragraph is joined once | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: lists nest and hang their lines; tasks show their state; quotes have a bar | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: code blocks keep their spaces and break anywhere; tables fit their width | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a table too large for a spread lays out without a RangeError | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: deeply nested quotes and lists lay their words out instead of overflowing | done | `btui/tests/markdown_tests.blood` |  |
+| markdown: a source is laid out once for each width | done | `btui/tests/markdown_tests.blood` |  |
 | markdown: a following scroll area keeps the end in view until it's scrolled up | missing |  |  |
 | motion: easings start at 0 and end at 1 | done | `btui/tests/motion_tests.blood` |  |
 | motion: a spring moves an app without fps until it rests, and then stops drawing | done | `btui/tests/motion_tests.blood` |  |
@@ -699,8 +699,8 @@ Written by `tools/parity.py`. Don't edit it.
 | multiline-editing: Enter and a paste keep their line breaks | done | `btui/tests/multiline_editing_tests.blood` |  |
 | multiline-editing: atEdge says whether history may leave the field | done | `btui/tests/multiline_editing_tests.blood` |  |
 | native-startup: native startup builds a drag and a resize | not applicable |  | It checks that scriptc compiles two behaviors into a native executable; every Blood program is one |
-| no-break-space: markdown keeps a no-break space inside its word | missing |  |  |
-| no-break-space: markdown still breaks at the next real space | missing |  |  |
+| no-break-space: markdown keeps a no-break space inside its word | done | `btui/tests/no_break_space_tests.blood` |  |
+| no-break-space: markdown still breaks at the next real space | done | `btui/tests/no_break_space_tests.blood` |  |
 | no-break-space: wrap keeps a no-break space in its word | done | `btui/tests/no_break_space_tests.blood` |  |
 | no-break-space: wrap keeps a trailing no-break space | done | `btui/tests/no_break_space_tests.blood` |  |
 | no-break-space: wrap drops the ASCII spaces at the end of a line | done | `btui/tests/no_break_space_tests.blood` |  |

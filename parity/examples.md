@@ -48,4 +48,4 @@ Written by `tools/parity.py`. Don't edit it.
 | shooter | missing |  |  |
 | table | missing |  |  |
 | trace | missing |  |  |
-| unicode | missing |  |  |
+| unicode | done | `examples/unicode.blood` |  |

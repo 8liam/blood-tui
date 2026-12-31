@@ -60,19 +60,19 @@ Written by `tools/parity.py`. Don't edit it.
 | DrawHelpOptions.separator | missing |  |  |
 | DrawHelpOptions.style | missing |  |  |
 | DrawHelpOptions.empty | missing |  |  |
-| KeyBinding.keys | missing |  |  |
-| KeyBinding.action | missing |  |  |
-| KeyBinding.description | missing |  |  |
-| KeyBinding.when | missing |  |  |
-| KeyBinding.scope | missing |  |  |
+| KeyBinding.keys | done | `btui.KeyBinding.keys` |  |
+| KeyBinding.action | done | `btui.KeyBinding.action` |  |
+| KeyBinding.description | done | `btui.KeyBinding.description` |  |
+| KeyBinding.when | done | `btui.KeyBinding.when` |  |
+| KeyBinding.scope | done | `btui.KeyBinding.scope` |  |
 | KeyHelpEntry.action | missing |  |  |
 | KeyHelpEntry.keys | missing |  |  |
 | KeyHelpEntry.description | missing |  |  |
 | KeyHelpEntry.scope | missing |  |  |
-| Keymap.handle | missing |  |  |
-| Keymap.help | missing |  |  |
-| Keymap.setScopeEnabled | missing |  |  |
-| Keymap.isScopeEnabled | missing |  |  |
+| Keymap.handle | done | `btui.Keymap.handle` |  |
+| Keymap.help | done | `btui.Keymap.help` |  |
+| Keymap.setScopeEnabled | done | `btui.Keymap.set_scope_enabled` |  |
+| Keymap.isScopeEnabled | done | `btui.Keymap.is_scope_enabled` |  |
 | KeymapOptions.bindings | missing |  |  |
 | KeymapOptions.disabledScopes | missing |  |  |
 | MouseOptions.motion | missing |  |  |
@@ -606,10 +606,10 @@ Written by `tools/parity.py`. Don't edit it.
 | TextMark.start | done | `btui.TextMark.start` |  |
 | TextMark.end | done | `btui.TextMark.end` |  |
 | TextMark.style | done | `btui.TextMark.style` |  |
-| MarkdownOptions.tables | missing |  |  |
+| MarkdownOptions.tables | done | `btui.MarkdownOptions.tables` |  |
 | MarkdownTableOptions.border | missing |  |  |
-| Span.text | missing |  |  |
-| Span.style | missing |  |  |
+| Span.text | done | `btui.Span.text` |  |
+| Span.style | done | `btui.Span.style` |  |
 | CheckboxGroupProps.items | missing |  |  |
 | CheckboxGroupProps.value | missing |  |  |
 | CheckboxGroupProps.defaultValue | missing |  |  |

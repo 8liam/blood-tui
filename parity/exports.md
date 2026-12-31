@@ -39,10 +39,10 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: drawShader | done | `btui.draw_shader` |  |
 | btui: rgb | done | `btui.rgb` |  |
 | btui: Shade | missing |  |  |
-| btui: createFilter | missing |  |  |
-| btui: drawMatches | missing |  |  |
-| btui: Filter | missing |  |  |
-| btui: findMatch | missing |  |  |
+| btui: createFilter | done | `btui.Filter.new` |  |
+| btui: drawMatches | done | `btui.draw_matches` |  |
+| btui: Filter | done | `btui.Filter` |  |
+| btui: findMatch | done | `btui.find_match` |  |
 | btui: createSpring | done | `btui.Spring.new` |  |
 | btui: createTransition | done | `btui.Transition.new` |  |
 | btui: Easing | done | `btui.ease_linear` | any `fn(f64) -> f64` |
@@ -86,12 +86,12 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: Mouse | done | `btui.Mouse` |  |
 | btui: MouseAction | done | `btui.MouseAction` |  |
 | btui: MouseButton | done | `btui.MouseButton` |  |
-| btui: createKeymap | missing |  |  |
-| btui: drawHelp | missing |  |  |
+| btui: createKeymap | done | `btui.Keymap.new` |  |
+| btui: drawHelp | done | `btui.draw_help` |  |
 | btui: DrawHelpOptions | missing |  |  |
-| btui: KeyBinding | missing |  |  |
+| btui: KeyBinding | done | `btui.KeyBinding` |  |
 | btui: KeyHelpEntry | missing |  |  |
-| btui: Keymap | missing |  |  |
+| btui: Keymap | done | `btui.Keymap` |  |
 | btui: KeymapOptions | missing |  |  |
 | btui: bindTerminal | missing |  |  |
 | btui: MouseOptions | done | `btui.MouseMode` |  |
@@ -265,12 +265,12 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: Textarea | done | `btui.Textarea` |  |
 | btui: TextareaProps | done | `btui.TextareaProps` |  |
 | btui: TextMark | done | `btui.TextMark` |  |
-| btui: createMarkdown | missing |  |  |
-| btui: drawLines | missing |  |  |
+| btui: createMarkdown | done | `btui.Markdown.new` |  |
+| btui: drawLines | done | `btui.draw_lines` |  |
 | btui: Line | missing |  |  |
-| btui: MarkdownOptions | missing |  |  |
+| btui: MarkdownOptions | done | `btui.MarkdownOptions` |  |
 | btui: MarkdownTableOptions | missing |  |  |
-| btui: Span | missing |  |  |
+| btui: Span | done | `btui.Span` |  |
 | btui: CheckboxGroup | missing |  |  |
 | btui: CheckboxGroupProps | missing |  |  |
 | btui: Tabs | missing |  |  |
