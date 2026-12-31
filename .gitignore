@@ -1,0 +1,9 @@
+# Upstream and compiler sources, cloned for reference by tools/setup.sh
+.upstream/
+.blood-src/
+
+# Build output and caches
+.blood/
+.cache/
+build/
+__pycache__/

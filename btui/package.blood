@@ -1,0 +1,8 @@
+/// Terminal apps in Blood: a port of Vercel's `tui` library. `btui` holds the app loop, components
+/// and drawing; `btui.prompt` and `btui.agent` are namespaces in the same package.
+Package {
+    name: "btui"
+    version: "0.1.0"
+    // The terminal is put back after a crash by `std.os.ExitCleanup`, which is an FFI service.
+    ffi: Ffi {}
+}

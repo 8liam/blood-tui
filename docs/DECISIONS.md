@@ -1,0 +1,64 @@
+# Decisions
+
+What was chosen, why, and what it was checked against. Upstream is `vercel-labs/tui` 0.5.3 at
+`908ff8e08622523a56d7da4afe9beafde61723d7`. Blood is pinned to 0.0.28 in `workspace.blood`.
+
+## Events are returned, not called back
+
+Upstream keeps each component's key handler as a closure on the frame and calls it when a key
+comes. Blood can't store a closure that captures, and it refuses a call whose props borrow app
+state while a closure in the same call changes that state (`live_view`, `call_aliases`). Both were
+checked with small programs on 0.0.28.
+
+So a component returns what happened, and the view changes its own state:
+
+```blood
+let list = btui.listbox(mut f, body, id: "fruits", items: app.fruits)
+if list.changed is .Some(change) {
+    app.picked = change.value
+}
+```
+
+When a key comes, the app loop finds the part that should hear it, from what the last frame
+registered, and runs the view once more to deliver it. In that pass drawing is muted, the clock
+doesn't move, and only the target part sees the event. If nothing takes the key, the next handler
+in upstream's order is asked the same way. A handled event is followed by a normal frame.
+
+The order in which handlers hear a key, the number of changes and their details are upstream's.
+The cost is one extra view pass for each event. The gain is that a handler always reads current
+props, where upstream reads those of the last frame.
+
+A view must be repeatable: it can run several times for one frame. Upstream has the same rule,
+since a focus change draws twice.
+
+`change.cancel(mut f)` stops a change. The component is put back as it was before the event, and
+the event is delivered again with that one change refused, so everything else it did still
+happens.
+
+## App state is a value
+
+`btui.run(state, view, options)` owns the state and passes it to `fn(mut S, mut Frame)`. Upstream
+closes over module variables. A test reads the state back as `app.state`.
+
+## What is reused from Blood's packages
+
+`pkg/tui` has a retained layout tree, its own widgets and a message type for each app, so
+upstream's `frame`, parts and `definePrimitive` can't be built on it. `pkg/terminal` has a cell
+grid, encoder and decoder, but its escape sequences, key fields and width rules differ from
+upstream's, whose tests compare exact bytes. Those parts are ported instead. The standard library
+gives raw mode, polling, signals and the exit cleanup that restores a terminal after a crash.
+
+## Names
+
+The package is `btui`, because Blood ships its own `tui`. Component roots and parts keep upstream's
+names in Blood's casing: `Listbox.Root` is `Listbox.root`, `onValueChange` is `changed`.
+
+## Offsets count bytes
+
+Upstream's cursors, marks and match ranges count UTF-16 code units. Here they count UTF-8 bytes,
+as every `str` in Blood does, and always fall between characters.
+
+## An unset attribute and a false one
+
+Upstream tells `bold: undefined` from `bold: false` when it merges styles. `Style.bold: false`
+means unset here, and `off: btui.BOLD` turns it off.

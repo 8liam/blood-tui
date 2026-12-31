@@ -1,0 +1,128 @@
+// Ported from vercel-labs/tui packages/tui/src/terminal/keys.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy, Eq, Show)
+pub enum KeyName {
+    Char
+    Enter
+    Newline
+    Tab
+    Backspace
+    Delete
+    Insert
+    Escape
+    Up
+    Down
+    Left
+    Right
+    Home
+    End
+    PageUp
+    PageDown
+    F1
+    F2
+    F3
+    F4
+    F5
+    F6
+    F7
+    F8
+    F9
+    F10
+    F11
+    F12
+    Copy
+    Paste
+    Reply
+    Shift
+    Ctrl
+    Alt
+    Focus
+    Blur
+    Mouse
+}
+
+/// Only an app with `held_keys` hears `Repeat` and `Release`; elsewhere every key is a `Press`.
+@derive(Copy, Eq, Show)
+pub enum KeyEvent {
+    Press
+    Repeat
+    Release
+}
+
+@derive(Copy, Eq, Show)
+pub enum MouseAction {
+    Press
+    Release
+    Drag
+    Move
+    ScrollUp
+    ScrollDown
+    ScrollLeft
+    ScrollRight
+}
+
+@derive(Copy, Eq, Show)
+pub enum MouseButton {
+    Left
+    Middle
+    Right
+    None
+}
+
+/// What the mouse did, with which button, at which cell counted from 0.
+@derive(Copy, Eq, Show)
+pub struct Mouse {
+    pub action: MouseAction
+    pub button: MouseButton
+    pub x: i64
+    pub y: i64
+}
+
+/// Which byte a `Newline` key came from: Enter's `0d`, or `0a` as Ctrl+J sends it.
+@derive(Copy, Eq, Show)
+pub enum NewlineByte {
+    Cr
+    Lf
+}
+
+/// A key from the terminal. A `Paste` is a whole bracketed paste and never acts as keys. A `Reply`
+/// is the terminal's answer to a question.
+@derive(Eq, Show)
+pub struct Key {
+    pub name: KeyName = .Char
+    /// The character typed, the pasted text, or the reply.
+    pub text: str = ""
+    /// The key whatever its modifiers make it type: `a` for a and A, `space`, or the key's name.
+    pub base: str = ""
+    pub event: KeyEvent = .Press
+    pub ctrl: bool = false
+    pub alt: bool = false
+    pub shift: bool = false
+    pub newline: Option<NewlineByte> = .None
+    pub mouse: Option<Mouse> = .None
+    /// The only key in its read: a keystroke of its own, never part of a burst of input.
+    pub alone: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub struct PixelSize {
+    pub width: i64
+    pub height: i64
+}
+
+/// How much of the mouse an app takes: none, clicks and the wheel, or moves and drags too.
+@derive(Copy, Eq, Show)
+pub enum MouseMode {
+    Off
+    Clicks
+    Motion
+}
+
+@derive(Copy, Eq, Show)
+pub enum ColorDepth {
+    None
+    Ansi16
+    Ansi256
+    Truecolor
+}
