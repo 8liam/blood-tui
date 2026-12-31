@@ -8,6 +8,102 @@ test "plainOutput asks for plain output off a terminal and on a dumb one" {
     assert !plain_output(.Some("xterm-256color"), true)
 }
 
+priv const PLAIN_ESCAPE: str = "\u{1b}"
+
+priv struct Counting {
+    n: i64 = 0
+    word: str = "custom"
+    counts: bool = false
+}
+
+priv fn counting_view(mut app: Counting, mut f: Frame) {
+    f.text(0, 0, if app.counts { "${app.word} ${app.n}" } else { app.word })
+}
+
+/// What an app writes, with or without a terminal, that counts to `last` and stops.
+priv fn counted(move app: Counting, last: i64, output_tty: bool, rows: Option<i64> = .None) -> str needs { Live } fails { TerminalError } {
+    let streams: TerminalStreams = .Memory(MemoryTerminal { columns: 30, rows: 4, input_tty: false, output_tty })
+    let s = open_session(move app, streams: streams, rows: rows)?
+    paint(mut s, counting_view)
+    for n in 1..last + 1 {
+        s.l.state.n = n
+        s.l.frame.redraw()
+        paint(mut s, counting_view)
+    }
+    leave_session(mut s, counting_view)
+    let out = std.text.from_utf8_lossy(s.terminal.written())
+    let _ = close_session(move s, counting_view)
+    out
+}
+
+test "plain output follows the stream the app draws on, not stdout" {
+    provide { Live } { assert counted(Counting {}, 0, false)? == "custom\n" }
+}
+
+test "a stream that is a terminal still gets escapes off a non-tty stdout" {
+    provide { Live } {
+        let out = counted(Counting {}, 0, true)?
+        assert out.contains("\u{1b}[?1049h")
+        assert out.contains("custom")
+    }
+}
+
+test "a fullscreen app off a terminal writes its last frame, as text" {
+    provide { Live } { assert counted(Counting { word: "hello", counts: true }, 2, false)? == "hello 2\n" }
+}
+
+test "an inline app off a terminal writes a line for each update" {
+    provide { Live } {
+        assert counted(Counting { word: "step", counts: true }, 2, false, .Some(1))? == "step 0\nstep 1\nstep 2\n"
+    }
+}
+
+priv fn plain_text(mut renderer: Renderer, cells: Cells, styles: Styles) -> str {
+    renderer.render(cells, styles)
+    std.text.from_utf8_lossy(renderer.bytes())
+}
+
+/// Cells with `row 0`, `row 1`... on their rows.
+priv fn numbered_cells(columns: i64, rows: i64) -> Cells {
+    let cells = Cells.new(columns, rows)
+    for y in 0..rows { let _ = cells.write(0, y, "row $y") }
+    cells
+}
+
+test "a plain frame is its rows as text, without escapes, styles or trailing space" {
+    let styles = Styles.new()
+    let cells = Cells.new(12, 4)
+    let _ = cells.write(0, 0, "hello", styles.style(.{ bold: true }))
+    let _ = cells.write(0, 2, "there")
+    let renderer = Renderer.new(.{ plain: true })
+    let drawn = plain_text(mut renderer, cells, styles)
+    assert drawn == "hello\n\nthere\n"
+    assert !drawn.contains(PLAIN_ESCAPE)
+}
+
+test "a plain frame builds each of its rows once" {
+    // Upstream counts trims. Here a row is written straight into the renderer's buffer, so no
+    // string is built for any of them.
+    let styles = Styles.new()
+    let cells = numbered_cells(80, 24)
+    let renderer = Renderer.new(.{ plain: true })
+    assert plain_text(mut renderer, cells, styles).split("\n").len() == 25
+    let before = std.perf.heap_allocs()
+    renderer.render(cells, styles)
+    let made = std.perf.heap_allocs() - before
+    assert made == 0
+}
+
+test "a plain frame draws a smaller one after a larger one as its own rows" {
+    let styles = Styles.new()
+    let renderer = Renderer.new(.{ plain: true })
+    renderer.render(numbered_cells(20, 6), styles)
+    let small = Cells.new(20, 3)
+    let _ = small.write(0, 0, "top")
+    let _ = small.write(0, 2, "bottom")
+    assert plain_text(mut renderer, small, styles) == "top\n\nbottom\n"
+}
+
 // What the port adds: the two halves of upstream's `runApp` cases that belong to the terminal.
 
 test "a stream that isn't a terminal gets only what the app writes" {

@@ -82,6 +82,26 @@ test "the deadlines are configurable for tests" {
     }
 }
 
+priv struct Wheeled {
+    seen: Vec<MouseAction> = []
+}
+
+priv fn wheeled_view(mut app: Wheeled, mut f: Frame) {
+    if f.unhandled_key() is .Some(key) {
+        if key.mouse is .Some(mouse) { app.seen.push(mouse.action) }
+        f.take_event()
+    }
+}
+
+test "a split mouse report arrives as one wheel key through the app" {
+    let app = test_app(Wheeled {}, wheeled_view, columns: 20, rows: 4, mouse: .Motion)
+    app.input("\u{1b}[<64;1;1")
+    assert app.state().seen.is_empty()
+    app.input("M")
+    assert app.state().seen == [MouseAction.ScrollUp]
+    app.close()
+}
+
 // What the port adds.
 
 test "a wait nothing can end says so instead of hanging a test" {
