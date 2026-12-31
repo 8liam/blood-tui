@@ -1,0 +1,442 @@
+// Ported from vercel-labs/tui packages/tui/test/surface.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// A dark background and a step toward white from it; a light one and a step toward black.
+const DARK: u32 = 0x282c34
+const DARK_SURFACE: Color = Color.Rgb(0x393d44)
+const LIGHT: u32 = 0xfdf6e3
+const LIGHT_SURFACE: Color = Color.Rgb(0xeee7d5)
+/// The terminal's answers that its background is one of those.
+const DARK_ANSWER: str = "\u{1b}]11;rgb:2828/2c2c/3434\u{1b}\\"
+const LIGHT_ANSWER: str = "\u{1b}]11;rgb:fd/f6/e3\u{7}"
+/// What an app sends to ask.
+const QUESTION: str = "\u{1b}]11;?\u{1b}\\"
+
+/// An app that counts its frames, and shows a dialog once it's asked to.
+priv struct SurfaceApp {
+    choices: Vec<ListboxItem> = look_choices()
+    frames: i64 = 0
+    open: bool = false
+    replies: Vec<str> = []
+}
+
+/// A button with the focus, a field, a text area, a select, and a list without the focus.
+priv fn surface_kit_view(mut app: SurfaceApp, mut f: Frame) {
+    if f.is_drawing() { app.frames += 1 }
+    let _ = button(mut f, look_row(0, 1, 6), id: "go", label: "Go", auto_focus: true)
+    let _ = button(mut f, Rect { x: 8, columns: 8, rows: 1 }, id: "stop", label: "Stop")
+    let _ = input(mut f, look_row(1, 1, 10), id: "name", default_value: "Ada")
+    let _ = textarea(mut f, look_row(2, 2, 10), id: "note", default_value: "Hi")
+    let _ = select(mut f, look_row(4, 1, 10), id: "pick", items: app.choices, value: .Some("a"))
+    let _ = listbox(mut f, look_row(5, 2, 10), id: "list", items: app.choices, default_value: "b")
+    if f.unhandled_key() is .Some(key) && key.name is .Reply { app.replies.push(key.text.clone()) }
+}
+
+priv fn surface_app(view: fn(mut SurfaceApp, mut Frame) -> (), background: Option<u32> = .None) -> TestApp<SurfaceApp> {
+    test_app(SurfaceApp {}, view, columns: 20, rows: 8, background: background)
+}
+
+/// The kit in a theme of its own, on a dark terminal.
+priv fn themed_kit(theme: Theme, background: Option<u32> = .Some(DARK)) -> TestApp<SurfaceApp> {
+    test_app(SurfaceApp {}, surface_kit_view, columns: 16, rows: 7, theme: theme, background: background)
+}
+
+/// Every cell of a screen.
+priv fn screen_cells(mut app: TestApp<SurfaceApp>) -> Vec<TestCell> {
+    let cells: Vec<TestCell> = []
+    let rect = app.frame().rect
+    for y in 0..rect.rows {
+        for x in 0..rect.columns { cells.push(app.cell(x, y)) }
+    }
+    cells
+}
+
+/// Draws a view on a terminal that answers after the first frame, and on one that is known from the
+/// start, and checks that both draw the same. Gives the first one, and how many frames the answer
+/// took.
+priv fn answered_like_known(view: fn(mut SurfaceApp, mut Frame) -> ()) -> (TestApp<SurfaceApp>, i64) {
+    let app = surface_app(view)
+    let before = app.state().frames
+    app.input(DARK_ANSWER)
+    let frames = app.state().frames - before
+    let known = surface_app(view, .Some(DARK))
+    assert screen_cells(mut app) == screen_cells(mut known)
+    known.close()
+    (app, frames)
+}
+
+test "a terminal that says nothing about its background gets no surfaces" {
+    let app = themed_kit(default_theme(), .None)
+    assert app.frame().background is .None
+    assert app.screen() == ["[ Go ]  [ Stop ]", "Ada", "Hi", "", "A ▾", " A", " B      ✓"]
+    for cell in screen_cells(mut app) { assert cell.bg == .Default }
+    app.close()
+}
+
+test "a known background raises fields, buttons and the row a list will come back to" {
+    let app = themed_kit(default_theme())
+    assert app.frame().background == .Some(DARK)
+    // The brackets leave their room empty: the fill says it's a button.
+    assert app.screen() == ["  Go      Stop", "Ada", "Hi", "", "A ▾", " A", " B      ✓"]
+    // The focused button is the highlight; the other is on the surface, to its last cell.
+    assert app.cell(0, 0).inverse
+    assert app.cell(8, 0).bg == DARK_SURFACE
+    assert app.cell(15, 0).bg == DARK_SURFACE
+    assert app.cell(6, 0).bg == .Default
+    // A field is filled as wide and as tall as its rect, past its text.
+    assert app.cell(0, 1).bg == DARK_SURFACE
+    assert app.cell(9, 1).bg == DARK_SURFACE
+    assert app.cell(10, 1).bg == .Default
+    assert app.cell(9, 3).bg == DARK_SURFACE
+    assert app.cell(9, 4).bg == DARK_SURFACE
+    // The list doesn't have the focus: its current row rests on the surface, the other doesn't.
+    assert app.cell(1, 6).bg == DARK_SURFACE
+    assert app.cell(1, 5).bg == .Default
+    // With the focus, the row is the highlight instead.
+    assert app.focus("list")
+    assert app.cell(1, 6).inverse
+    assert app.cell(1, 6).bg == .Default
+    app.close()
+}
+
+test "the surface is a step toward black on a light background" {
+    let cases: [(u32, Color); 3] = [(LIGHT, LIGHT_SURFACE), (0xffffff, .Rgb(0xf0f0f0)), (0x000000, .Rgb(0x141414))]
+    for (background, surface) in cases {
+        let app = surface_app(surface_kit_view, .Some(background))
+        assert app.cell(0, 1).bg == surface
+        app.close()
+    }
+    // Solarized's light and dark, and the same tint for a background an app names.
+    assert surface_for(LIGHT) == Style { bg: LIGHT_SURFACE }
+    assert surface_for(0x002b36) == Style { bg: .Rgb(0x143c46) }
+}
+
+test "the terminal's answer sets the background, and still reaches the app's keys" {
+    let app = surface_app(surface_kit_view)
+    assert app.cell(0, 1).bg == .Default
+    app.input(DARK_ANSWER)
+    assert app.frame().background == .Some(DARK)
+    assert app.cell(0, 1).bg == DARK_SURFACE
+    assert app.state().replies == ["11;rgb:2828/2c2c/3434"]
+    // Two digits a channel, and an answer about something else.
+    app.input(LIGHT_ANSWER)
+    assert app.frame().background == .Some(LIGHT)
+    assert app.cell(0, 1).bg == LIGHT_SURFACE
+    app.input("\u{1b}]10;rgb:0000/0000/0000\u{1b}\\")
+    assert app.frame().background == .Some(LIGHT)
+    app.close()
+}
+
+test "the answer draws the view once when something rests on a surface" {
+    let app = surface_app(surface_kit_view)
+    let before = app.state().frames
+    app.input(DARK_ANSWER)
+    assert app.state().frames - before == 1
+    assert app.cell(0, 1).bg == DARK_SURFACE
+    app.close()
+}
+
+test "the answer paints the same cells as a frame drawn with the background known" {
+    let (app, _frames) = answered_like_known(surface_kit_view)
+    app.close()
+}
+
+priv fn resting_rows_view(mut app: SurfaceApp, mut f: Frame) {
+    if f.is_drawing() { app.frames += 1 }
+    let rows = [TableRow { value: "alpha", cells: ["Alpha"] }, TableRow { value: "bravo", cells: ["Bravo"] }]
+    let nodes = [look_branch("src", [look_branch("app", [])])]
+    let _ = button(mut f, look_row(0, 1, 6), id: "go", label: "Go")
+    let _ = table(mut f, look_row(1, 2, 20), id: "table", columns: [TableColumn { label: "Name" }], rows: rows)
+    let _ = tree(mut f, look_row(4, 3, 20), id: "tree", items: nodes, default_expanded: ["src"])
+}
+
+test "the answer paints a table's and a tree's resting rows too" {
+    let (app, frames) = answered_like_known(resting_rows_view)
+    assert frames == 1
+    assert app.cell(0, 2).bg == DARK_SURFACE
+    assert app.cell(0, 4).bg == DARK_SURFACE
+    app.close()
+}
+
+priv fn flat_controls_view(mut app: SurfaceApp, mut f: Frame) {
+    if f.is_drawing() { app.frames += 1 }
+    let checked: Vec<str> = ["a"]
+    let _ = switch(mut f, look_row(0), id: "on", label: "On", default_checked: true)
+    let _ = radio_group(mut f, look_row(1, 2), id: "radio", items: app.choices, value: .Some("a"))
+    let _ = checkbox_group(mut f, look_row(3, 2), id: "checks", items: app.choices, value: .Some(checked))
+    let _ = slider(mut f, look_row(5), id: "vol", label: "Vol", default_value: .Some(50.0))
+    let _ = tabs(mut f, look_row(6), id: "tabs", items: app.choices, value: .Some("a"))
+}
+
+test "components that draw no surface cost the answer nothing" {
+    // Nothing in the view rests on a surface.
+    let (app, frames) = answered_like_known(flat_controls_view)
+    assert frames == 0
+    app.close()
+}
+
+priv fn edit_dialog_view(mut _app: SurfaceApp, mut f: Frame) {
+    let _ = Dialog.root(mut f, id: "edit", title: "Name", default_open: true) { mut f, dialog =>
+        dialog.content(mut f, look_row(0, 5)) { mut f, part =>
+            let _ = input(mut f, inset(part.rect, 1, 1), id: "name", default_value: "Ada")
+        }
+    }
+}
+
+test "the answer paints a dialog as if the background were known" {
+    let (app, _frames) = answered_like_known(edit_dialog_view)
+    assert app.cell(1, 1).bg == DARK_SURFACE
+    app.close()
+}
+
+priv fn own_items_view(mut _app: SurfaceApp, mut f: Frame) {
+    let people = [ListboxItem { value: "ada", label: "Ada" }, ListboxItem { value: "lin", label: "Lin" }]
+    let _ = button(mut f, look_row(0, 1, 6), id: "go", label: "Go")
+    let _ = Listbox.root(mut f, id: "people", items: people, default_value: "lin") { mut f, list =>
+        list.content_with(mut f, look_row(1, 2, 12)) { mut f, _content =>
+            for i in 0..people.len() {
+                list.item_with(mut f, look_row(1 + i.to_i64(), 1, 12), people[i]) { mut f, part =>
+                    f.text_in(part.rect, 1, part.rect.y, people[i].label, part.style)
+                }
+            }
+        }
+    }
+}
+
+test "a custom item body gets the resting row's surface" {
+    let (app, _frames) = answered_like_known(own_items_view)
+    assert app.cell(1, 2).bg == DARK_SURFACE
+    app.close()
+}
+
+test "the answer keeps what was drawn over a surface part" {
+    let (app, _frames) = answered_like_known { mut _app, mut f =>
+        let _ = input(mut f, look_row(0, 1, 10), id: "name", default_value: "Ada")
+        f.text(0, 0, "XX", bg: .Index(1))
+    }
+    // The layer drawn over the field.
+    assert app.cell(0, 0).text == "X"
+    assert app.cell(0, 0).bg == .Index(1)
+    app.close()
+}
+
+test "a raised part's custom body survives the answer" {
+    let (app, _frames) = answered_like_known { mut _app, mut f =>
+        let _ = Button.root(mut f, id: "go", label: "Go") { mut f, button =>
+            button.content_with(mut f, look_row(0, 1, 10)) { mut f, part => f.text_in(part.rect, 0, 0, "custom", part.style) }
+        }
+    }
+    assert app.screen()[0] == "custom"
+    app.close()
+}
+
+/// Plain text, and a dialog in its place once `o` is pressed.
+priv fn opening_view(mut app: SurfaceApp, mut f: Frame) {
+    if f.is_drawing() { app.frames += 1 }
+    if app.open {
+        let _ = Dialog.root(mut f, id: "dialog", title: "T", default_open: true) { mut f, dialog =>
+            dialog.content(mut f, look_row(0, 4, 12)) { mut _f, _part => }
+        }
+    } else {
+        f.text(0, 0, "plain")
+    }
+    if f.unhandled_key() is .Some(key) && key.text == "o" {
+        app.open = true
+        f.take_event()
+    }
+}
+
+test "a later background report repaints surfaces that appeared since" {
+    let app = surface_app(opening_view)
+    app.input(DARK_ANSWER)
+    // Nothing on a surface yet.
+    assert app.cell(0, 0).bg == .Default
+    app.press("o")
+    assert app.cell(1, 1).bg == DARK_SURFACE
+    app.input(LIGHT_ANSWER)
+    // The dialog takes the new background.
+    assert app.cell(1, 1).bg == LIGHT_SURFACE
+    app.close()
+}
+
+test "an answer changes nothing on a view with nothing on a surface" {
+    let app = surface_app(opening_view)
+    let before = app.state().frames
+    app.input(DARK_ANSWER)
+    assert app.state().frames == before
+    assert app.cell(0, 0).bg == .Default
+    app.close()
+}
+
+test "a surface that appears before the answer is painted when it comes" {
+    let app = surface_app(opening_view)
+    app.press("o")
+    let before = app.state().frames
+    app.input(DARK_ANSWER)
+    // The answer draws the view once for the surface it missed.
+    assert app.state().frames - before == 1
+    assert app.cell(1, 1).bg == DARK_SURFACE
+    app.close()
+}
+
+/// A view of the app's own that draws on the surface.
+priv fn own_surface_view(mut app: SurfaceApp, mut f: Frame) {
+    if f.is_drawing() { app.frames += 1 }
+    match f.surface() {
+        .Some(surface) => f.text(0, 0, "custom", surface)
+        .None => f.text(0, 0, "plain")
+    }
+}
+
+test "a custom view that asks for the surface is drawn when the answer comes" {
+    let app = surface_app(own_surface_view)
+    let before = app.state().frames
+    assert app.screen()[0] == "plain"
+    app.input(DARK_ANSWER)
+    assert app.state().frames - before == 1
+    assert app.screen()[0] == "custom"
+    assert app.cell(0, 0).bg == DARK_SURFACE
+    app.close()
+}
+
+/// The surface the app's own views would draw on.
+priv fn shown_surface(app: TestApp<SurfaceApp>) -> Option<Style> {
+    surface_of(app.frame().theme, app.frame().tint)
+}
+
+test "an app turns surfaces off, or keeps its own" {
+    let off = test_app(SurfaceApp {}, surface_kit_view, columns: 16, rows: 7, background: .Some(DARK), surfaces: false)
+    // The background is still known.
+    assert off.frame().background == .Some(DARK)
+    assert off.cell(0, 1).bg == .Default
+    assert off.screen()[0] == "[ Go ]  [ Stop ]"
+
+    let blue = Style { bg: .Index(4) }
+    let own = themed_kit(Theme { surface: .Own(blue), ..default_theme() })
+    // A theme's own surface stays, and needs no answer from the terminal.
+    assert own.cell(0, 1).bg == .Index(4)
+    let set = themed_kit(Theme { surface: .Own(blue), ..default_theme() }, .None)
+    assert set.cell(0, 1).bg == .Index(4)
+    // A theme made from the default takes the tint.
+    let spread = themed_kit(Theme { primary: .{ fg: .Index(5) }, ..default_theme() })
+    assert spread.cell(0, 1).bg == DARK_SURFACE
+    // An empty surface is none.
+    let none = themed_kit(Theme { surface: .Own(.{}), ..default_theme() })
+    assert none.cell(0, 1).bg == .Default
+
+    // What an app draws its own raised things in: the tint for `Auto`, its own, or nothing.
+    assert spread.frame().tint == .Some(Style { bg: DARK_SURFACE })
+    assert shown_surface(spread) == .Some(Style { bg: DARK_SURFACE })
+    assert shown_surface(own) == .Some(blue)
+    assert shown_surface(none) is .None
+    assert off.frame().tint is .None
+    assert shown_surface(off) is .None
+
+    let old = themed_kit(classic_theme())
+    assert old.cell(0, 1).bg == .Default
+    assert old.screen()[0] == "[ Go ]  [ Stop ]"
+    off.close()
+    own.close()
+    set.close()
+    spread.close()
+    none.close()
+    old.close()
+}
+
+test "an instance with a background of its own keeps it" {
+    let app = surface_app({ mut app, mut f =>
+        let _ = input(mut f, look_row(0, 1, 10), id: "name", default_value: "Ada", style: .{ bg: .Index(2) })
+        let _ = input(mut f, look_row(1, 1, 10), id: "bold", default_value: "Ada", style: .{ bold: true })
+        let _ = listbox(mut f, look_row(2, 1, 10), id: "list", items: app.choices, style: .{ bg: .Index(2) })
+    }, .Some(DARK))
+    assert app.cell(0, 0).bg == .Index(2)
+    // And isn't filled past its text.
+    assert app.cell(9, 0).bg == .Default
+    // A style with no background goes over the surface.
+    assert app.cell(0, 1).bg == DARK_SURFACE
+    assert app.cell(0, 1).bold
+    assert app.cell(1, 2).bg == .Index(2)
+    app.close()
+}
+
+test "one component takes a surface of its own, or asks for the terminal's in a theme without one" {
+    let app = test_app(SurfaceApp {}, { mut _app, mut f =>
+        let own = Theme { surface: .Own(.{ bg: .Index(4) }) }
+        let auto = Theme { surface: .Auto }
+        let _ = input(mut f, look_row(0, 1, 10), id: "plain", default_value: "Ada")
+        let _ = input(mut f, look_row(1, 1, 10), id: "own", default_value: "Ada", look: .{ theme: .Some(own) })
+        let _ = input(mut f, look_row(2, 1, 10), id: "auto", default_value: "Ada", look: .{ theme: .Some(auto) })
+    }, columns: 12, rows: 3, theme: classic_theme(), background: .Some(DARK))
+    assert app.cell(0, 0).bg == .Default
+    assert app.cell(0, 1).bg == .Index(4)
+    assert app.cell(0, 2).bg == DARK_SURFACE
+    app.close()
+}
+
+test "fewer than every color gets no surface" {
+    let app = test_app(SurfaceApp {}, surface_kit_view, columns: 16, rows: 7, colors: .Ansi256, background: .Some(DARK))
+    assert app.frame().background == .Some(DARK)
+    assert app.cell(0, 1).bg == .Default
+    app.close()
+}
+
+/// The terminal an app asks, and what is typed into it.
+@derive(Copy)
+priv struct AskedTerminal {
+    keys: view str = ""
+    colors: ColorDepth = .Truecolor
+    surfaces: bool = true
+    output_tty: bool = true
+}
+
+/// What an app writes to its terminal: its first frame, and what the keys lead to.
+priv fn all_written(view: (mut SurfaceApp, mut Frame) -> (), asked: AskedTerminal = .{}) -> str needs { Live } fails { TerminalError } {
+    let keys = asked.keys
+    let screen = MemoryTerminal { columns: 20, rows: 4, input_tty: false, output_tty: asked.output_tty }
+    let app = start(SurfaceApp {}, view, streams: .Memory(screen), colors: .Some(asked.colors), surfaces: asked.surfaces)?
+    let out = app.written().to_vec().into_str_lossy()
+    if !keys.is_empty() {
+        // Nothing asked before the keys.
+        assert !out.contains(QUESTION)
+        app.send(keys)
+        let _ = app.step(view, .Some(0.0))
+    }
+    let _ = app.step(view, .Some(0.0))
+    out = app.written().to_vec().into_str_lossy()
+    let _ = RunningApp.finish(move app, view)
+    out
+}
+
+test "an app asks the terminal for its background once, after its first frame" {
+    provide { Live } {
+        let output = all_written(surface_kit_view)?
+        let parts = output.split(QUESTION)
+        assert parts.len() == 2
+        // The frame doesn't wait.
+        assert parts[0].contains("Ada")
+    }
+}
+
+test "a view with nothing on a surface asks for nothing" {
+    provide { Live } {
+        assert !all_written(flat_controls_view)?.contains(QUESTION)
+        assert !all_written(opening_view)?.contains(QUESTION)
+    }
+}
+
+test "a view that asks for the surface asks for the background" {
+    provide { Live } { assert all_written(own_surface_view)?.contains(QUESTION) }
+}
+
+test "a surface that appears later asks then" {
+    provide { Live } { assert all_written(opening_view, keys: "o")?.contains(QUESTION) }
+}
+
+test "an app doesn't ask when it couldn't use the answer" {
+    provide { Live } {
+        // Surfaces are off, there are sixteen colors, or it isn't a terminal.
+        assert !all_written(surface_kit_view, surfaces: false)?.contains(QUESTION)
+        assert !all_written(surface_kit_view, colors: .Ansi16)?.contains(QUESTION)
+        assert !all_written(surface_kit_view, output_tty: false)?.contains(QUESTION)
+    }
+}
