@@ -1,0 +1,175 @@
+// Ported from vercel-labs/tui packages/tui/test/inline-print.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A block of cells `columns` wide, each line written at the start of a row.
+priv fn line_block(columns: i64, lines: [str], style: u32 = 0) -> Cells {
+    let cells = Cells.new(columns, lines.len().to_i64())
+    for y in 0..lines.len() { let _ = cells.write(0, y.to_i64(), lines[y], style) }
+    cells
+}
+
+priv fn drawn_text(mut renderer: Renderer, cells: Cells, styles: Styles) -> str {
+    renderer.render(cells, styles)
+    std.text.from_utf8_lossy(renderer.bytes())
+}
+
+test "the inline renderer prints a block above the frame, inside the frame's update" {
+    let styles = Styles.new()
+    let renderer = Renderer.new(.{ inline: true })
+    let frame = line_block(12, ["frame"])
+    renderer.render(frame, styles)
+    let red = styles.style(.{ fg: .Rgb(0xff0000) })
+    renderer.print(line_block(12, ["one", "two"], red))
+    let drawn = drawn_text(mut renderer, frame, styles)
+    assert drawn.starts_with("\u{1b}[?2026h")
+    assert drawn.ends_with("\u{1b}[?2026l")
+    let one = drawn.find("one")?
+    let two = drawn.find("two")?
+    assert one < two && two < drawn.find("frame")?
+    // Each line ends in a newline.
+    assert drawn.contains("one\u{1b}[0m\r\n")
+    // The block is drawn once: the next frame has nothing of it.
+    let after = drawn_text(mut renderer, frame, styles)
+    assert !after.contains("one") && !after.contains("two")
+}
+
+test "a full-screen renderer has no scrollback to print into" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let frame = line_block(12, ["full"])
+    renderer.render(frame, styles)
+    renderer.print(line_block(12, ["gone"], styles.style(.{ fg: .Rgb(0x00ff00) })))
+    assert !drawn_text(mut renderer, frame, styles).contains("gone")
+}
+
+priv struct Printing {
+    shows_button: bool = true
+}
+
+priv const PRINT_TERMINAL: TerminalStreams = .Memory(MemoryTerminal { columns: 20, rows: 6 })
+
+priv fn two_rows_view(mut app: Printing, mut f: Frame) {
+    app.shows_button = false
+    f.text(0, 0, "typed")
+    f.text(0, 1, "second")
+}
+
+test "an inline app prints above its frame and draws below it" {
+    provide { Live } {
+        let s = open_session(Printing {}, streams: PRINT_TERMINAL, rows: .Some(2))?
+        paint(mut s, two_rows_view)
+        s.l.frame.print(1) { mut f => f.text(0, 0, "printed") }
+        paint(mut s, two_rows_view)
+        let written = std.text.from_utf8_lossy(s.terminal.written())
+        let at = written.find("printed") ?? 0
+        let after: view str = written[at..]
+        assert after.starts_with("printed\u{1b}[0m\r\n")
+        assert after.contains("typed") && after.contains("second")
+        let _ = close_session(move s, two_rows_view)
+    }
+}
+
+priv fn row_view(mut app: Printing, mut f: Frame) {
+    app.shows_button = false
+    for y in 0..f.rect.rows { f.text(0, y, "row $y") }
+}
+
+/// Asks for rows, draws, and says how many the frame has and what it shows.
+priv fn rows_after(mut s: Session<Printing>, count: i64) -> (i64, Vec<str>) needs { Live } {
+    s.l.frame.set_rows(count)
+    paint(mut s, row_view)
+    (s.l.frame.rect.rows, screen_lines(s.l.frame.cells))
+}
+
+test "an inline app's rows change while it runs" {
+    provide { Live } {
+        let s = open_session(Printing {}, streams: PRINT_TERMINAL, rows: .Some(1))?
+        paint(mut s, row_view)
+        assert s.l.frame.rect.rows == 1
+        assert screen_lines(s.l.frame.cells) == ["row 0"]
+        let (three, shown) = rows_after(mut s, 3)
+        assert three == 3
+        assert shown == ["row 0", "row 1", "row 2"]
+        // Up to the screen's rows, never past them.
+        let (most, _) = rows_after(mut s, 50)
+        assert most == 6
+        let (one, _) = rows_after(mut s, 1)
+        assert one == 1
+        let _ = close_session(move s, row_view)
+    }
+}
+
+test "a full-screen app has no scrollback and takes the screen's rows" {
+    provide { Live } {
+        let s = open_session(Printing {}, streams: PRINT_TERMINAL)?
+        paint(mut s, row_view)
+        s.terminal.clear_written()
+        s.l.frame.print(1) { mut f => f.text(0, 0, "nope") }
+        s.l.frame.set_rows(2)
+        paint(mut s, row_view)
+        assert s.terminal.written().is_empty()
+        assert s.l.frame.rect.rows == 6
+        let _ = close_session(move s, row_view)
+    }
+}
+
+priv fn ok_button(mut f: Frame) {
+    let _ = button(mut f, Rect { columns: 10, rows: 1 }, id: "ok", label: "OK")
+}
+
+priv fn surface_view(mut app: Printing, mut f: Frame) {
+    if app.shows_button { ok_button(mut f) } else { f.text(0, 0, "frame") }
+}
+
+/// The last background color in what was written, as the terminal gets it.
+priv fn last_background(written: str) -> Option<str> {
+    let parts = written.split("48;2;")
+    if parts.len() < 2 { return .None }
+    let tail = parts[parts.len() - 1].clone()
+    let end: u64 = 0
+    let bytes: [u8] = tail
+    while end < bytes.len() && (bytes[end] == ';' || (bytes[end] >= '0' && bytes[end] <= '9')) { end += 1 }
+    .Some("48;2;${tail[..end]}")
+}
+
+test "a printed component draws on the app's surface, as the frame does" {
+    provide { Live } {
+        let streams: TerminalStreams = .Memory(MemoryTerminal { columns: 24, rows: 6 })
+        let s = open_session(Printing {}, streams: streams, colors: .Some(.Truecolor), rows: .Some(2))?
+        paint(mut s, surface_view)
+        // The terminal says what its background is: an `Auto` surface is a tint of it.
+        s.terminal.send("\x1b]11;rgb:1010/1010/1010\x1b\\")
+        step(mut s, surface_view, .Some(0.0))
+        let shade = last_background(std.text.from_utf8_lossy(s.terminal.written())) ?? ""
+        assert !shade.is_empty()
+        // The frame rests nothing on the surface now, so only the block can draw it.
+        s.l.state.shows_button = false
+        s.l.frame.redraw()
+        paint(mut s, surface_view)
+        s.terminal.clear_written()
+        s.l.frame.print(1, ok_button)
+        paint(mut s, surface_view)
+        assert std.text.from_utf8_lossy(s.terminal.written()).contains(shade)
+        let _ = close_session(move s, surface_view)
+    }
+}
+
+priv fn prompt_view(mut app: Printing, mut f: Frame) {
+    app.shows_button = false
+    f.text(0, 0, "prompt")
+}
+
+test "the test app keeps what it printed as its scrollback" {
+    let app = test_app(Printing {}, prompt_view, columns: 16, rows: 2)
+    assert app.scrollback().is_empty()
+    app.print(2) { mut f =>
+        f.text(0, 0, "you")
+        f.text(0, 1, "me")
+    }
+    assert app.scrollback() == ["you", "me"]
+    assert app.screen() == ["prompt", ""]
+    // A block's blank rows at the end are its room, not its text.
+    app.print(3) { mut f => f.text(0, 1, "late") }
+    assert app.scrollback() == ["you", "me", "", "late"]
+    app.close()
+}
