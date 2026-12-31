@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Runs the programs in tools/harness under pseudo-terminals of its own, and checks what a real
 terminal sees: the modes taken and given back, termios, signals, stops, resizes, and slow or closed
-terminals. live.blood is a bare terminal and app.blood an app. A case named as an upstream test ports
-it, and parity/run_notes.tsv lists those.
+terminals. live.blood is a bare terminal, app.blood an app, and prompt.blood asks questions. A case
+named as an upstream test ports it, and parity/run_notes.tsv and prompt_notes.tsv list those.
 
 usage: tools/pty_check.py [case ...]
 """
@@ -740,6 +740,202 @@ def shiny_app(program: str) -> None:
     check(b"drawn" in app.out, f"wrote {app.out!r}")
 
 
+def prompt_case(title: str) -> Callable[[Callable[[str], None]], Callable[[str], None]]:
+    """A case of the prompts, which are built next to the bare terminal's program."""
+
+    def add(run: Callable[[str], None]) -> Callable[[str], None]:
+        return case(title)(lambda program: run(str(Path(program).with_name("prompt"))))
+
+    return add
+
+
+def shown_plain(app: App) -> str:
+    return app.out.replace(PASTE_ON, b"").replace(PASTE_OFF, b"").replace(b"\r\n", b"\n").decode()
+
+
+def check_plain(text: str) -> None:
+    check(not re.search(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]", text), f"a control character in {text!r}")
+
+
+def piped(program: str, *modes: str, answers: bytes) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run([program, *modes], input=answers, capture_output=True, timeout=PATIENCE_S)
+
+
+@prompt_case("a prompt's plain lines go to the stream it's given")
+def prompt_to_stderr(program: str) -> None:
+    done = piped(program, "stderr", answers=b"Ada\n")
+    check(done.returncode == 0, f"exit code {done.returncode}")
+    check(done.stdout == b"RESULT Ada\n", f"stdout got {done.stdout!r}")
+    check(done.stderr.decode() == "? Name\n✔ Name Ada\n", f"stderr got {done.stderr!r}")
+
+
+@prompt_case("each prompt takes its own line of a pipe")
+def prompts_on_pipe(program: str) -> None:
+    done = piped(program, "between", answers=b"Ada\nno\nrest\n")
+    want = "? Name\n✔ Name Ada\n✔ Worked\n? Confirm? (Y/n)\n✔ Confirm? No\nRESULT Ada false\n"
+    check(done.stdout.decode() == want, f"wrote {done.stdout.decode()!r}")
+
+
+@prompt_case("a spinner on a terminal leaves a pipe's lines to the next prompt")
+def spinner_leaves_pipe(program: str) -> None:
+    read_end, write_end = os.pipe()
+    os.write(write_end, b"Ada\nno\n")
+    app = App(program, "between", stdin=read_end)
+    app.until(b"RESULT Ada false")
+    check(app.finish() == 0, f"exit code {app.status}")
+    check("⠹".encode() in app.out, f"the spinner turned in {app.out!r}")
+
+
+@prompt_case("a dumb terminal draws plain frames while reading keys raw")
+def dumb_text(program: str) -> None:
+    app = App(program, "text", term="dumb")
+    app.until(b"? Name")
+    for key in b"Ada\r":
+        app.send(bytes([key]))
+        app.pump(0.05)
+    check(app.finish() == 0, f"exit code {app.status}")
+    shown = shown_plain(app)
+    for part in ("? Name", "✔ Name Ada", "RESULT Ada"):
+        check(part in shown, f"no {part!r} in {shown!r}")
+    check_plain(shown)
+    app.check_cooked()
+
+
+@prompt_case("a multiline paste into text from a tty can't answer the next confirm")
+def paste_over_two(program: str) -> None:
+    out_read, out_write = os.pipe()
+    app = App(program, "both", stdout=out_write)
+    os.close(out_write)
+    output = read_until(out_read, b"? Name")
+    app.send(b"\x1b[200~Ada\nDeploy?\nyes\n\x1b[201~")
+    app.pump(SETTLE_S)
+    app.send(b"\r")
+    output += read_until(out_read, b"Confirm?")
+    app.pump(SETTLE_S)
+    check(not select.select([out_read], [], [], 0)[0], "the paste answered the confirm")
+    app.send(b"n")
+    app.pump(SETTLE_S)
+    app.send(b"\r")
+    output += read_until(out_read, b"RESULT")
+    check(b"RESULT Ada Deploy? yes  false" in output, f"wrote {output!r}")
+
+
+def read_until(fd: int, marker: bytes) -> bytes:
+    """Reads a pipe until a line with `marker` ends, or a moment after it."""
+    out = b""
+    end = time.monotonic() + PATIENCE_S
+    while marker not in out or not out.endswith(b"\n"):
+        check(time.monotonic() < end, f"no {marker!r} in {out!r}")
+        if select.select([fd], [], [], 0.05)[0]:
+            out += os.read(fd, 65536)
+    return out
+
+
+def confirm_by(program: str, steps: list[bytes], answer: bytes) -> None:
+    """Answers a confirm whose output is a pipe. Only the last step may resolve it."""
+    out_read, out_write = os.pipe()
+    app = App(program, "confirm", stdout=out_write, term="dumb")
+    os.close(out_write)
+    output = read_until(out_read, b"Proceed?")
+    for step in steps:
+        check(b"RESULT" not in output, f"answered before {step!r}")
+        app.send(step)
+        app.pump(SETTLE_S)
+        while select.select([out_read], [], [], 0)[0] and (some := os.read(out_read, 65536)):
+            output += some
+    check(b"RESULT " + answer in output, f"wrote {output!r}")
+    check(b"\x1b" not in output, "no escape sequence reaches stdout")
+    check(PASTE_ON in app.out, "paste framing is on for the input terminal")
+    check(app.finish() == 0, f"exit code {app.status}")
+    check(PASTE_OFF in app.out, "and given back")
+    app.check_cooked()
+
+
+@prompt_case("a pasted y can't approve a confirm when output is plain")
+def pasted_yes(program: str) -> None:
+    confirm_by(program, [b"\x1b[200~y\x1b[201~", b"n", b"\r"], b"false")
+    confirm_by(program, [b"y", b"n", b"\r"], b"false")
+
+
+@prompt_case("a typed y still approves a confirm when output is plain")
+def typed_yes(program: str) -> None:
+    confirm_by(program, [b"y", b"\r"], b"true")
+
+
+@prompt_case("what is typed ahead of a prompt answers the next one")
+def typed_ahead(program: str) -> None:
+    app = App(program, "slow")
+    app.until(b"Name")
+    app.send(b"Ada")
+    app.until(b"Ada")
+    # The first prompt is still checking its answer when this comes.
+    app.send(b"\r")
+    app.pump(0.1)
+    check(b"Confirm?" not in app.out, "the second prompt asks already")
+    app.send(b"n")
+    app.until(b"RESULT Ada false")
+    check(app.finish() == 0, f"exit code {app.status}")
+    app.check_cooked()
+
+
+@prompt_case("a dumb terminal sanitizes a spinner's ending text on a tty output")
+def dumb_endings(program: str) -> None:
+    app = App(program, "endings", term="dumb")
+    check(app.finish() == 0, f"exit code {app.status}")
+    shown = shown_plain(app)
+    check(shown == "✔ done␛[31m\ufffd red\n✖ bad␛[2J\ufffd\nRESULT ended\n", f"wrote {shown!r}")
+    check_plain(shown)
+
+
+@prompt_case("an answered prompt lets the process exit while stdin stays open")
+def open_stdin(program: str) -> None:
+    child = subprocess.Popen([program, "text"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert child.stdin and child.stdout
+    child.stdin.write(b"Ada\n")
+    child.stdin.flush()
+    check(child.wait(PATIENCE_S) == 0, f"exit code {child.returncode}")
+    check(b"RESULT Ada" in child.stdout.read(), "no result")
+
+
+@prompt_case("a closed stdin is a clear error, not a canceled prompt")
+def closed_stdin(program: str) -> None:
+    done = subprocess.run([program, "text"], stdin=subprocess.DEVNULL, capture_output=True, timeout=PATIENCE_S)
+    check(done.returncode == 1, f"exit code {done.returncode}")
+    check(done.stdout == b"? Name\n", f"wrote {done.stdout!r}")
+    check(done.stderr == b'No answer to "Name": standard input is closed.\n', f"said {done.stderr!r}")
+
+
+@prompt_case("Ctrl+C during a spinner exits with 130, and the terminal is back")
+def interrupted_spinner(program: str) -> None:
+    app = App(program, "work")
+    app.until("⠹".encode())
+    app.send(b"x\x1a")
+    app.pump(SETTLE_S)
+    check(not app.state().startswith("T"), "Ctrl+Z stopped it")
+    app.send(b"\x03")
+    check_ended(app, EXIT_CODES["SIGINT"], INLINE_LEAVE)
+    check(b"RESULT" not in app.out, "the program went on")
+    app.check_cooked()
+
+
+@prompt_case("a spinner whose body fails gives the terminal back")
+def failed_spinner(program: str) -> None:
+    app = App(program, "fail")
+    check_ended(app, FAIL_CODE, INLINE_LEAVE)
+    check(b"blood failure" in app.out[app.out.index(INLINE_LEAVE):], f"said {app.out!r}")
+    app.check_cooked()
+
+
+@prompt_case("a waiting spinner uses no processor time")
+def idle_spinner(program: str) -> None:
+    app = App(program, "work")
+    app.until(b"Working")
+    app.pump(IDLE_S)
+    app.send(b"\x03")
+    app.finish()
+    check(app.status is not None and app.status["cpu"] < IDLE_CPU_S, f"used {app.status}")
+
+
 def run_all(names: list[str]) -> int:
     started = time.monotonic()
 
@@ -752,7 +948,7 @@ def run_all(names: list[str]) -> int:
         return done.returncode == 0, (done.stdout + done.stderr).strip()
 
     with harness.workspace() as folder:
-        program = harness.build(Path(folder), ["live", "app"])["live"]
+        program = harness.build(Path(folder), ["live", "app", "prompt"])["live"]
         with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
             results = list(pool.map(run_one, names))
     for name, (passed, said) in zip(names, results):

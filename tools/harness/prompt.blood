@@ -1,0 +1,84 @@
+/// The prompts tools/pty_check.py answers. The first argument says which, and what they gave is
+/// written at the end as a RESULT line.
+namespace harness.prompt
+
+priv const LONG_WORK_MS: f64 = 60000.0
+priv const SHORT_WORK_MS: f64 = 300.0
+priv const SLOW_CHECK_NS: u64 = 400_000_000
+
+@derive(Show)
+priv struct Boom {}
+
+priv fn result(line: view str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("RESULT $line\n") ?? () }
+
+/// Finds nothing wrong, but takes a while: what's typed meanwhile is for the next prompt.
+priv fn check_slowly(_value: view str) -> Option<str> {
+    let end = std.perf.now_ns() + SLOW_CHECK_NS
+    while std.perf.now_ns() < end {}
+    .None
+}
+
+priv fn sure_text(sure: Option<bool>) -> str {
+    match sure {
+        .Some(yes) => "$yes"
+        .None => "canceled"
+    }
+}
+
+priv fn spin_and_fail() needs { btui.Live } fails { btui.TerminalError, Boom } {
+    btui.prompt.spinner("Working") { mut spin =>
+        spin.wait(SHORT_WORK_MS)
+        fail Boom {}
+    }?
+}
+
+pub fn main() fails { btui.TerminalError, Boom } {
+    provide { btui.Live, std.sys.SystemStdio } {
+        let args = std.os.args()
+        match args[0] {
+            "text" => {
+                let name = btui.prompt.text("Name")? ?? "canceled"
+                result(name)
+            }
+            "stderr" => {
+                let name = btui.prompt.text("Name", streams: .Stderr)? ?? "canceled"
+                result(name)
+            }
+            "confirm" => {
+                let sure = btui.prompt.confirm("Proceed?")?
+                result(sure_text(sure))
+            }
+            "both" => {
+                let name = btui.prompt.text("Name")? ?? "canceled"
+                let sure = btui.prompt.confirm("Confirm?")?
+                result("$name ${sure_text(sure)}")
+            }
+            "slow" => {
+                let name = btui.prompt.text("Name", validate: .Some(check_slowly))? ?? "canceled"
+                let sure = btui.prompt.confirm("Confirm?")?
+                result("$name ${sure_text(sure)}")
+            }
+            "between" => {
+                // Work between two prompts leaves the second one's answer unread.
+                let name = btui.prompt.text("Name")? ?? "canceled"
+                btui.prompt.spinner("Working") { mut spin =>
+                    spin.wait(SHORT_WORK_MS)
+                    spin.stop("Worked")
+                }?
+                let sure = btui.prompt.confirm("Confirm?")?
+                result("$name ${sure_text(sure)}")
+            }
+            "endings" => {
+                btui.prompt.spinner("Working") { mut spin => spin.stop("done\u{1b}[31m\u{9b} red") }?
+                btui.prompt.spinner("Working") { mut spin => spin.fail_with("bad\u{1b}[2J\u{9d}") }?
+                result("ended")
+            }
+            "work" => {
+                btui.prompt.spinner("Working") { mut spin => spin.wait(LONG_WORK_MS) }?
+                result("ended")
+            }
+            "fail" => { spin_and_fail()? }
+            _ => {}
+        }
+    }
+}
