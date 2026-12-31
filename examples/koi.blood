@@ -1,0 +1,464 @@
+// Ported from vercel-labs/tui examples/koi.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.koi
+
+// A koi pond seen from above: a shoal glides and turns under rippling water, and a click drops
+// food that they rush. Sizes are in pixels, two to a cell down.
+priv const WATER: u32 = 0x0b1140
+priv const DEEP: u32 = 0x060a2b
+priv const CAUSTIC: u32 = 0x3a56c8
+priv const VERMILION: u32 = 0xf0452a
+priv const WHITE: u32 = 0xf7f1e6
+priv const INK: u32 = 0x1a1a24
+priv const GOLD: u32 = 0xf2b33d
+priv const SHADOW: u32 = 0x02030f
+priv const FOOD: u32 = 0xe8c27a
+priv const RIPPLE: u32 = 0xcfe0ff
+priv const PURE_WHITE: u32 = 0xffffff
+priv const HALF_TURN: f64 = std.f64.PI
+/// How far off the pond's edges the fish keep, in pixels.
+priv const EDGE: f64 = 16.0
+/// How long a ring on the water lasts, in seconds.
+priv const RING_LIFE: f64 = 1.6
+/// The longest a frame moves the fish, in seconds.
+priv const LONGEST_STEP: f64 = 0.05
+
+/// Each fish's base color and its patches' color.
+priv const LOOKS: [(u32, u32); 12] = [
+    (WHITE, VERMILION),
+    (WHITE, VERMILION),
+    (VERMILION, WHITE),
+    (WHITE, VERMILION),
+    (WHITE, INK),
+    (VERMILION, VERMILION),
+    (WHITE, VERMILION),
+    (GOLD, GOLD),
+    (WHITE, VERMILION),
+    (VERMILION, WHITE),
+    (WHITE, VERMILION),
+    (WHITE, VERMILION),
+]
+
+/// The stones on the floor: where each is in a pond this many pixels each way, and its radius.
+priv const POND: f64 = 180.0
+priv const STONES: [(f64, f64, f64); 4] = [(24.0, 150.0, 9.0), (150.0, 28.0, 12.0), (162.0, 140.0, 7.0), (40.0, 30.0, 6.0)]
+
+@derive(Copy)
+priv struct Koi {
+    x: f64
+    y: f64
+    heading: f64
+    speed: f64
+    /// How far through its tail beat it is, in radians.
+    beat: f64
+    /// Its turn rate, eased, so the body bends into a turn.
+    turn: f64 = 0.0
+    long: f64
+    /// Its base color, its patches' color, and what places the patches.
+    base: u32
+    patch: u32
+    seed: f64
+    /// When it last ate, in seconds: it wanders for a moment after.
+    fed: f64 = -10.0
+}
+
+@derive(Copy)
+priv struct Pellet {
+    x: f64
+    y: f64
+    born: f64
+    eaten: bool = false
+}
+
+@derive(Copy)
+priv struct Ring {
+    x: f64
+    y: f64
+    born: f64
+    strong: f64
+}
+
+priv struct App {
+    picture: examples.shared.Picture
+    /// The last random number.
+    state: u32 = 12345
+    fish: Vec<Koi> = []
+    pellets: Vec<Pellet> = []
+    rings: Vec<Ring> = []
+    /// The pellets on the water as the step being taken began, by their index.
+    food: Vec<u64> = []
+    now: f64 = 0.0
+    last: f64 = -1.0
+}
+
+priv fn new_app() -> App { App { picture: examples.shared.Picture.new() } }
+
+priv fn random(mut app: App) -> f64 {
+    app.state = app.state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+    app.state.to_f64() / 4_294_967_296.0
+}
+
+priv fn wide(app: App) -> f64 { app.picture.width.to_f64() }
+priv fn tall(app: App) -> f64 { app.picture.height.to_f64() }
+
+/// How far from the pond's middle the shoal circles: less in a small pond.
+priv fn orbit(app: App) -> f64 {
+    std.f64.min(58.0, std.f64.min(wide(app), tall(app)) * 0.32)
+}
+
+/// A loose shoal on the left, turning round the pond's middle.
+priv fn start(mut app: App) {
+    for index in 0..LOOKS.len() {
+        let angle = 1.9 + (index % 4).to_f64() * 0.55 + random(mut app) * 0.25
+        let reach = (34.0 + (index / 4).to_f64() * 16.0 + random(mut app) * 6.0) * (orbit(app) / 58.0)
+        let beat = random(mut app) * 6.0
+        let long = 30.0 + random(mut app) * 12.0
+        let seed = random(mut app) * 100.0
+        app.fish.push(Koi {
+            x: wide(app) / 2.0 + angle.cos() * reach
+            y: tall(app) / 2.0 + angle.sin() * reach
+            heading: angle + HALF_TURN / 2.0
+            speed: 16.0
+            beat
+            long
+            base: LOOKS[index].0
+            patch: LOOKS[index].1
+            seed
+        })
+    }
+}
+
+/// Smooth noise along a fish, for its patches: 0 to 1.
+priv fn patches(seed: f64, along: f64, side: f64) -> f64 {
+    let a = (along * 0.42 + seed * 7.1).sin() + (along * 0.19 + side * 0.9 + seed * 3.3).sin()
+    a * 0.5 + 0.35 * (side * 1.3 + seed * 5.0 + along * 0.11).sin()
+}
+
+/// Drops food at a point, and two rings on the water.
+priv fn drop_food(mut app: App, x: f64, y: f64) {
+    for index in 0i64..7 {
+        let angle = random(mut app) * HALF_TURN * 2.0
+        let reach = if index == 0 { 0.0 } else { 3.0 + random(mut app) * 9.0 }
+        let born = app.now + index.to_f64() * 0.03
+        app.pellets.push(Pellet { x: x + angle.cos() * reach, y: y + angle.sin() * reach, born })
+    }
+    app.rings.push(Ring { x, y, born: app.now, strong: 1.0 })
+    app.rings.push(Ring { x, y, born: app.now + 0.22, strong: 0.6 })
+}
+
+/// Where a fish wants to go, as a push across and down, and whether it's after food.
+@derive(Copy)
+priv struct Want {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    rush: bool = false
+}
+
+/// The nearest food to a fish, and how far it is, if there is any.
+priv fn nearest_food(app: App, koi: Koi) -> Option<(u64, f64)> {
+    let best: Option<(u64, f64)> = .None
+    let near: f64 = 1e9
+    for index in app.food {
+        let distance = std.f64.hypot(app.pellets[index].x - koi.x, app.pellets[index].y - koi.y)
+        if distance < near {
+            near = distance
+            best = .Some((index, near))
+        }
+    }
+    best
+}
+
+/// To the nearest food, which it eats when it's there, or round the pond's middle, as a shoal.
+priv fn want_food(mut app: App, mut koi: Koi) -> Want {
+    if nearest_food(app, koi) is .Some(found) {
+        let pellet = app.pellets[found.0]
+        let near = found.1
+        if near < 8.0 {
+            app.pellets[found.0].eaten = true
+            koi.fed = app.now
+            app.rings.push(Ring { x: pellet.x, y: pellet.y, born: app.now, strong: 0.45 })
+        }
+        return Want {
+            x: ((pellet.x - koi.x) / (near + 0.01)) * 2.2
+            y: ((pellet.y - koi.y) / (near + 0.01)) * 2.2
+            rush: true
+        }
+    }
+    let dx = koi.x - wide(app) / 2.0
+    let dy = koi.y - tall(app) / 2.0
+    let reach = std.f64.hypot(dx, dy) + 0.01
+    Want {
+        x: -dy / reach + (dx / reach) * (orbit(app) - reach) * 0.03
+        y: dx / reach + (dy / reach) * (orbit(app) - reach) * 0.03
+    }
+}
+
+/// Apart from the others when close; with their heading otherwise.
+priv fn want_company(app: App, mut want: Want, index: u64, koi: Koi) {
+    let room = if want.rush { 12.0 } else { 17.0 }
+    let push = if want.rush { 0.07 } else { 0.22 }
+    for other in 0..app.fish.len() {
+        if other == index { continue }
+        let dx = koi.x - app.fish[other].x
+        let dy = koi.y - app.fish[other].y
+        let distance = std.f64.hypot(dx, dy) + 0.01
+        if distance < room {
+            want.x += (dx / distance) * (room - distance) * push
+            want.y += (dy / distance) * (room - distance) * push
+        } else if distance < 50.0 && !want.rush {
+            want.x += app.fish[other].heading.cos() * 0.06
+            want.y += app.fish[other].heading.sin() * 0.06
+        }
+    }
+}
+
+/// The push off the pond's edges along one axis, added to what the fish wants there.
+priv fn off_edges(want: f64, at: f64, size: f64) -> f64 {
+    let out = want
+    if at < EDGE { out += (EDGE - at) * 0.2 }
+    if at > size - EDGE { out -= (at - (size - EDGE)) * 0.2 }
+    out
+}
+
+/// The shortest way round to an angle that's `off` from here.
+priv fn wrapped(off: f64) -> f64 {
+    let out = off
+    while out > HALF_TURN { out -= HALF_TURN * 2.0 }
+    while out < -HALF_TURN { out += HALF_TURN * 2.0 }
+    out
+}
+
+/// Turns a fish toward what it wants and moves it on by `dt` seconds.
+priv fn Koi.swim(mut koi: Koi, want: Want, now: f64, dt: f64) {
+    let off = wrapped(std.f64.atan2(want.y, want.x) - koi.heading)
+    let most = if want.rush { 6.5 } else { 1.5 }
+    let turning = std.f64.max(-most, std.f64.min(most, off * (if want.rush { 6.0 } else { 3.5 })))
+    koi.turn += (turning - koi.turn) * std.f64.min(1.0, dt * 7.0)
+    koi.heading += koi.turn * dt
+    let pace = if want.rush {
+        78.0 + (koi.seed % 7.0) * 3.0
+    } else if now - koi.fed < 1.0 {
+        26.0
+    } else {
+        15.0 + (koi.seed % 5.0)
+    }
+    koi.speed += (pace - koi.speed) * std.f64.min(1.0, dt * (if want.rush { 5.0 } else { 1.6 }))
+    koi.x += koi.heading.cos() * koi.speed * dt
+    koi.y += koi.heading.sin() * koi.speed * dt
+    koi.beat += dt * (3.5 + koi.speed * 0.2)
+}
+
+priv fn step(mut app: App, dt: f64) {
+    app.food.clear()
+    for index in 0..app.pellets.len() {
+        if !app.pellets[index].eaten && app.pellets[index].born <= app.now { app.food.push(index) }
+    }
+    for index in 0..app.fish.len() {
+        let koi = app.fish[index]
+        let want = want_food(mut app, mut koi)
+        want_company(app, mut want, index, koi)
+        want.x = off_edges(want.x, koi.x, wide(app))
+        want.y = off_edges(want.y, koi.y, tall(app))
+        koi.swim(want, app.now, dt)
+        app.fish[index] = koi
+    }
+}
+
+/// A fish's half width at a share of the way down its body.
+priv fn girth(share: f64, long: f64) -> f64 {
+    let head = std.f64.min(1.0, share / 0.16).sqrt()
+    let taper = if share < 0.3 { 1.0 } else { std.f64.max(0.12, 1.0 - ((share - 0.3) / 0.7).pow(1.25) * 0.9) }
+    long * 0.115 * head * taper
+}
+
+/// A spot of a fish's spine: where it is, the way the body runs there and across, and how wide.
+@derive(Copy)
+priv struct Spine {
+    x: f64
+    y: f64
+    /// The direction toward the tail, as an angle and as a step along it.
+    cos: f64
+    sin: f64
+    half: f64
+}
+
+/// Paints a fish, or the shadow it throws on the floor. The spine goes from the nose back: it
+/// bends into a turn, and a wave runs down it to the tail.
+priv fn draw_koi(mut p: examples.shared.Picture, koi: Koi, shadow: bool) {
+    let steps = (koi.long * 2.0).ceil()
+    let angle = koi.heading + HALF_TURN
+    let x = koi.x
+    let y = koi.y
+    let fins = false
+    for index in 0..=steps.to_i64() {
+        let share = index.to_f64() / steps
+        let wave = (koi.beat - share * 5.2).sin() * 0.9 * share.pow(1.4)
+        let local = angle + wave * 0.55 + -koi.turn * 0.16 * share
+        let spot = Spine { x, y, cos: local.cos(), sin: local.sin(), half: girth(share, koi.long) }
+        if shadow {
+            draw_shadow(mut p, spot)
+        } else {
+            if !fins && share >= 0.24 {
+                fins = true
+                draw_fins(mut p, koi, spot)
+            }
+            draw_slice(mut p, koi, spot, share * koi.long)
+            if (share - 0.07).abs() < 0.5 / steps { draw_eyes(mut p, spot) }
+        }
+        x += spot.cos * 0.5
+        y += spot.sin * 0.5
+        if index == steps.to_i64() { draw_tail(mut p, koi, Spine { x, y, ..spot }, shadow) }
+    }
+}
+
+/// How far from the fish its shadow falls, across and down.
+priv const LIFT: f64 = 5.0
+
+priv fn draw_shadow(mut p: examples.shared.Picture, spot: Spine) {
+    let side = -spot.half
+    while side <= spot.half {
+        p.plot(spot.x - spot.sin * side + LIFT, spot.y + spot.cos * side + LIFT, SHADOW, 0.32 * 0.5)
+        side += 0.5
+    }
+}
+
+/// The pectoral fins, spread to each side.
+priv fn draw_fins(mut p: examples.shared.Picture, koi: Koi, spot: Spine) {
+    let color = examples.shared.mix(koi.base, PURE_WHITE, 0.35)
+    let long = koi.long * 0.2
+    for side in [-1.0f64, 1.0] {
+        let spread = 0.7 + 0.25 * (koi.beat * 0.5 + side).sin()
+        let reach: f64 = 0.0
+        while reach < long {
+            let x = spot.x + -spot.sin * side * (spot.half + reach * spread) + spot.cos * reach * 0.75
+            let y = spot.y + spot.cos * side * (spot.half + reach * spread) + spot.sin * reach * 0.75
+            p.disc(x, y, 1.5 - reach / long, color, 0.4)
+            reach += 0.5
+        }
+    }
+}
+
+/// The body across the spine at a spot, `along` pixels from the nose.
+priv fn draw_slice(mut p: examples.shared.Picture, koi: Koi, spot: Spine, along: f64) {
+    let side = -spot.half
+    while side <= spot.half {
+        let edge = 1.0 - side.abs() / (spot.half + 0.01)
+        let color = if patches(koi.seed, along, side) > 0.42 { koi.patch } else { koi.base }
+        // Rounder in the middle than at its sides, and darker toward the tail's root.
+        color = examples.shared.mix(color, 0x1b1030, (1.0 - std.f64.min(1.0, edge * 2.2)) * 0.5)
+        color = examples.shared.mix(color, PURE_WHITE, std.f64.max(0.0, edge - 0.6) * 0.3)
+        p.plot(spot.x + -spot.sin * side, spot.y + spot.cos * side, color, std.f64.min(1.0, 0.55 + edge * 2.0))
+        side += 0.5
+    }
+}
+
+priv fn draw_eyes(mut p: examples.shared.Picture, spot: Spine) {
+    p.plot(spot.x + -spot.sin * spot.half * 0.8, spot.y + spot.cos * spot.half * 0.8, INK)
+    p.plot(spot.x - -spot.sin * spot.half * 0.8, spot.y - spot.cos * spot.half * 0.8, INK)
+}
+
+/// The tail fin: a fan that follows the last of the wave.
+priv fn draw_tail(mut p: examples.shared.Picture, koi: Koi, spot: Spine, shadow: bool) {
+    let lift = if shadow { LIFT } else { 0.0 }
+    let color = if shadow { SHADOW } else { examples.shared.mix(koi.base, PURE_WHITE, 0.45) }
+    let cover = if shadow { 0.14 } else { 0.5 }
+    let fan = koi.long * 0.3
+    let reach: f64 = 0.0
+    while reach < fan {
+        let spread = (reach / fan) * koi.long * 0.16
+        let sway = (koi.beat - 5.6).sin() * reach * 0.35
+        let side = -spread
+        while side <= spread {
+            let fork = side.abs() / (spread + 0.5)
+            if !(reach > fan * 0.6 && fork < (reach / fan - 0.6) * 1.6) {
+                let x = spot.x + spot.cos * reach + -spot.sin * (side + sway) + lift
+                let y = spot.y + spot.sin * reach + spot.cos * (side + sway) + lift
+                p.plot(x, y, color, cover)
+            }
+            side += 0.5
+        }
+        reach += 0.5
+    }
+}
+
+/// The pond: deeper at its edges, with slow bands of light on its floor, and a few stones.
+priv fn draw_pond(mut app: App) {
+    let across = wide(app)
+    let down = tall(app)
+    let now = app.now
+    for row in 0..app.picture.height {
+        let y = row.to_f64()
+        for column in 0..app.picture.width {
+            let x = column.to_f64()
+            let out = std.f64.hypot(x - across / 2.0, y - down / 2.0) / (across * 0.72)
+            let light = (x * 0.11 + (y * 0.07 + now * 0.5).sin() * 2.2 + now * 0.35).sin()
+                + (y * 0.13 - (x * 0.06 - now * 0.4).sin() * 2.4 - now * 0.3).sin()
+            let color = examples.shared.mix(WATER, DEEP, std.f64.min(1.0, out * out * 1.5))
+            if light > 1.25 { color = examples.shared.mix(color, CAUSTIC, (light - 1.25) * 0.5) }
+            app.picture.put(column, row, color)
+        }
+    }
+    for (x, y, radius) in STONES {
+        app.picture.disc((x * across) / POND, (y * down) / POND, radius, 0x141a52, 0.8)
+        app.picture.disc((x * across) / POND - 1.5, (y * down) / POND - 1.5, radius * 0.6, 0x1b2466, 0.6)
+    }
+}
+
+/// A ring on the surface, from what's dropped or eaten.
+priv fn draw_ring(mut p: examples.shared.Picture, ring: Ring, now: f64) {
+    let age = now - ring.born
+    if age < 0.0 || age > RING_LIFE { return }
+    let radius = 3.0 + age * 46.0
+    let fade = (1.0 - age / RING_LIFE).pow(1.5) * ring.strong
+    let count = (radius * 7.0).ceil()
+    for index in 0..count.to_i64() {
+        let angle = (index.to_f64() / count) * HALF_TURN * 2.0
+        let cos = angle.cos()
+        let sin = angle.sin()
+        p.plot(ring.x + cos * radius, ring.y + sin * radius, RIPPLE, fade * 0.75)
+        p.plot(ring.x + cos * (radius - 1.4), ring.y + sin * (radius - 1.4), SHADOW, fade * 0.3)
+    }
+}
+
+priv fn hear(mut app: App, mut f: btui.Frame, key: btui.Key) {
+    if key.mouse is .Some(mouse) {
+        if mouse.action is .Press {
+            // A cell is one pixel wide and two high.
+            drop_food(
+                mut app,
+                (mouse.x - app.picture.left).to_f64() + 0.5,
+                ((mouse.y - app.picture.top) * 2 + 1).to_f64(),
+            )
+        }
+        f.take_event()
+    } else {
+        examples.shared.quit_on(mut f, key)
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { hear(mut app, mut f, key) }
+    if f.cells.muted { return }
+    app.picture.resize(f)
+    app.now = f.time / 1000.0
+    if app.fish.is_empty() { start(mut app) }
+    let dt = if app.last < 0.0 { 0.0 } else { std.f64.min(LONGEST_STEP, app.now - app.last) }
+    app.last = app.now
+    if dt > 0.0 { step(mut app, dt) }
+    draw_pond(mut app)
+    for koi in app.fish { draw_koi(mut app.picture, koi, true) }
+    for pellet in app.pellets {
+        if !pellet.eaten && pellet.born <= app.now { app.picture.disc(pellet.x, pellet.y, 1.1, FOOD) }
+    }
+    // The bodies over every shadow, in the same order, so the shoal overlaps the same way from
+    // frame to frame.
+    for koi in app.fish { draw_koi(mut app.picture, koi, false) }
+    for ring in app.rings { draw_ring(mut app.picture, ring, app.now) }
+    app.picture.present(mut f)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0, mouse: .Motion)?
+        ()
+    }
+}
