@@ -1,0 +1,436 @@
+namespace btui
+
+priv struct RangeHarness {
+    range: Range = Range {}
+    options: RangeOptions
+    values: Vec<f64>
+    commits: Vec<RangeCommit> = []
+}
+
+priv fn harness(move values: Vec<f64>, options: RangeOptions = .{}) -> RangeHarness {
+    RangeHarness { options, values }
+}
+
+priv fn RangeHarness.key(mut run: RangeHarness, key: Key, thumb: u64 = 0) -> bool {
+    let moved = run.range.keys(key, run.values, run.options, thumb)
+    if moved.changed is .Some(change) { run.values = change.values.clone() }
+    moved.took
+}
+
+priv fn RangeHarness.press(mut run: RangeHarness, shortcut: view str, thumb: u64 = 0) -> bool {
+    run.key(key_of(shortcut), thumb)
+}
+
+priv fn RangeHarness.set(mut run: RangeHarness, thumb: u64, value: f64) -> bool {
+    let .Some(change) = run.range.set_thumb(run.values, thumb, value, run.options) else { return false }
+    run.values = change.values.clone()
+    true
+}
+
+priv fn RangeHarness.commit(mut run: RangeHarness, reason: view str) {
+    match move run.range.commit(run.values, run.options, reason) {
+        .Some(commit) => run.commits.push(commit)
+        .None => {}
+    }
+}
+
+priv fn RangeHarness.nearest(run: RangeHarness, value: f64) -> u64 {
+    run.options.nearest_thumb(run.values, value)
+}
+
+const SMALLEST: f64 = std.f64.from_bits(1)
+const MOST: f64 = std.f64.MAX
+
+test "snapping keeps the step's decimals and reaches both ends" {
+    assert snap_to_step(0.3, 0.0, 1.0, 0.1) == 0.3
+    assert snap_to_step(0.31, 0.0, 1.0, 0.1) == 0.3
+    assert snap_to_step(0.36, 0.0, 1.0, 0.1) == 0.4
+    assert snap_to_step(-5.0, 0.0, 10.0, 3.0) == 0.0
+    assert snap_to_step(99.0, 0.0, 10.0, 3.0) == 10.0
+    assert snap_to_step(4.0, 0.0, 10.0, 3.0) == 3.0
+    assert step_value(0.2, 0.1, 0.0, 1.0, 0.1) == 0.3
+    assert snap_to_step(0.30000000000000004, 0.0, 1.0, 0.1) == 0.3
+}
+
+test "the arrows step, Shift steps large, Alt small, and the page keys use the large step" {
+    let run = harness([50.0])
+    let _ = run.press("right")
+    assert run.values == [51.0]
+    let _ = run.press("shift+up")
+    assert run.values == [61.0]
+    let _ = run.press("alt+down")
+    assert run.values == [60.0]
+    let _ = run.press("pageup")
+    assert run.values == [70.0]
+    let _ = run.press("pagedown")
+    assert run.values == [60.0]
+    let _ = run.press("home")
+    assert run.values == [0.0]
+    let _ = run.press("end")
+    assert run.values == [100.0]
+    let _ = run.press("end")
+    assert run.values == [100.0]
+}
+
+test "a modified key that is not a step is left alone" {
+    let run = harness([50.0])
+    assert !run.press("ctrl+right")
+    assert run.values == [50.0]
+    assert !run.key(Key {})
+}
+
+test "values are clamped and sorted, and the nearest thumb is found" {
+    let run = harness([80.0, 20.0, 50.0])
+    assert run.options.sorted(run.values) == [20.0, 50.0, 80.0]
+    assert run.nearest(48.0) == 1
+    assert run.nearest(90.0) == 2
+}
+
+test "thumbs stacked on one value take the direction of travel" {
+    let run = harness([50.0, 50.0])
+    assert run.nearest(80.0) == 1
+    assert run.nearest(20.0) == 0
+    assert run.nearest(50.0) == 0
+    let _ = run.set(run.nearest(80.0), 80.0)
+    assert run.values == [50.0, 80.0]
+    let back = harness([50.0, 50.0])
+    let _ = back.set(back.nearest(20.0), 20.0)
+    assert back.values == [20.0, 50.0]
+}
+
+test "three thumbs stacked on one value split the same way" {
+    let run = harness([40.0, 40.0, 40.0])
+    assert run.nearest(70.0) == 2
+    assert run.nearest(10.0) == 0
+}
+
+test "a fractional step and a fractional origin stay on the same grid" {
+    assert snap_to_step(0.35, 0.05, 1.0, 0.1) == 0.35
+    assert snap_to_step(0.44, 0.05, 1.0, 0.1) == 0.45
+    assert snap_to_step(0.83, 0.05, 1.0, 0.25) == 0.8
+}
+
+test "a negative fractional origin keeps its precision" {
+    assert snap_to_step(-0.35, -0.55, 0.0, 0.1) == -0.35
+    assert snap_to_step(-0.34, -0.55, 0.0, 0.1) == -0.35
+}
+
+test "the maximum is reachable when it is off the step grid" {
+    let run = harness([90.0], step: 30.0)
+    assert run.press("end")
+    assert run.values == [100.0]
+    let _ = run.set(0, 100.0)
+    assert run.values == [100.0]
+}
+
+test "an endpoint-only interval still offers the off-grid maximum" {
+    let run = harness([0.92, 0.95], max: 1.0, step: 0.3)
+    assert run.set(1, 0.95)
+    assert run.values == [0.92, 1.0]
+}
+
+test "a neighbor limit that falls between grid points still keeps the gap" {
+    let run = harness([0.35, 0.5, 1.0], min_steps_between: 1.0, step: 0.25)
+    let _ = run.set(1, 0.62)
+    assert run.values == [0.35, 0.75, 1.0]
+}
+
+test "a neighbor just past a grid point stops on the next grid point in both directions" {
+    let left = harness([1.0000000001, 8.0])
+    let _ = left.press("home", 1)
+    assert left.values == [1.0000000001, 2.0]
+    let right = harness([2.0, 7.9999999999], max: 10.0)
+    let _ = right.press("end", 0)
+    assert right.values == [7.0, 7.9999999999]
+}
+
+test "a gap next to an off-grid neighbor stops on the grid in both directions" {
+    let left = harness([1.0000000001, 8.0], min_steps_between: 1.0)
+    let _ = left.set(1, 0.0)
+    assert left.values == [1.0000000001, 3.0]
+    let right = harness([2.0, 7.9999999999], min_steps_between: 1.0, max: 10.0)
+    let _ = right.set(0, 10.0)
+    assert right.values == [6.0, 7.9999999999]
+}
+
+test "a gap on fractional thirds holds without drifting a step" {
+    let step = 1.0 / 3.0
+    let top = snap_to_step(5.0 / 3.0, 0.0, 10.0, step)
+    let lower = harness([1.0, top], step: step, min_steps_between: 2.0, max: 10.0)
+    let _ = lower.press("end", 0)
+    assert lower.values == [1.0, top]
+    let upper = harness([1.0, top], step: step, min_steps_between: 2.0, max: 10.0)
+    let _ = upper.press("home", 1)
+    assert upper.values == [1.0, top]
+}
+
+test "a gap on fractional sevenths holds without drifting a step" {
+    let step = 1.0 / 7.0
+    let bottom = snap_to_step(2.0 / 7.0, 0.0, 1.0, step)
+    let top = snap_to_step(5.0 / 7.0, 0.0, 1.0, step)
+    let lower = harness([bottom, top], step: step, min_steps_between: 3.0, max: 1.0)
+    let _ = lower.press("end", 0)
+    assert lower.values == [bottom, top]
+    let upper = harness([bottom, top], step: step, min_steps_between: 3.0, max: 1.0)
+    let _ = upper.press("home", 1)
+    assert upper.values == [bottom, top]
+}
+
+test "a vertical range puts the maximum at the top in both directions" {
+    let axis = RangeOptions { orientation: .Vertical }
+    assert axis.cell_of(100.0, 11) == 0
+    assert axis.cell_of(0.0, 11) == 10
+}
+
+test "a thumb clamps between its neighbors and their minimum gap" {
+    let run = harness([20.0, 50.0, 80.0], min_steps_between: 5.0)
+    let _ = run.set(1, 95.0)
+    assert run.values == [20.0, 75.0, 80.0]
+    let _ = run.set(1, 0.0)
+    assert run.values == [20.0, 25.0, 80.0]
+    assert RangeOptions {}.sorted([10.0]) == [10.0]
+}
+
+test "cell coordinates map both ways on a horizontal and a vertical track" {
+    let options = RangeOptions {}
+    let horizontal = Rect { x: 10, y: 0, columns: 101, rows: 1 }
+    assert options.cell_of(50.0, 101) == 50
+    assert options.value_at(60, 0, horizontal) == 50.0
+    assert options.value_at(10, 0, horizontal) == 0.0
+    assert options.value_at(110, 0, horizontal) == 100.0
+    assert options.fraction_of(25.0) == 0.25
+    let track = Rect { x: 0, y: 0, columns: 1, rows: 11 }
+    let axis = RangeOptions { orientation: .Vertical }
+    assert axis.value_at(0, 0, track) == 100.0
+    assert axis.value_at(0, 10, track) == 0.0
+    assert options.cell_of(50.0, 11) == 5
+}
+
+test "commit fires once for a run of changes, and not when the value came back" {
+    let run = harness([50.0])
+    run.commit("keyboard-step")
+    assert run.commits.len() == 0
+    let _ = run.press("right")
+    let _ = run.press("right")
+    run.commit("keyboard-step")
+    assert run.commits.len() == 1
+    assert run.commits[0].values == [52.0]
+    assert run.commits[0].reason == "keyboard-step"
+    assert run.commits[0].source is .Programmatic
+    run.commit("keyboard-step")
+    assert run.commits.len() == 1
+    let _ = run.press("right")
+    let _ = run.press("left")
+    run.commit("keyboard-step")
+    assert run.commits.len() == 1
+}
+
+test "a disabled range takes no keys or thumb changes" {
+    let run = harness([50.0], disabled: true)
+    assert !run.press("right")
+    assert !run.set(0, 60.0)
+    assert run.values == [50.0]
+}
+
+test "the pure cell helpers agree with the range's methods" {
+    let options = RangeOptions { step: 5.0 }
+    assert fraction_of_value(25.0, 0.0, 100.0) == 0.25
+    assert fraction_of_value(-5.0, 0.0, 100.0) == 0.0
+    assert fraction_of_value(150.0, 0.0, 100.0) == 1.0
+    let lengths: [i64; 4] = [1, 2, 7, 40]
+    let values: [f64; 6] = [0.0, 1.0, 31.0, 50.0, 73.0, 100.0]
+    for length in lengths {
+        for value in values { assert cell_of_value(value, 0.0, 100.0, length) == options.cell_of(value, length) }
+    }
+    let track = Rect { x: 3, y: 2, columns: 9, rows: 4 }
+    for x in 0i64..14 {
+        assert value_at_cell(x, 2, track, 0.0, 100.0, 5.0) == options.value_at(x, 2, track)
+    }
+}
+
+test "a vertical pure cell reads the maximum at the top" {
+    let track = Rect { x: 0, y: 0, columns: 4, rows: 5 }
+    assert value_at_cell(0, 0, track, 0.0, 100.0, 5.0, true) == 100.0
+    assert value_at_cell(0, 4, track, 0.0, 100.0, 5.0, true) == 0.0
+    assert cell_of_value(100.0, 0.0, 100.0, 5, true) == 0
+    assert cell_of_value(0.0, 0.0, 100.0, 5, true) == 4
+}
+
+test "a step that is not finite or above zero falls back to one" {
+    let steps: [f64; 4] = [std.f64.NAN, std.f64.INFINITY, 0.0, -2.0]
+    for step in steps {
+        assert snap_to_step(4.6, 0.0, 10.0, step) == 5.0
+        assert step_value(4.0, 1.0, 0.0, 10.0, step) == 5.0
+    }
+    let run = harness([50.0], step: std.f64.INFINITY)
+    let _ = run.press("right")
+    assert run.values == [51.0]
+    let _ = run.press("pageup")
+    assert run.values == [61.0]
+}
+
+test "a bound that is not finite falls back and keeps the range in order" {
+    let nan = std.f64.NAN
+    let infinity = std.f64.INFINITY
+    assert snap_to_step(4.6, nan, 10.0, 1.0) == 5.0
+    assert snap_to_step(-4.0, nan, 10.0, 1.0) == 0.0
+    assert snap_to_step(5.0, 0.0, infinity, 1.0) == 0.0
+    assert cell_of_value(5.0, nan, 10.0, 11) == 5
+    // A length is a whole number here, so upstream's NaN length is one with no cells.
+    assert cell_of_value(5.0, 0.0, 10.0, 0) == 0
+    assert fraction_of_value(5.0, 0.0, infinity) == 0.0
+    let run = harness([50.0], min: nan, max: infinity)
+    assert run.options.sorted(run.values) == [0.0]
+    assert !run.set(0, 100.0)
+    assert run.values == [50.0]
+}
+
+test "a thumb that is not a number lands on a finite end" {
+    let track = Rect { x: 0, y: 0, columns: 11, rows: 1 }
+    assert snap_to_step(std.f64.NAN, 0.0, 10.0, 1.0) == 0.0
+    assert snap_to_step(std.f64.INFINITY, 0.0, 10.0, 1.0) == 10.0
+    assert snap_to_step(std.f64.NEG_INFINITY, 0.0, 10.0, 1.0) == 0.0
+    // A cell is a whole number here, so the farthest ones stand for upstream's infinities.
+    assert value_at_cell(std.i64.MAX, 0, track, 0.0, 100.0, 1.0) == 100.0
+    assert value_at_cell(std.i64.MIN, 0, track, 0.0, 100.0, 1.0) == 0.0
+    let run = harness([std.f64.NAN, 80.0, 20.0])
+    assert run.options.sorted(run.values) == [0.0, 20.0, 80.0]
+    let _ = run.set(0, std.f64.NAN)
+    run.commit("item-press")
+    assert run.commits.len() == 0
+}
+
+test "a span as wide as a double keeps its middle and its ends" {
+    let track = Rect { x: 0, y: 0, columns: 11, rows: 1 }
+    assert fraction_of_value(0.0, -MOST, MOST) == 0.5
+    assert fraction_of_value(MOST / 2.0, -MOST, MOST) == 0.75
+    assert cell_of_value(0.0, -MOST, MOST, 11) == 5
+    assert value_at_cell(0, 0, track, -MOST, MOST, 1.0) == -MOST
+    assert value_at_cell(5, 0, track, -MOST, MOST, 1.0) == 0.0
+    assert value_at_cell(10, 0, track, -MOST, MOST, 1.0) == MOST
+    assert snap_to_step(1e308, -MOST, MOST, 1.0) == 1e308
+    let options = RangeOptions { min: -MOST, max: MOST }
+    assert options.fraction_of(0.0) == 0.5
+    assert options.value_at(5, 0, track) == 0.0
+}
+
+test "a step as wide as the span snaps on the grid, not on the overflow" {
+    assert snap_to_step(MOST / 4.0, -MOST, MOST, MOST) == 0.0
+    assert snap_to_step(-MOST / 4.0, -MOST, MOST, MOST) == 0.0
+    assert snap_to_step(MOST / 2.0, -MOST, MOST, MOST) == MOST
+    let halved = snap_to_step(MOST / 2.0, -MOST, MOST, MOST * 0.75)
+    assert (halved - MOST / 2.0).abs() <= MOST * std.f64.EPSILON * 4.0
+}
+
+test "a step too small to divide the span keeps the value itself" {
+    assert snap_to_step(0.5, 0.0, 1.0, SMALLEST) == 0.5
+    assert step_value(0.5, 0.25, 0.0, 1.0, SMALLEST) == 0.75
+    let run = harness([0.5], step: SMALLEST)
+    let _ = run.press("right")
+    assert run.values == [0.5 + SMALLEST]
+}
+
+test "a gap keeps its size at every scale and next to an off-grid end" {
+    let unit = harness([0.0, 2.8], min_steps_between: 1.0, max: 2.8)
+    assert unit.set(0, 100.0)
+    assert unit.values == [1.0, 2.8]
+    let tiny = harness([0.0, 2.8e-15], step: 1e-15, min_steps_between: 1.0, max: 2.8e-15)
+    assert tiny.set(0, 1.0)
+    assert tiny.values == [1e-15, 2.8e-15]
+}
+
+test "a grid point past the double range falls back to the finite endpoint" {
+    let top = harness([1.0000000001e308, MOST], step: 1e308, max: MOST)
+    let _ = top.press("home", 1)
+    assert top.values == [1.0000000001e308, MOST]
+    let bottom = harness([-MOST, -1.0000000001e308], step: 1e308, min: -MOST, max: 0.0)
+    let _ = bottom.press("end", 0)
+    assert bottom.values == [-MOST, -1.0000000001e308]
+}
+
+test "a gap narrower than the rounding precision still holds" {
+    let size = 1e-13
+    let run = harness([0.0, size], step: size, min_steps_between: 1.0, max: 1.0)
+    assert !run.set(1, 0.0)
+    assert !run.set(0, size)
+    assert run.values == [0.0, size]
+    let moved = harness([0.0], step: size, max: 1.0)
+    let _ = moved.press("right")
+    assert moved.values == [size]
+}
+
+test "a gap that lands on a grid point does not move a thumb on its own" {
+    let neighbors = harness([0.2, 0.3], step: 0.1, min_steps_between: 1.0)
+    assert !neighbors.set(1, 0.3)
+    assert !neighbors.set(0, 0.4)
+    assert neighbors.set(1, 0.4)
+    assert neighbors.values == [0.2, 0.4]
+    let stacked = harness([0.3, 0.3], step: 0.1)
+    assert !stacked.set(1, 0.30000000000000004)
+    assert !stacked.set(0, 0.3)
+    assert stacked.values == [0.3, 0.3]
+}
+
+test "an extreme range keeps every thumb finite, sorted and inside the bounds" {
+    let sizes: [f64; 6] = [0.0, -1.0, 1e-13, SMALLEST, std.f64.NAN, std.f64.INFINITY]
+    let lows: [f64; 4] = [0.0, -0.5, std.f64.NAN, -MOST]
+    let highs: [f64; 4] = [100.0, -20.0, std.f64.NAN, MOST]
+    let names: [str; 3] = ["right", "end", "left"]
+    for step in sizes {
+        for min in lows {
+            for max in highs {
+                let low = if min.is_finite() { min } else { 0.0 }
+                let high = if max.is_finite() && max > low { max } else { low }
+                let run = harness([50.0, 50.0], step: step, min: min, max: max, min_steps_between: 1.0)
+                for name in names {
+                    let _ = run.press(name)
+                    let values = run.options.sorted(run.values)
+                    assert values.len() == 2
+                    for value in values { assert value.is_finite() && value >= low && value <= high }
+                    assert values[0] <= values[1]
+                }
+            }
+        }
+    }
+}
+
+test "a key moves a value on its step grid, and leaves Ctrl and Alt alone" {
+    assert range_key(50.0, key_of("right"), 0.0, 100.0, 5.0) == .Some(55.0)
+    assert range_key(50.0, key_of("up"), 0.0, 100.0, 5.0) == .Some(55.0)
+    assert range_key(50.0, key_of("left"), 0.0, 100.0, 5.0) == .Some(45.0)
+    assert range_key(50.0, key_of("down"), 0.0, 100.0, 5.0) == .Some(45.0)
+    assert range_key(50.0, key_of("home"), 0.0, 100.0, 5.0) == .Some(0.0)
+    assert range_key(50.0, key_of("end"), 0.0, 100.0, 5.0) == .Some(100.0)
+    assert range_key(50.0, key_of("pagedown"), 0.0, 100.0, 5.0) == .Some(100.0)
+    assert range_key(100.0, key_of("pageup"), 0.0, 100.0, 5.0) == .Some(50.0)
+    assert range_key(3.0, key_of("left"), 0.0, 10.0, 3.0) == .Some(0.0)
+    assert range_key(50.0, key_of("enter"), 0.0, 100.0, 5.0) is .None
+    assert range_key(50.0, key_of("ctrl+right"), 0.0, 100.0, 5.0) is .None
+    assert range_key(50.0, key_of("alt+right"), 0.0, 100.0, 5.0) is .None
+}
+
+test "a refused change leaves nothing to commit" {
+    let run = harness([50.0])
+    let moved = run.range.keys(key_of("right"), run.values, run.options)
+    assert moved.changed is .Some(_)
+    run.range.refuse()
+    run.values = [70.0]
+    run.commit("keyboard-step")
+    assert run.commits.len() == 0
+}
+
+test "a number is written as upstream writes it" {
+    assert number_text(3.0) == "3"
+    assert number_text(-0.0) == "0"
+    assert number_text(-12.5) == "-12.5"
+    assert number_text(0.30000000000000004) == "0.30000000000000004"
+    assert number_text(0.000001) == "0.000001"
+    assert number_text(1e-7) == "1e-7"
+    assert number_text(1.25e-9) == "1.25e-9"
+    assert number_text(123456789012345680000.0) == "123456789012345680000"
+    assert number_text(1e21) == "1e+21"
+    assert number_text(1.5e300) == "1.5e+300"
+    assert number_text(SMALLEST) == "5e-324"
+    assert number_text(std.f64.NAN) == "NaN"
+    assert number_text(std.f64.NEG_INFINITY) == "-Infinity"
+}

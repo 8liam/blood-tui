@@ -1,0 +1,69 @@
+namespace btui
+
+priv struct Trapping {
+    open: bool = true
+    initial: str = "second"
+    outside: str = "outside"
+}
+
+priv fn trapping_view(mut app: Trapping, mut f: Frame) {
+    let _ = button(mut f, Rect { y: 5, columns: 10, rows: 1 }, id: "outside", label: "Outside")
+    let _ = button(mut f, Rect { x: 10, y: 5, columns: 10, rows: 1 }, id: "other", label: "Other")
+    if !app.open { return }
+    let trap = FocusTrap { initial_focus: app.initial, final_focus: app.outside }
+    let root = f.open_root("trap", id: "trap")
+    let rect = Rect { columns: 12, rows: 3 }
+    let part = f.open_part(root, rect, name: "content", layer: .Some(trap.layer()))
+    let (first, second, third) = rows3(rect, 1, 1, 1)
+    let _ = button(mut f, first, id: "first", label: "First")
+    let _ = button(mut f, second, id: "second", label: "Second")
+    if button(mut f, third, id: "close", label: "Close").pressed { app.open = false }
+    part.close(mut f)
+}
+
+test "a focus trap defaults to a modal trap that restores focus" {
+    let layer = FocusTrap {}.layer()
+    assert layer.modal
+    assert layer.initial_focus == ""
+    assert layer.final_focus == ""
+    assert layer.restore_focus
+}
+
+test "a focus trap reads its targets and rules each time" {
+    // The view builds the trap again each run, so the layer has what the app says then.
+    let app = test_app(Trapping { open: false }, trapping_view, columns: 20, rows: 6)
+    app.update { mut state => state.open = true }
+    assert app.focused() == "second/content"
+    app.update { mut state =>
+        state.initial = "first"
+        state.outside = "other"
+    }
+    assert app.focused() == "second/content"
+    app.update { mut state => state.open = false }
+    assert app.focused() == "other/content"
+    app.update { mut state => state.open = true }
+    assert app.focused() == "first/content"
+    app.close()
+    let layer = FocusTrap { initial_focus: "second", final_focus: "outside", restore_focus: false, modal: false }.layer()
+    assert !layer.modal && !layer.restore_focus
+    assert layer.initial_focus == "second"
+    assert layer.final_focus == "outside"
+}
+
+test "a config object reads its options again on every access" {
+    let trap = FocusTrap { initial_focus: "first" }
+    assert trap.layer().initial_focus == "first"
+    trap.initial_focus = "second"
+    assert trap.layer().initial_focus == "second"
+}
+
+test "a trap moves focus to its target on open and back on close" {
+    let app = test_app(Trapping {}, trapping_view, columns: 20, rows: 6)
+    assert app.focused() == "second/content"
+    app.press("tab")
+    assert app.focused() == "close/content"
+    let _ = app.focus("close")
+    app.press("enter")
+    assert app.focused() == "outside/content"
+    app.close()
+}

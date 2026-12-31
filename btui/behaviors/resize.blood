@@ -1,0 +1,231 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/resize.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The edge or divider a resize moves.
+@derive(Copy, Eq, Show)
+pub enum ResizeEdge {
+    North
+    South
+    East
+    West
+    NorthEast
+    NorthWest
+    SouthEast
+    SouthWest
+    /// Between two columns: the rect is the left one.
+    DividerX
+    /// Between two rows: the rect is the top one.
+    DividerY
+}
+
+/// A size in cells.
+@derive(Copy, Eq, Show)
+pub struct CellSize {
+    pub columns: i64
+    pub rows: i64
+}
+
+@derive(Copy)
+pub struct ResizeOptions {
+    /// The rect it resizes now.
+    pub rect: Rect
+    /// The edge or divider the pointer and keys move.
+    pub edge: ResizeEdge
+    /// What it stays inside. The whole frame unless set.
+    pub bounds: Option<Rect> = .None
+    pub min: CellSize = CellSize { columns: 1, rows: 1 }
+    /// The largest size. The bounds unless set.
+    pub max: Option<CellSize> = .None
+    /// Cells a key moves.
+    pub step: i64 = 1
+    /// Cells Shift with a key moves. Five steps unless set.
+    pub large_step: Option<i64> = .None
+    /// Whether Escape cancels a drag and restores the rect.
+    pub cancel_on_escape: bool = false
+    /// Tells it apart from other drags of the same part.
+    pub token: i64 = 0
+}
+
+const LARGE_RESIZE_STEPS: i64 = 5
+/// A size with no bounds: far past any screen, and far from an integer's end.
+const MOST_SIZE: i64 = 0xffff_ffff
+
+/// What a resize did with an event, in the order the fields are in.
+pub struct ResizeEvents {
+    /// The rect to use now. Its owner can refuse it with `Resize.refuse`.
+    pub changed: Option<Commit<Rect>> = .None
+    /// A drag or key step settled on this rect.
+    pub committed: Option<Commit<Rect>> = .None
+}
+
+/// A split divider or a box edge that resizes with the pointer and the arrows. It clamps to the
+/// bounds and the min and max sizes, and gives each change and one commit when an interaction
+/// settles. Keep it in a component's state.
+@derive(Copy)
+pub struct Resize {
+    priv drag: Drag = .{}
+    priv origin: Option<Rect> = .None
+    priv draft: Option<Rect> = .None
+    /// The draft before the last change, for an owner that refuses it.
+    priv previous: Option<Rect> = .None
+    priv changed: bool = false
+    priv changed_before: bool = false
+}
+
+priv fn moves_west(edge: ResizeEdge) -> bool { edge is .West | .NorthWest | .SouthWest }
+priv fn moves_east(edge: ResizeEdge) -> bool { edge is .East | .NorthEast | .SouthEast | .DividerX }
+priv fn moves_north(edge: ResizeEdge) -> bool { edge is .North | .NorthEast | .NorthWest }
+priv fn moves_south(edge: ResizeEdge) -> bool { edge is .South | .SouthEast | .SouthWest | .DividerY }
+
+priv struct ResizeLimits {
+    min: CellSize
+    max: CellSize
+}
+
+priv fn ResizeOptions.limits(options: ResizeOptions) -> ResizeLimits {
+    let most = match options.bounds {
+        .Some(bounds) => CellSize { columns: bounds.columns, rows: bounds.rows }
+        .None => CellSize { columns: MOST_SIZE, rows: MOST_SIZE }
+    }
+    let max = options.max ?? most
+    ResizeLimits {
+        min: CellSize { columns: std.num.max(1, options.min.columns), rows: std.num.max(1, options.min.rows) }
+        max: CellSize { columns: std.num.max(1, max.columns), rows: std.num.max(1, max.rows) }
+    }
+}
+
+priv fn size_between(value: i64, low: i64, high: i64) -> i64 {
+    std.num.max(low, std.num.min(high, value))
+}
+
+/// `origin` after its edge moved `dx` and `dy` cells.
+priv fn resized(origin: Rect, dx: i64, dy: i64, options: ResizeOptions) -> Rect {
+    let limits = options.limits()
+    let next = origin
+    if moves_east(options.edge) {
+        next.columns = size_between(origin.columns + dx, limits.min.columns, limits.max.columns)
+    }
+    if moves_west(options.edge) {
+        next.columns = size_between(origin.columns - dx, limits.min.columns, limits.max.columns)
+        next.x = origin.x + origin.columns - next.columns
+    }
+    if moves_south(options.edge) {
+        next.rows = size_between(origin.rows + dy, limits.min.rows, limits.max.rows)
+    }
+    if moves_north(options.edge) {
+        next.rows = size_between(origin.rows - dy, limits.min.rows, limits.max.rows)
+        next.y = origin.y + origin.rows - next.rows
+    }
+    if options.bounds is .Some(bounds) {
+        let right = std.num.min(bounds.x + bounds.columns, next.x + next.columns)
+        let bottom = std.num.min(bounds.y + bounds.rows, next.y + next.rows)
+        next.x = std.num.max(bounds.x, next.x)
+        next.y = std.num.max(bounds.y, next.y)
+        next.columns = std.num.max(limits.min.columns, right - next.x)
+        next.rows = std.num.max(limits.min.rows, bottom - next.y)
+    }
+    next
+}
+
+/// Takes `next` as the draft. False when it's the draft already.
+priv fn Resize.take(mut resize: Resize, next: Rect) -> bool {
+    if resize.draft == .Some(next) { return false }
+    resize.previous = resize.draft
+    resize.draft = .Some(next)
+    resize.changed_before = resize.changed
+    resize.changed = true
+    true
+}
+
+/// Puts the rect back as it was before the last change, when its owner refuses it. A key's commit
+/// is refused with it.
+pub fn Resize.refuse(mut resize: Resize) {
+    resize.draft = resize.previous
+    resize.changed = resize.changed_before
+}
+
+/// Handles what the part hears: a press on it, the drag that follows, and the keys. The part needs
+/// `mouse`, and `keys` for the arrows.
+pub fn Resize.hear(mut resize: Resize, mut f: Frame, part: Part, options: ResizeOptions) -> ResizeEvents {
+    let all = ResizeOptions { bounds: .Some(options.bounds ?? f.rect), ..options }
+    if part.hears is .Keys {
+        let .Some(events) = resize.keys(f.event_key(), all) else { return ResizeEvents {} }
+        f.take_event()
+        return events
+    }
+    let drag = resize.drag.hear(mut f, part, cancel_on_escape: options.cancel_on_escape, token: options.token)
+    if drag.started is .Some(_) {
+        resize.origin = .Some(options.rect)
+        resize.draft = resize.origin
+        resize.changed = false
+    }
+    let .Some(origin) = resize.origin else { return ResizeEvents {} }
+    if drag.moved is .Some(at) {
+        if !resize.take(resized(origin, at.dx, at.dy, all)) { return ResizeEvents {} }
+        let next = resize.draft ?? origin
+        return ResizeEvents { changed: .Some(f.commit(next, "drag")) }
+    }
+    let .Some(end) = drag.ended else { return ResizeEvents {} }
+    let settled = resize.draft ?? origin
+    let changed = resize.changed
+    resize.origin = .None
+    resize.draft = .None
+    resize.previous = .None
+    resize.changed = false
+    if end.canceled {
+        if settled == origin { return ResizeEvents {} }
+        let back: Commit<Rect> = Commit { value: origin, reason: "cancel", source: .Programmatic, key: .None }
+        return ResizeEvents { changed: .Some(back) }
+    }
+    if !changed { return ResizeEvents {} }
+    ResizeEvents { committed: .Some(Commit { value: settled, reason: "pointer-release", source: .Mouse, key: .None }) }
+}
+
+/// Arrows, Shift with them, Home and End. None when the key isn't the edge's: Ctrl and Alt with
+/// them are the app's.
+pub fn Resize.keys(mut resize: Resize, move key: Key, options: ResizeOptions) -> Option<ResizeEvents> {
+    if key.alt || key.ctrl { return .None }
+    let edge = options.edge
+    let current = options.rect
+    let limits = options.limits()
+    let horizontal = moves_east(edge) || moves_west(edge)
+    let vertical = moves_north(edge) || moves_south(edge)
+    let step = if key.shift { options.large_step ?? options.step * LARGE_RESIZE_STEPS } else { options.step }
+    let dx: i64 = 0
+    let dy: i64 = 0
+    match key.name {
+        .Left => { dx = -step }
+        .Right => { dx = step }
+        .Up => { dy = -step }
+        .Down => { dy = step }
+        .Home | .End => {
+            let size = if key.name is .Home { limits.min } else { limits.max }
+            if horizontal {
+                let by = size.columns - current.columns
+                dx = if moves_west(edge) { -by } else { by }
+            } else {
+                let by = size.rows - current.rows
+                dy = if moves_north(edge) { -by } else { by }
+            }
+        }
+        _ => { return .None }
+    }
+    if (dx != 0 && !horizontal) || (dy != 0 && !vertical) { return .None }
+    let next = resized(current, dx, dy, options)
+    if next == current || !resize.take(next) { return .Some(ResizeEvents {}) }
+    // The step settles at once: the next key starts from the rect its owner keeps.
+    resize.draft = .None
+    let changed = Commit { value: next, reason: "list-navigation", source: ChangeSource.Keyboard, key: .Some(key.clone()) }
+    let committed = Commit { value: next, reason: "keyboard-step", source: ChangeSource.Keyboard, key: .Some(key) }
+    .Some(ResizeEvents { changed: .Some(changed), committed: .Some(committed) })
+}
+
+/// Whether a drag is active.
+pub fn Resize.is_resizing(resize: Resize) -> bool {
+    resize.drag.is_dragging()
+}
+
+/// The rect while dragging, or none when idle.
+pub fn Resize.draft_rect(resize: Resize) -> Option<Rect> {
+    resize.draft
+}

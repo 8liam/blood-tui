@@ -1,0 +1,489 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/range.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Which way a range runs.
+@derive(Copy, Eq, Show)
+pub enum RangeOrientation {
+    Horizontal
+    Vertical
+}
+
+/// The rules of a range, read again for each call.
+@derive(Copy)
+pub struct RangeOptions {
+    /// The lowest and the highest value.
+    pub min: f64 = 0.0
+    pub max: f64 = 100.0
+    /// How far one step moves.
+    pub step: f64 = 1.0
+    /// How far Shift with an arrow and the page keys move. Ten steps unless set.
+    pub large_step: Option<f64> = .None
+    /// How far Alt with an arrow moves. One step unless set.
+    pub small_step: Option<f64> = .None
+    /// How many steps neighboring thumbs stay apart.
+    pub min_steps_between: f64 = 0.0
+    pub orientation: RangeOrientation = .Horizontal
+    /// Whether it leaves keys and pointer values alone.
+    pub disabled: bool = false
+}
+
+const LARGE_STEPS: f64 = 10.0
+/// The whole numbers a double holds exactly end here.
+const MOST_SAFE: f64 = 9_007_199_254_740_991.0
+/// The largest power of ten a double holds.
+const MOST_DECIMALS: i64 = 308
+/// How close to a grid point counts as on it, in steps.
+const GRID_SLACK: f64 = 1e-9
+
+// Numbers as text
+
+/// A number's shortest decimal digits: `0.digits * 10^point`.
+priv struct Decimal {
+    digits: str = ""
+    point: i64 = 0
+}
+
+priv fn decimal_of(value: f64) -> Decimal {
+    let text = "$value"
+    let bytes: [u8] = text
+    let out = Decimal {}
+    let fraction = false
+    let i: u64 = 0
+    while i < bytes.len() {
+        let byte = bytes[i]
+        i += 1
+        if byte == '.' {
+            fraction = true
+        } else if byte == 'e' {
+            let exponent: view str = text[i..]
+            out.point += (try std.num.parse_i64(exponent)).ok() ?? 0
+            break
+        } else if byte >= '0' && byte <= '9' {
+            let leading = out.digits.is_empty() && byte == '0'
+            if !leading { out.digits.push(text[i - 1..i]) }
+            if !fraction && !leading { out.point += 1 }
+            if fraction && leading { out.point -= 1 }
+        }
+    }
+    let end = out.digits.len()
+    while end > 0 && out.digits[end - 1..end] == "0" { end -= 1 }
+    Decimal { digits: out.digits[..end].clone(), point: out.point }
+}
+
+const PLAIN_DIGITS: i64 = 21
+const PLAIN_ZEROS: i64 = -6
+
+/// A number as upstream writes one: `3`, `0.5`, `1e+21`.
+pub fn number_text(value: f64) -> str {
+    if value.is_nan() { return "NaN" }
+    if value == 0.0 { return "0" }
+    let out = if value < 0.0 { "-" } else { "" }
+    if !value.is_finite() {
+        out.push("Infinity")
+        return out
+    }
+    let decimal = decimal_of(value)
+    let digits: view str = decimal.digits
+    let count = digits.len().to_i64()
+    let point = decimal.point
+    if point > PLAIN_DIGITS || point <= PLAIN_ZEROS {
+        out.push(digits[..1])
+        if count > 1 {
+            out.push(".")
+            out.push(digits[1..])
+        }
+        out.push(if point > 0 { "e+" } else { "e" })
+        out.push_i64(point - 1)
+        return out
+    }
+    if point <= 0 {
+        out.push("0.")
+        for _ in 0..(-point).to_u64() { out.push("0") }
+        out.push(digits)
+        return out
+    }
+    let whole = std.num.min(point, count).to_u64()
+    out.push(digits[..whole])
+    for _ in whole..point.to_u64() { out.push("0") }
+    if count > point {
+        out.push(".")
+        out.push(digits[whole..])
+    }
+    out
+}
+
+// The step grid
+
+/// How many decimals a step or an origin is written with.
+priv fn range_precision(value: f64) -> i64 {
+    if !value.is_finite() || value == 0.0 { return 0 }
+    let decimal = decimal_of(value)
+    std.num.max(0, decimal.digits.len().to_i64() - decimal.point)
+}
+
+priv fn grid_precision(low: f64, size: f64) -> i64 {
+    std.num.max(range_precision(low), range_precision(size))
+}
+
+priv fn power_of_ten(precision: i64) -> f64 {
+    if precision > MOST_DECIMALS { return std.f64.INFINITY }
+    (try std.num.parse_f64("1e$precision")).ok() ?? std.f64.INFINITY
+}
+
+/// The nearest whole number, halves up.
+priv fn round_half_up(value: f64) -> f64 {
+    let low = value.floor()
+    if value - low >= 0.5 { low + 1.0 } else { low }
+}
+
+priv fn round_to(value: f64, precision: i64) -> f64 {
+    let scale = power_of_ten(precision)
+    if !scale.is_finite() || value.abs() > MOST_SAFE / scale { return value }
+    round_half_up(value * scale) / scale
+}
+
+priv fn larger(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+priv fn smaller(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+
+/// `neighbor` moved by `offset`, rounded at `precision` decimals only when that moves it by a few
+/// ulps.
+priv fn denoise(neighbor: f64, offset: f64, precision: i64) -> f64 {
+    let value = neighbor + offset
+    let rounded = round_to(value, precision)
+    let slack = 4.0 * std.f64.EPSILON * larger(neighbor.abs(), offset.abs())
+    if (rounded - value).abs() <= slack { rounded } else { value }
+}
+
+/// A value in the bounds. One that isn't a number is at the low end.
+priv fn in_bounds(value: f64, low: f64, high: f64) -> f64 {
+    if value.is_nan() { low } else { larger(low, smaller(high, value)) }
+}
+
+priv fn low_of(min: f64) -> f64 { if min.is_finite() { min } else { 0.0 } }
+priv fn high_of(max: f64, low: f64) -> f64 { if max.is_finite() && max > low { max } else { low } }
+priv fn step_of(step: f64) -> f64 { if step.is_finite() && step > 0.0 { step } else { 1.0 } }
+
+/// How far `value` lies from `low` in steps, split so a span wider than a double still divides.
+priv fn steps_from(low: f64, size: f64, value: f64) -> f64 {
+    let delta = value - low
+    if delta.is_finite() { delta / size } else { value / size - low / size }
+}
+
+/// `low` plus `count` steps, halved so a product past a double still lands on the right end.
+priv fn at_step(low: f64, size: f64, count: f64) -> f64 {
+    let reach = count * size
+    if reach.is_finite() { low + reach } else { (low * 0.5 + count * (size * 0.5)) * 2.0 }
+}
+
+/// `value` snapped to a grid that starts at a finite `low`, up to a finite `high`.
+priv fn snap_to_grid(value: f64, low: f64, high: f64, size: f64, precision: i64) -> f64 {
+    if !(value > low && value < high) { return in_bounds(value, low, high) }
+    let steps = steps_from(low, size, value)
+    if !steps.is_finite() { return value }
+    in_bounds(round_to(at_step(low, size, round_half_up(steps)), precision), low, high)
+}
+
+/// The nearest grid point at or above `value` when `up`, at or below it otherwise.
+priv fn grid_edge(low: f64, size: f64, value: f64, precision: i64, up: bool, slack: f64) -> f64 {
+    let steps = steps_from(low, size, value)
+    if !steps.is_finite() { return value }
+    let count = if up { (steps - GRID_SLACK).ceil() } else { (steps + GRID_SLACK).floor() }
+    let candidate = round_to(at_step(low, size, count), precision)
+    if up && candidate + slack < value {
+        let next = round_to(at_step(low, size, count + 1.0), precision)
+        if next > candidate { return next }
+    }
+    if !up && candidate - slack > value {
+        let next = round_to(at_step(low, size, count - 1.0), precision)
+        if next < candidate { return next }
+    }
+    candidate
+}
+
+/// `value` snapped to the step grid that starts at `min`, with the ends reachable and the decimal
+/// precision of `step` kept. A bound or a step that is not finite falls back, so the result is
+/// always a finite number.
+pub fn snap_to_step(value: f64, min: f64, max: f64, step: f64) -> f64 {
+    let low = low_of(min)
+    let size = step_of(step)
+    snap_to_grid(value, low, high_of(max, low), size, grid_precision(low, size))
+}
+
+/// `value` moved by `delta` on the step grid, clamped to the bounds.
+pub fn step_value(value: f64, delta: f64, min: f64, max: f64, step: f64) -> f64 {
+    snap_to_step(value + delta, min, max, step)
+}
+
+/// Where a key moves a value in a range: the arrows by a step, the page keys by ten, Home and End
+/// to the ends. None when the key moves nothing; Ctrl and Alt are never the range's.
+pub fn range_key(value: f64, key: Key, min: f64, max: f64, step: f64) -> Option<f64> {
+    if key.ctrl || key.alt { return .None }
+    let low = low_of(min)
+    let high = high_of(max, low)
+    let size = step_of(step)
+    let current = in_bounds(value, low, high)
+    let next = match key.name {
+        .Left | .Down => current - size
+        .Right | .Up => current + size
+        .Home => low
+        .End => high
+        .PageUp => current - size * LARGE_STEPS
+        .PageDown => current + size * LARGE_STEPS
+        _ => { return .None }
+    }
+    .Some(snap_to_step(next, min, max, step))
+}
+
+// Cells
+
+/// The fraction of a value between the bounds, 0 to 1.
+pub fn fraction_of_value(value: f64, min: f64, max: f64) -> f64 {
+    let low = low_of(min)
+    let high = high_of(max, low)
+    if !(high > low) || value.is_nan() { return 0.0 }
+    let span = high - low
+    if span.is_finite() { return in_bounds((value - low) / span, 0.0, 1.0) }
+    in_bounds((value * 0.5 - low * 0.5) / (high * 0.5 - low * 0.5), 0.0, 1.0)
+}
+
+/// The cell a value sits on along a track of `length` cells, snapped to the cell grid.
+pub fn cell_of_value(value: f64, min: f64, max: f64, length: i64, vertical: bool = false) -> i64 {
+    if length <= 1 { return 0 }
+    let fraction = fraction_of_value(value, min, max)
+    let along = if vertical { 1.0 - fraction } else { fraction }
+    round_half_up(along * (length - 1).to_f64()).to_i64()
+}
+
+/// The snapped value at a cell on a track.
+pub fn value_at_cell(x: i64, y: i64, track: Rect, min: f64, max: f64, step: f64, vertical: bool = false) -> f64 {
+    let length = if vertical { track.rows } else { track.columns }
+    // As doubles, since a hostile coordinate can be past what an integer subtraction holds.
+    let at = if vertical { y.to_f64() - track.y.to_f64() } else { x.to_f64() - track.x.to_f64() }
+    let low = low_of(min)
+    let high = high_of(max, low)
+    let fraction = if length > 1 { in_bounds(at / (length - 1).to_f64(), 0.0, 1.0) } else { 0.0 }
+    let along = if vertical { 1.0 - fraction } else { fraction }
+    let span = high - low
+    let value = if span.is_finite() { low + along * span } else { (1.0 - along) * low + along * high }
+    snap_to_step(value, low, high, step)
+}
+
+// A row of thumbs
+
+/// New values for a range to store, and the thumb that moved.
+@derive(Eq, Show)
+pub struct RangeChange {
+    pub values: Vec<f64>
+    pub thumb: u64
+}
+
+/// What a key did to a range.
+pub struct RangeMove {
+    /// Whether the key was the range's, even when nothing moved.
+    pub took: bool = false
+    pub changed: Option<RangeChange> = .None
+}
+
+/// The values an interaction settled on.
+pub struct RangeCommit {
+    pub values: Vec<f64>
+    pub thumb: u64
+    pub reason: str
+    pub source: ChangeSource
+    pub key: Option<Key>
+}
+
+priv struct RangeRun {
+    start: Vec<f64>
+    thumb: u64
+    /// Begun by the last change, which its owner can still refuse.
+    fresh: bool
+}
+
+/// A number or a row of thumbs in a range: the step grid, cell coordinates, the nearest thumb,
+/// neighbor clamping, keys, and one commit when an interaction ends. Its owner keeps the values and
+/// stores the ones a change gives.
+pub struct Range {
+    priv pending: Option<RangeRun> = .None
+}
+
+pub fn RangeOptions.low(options: RangeOptions) -> f64 { low_of(options.min) }
+pub fn RangeOptions.high(options: RangeOptions) -> f64 { high_of(options.max, low_of(options.min)) }
+
+priv fn step_or(given: Option<f64>, fallback: f64) -> f64 {
+    let size = given ?? fallback
+    if size.is_finite() && size > 0.0 { size } else { fallback }
+}
+
+priv fn RangeOptions.gap(options: RangeOptions) -> f64 {
+    let between = options.min_steps_between
+    if between.is_finite() && between > 0.0 { between * step_of(options.step) } else { 0.0 }
+}
+
+/// Where a value sits between the bounds, 0 to 1.
+pub fn RangeOptions.fraction_of(options: RangeOptions, value: f64) -> f64 {
+    fraction_of_value(value, options.min, options.max)
+}
+
+/// The cell a value sits on along a track of `length` cells.
+pub fn RangeOptions.cell_of(options: RangeOptions, value: f64, length: i64) -> i64 {
+    cell_of_value(value, options.min, options.max, length, options.orientation is .Vertical)
+}
+
+/// The snapped value at a cell on a track.
+pub fn RangeOptions.value_at(options: RangeOptions, x: i64, y: i64, track: Rect) -> f64 {
+    value_at_cell(x, y, track, options.min, options.max, step_of(options.step), options.orientation is .Vertical)
+}
+
+/// The values made finite, clamped to the bounds and sorted ascending.
+pub fn RangeOptions.sorted(options: RangeOptions, given: [f64]) -> Vec<f64> {
+    let low = options.low()
+    let high = options.high()
+    let out: Vec<f64> = []
+    for value in given { out.push(in_bounds(value, low, high)) }
+    sort_ascending(mut out)
+    out
+}
+
+priv fn sort_ascending(mut values: Vec<f64>) {
+    for i in 1..values.len() {
+        let at = i
+        while at > 0 && values[at] < values[at - 1] {
+            let value = values[at]
+            values[at] = values[at - 1]
+            values[at - 1] = value
+            at -= 1
+        }
+    }
+}
+
+/// The thumb closest to a value. Thumbs stacked on one value split by the way the value lies: a
+/// value past the stack takes its highest thumb, one before it the lowest, so a drag that starts on
+/// a stack still moves.
+pub fn RangeOptions.nearest_thumb(options: RangeOptions, given: [f64], value: f64) -> u64 {
+    let all = options.sorted(given)
+    let nearest: u64 = 0
+    for i in 1..all.len() {
+        let distance = (all[i] - value).abs()
+        let closest = (all[nearest] - value).abs()
+        let stacked = all[i] == all[nearest] && value > all[nearest]
+        if distance < closest || (stacked && distance == closest) { nearest = i }
+    }
+    nearest
+}
+
+priv fn Range.begin(mut range: Range, move start: Vec<f64>, thumb: u64) {
+    if range.pending is .None { range.pending = .Some(RangeRun { start, thumb, fresh: true }) }
+}
+
+/// Moves one thumb, clamped between its neighbors. None when it stays where it is.
+pub fn Range.set_thumb(mut range: Range, given: [f64], thumb: u64, value: f64, options: RangeOptions) -> Option<RangeChange> {
+    if options.disabled { return .None }
+    if range.pending is .Some(run) && run.fresh { range.settle() }
+    let low = options.low()
+    let high = options.high()
+    let size = step_of(options.step)
+    let precision = grid_precision(low, size)
+    let all = options.sorted(given)
+    if all.len() == 0 { return .None }
+    let index = std.num.min(thumb, all.len() - 1)
+    let before = all[index]
+    let next = snap_to_grid(value, low, high, size, precision)
+    if all.len() > 1 {
+        let .Some((first, last)) = thumb_room(all, index, options, precision) else { return .None }
+        next = larger(first, smaller(last, next))
+    }
+    if next == before { return .None }
+    let values = all.clone()
+    values[index] = next
+    sort_ascending(mut values)
+    range.begin(move all, index)
+    .Some(RangeChange { values, thumb: index })
+}
+
+/// The lowest and highest value a thumb can take between its neighbors. None when there's none.
+priv fn thumb_room(all: Vec<f64>, index: u64, options: RangeOptions, precision: i64) -> Option<(f64, f64)> {
+    let low = options.low()
+    let high = options.high()
+    let size = step_of(options.step)
+    let gap = options.gap()
+    let has_previous = index > 0
+    let has_next = index + 1 < all.len()
+    let previous = if has_previous { all[index - 1] } else { low }
+    let following = if has_next { all[index + 1] } else { high }
+    let lower = previous
+    let lower_slack = 0.0
+    if has_previous && gap > 0.0 {
+        lower = denoise(previous, gap, precision)
+        lower_slack = 8.0 * std.f64.EPSILON * larger(larger(low.abs(), previous.abs()), larger(gap, lower.abs()))
+    }
+    let upper = following
+    let upper_slack = 0.0
+    if has_next && gap > 0.0 {
+        upper = denoise(following, -gap, precision)
+        upper_slack = 8.0 * std.f64.EPSILON * larger(larger(low.abs(), following.abs()), larger(gap, upper.abs()))
+    }
+    let first_edge = grid_edge(low, size, lower, precision, true, lower_slack)
+    let last_edge = grid_edge(low, size, upper, precision, false, upper_slack)
+    let first = if first_edge + lower_slack < lower { lower } else { larger(first_edge, previous) }
+    let last = if last_edge - upper_slack > upper { upper } else { smaller(last_edge, following) }
+    // The bounds are allowed even when the step grid stops short of them.
+    if lower <= low { first = low }
+    if upper >= high { last = high }
+    if first <= last { return .Some((first, last)) }
+    if upper >= high && lower <= high { return .Some((high, high)) }
+    if lower <= low && upper >= low { return .Some((low, low)) }
+    .None
+}
+
+/// Moves a thumb as the arrows, Shift and Alt with them, the page keys, Home and End do.
+pub fn Range.keys(mut range: Range, key: Key, given: [f64], options: RangeOptions, thumb: u64 = 0) -> RangeMove {
+    if options.disabled || key.ctrl { return RangeMove {} }
+    let all = options.sorted(given)
+    let index = std.num.min(thumb, all.len().saturating_sub(1))
+    let current = if all.len() > 0 { all[index] } else { options.low() }
+    let step = step_of(options.step)
+    let large = step_or(options.large_step, step * LARGE_STEPS)
+    let by = if key.shift { large } else if key.alt { step_or(options.small_step, step) } else { step }
+    let target = match key.name {
+        .Home => options.low()
+        .End => options.high()
+        .PageUp => current + large
+        .PageDown => current - large
+        .Left | .Down => current - by
+        .Right | .Up => current + by
+        _ => { return RangeMove {} }
+    }
+    RangeMove { took: true, changed: range.set_thumb(given, index, target, options) }
+}
+
+/// Forgets the change the last call gave, when its owner refused it.
+pub fn Range.refuse(mut range: Range) {
+    if range.pending is .Some(run) && run.fresh { range.pending = .None }
+}
+
+/// Keeps the interaction the last change began: its owner took it.
+priv fn Range.settle(mut range: Range) {
+    let .Some(run) = std.mem.replace(mut range.pending, .None) else { return }
+    range.pending = .Some(RangeRun { fresh: false, ..run })
+}
+
+/// Ends an interaction: the values it settled on, once, when they changed since it began. `key` is
+/// the one that ended it, or none when the program did.
+pub fn Range.commit(
+    mut range: Range,
+    given: [f64],
+    options: RangeOptions,
+    reason: view str,
+    move key: Option<Key> = .None,
+    thumb: Option<u64> = .None,
+) -> Option<RangeCommit> {
+    let .Some(run) = std.mem.replace(mut range.pending, .None) else { return .None }
+    let values = options.sorted(given)
+    if values == run.start { return .None }
+    let source: ChangeSource = match key {
+        .Some(by) => if by.name is .Mouse { .Mouse } else { .Keyboard }
+        .None => .Programmatic
+    }
+    .Some(RangeCommit { values, thumb: thumb ?? run.thumb, reason: reason.to_owned(), source, key })
+}

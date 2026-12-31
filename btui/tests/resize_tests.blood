@@ -1,0 +1,207 @@
+namespace btui
+
+const RESIZE_SCREEN: Rect = Rect { columns: 40, rows: 20 }
+const RESIZE_START: Rect = Rect { x: 2, y: 2, columns: 10, rows: 5 }
+
+/// A resize and its owner: the rect it keeps, and what it heard.
+priv struct ResizeRun {
+    resize: Resize = .{}
+    options: ResizeOptions
+    changes: Vec<Rect> = []
+    commits: Vec<Rect> = []
+    reasons: Vec<str> = []
+    /// Refuses a rect wider than this.
+    widest: i64 = 0xffff
+}
+
+priv fn resize_run(edge: ResizeEdge, rect: Rect = RESIZE_START) -> ResizeRun {
+    let options = ResizeOptions {
+        rect
+        edge
+        bounds: .Some(RESIZE_SCREEN)
+        min: CellSize { columns: 2, rows: 2 }
+        max: .Some(CellSize { columns: 20, rows: 10 })
+        step: 1
+        large_step: .Some(5)
+    }
+    ResizeRun { options }
+}
+
+priv fn ResizeRun.hear(mut run: ResizeRun, move events: ResizeEvents) {
+    let refused = false
+    if events.changed is .Some(change) {
+        refused = change.value.columns > run.widest
+        if refused {
+            run.resize.refuse()
+        } else {
+            run.options.rect = change.value
+            run.changes.push(change.value)
+        }
+    }
+    if refused { return }
+    if events.committed is .Some(commit) {
+        run.commits.push(commit.value)
+        run.reasons.push(commit.reason.clone())
+    }
+}
+
+/// Presses a key. False when the resize left it alone.
+priv fn ResizeRun.press(mut run: ResizeRun, shortcut: view str) -> bool {
+    match move run.resize.keys(key_of(shortcut), run.options) {
+        .Some(events) => {
+            run.hear(move events)
+            true
+        }
+        .None => false
+    }
+}
+
+/// The whole screen is the edge, so a press anywhere starts a drag.
+priv fn resize_view(mut run: ResizeRun, mut f: Frame) {
+    let root = f.open_root("pane", id: "pane")
+    let part = f.open_part(root, f.rect, name: "edge", mouse: true)
+    let events = run.resize.hear(mut f, part, run.options)
+    run.hear(move events)
+    part.close(mut f)
+}
+
+priv fn resize_app(move run: ResizeRun) -> TestApp<ResizeRun> {
+    test_app(run, resize_view, columns: RESIZE_SCREEN.columns, rows: RESIZE_SCREEN.rows, mouse: .Motion)
+}
+
+priv fn grab(mut app: TestApp<ResizeRun>, x: i64, y: i64) { app.input(mouse_report(LEFT_BUTTON, x, y, "M")) }
+priv fn pull(mut app: TestApp<ResizeRun>, x: i64, y: i64) { app.input(mouse_report(DRAG_REPORT, x, y, "M")) }
+priv fn let_go(mut app: TestApp<ResizeRun>, x: i64, y: i64) { app.input(mouse_report(LEFT_BUTTON, x, y, "m")) }
+
+test "the east edge grows and shrinks with the arrows and Shift" {
+    let run = resize_run(.East)
+    assert run.press("right")
+    assert run.options.rect.columns == 11
+    assert run.press("shift+right")
+    assert run.options.rect.columns == 16
+    assert run.press("left")
+    assert run.options.rect.columns == 15
+    assert run.reasons == ["keyboard-step", "keyboard-step", "keyboard-step"]
+}
+
+test "Alt with a key is left to the app, as the lists and grids leave it" {
+    let run = resize_run(.East)
+    assert !run.press("alt+right")
+    assert !run.press("alt+home")
+    assert run.options.rect == RESIZE_START
+    assert run.changes.is_empty() && run.commits.is_empty()
+    assert run.press("right")
+    assert run.options.rect == Rect { x: 2, y: 2, columns: 11, rows: 5 }
+}
+
+test "Ctrl with a key is left to the app, so a pane keeps Ctrl+Left and Ctrl+End" {
+    let run = resize_run(.East)
+    assert !run.press("ctrl+right")
+    assert !run.press("ctrl+left")
+    assert !run.press("ctrl+home")
+    assert !run.press("ctrl+end")
+    assert run.options.rect == RESIZE_START
+    assert run.changes.is_empty() && run.commits.is_empty()
+    assert run.press("shift+right")
+    assert run.options.rect == Rect { x: 2, y: 2, columns: 15, rows: 5 }
+}
+
+test "Home and End go to the minimum and maximum, and other axes are left alone" {
+    let run = resize_run(.East)
+    assert run.press("home")
+    assert run.options.rect.columns == 2
+    assert run.press("end")
+    assert run.options.rect.columns == 20
+    assert !run.press("up")
+    let rows = resize_run(.South)
+    assert rows.press("down")
+    assert rows.options.rect.rows == 6
+}
+
+test "the west and north edges keep their opposite edge in place" {
+    let west = resize_run(.West)
+    let _ = west.press("left")
+    assert west.options.rect == Rect { x: 1, y: 2, columns: 11, rows: 5 }
+    let _ = west.press("shift+right")
+    assert west.options.rect == Rect { x: 6, y: 2, columns: 6, rows: 5 }
+    let north = resize_run(.North)
+    let _ = north.press("up")
+    assert north.options.rect == Rect { x: 2, y: 1, columns: 10, rows: 6 }
+}
+
+test "dividers resize their one axis" {
+    let horizontal = resize_run(.DividerX)
+    let _ = horizontal.press("right")
+    assert horizontal.options.rect.columns == 11
+    let vertical = resize_run(.DividerY)
+    let _ = vertical.press("down")
+    assert vertical.options.rect.rows == 6
+}
+
+test "a drag resizes, commits on release, and clamps to the min and max" {
+    let app = resize_app(resize_run(.East))
+    grab(mut app, 12, 3)
+    pull(mut app, 15, 3)
+    assert app.state().options.rect.columns == 13
+    pull(mut app, 100, 3)
+    assert app.state().options.rect.columns == 20
+    let_go(mut app, 100, 3)
+    assert app.state().commits == [Rect { x: 2, y: 2, columns: 20, rows: 5 }]
+    assert app.state().reasons == ["pointer-release"]
+    assert !app.state().resize.is_resizing()
+    app.close()
+}
+
+test "Home and End reach the limits on west and north edges" {
+    let west = resize_run(.West, Rect { x: 20, y: 2, columns: 10, rows: 5 })
+    let _ = west.press("home")
+    assert west.options.rect.columns == 2
+    let _ = west.press("end")
+    assert west.options.rect.columns == 20
+    let north = resize_run(.North, Rect { x: 2, y: 10, columns: 10, rows: 5 })
+    let _ = north.press("home")
+    assert north.options.rect.rows == 2
+    let _ = north.press("end")
+    assert north.options.rect.rows == 10
+}
+
+test "an omitted bounds uses the frame rectangle" {
+    let options = ResizeOptions { rect: Rect { x: 5, y: 5, columns: 10, rows: 5 }, edge: .East }
+    let app = resize_app(ResizeRun { options })
+    grab(mut app, 15, 6)
+    pull(mut app, 100, 6)
+    let draft = app.state().resize.draft_rect()
+    assert draft == .Some(Rect { x: 5, y: 5, columns: 35, rows: 5 })
+    app.close()
+}
+
+test "a change that onChange cancels is not kept as the draft" {
+    let run = resize_run(.East)
+    run.widest = 12
+    let app = resize_app(run)
+    grab(mut app, 12, 3)
+    pull(mut app, 18, 3)
+    assert app.state().resize.draft_rect() == .Some(RESIZE_START)
+    let_go(mut app, 18, 3)
+    assert app.state().commits.is_empty()
+    app.close()
+}
+
+test "a canceled drag restores the rect without a commit" {
+    let app = resize_app(resize_run(.East))
+    grab(mut app, 12, 3)
+    pull(mut app, 18, 3)
+    assert app.state().options.rect.columns == 16
+    // The terminal losing the focus ends the capture.
+    app.press("blur")
+    assert app.state().options.rect == RESIZE_START
+    assert app.state().commits.is_empty()
+    assert !app.state().resize.is_resizing()
+    app.close()
+}
+
+test "bounds keep a growing edge inside the frame" {
+    let run = resize_run(.East, Rect { x: 30, y: 2, columns: 5, rows: 5 })
+    let _ = run.press("end")
+    assert run.options.rect == Rect { x: 30, y: 2, columns: 10, rows: 5 }
+}

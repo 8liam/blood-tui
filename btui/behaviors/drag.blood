@@ -1,0 +1,147 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/drag.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// One pointer sample during a drag, in cells.
+@derive(Copy, Eq, Show, Default)
+pub struct DragSample {
+    /// Where the pointer is now.
+    pub x: i64 = 0
+    pub y: i64 = 0
+    /// Where the press started.
+    pub start_x: i64 = 0
+    pub start_y: i64 = 0
+    /// How far it is from the press.
+    pub dx: i64 = 0
+    pub dy: i64 = 0
+    /// The change since the sample before.
+    pub step_x: i64 = 0
+    pub step_y: i64 = 0
+}
+
+@derive(Copy)
+pub struct DragOptions {
+    /// Cells the pointer must move before the drag starts.
+    pub threshold: i64 = 0
+    /// Whether Escape cancels the drag.
+    pub cancel_on_escape: bool = false
+    /// Which button starts it.
+    pub button: MouseButton = .Left
+    /// Tells drags of one part apart: each needs its own.
+    pub token: i64 = 0
+}
+
+/// How a drag ended.
+@derive(Copy, Eq, Show)
+pub struct DragEnd {
+    pub sample: DragSample
+    /// Whether it was canceled rather than released.
+    pub canceled: bool
+}
+
+/// What a drag did with an event, in the order the fields are in.
+@derive(Copy, Eq, Show)
+pub struct DragEvents {
+    /// It started. Refuse it with `cancel`, and leave `moved` alone then.
+    pub started: Option<DragSample> = .None
+    /// The pointer moved after it started.
+    pub moved: Option<DragSample> = .None
+    /// The button was released, or the drag was canceled.
+    pub ended: Option<DragEnd> = .None
+}
+
+/// A pointer drag over the whole frame, built on pointer capture: a press starts it, the pointer
+/// keeps reporting after it leaves the part, and release or Escape ends it. Keep it in a
+/// component's state, and give it what the part hears.
+///
+/// ```
+/// let part = f.open_part(root, rect, name: "content", mouse: true)
+/// let drag = state.drag.hear(mut f, part)
+/// if drag.moved is .Some(at) { state.x = at.x }
+/// ```
+@derive(Copy, Default)
+pub struct Drag {
+    priv active: bool = false
+    priv started: bool = false
+    priv sample: DragSample = .{}
+    /// The capture it takes the pointer with.
+    priv capture: u64 = 0
+}
+
+/// Handles a press on the part and the reports that follow it. The part needs `mouse`.
+pub fn Drag.hear(mut drag: Drag, mut f: Frame, part: Part, options: DragOptions = .{}) -> DragEvents {
+    if !(part.hears is .Mouse | .Capture | .CaptureStart | .CaptureEnd) { return DragEvents {} }
+    if part.hears is .Mouse {
+        let .Some(mouse) = f.event_mouse() else { return DragEvents {} }
+        if drag.active || !(mouse.action is .Press) || mouse.button != options.button { return DragEvents {} }
+        f.take_event()
+        return drag.begin(mut f, part, mouse.x, mouse.y, options)
+    }
+    if f.captured() != options.token { return DragEvents {} }
+    if part.hears is .CaptureStart { return drag.start(options) }
+    if part.hears is .CaptureEnd { return DragEvents { ended: drag.finish(true) } }
+    let .Some(mouse) = f.event_mouse() else { return DragEvents {} }
+    if mouse.action is .Release {
+        f.take_event()
+        if mouse.button != options.button || !drag.active { return DragEvents {} }
+        drag.move_to(mouse.x, mouse.y)
+        return DragEvents { ended: drag.finish(false) }
+    }
+    if !drag.active { return DragEvents {} }
+    f.take_event()
+    drag.move_to(mouse.x, mouse.y)
+    let started: Option<DragSample> = .None
+    if !drag.started {
+        if std.num.max(drag.sample.dx.abs(), drag.sample.dy.abs()) < options.threshold { return DragEvents {} }
+        drag.started = true
+        started = .Some(drag.sample)
+    }
+    DragEvents { started, moved: .Some(drag.sample) }
+}
+
+/// Starts a drag at a cell, as a press there does. While another capture holds the pointer, that
+/// one is canceled first, and the drag starts when `hear` hears `Hear.CaptureStart`.
+pub fn Drag.begin(mut drag: Drag, mut f: Frame, part: Part, x: i64, y: i64, options: DragOptions = .{}) -> DragEvents {
+    if drag.active { return DragEvents {} }
+    drag.sample = DragSample { x, y, start_x: x, start_y: y }
+    f.capture_pointer(part, cancel_on_escape: options.cancel_on_escape, button: .Some(options.button), token: options.token)
+    drag.capture = f.capture_serial()
+    if f.holds_capture(drag.capture) { drag.start(options) } else { DragEvents {} }
+}
+
+priv fn Drag.start(mut drag: Drag, options: DragOptions) -> DragEvents {
+    drag.active = true
+    drag.started = options.threshold <= 0
+    if drag.started { DragEvents { started: .Some(drag.sample) } } else { DragEvents {} }
+}
+
+priv fn Drag.move_to(mut drag: Drag, x: i64, y: i64) {
+    let last = drag.sample
+    drag.sample = DragSample {
+        x
+        y
+        dx: x - last.start_x
+        dy: y - last.start_y
+        step_x: x - last.x
+        step_y: y - last.y
+        ..last
+    }
+}
+
+priv fn Drag.finish(mut drag: Drag, canceled: bool) -> Option<DragEnd> {
+    let told = drag.active && drag.started
+    drag.active = false
+    drag.started = false
+    if told { .Some(DragEnd { sample: drag.sample, canceled }) } else { .None }
+}
+
+/// Whether a drag is active.
+pub fn Drag.is_dragging(drag: Drag) -> bool {
+    drag.active
+}
+
+/// Ends an active drag as canceled and lets go of the pointer. It also refuses one that just
+/// started.
+pub fn Drag.cancel(mut drag: Drag, mut f: Frame) -> Option<DragEnd> {
+    f.release_capture(drag.capture)
+    drag.finish(true)
+}

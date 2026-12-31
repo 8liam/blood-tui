@@ -1,0 +1,27 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/focus-trap.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The focus settings for a modal layer: where focus starts when it opens, where it goes when it
+/// closes, and whether the part that had it gets it back. The app loop does the containment. A view
+/// builds the trap each time it runs, so its settings can follow the app's state.
+@derive(Copy, Eq, Show)
+pub struct FocusTrap {
+    /// The part or component to focus when the trap opens. The first part unless set.
+    pub initial_focus: view str = ""
+    /// The part or component to focus when it closes. The part that had it before unless set.
+    pub final_focus: view str = ""
+    /// Whether the focus goes back to where it was when the trap closes.
+    pub restore_focus: bool = true
+    /// Whether the trap blocks keys, clicks, and the focus behind it.
+    pub modal: bool = true
+}
+
+/// The settings as a part's `layer` takes them.
+pub fn FocusTrap.layer(trap: FocusTrap) -> LayerOptions {
+    LayerOptions {
+        modal: trap.modal
+        initial_focus: trap.initial_focus
+        final_focus: trap.final_focus
+        restore_focus: trap.restore_focus
+    }
+}

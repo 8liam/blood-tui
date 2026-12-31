@@ -1,0 +1,386 @@
+namespace btui
+
+/// What the first drag's owner does when it starts.
+@derive(Copy, Eq)
+priv enum DragStartRule {
+    Accept
+    Refuse
+    /// Starts the second drag, then refuses.
+    HandOver
+    /// Cancels, then starts again somewhere else.
+    Restart
+}
+
+/// What the part that only captures does when its capture ends without a release.
+@derive(Copy, Eq)
+priv enum DragEndRule {
+    Nothing
+    Release
+    CaptureAgain
+    CaptureAndRelease
+    DragFirst
+    DragSecond
+}
+
+priv struct Dragging {
+    first: Drag = .{}
+    second: Drag = .{}
+    options: DragOptions = .{}
+    on_start: DragStartRule = .Accept
+    on_end: DragEndRule = .Nothing
+    capture: CaptureOptions = CaptureOptions { token: PLAIN_DRAG }
+    log: Vec<str> = []
+    /// Mouse reports and keys no part took.
+    unhandled: Vec<str> = []
+}
+
+const SECOND_DRAG: i64 = 1
+/// The token of a capture that no drag has.
+const PLAIN_DRAG: i64 = 9
+const DRAG_LANE: i64 = 10
+
+priv fn drive_first(mut app: Dragging, mut f: Frame, part: Part) {
+    let drag = app.first.hear(mut f, part, app.options)
+    if drag.started is .Some(_) {
+        app.log.push("start")
+        match app.on_start {
+            .Accept => {}
+            .Refuse => {
+                drag_log_end(mut app.log, "first", app.first.cancel(mut f))
+                return
+            }
+            .HandOver => {
+                let _ = app.second.begin(mut f, part, 5, 5, token: SECOND_DRAG)
+                let _ = app.first.cancel(mut f)
+                return
+            }
+            .Restart => {
+                let _ = app.first.cancel(mut f)
+                let _ = app.first.begin(mut f, part, 5, 5, app.options)
+                return
+            }
+        }
+    }
+    if drag.moved is .Some(at) { app.log.push("${at.dx},${at.dy}") }
+    drag_log_end(mut app.log, "first", drag.ended)
+}
+
+priv fn drive_second(mut app: Dragging, mut f: Frame, part: Part) {
+    let drag = app.second.hear(mut f, part, token: SECOND_DRAG)
+    if drag.moved is .Some(at) { app.log.push("second ${at.dx}") }
+    drag_log_end(mut app.log, "second", drag.ended)
+}
+
+priv fn drag_log_end(mut log: Vec<str>, name: view str, ended: Option<DragEnd>) {
+    if ended is .Some(end) { log.push("$name ${end.canceled}") }
+}
+
+priv fn drag_plain_capture(mut app: Dragging, mut f: Frame, part: Part) {
+    if part.hears is .Mouse && f.event_mouse() is .Some(mouse) && mouse.action is .Press {
+        f.capture_pointer(part, app.capture)
+        f.take_event()
+        return
+    }
+    if f.captured() != PLAIN_DRAG { return }
+    if part.hears is .Capture {
+        app.log.push("plain")
+        f.take_event()
+    }
+    if !(part.hears is .CaptureEnd) { return }
+    app.log.push("plain canceled")
+    match app.on_end {
+        .Nothing => {}
+        .Release => f.release_pointer()
+        .CaptureAgain => f.capture_pointer(part, app.capture)
+        .CaptureAndRelease => {
+            f.capture_pointer(part, app.capture)
+            f.release_pointer()
+        }
+        .DragFirst => { let _ = app.first.begin(mut f, part, 2, 1, app.options) }
+        .DragSecond => { let _ = app.second.begin(mut f, part, 2, 2, token: SECOND_DRAG) }
+    }
+}
+
+/// Three lanes: the first drag's, the second's, and one that captures by itself.
+priv fn dragging_view(mut app: Dragging, mut f: Frame) {
+    let root = f.open_root("lanes", id: "lanes")
+    let names: [str; 3] = ["first", "second", "plain"]
+    for i in 0..names.len() {
+        let rect = Rect { x: i.to_i64() * DRAG_LANE, columns: DRAG_LANE, rows: f.rect.rows }
+        let part = f.open_part(root, rect, name: names[i], mouse: true)
+        let pressed = part.hears is .Mouse
+        if i == 0 || !pressed { drive_first(mut app, mut f, part) }
+        if i == 1 || !pressed { drive_second(mut app, mut f, part) }
+        if i == 2 || !pressed { drag_plain_capture(mut app, mut f, part) }
+        part.close(mut f)
+    }
+}
+
+priv fn drag_report_name(mouse: Mouse) -> str {
+    let action = if mouse.action is .Press { "press" } else { "other" }
+    let button = if mouse.button is .Left { "left" } else if mouse.button is .Right { "right" } else { "none" }
+    "$action $button"
+}
+
+priv fn dragging_keys(key: Key, mut app: Dragging, mut f: Frame) -> bool {
+    if key.mouse is .Some(mouse) {
+        app.unhandled.push(drag_report_name(mouse))
+        return false
+    }
+    match key.text {
+        "c" => {
+            let ended = app.first.cancel(mut f)
+            drag_log_end(mut app.log, "first", ended)
+        }
+        "r" => f.release_pointer()
+        _ => app.unhandled.push(key.base.clone())
+    }
+    true
+}
+
+priv fn drag_app(move state: Dragging) -> TestApp<Dragging> {
+    test_app(state, dragging_view, columns: DRAG_LANE * 3, rows: 10, keys: .Some(dragging_keys), mouse: .Motion)
+}
+
+const DRAG_RIGHT_BUTTON: i64 = 2
+const DRAG_REPORT: i64 = 32
+
+priv fn drag_press(mut app: TestApp<Dragging>, x: i64, y: i64) { app.input(mouse_report(LEFT_BUTTON, x, y, "M")) }
+priv fn drag_move(mut app: TestApp<Dragging>, x: i64, y: i64) { app.input(mouse_report(DRAG_REPORT, x, y, "M")) }
+priv fn drag_release(mut app: TestApp<Dragging>, x: i64, y: i64) { app.input(mouse_report(LEFT_BUTTON, x, y, "m")) }
+
+test "a press starts a drag and a release ends it" {
+    let app = drag_app(Dragging {})
+    drag_press(mut app, 2, 3)
+    assert app.state().log == ["start"]
+    assert app.state().first.is_dragging()
+    drag_move(mut app, 5, 4)
+    assert app.state().log == ["start", "3,1"]
+    drag_release(mut app, 6, 4)
+    assert app.state().log == ["start", "3,1", "first false"]
+    assert !app.state().first.is_dragging()
+    assert !app.frame().has_capture()
+    app.close()
+}
+
+test "a threshold delays the start and the moves until it is passed" {
+    let app = drag_app(Dragging { options: DragOptions { threshold: 2 } })
+    drag_press(mut app, 0, 0)
+    assert app.state().log.is_empty()
+    drag_move(mut app, 1, 0)
+    assert app.state().log.is_empty()
+    drag_move(mut app, 2, 0)
+    assert app.state().log == ["start", "2,0"]
+    drag_move(mut app, 4, 1)
+    assert app.state().log == ["start", "2,0", "4,1"]
+    app.close()
+}
+
+test "a refused start ends the drag canceled" {
+    let app = drag_app(Dragging { on_start: .Refuse })
+    drag_press(mut app, 1, 1)
+    assert app.state().log == ["start", "first true"]
+    assert !app.state().first.is_dragging()
+    assert !app.frame().has_capture()
+    app.close()
+}
+
+test "Escape cancels through pointer capture, and cancel ends an active drag" {
+    let app = drag_app(Dragging { options: DragOptions { cancel_on_escape: true } })
+    drag_press(mut app, 0, 0)
+    assert app.frame().has_capture()
+    app.press("escape")
+    assert app.state().log == ["start", "first true"]
+    assert !app.frame().has_capture()
+    // Nothing else sees that Escape.
+    assert app.state().unhandled.is_empty()
+    app.close()
+    let other = drag_app(Dragging {})
+    drag_press(mut other, 0, 0)
+    other.type_text("c")
+    assert other.state().log == ["start", "first true"]
+    assert !other.frame().has_capture()
+    other.close()
+}
+
+test "a second capture cancels the one it replaces, once" {
+    let app = drag_app(Dragging { on_end: .Release })
+    drag_press(mut app, 20, 0)
+    drag_press(mut app, 10, 0)
+    assert app.state().log == ["plain canceled"]
+    drag_move(mut app, 11, 1)
+    assert app.state().log == ["plain canceled", "second 1"]
+    drag_release(mut app, 11, 1)
+    assert !app.frame().has_capture()
+    assert app.state().log == ["plain canceled", "second 1", "second false"]
+    app.close()
+}
+
+test "a cancel that captures again keeps that capture and stops the chain" {
+    let app = drag_app(Dragging { on_end: .CaptureAgain })
+    drag_press(mut app, 20, 0)
+    drag_press(mut app, 10, 0)
+    drag_move(mut app, 1, 1)
+    assert app.state().log == ["plain canceled", "plain"]
+    assert !app.state().second.is_dragging()
+    drag_release(mut app, 1, 1)
+    assert !app.frame().has_capture()
+    app.close()
+}
+
+test "a capture ends on its button's release and the frame takes the next one" {
+    let app = drag_app(Dragging { capture: CaptureOptions { button: .Some(.Left), token: PLAIN_DRAG } })
+    drag_press(mut app, 20, 2)
+    app.input(mouse_report(DRAG_RIGHT_BUTTON, 20, 2, "m"))
+    assert app.state().log == ["plain"]
+    assert app.frame().has_capture()
+    drag_release(mut app, 21, 2)
+    assert !app.frame().has_capture()
+    drag_press(mut app, 20, 2)
+    drag_move(mut app, 22, 2)
+    assert app.state().log == ["plain", "plain", "plain"]
+    drag_release(mut app, 22, 2)
+    assert !app.frame().has_capture()
+    app.close()
+}
+
+test "a second drag cancels the first, which can start again after the second ends" {
+    let app = drag_app(Dragging {})
+    drag_press(mut app, 1, 1)
+    drag_press(mut app, 12, 2)
+    assert !app.state().first.is_dragging()
+    assert app.state().second.is_dragging()
+    assert app.state().log == ["start", "first true"]
+    drag_release(mut app, 12, 2)
+    assert app.state().log == ["start", "first true", "second false"]
+    drag_press(mut app, 3, 3)
+    drag_release(mut app, 3, 3)
+    assert app.state().log == ["start", "first true", "second false", "start", "first false"]
+    app.close()
+}
+
+test "a refused start leaves the capture it took during onStart alone" {
+    let app = drag_app(Dragging { on_start: .HandOver })
+    drag_press(mut app, 1, 1)
+    assert !app.state().first.is_dragging()
+    assert app.state().second.is_dragging()
+    drag_move(mut app, 6, 5)
+    assert app.state().log == ["start", "second 1"]
+    drag_release(mut app, 6, 5)
+    assert !app.frame().has_capture()
+    app.close()
+}
+
+test "a press that loses the pointer to a capture started by the cancel gives way" {
+    let app = drag_app(Dragging { on_end: .DragSecond })
+    drag_press(mut app, 20, 1)
+    drag_press(mut app, 1, 1)
+    assert !app.state().first.is_dragging()
+    assert app.state().second.is_dragging()
+    assert app.frame().has_capture()
+    app.close()
+    let released = drag_app(Dragging { on_end: .CaptureAndRelease })
+    drag_press(mut released, 20, 1)
+    drag_press(mut released, 3, 3)
+    assert !released.state().first.is_dragging()
+    assert !released.frame().has_capture()
+    released.close()
+}
+
+test "a drag released by the frame does not release its successor" {
+    let app = drag_app(Dragging {})
+    drag_press(mut app, 1, 1)
+    app.type_text("r")
+    assert !app.frame().has_capture()
+    drag_press(mut app, 20, 1)
+    app.type_text("c")
+    assert !app.state().first.is_dragging()
+    assert app.frame().has_capture()
+    app.close()
+}
+
+test "a drag restarted from its own onCancel or onStart keeps the capture it starts" {
+    let app = drag_app(Dragging { options: DragOptions { threshold: 1 }, on_start: .Restart, on_end: .DragFirst })
+    drag_press(mut app, 20, 1)
+    drag_press(mut app, 1, 1)
+    assert app.state().first.is_dragging()
+    drag_move(mut app, 3, 1)
+    assert app.state().log == ["plain canceled", "start"]
+    assert app.state().first.is_dragging()
+    drag_release(mut app, 5, 5)
+    assert app.state().unhandled.is_empty()
+    assert !app.frame().has_capture()
+    app.close()
+}
+
+test "a non-left press, a wheel, or a second press is not a drag" {
+    let app = drag_app(Dragging {})
+    app.input(mouse_report(DRAG_RIGHT_BUTTON, 0, 0, "M"))
+    app.wheel(0, 0, true)
+    assert app.state().unhandled == ["press right", "other none"]
+    drag_press(mut app, 0, 0)
+    assert app.state().unhandled.len() == 2
+    drag_press(mut app, 1, 0)
+    assert app.state().unhandled == ["press right", "other none", "press left"]
+    assert app.state().log == ["start"]
+    app.close()
+}
+
+test "a release from another button leaves a left drag active until left is released" {
+    let app = drag_app(Dragging {})
+    app.input("\u{1b}[<0;2;1M")
+    app.input("\u{1b}[<32;5;1M")
+    app.input("\u{1b}[<2;5;1M")
+    app.input("\u{1b}[<2;5;1m")
+    assert app.state().first.is_dragging()
+    assert app.state().log == ["start", "3,0"]
+    app.input("\u{1b}[<0;5;1m")
+    assert !app.state().first.is_dragging()
+    assert app.state().log == ["start", "3,0", "first false"]
+    app.close()
+}
+
+test "a drag starts again on the same frame after it releases" {
+    let app = drag_app(Dragging {})
+    app.input("\u{1b}[<0;2;1M")
+    app.input("\u{1b}[<2;5;1m")
+    assert app.state().first.is_dragging()
+    app.input("\u{1b}[<0;6;1m")
+    assert !app.state().first.is_dragging()
+    assert app.state().log == ["start", "first false"]
+    app.input("\u{1b}[<0;3;1M")
+    assert app.state().first.is_dragging()
+    app.input("\u{1b}[<0;4;1m")
+    assert !app.state().first.is_dragging()
+    assert app.state().log == ["start", "first false", "start", "first false"]
+    app.close()
+}
+
+priv struct DragBoxState {
+    drag: Drag = .{}
+}
+
+/// A component of its own, with the drag in its state.
+priv fn drag_box(mut f: Frame, rect: Rect) -> Option<DragSample> {
+    let root = f.open_root("drag-box", id: "drag-box")
+    let state = f.take_state(root) { => DragBoxState {} }
+    let part = f.open_part(root, rect, name: "content", focusable: true, mouse: true)
+    let drag = state.drag.hear(mut f, part)
+    f.text_in(rect, rect.x, rect.y, "drag")
+    part.close(mut f)
+    f.put_state(root, move state)
+    drag.moved
+}
+
+priv fn drag_box_view(mut moves: Vec<str>, mut f: Frame) {
+    if drag_box(mut f, f.rect) is .Some(at) { moves.push("${at.dx},${at.dy}") }
+}
+
+test "a primitive can wire createDrag into a part's mouse handler" {
+    let app = test_app([], drag_box_view, columns: 20, rows: 2, mouse: .Motion)
+    app.input("\u{1b}[<0;3;2M")
+    app.input("\u{1b}[<32;6;2M")
+    app.input("\u{1b}[<0;6;2m")
+    assert app.state() == ["3,0"]
+    app.close()
+}
