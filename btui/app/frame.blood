@@ -34,6 +34,9 @@ pub enum Hear {
     CaptureEnd
     /// A key nothing took, for the view itself: `f.unhandled_key`.
     App
+    /// A capture asked for while another held the pointer is in force now, once that one heard its
+    /// end. The key is still the press that asked.
+    CaptureStart
 }
 
 /// What a component or part can do for an agent, and how it is now.
@@ -213,6 +216,8 @@ priv struct Capture {
     id: u32
     root: u32
     token: i64
+    /// Which capture it is, counted from 1.
+    serial: u64
     cancel_on_escape: bool
     button: Option<MouseButton>
 }
@@ -362,6 +367,8 @@ pub struct Frame {
     /// A capture asked for while another holds the pointer: that one is ended first.
     priv capture_token: i64 = 0
     priv next_capture: Option<Capture> = .None
+    /// How many captures were asked for.
+    priv captures: u64 = 0
 
     // Focus events: the part that gained the focus and the one that lost it.
     priv focus_listened: bool = false

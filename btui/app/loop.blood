@@ -365,13 +365,17 @@ priv fn deliver<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> (),
     took
 }
 
-/// Ends the capture in force when another was asked for, and starts that one, unless the end
-/// started one itself.
+/// Ends the capture in force when another was asked for, and starts that one and tells its part,
+/// unless the end asked for one itself.
 priv fn change_capture<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ()) {
     let .Some(next) = l.frame.next_capture else { return }
     l.frame.next_capture = .None
+    let asked = l.frame.captures
     end_capture(mut l, view)
-    if l.frame.capture is .None { l.frame.capture = .Some(next) }
+    if l.frame.captures != asked { return }
+    l.frame.capture = .Some(next)
+    l.frame.capture_token = next.token
+    let _ = deliver(mut l, view, .CaptureStart, next.id, next.root)
 }
 
 priv fn end_capture<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) -> ()) {
@@ -561,7 +565,8 @@ priv fn route_capture<S: std.Storable>(mut l: Loop<S>, view: (mut S, mut Frame) 
         .Some(button) => mouse.button == button
         .None => true
     }
-    if mouse.action is .Release && ends { l.frame.capture = .None }
+    // Only this capture: the release can start another.
+    if mouse.action is .Release && ends { l.frame.release_capture(capture.serial) }
     .Some(if took { .Component } else { unhandled_mouse(mut l, view, key) })
 }
 

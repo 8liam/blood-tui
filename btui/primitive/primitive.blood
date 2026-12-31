@@ -291,7 +291,7 @@ pub fn Frame.open_part(mut f: Frame, root: Root, rect: Rect, options: PartOption
     let number = f.parts
     let focusable = options.focusable && root.focusable
     let layered = options.layer is .Some(_)
-    let capturing = f.hear is .Capture | .CaptureEnd && f.target_root == root.node
+    let capturing = f.hear is .Capture | .CaptureEnd | .CaptureStart && f.target_root == root.node
     let id = if focusable || layered || capturing || options.mouse || options.press {
         part_node(mut f, root.node, options.name)
     } else {
@@ -341,7 +341,7 @@ pub fn Part.close(part: Part, mut f: Frame) {
 
 priv fn hears_now(f: Frame, number: u32, id: u32) -> Hear {
     if !(f.run is .Hear) || f.took { return .Nothing }
-    if f.hear is .Capture | .CaptureEnd {
+    if f.hear is .Capture | .CaptureEnd | .CaptureStart {
         return if id != 0 && id == f.target { f.hear } else { .Nothing }
     }
     if number == f.target { f.hear } else { .Nothing }
@@ -432,12 +432,15 @@ pub fn Frame.take_event(mut f: Frame) {
 /// the pointer goes: a one-row track or one-column divider keeps dragging outside it. The part
 /// hears them as `Hear.Capture`; the capture ends after the release reaches it. Losing the
 /// terminal's focus ends it with `Hear.CaptureEnd`, and so does Escape with `cancel_on_escape`.
-/// Starting a capture ends the one in force first, and gives way to a capture that starts.
+/// Starting a capture ends the one in force first, and gives way to a capture that starts: the part
+/// then hears `Hear.CaptureStart` once it has the pointer, or nothing.
 pub fn Frame.capture_pointer(mut f: Frame, part: Part, options: CaptureOptions = .{}) {
+    f.captures += 1
     let capture = Capture {
         id: part.id
         root: part.root.node
         token: options.token
+        serial: f.captures
         cancel_on_escape: options.cancel_on_escape
         button: options.button
     }
@@ -447,6 +450,23 @@ pub fn Frame.capture_pointer(mut f: Frame, part: Part, options: CaptureOptions =
 /// Stops the pointer capture without telling the part that has it.
 pub fn Frame.release_pointer(mut f: Frame) {
     f.capture = .None
+}
+
+/// The number of the capture asked for last, to tell it from a later one with `holds_capture` and
+/// `release_capture`.
+pub fn Frame.capture_serial(f: Frame) -> u64 {
+    f.captures
+}
+
+/// Whether the capture with this number has the pointer now.
+pub fn Frame.holds_capture(f: Frame, serial: u64) -> bool {
+    f.capture is .Some(capture) && capture.serial == serial
+}
+
+/// Stops one capture, in force or still waiting, and leaves any other alone.
+pub fn Frame.release_capture(mut f: Frame, serial: u64) {
+    if f.holds_capture(serial) { f.capture = .None }
+    if f.next_capture is .Some(next) && next.serial == serial { f.next_capture = .None }
 }
 
 /// The `token` of the capture whose event is being delivered.
