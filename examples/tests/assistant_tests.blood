@@ -1,0 +1,16 @@
+namespace examples.assistant
+
+test "assistant draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("assistant")?
+        let app = btui.test_app(new_app(), view, columns: recording.columns, rows: recording.rows, fps: 60.0, theme: app_theme())
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}
+
+test "assistant fits a terminal too small for its caret" {
+    let app = btui.test_app(new_app(), view, columns: 1, rows: 1, fps: 60.0, theme: app_theme())
+    app.type_text("hi")
+    assert app.state().draft == "hi"
+    app.close()
+}

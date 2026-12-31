@@ -1,0 +1,1786 @@
+size 80 30
+> start ; advance 20 5
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  you
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 75 #ededed #0a0a0a
+|  Where do we set the cache headers?
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  assistant
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 69 #ededed #0a0a0a
+|  In vercel.json, under headers: a year for /static/*, none for /api/*.
+=0 5 #ededed #0a0a0a
+=5 11 #d6d6d6 #1c1c1c
+=16 8 #ededed #0a0a0a
+=24 7 #ffffff #0a0a0a b
+=31 13 #ededed #0a0a0a
+=44 9 #d6d6d6 #1c1c1c
+=53 11 #ededed #0a0a0a
+=64 6 #d6d6d6 #1c1c1c
+=70 10 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    › ▏Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 1 #ededed #141414
+=6 1 #328bf2 #141414
+=7 23 #6b6b6b #141414
+=30 48 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 54 #ededed #0a0a0a
+> advance 20 47
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  you
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 75 #ededed #0a0a0a
+|  Where do we set the cache headers?
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  assistant
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 69 #ededed #0a0a0a
+|  In vercel.json, under headers: a year for /static/*, none for /api/*.
+=0 5 #ededed #0a0a0a
+=5 11 #d6d6d6 #1c1c1c
+=16 8 #ededed #0a0a0a
+=24 7 #ffffff #0a0a0a b
+=31 13 #ededed #0a0a0a
+=44 9 #d6d6d6 #1c1c1c
+=53 11 #ededed #0a0a0a
+=64 6 #d6d6d6 #1c1c1c
+=70 10 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  you
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 75 #ededed #0a0a0a
+|  How do I follow a build log?
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  assistant
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 69 #ededed #0a0a0a
+|  Thinking
+=0 2 #ededed #0a0a0a
+=2 1 #c4c4c4 #0a0a0a
+=3 1 #949494 #0a0a0a
+=4 1 #737373 #0a0a0a
+=5 5 #6b6b6b #0a0a0a
+=10 70 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    › ▏Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 1 #ededed #141414
+=6 1 #3184e4 #141414
+=7 23 #6b6b6b #141414
+=30 48 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit                                                0 fps
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 48 #ededed #0a0a0a
+=74 5 #6b6b6b #0a0a0a
+=79 1 #ededed #0a0a0a
+> advance 20 7
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  you
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 75 #ededed #0a0a0a
+|  Where do we set the cache headers?
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  assistant
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 69 #ededed #0a0a0a
+|  In vercel.json, under headers: a year for /static/*, none for /api/*.
+=0 5 #ededed #0a0a0a
+=5 11 #d6d6d6 #1c1c1c
+=16 8 #ededed #0a0a0a
+=24 7 #ffffff #0a0a0a b
+=31 13 #ededed #0a0a0a
+=44 9 #d6d6d6 #1c1c1c
+=53 11 #ededed #0a0a0a
+=64 6 #d6d6d6 #1c1c1c
+=70 10 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  you
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 75 #ededed #0a0a0a
+|  How do I follow a build log?
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  assistant
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 69 #ededed #0a0a0a
+|  Follow the log
+=0 2 #ededed #0a0a0a
+=2 14 #ffffff #0a0a0a b
+=16 64 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  Use ScrollArea with stickToEnd: true. It keeps
+=0 6 #ededed #0a0a0a
+=6 10 #ffffff #0a0a0a b
+=16 6 #ededed #0a0a0a
+=22 16 #d6d6d6 #1c1c1c
+=38 42 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    › ▏Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 1 #ededed #141414
+=6 1 #2e5e95 #141414
+=7 23 #6b6b6b #141414
+=30 48 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit      42 tokens · 525 tok/s                     0 fps
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 6 #ededed #0a0a0a
+=32 21 #6b6b6b #0a0a0a
+=53 21 #ededed #0a0a0a
+=74 5 #6b6b6b #0a0a0a
+=79 1 #ededed #0a0a0a
+> advance 20 35
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • lines is the log, a row for each line
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 5 #d6d6d6 #1c1c1c
+=9 68 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • stickToEnd keeps the newest row in view
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 10 #d6d6d6 #1c1c1c
+=14 63 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • label names the region for screen readers
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 5 #d6d6d6 #1c1c1c
+=9 68 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  The arrows, the page keys and End scroll it. Press End to follow again.
+=0 32 #ededed #0a0a0a
+=32 3 #d6d6d6 #1c1c1c
+=35 18 #ededed #0a0a0a
+=53 3 #d6d6d6 #1c1c1c
+=56 21 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  A whole viewer
+=0 2 #ededed #0a0a0a
+=2 14 #ffffff #0a0a0a b
+=16 61 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  This one reads a build's output from stdin and follows it:                 │
+=0 39 #ededed #0a0a0a
+=39 5 #ffffff #0a0a0a b
+=44 33 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|    import { type AppOptions, type Frame, matchesShortcut } from "tui"       │
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 6 #a1a1a1 #111111
+=10 1 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 1 #ededed #111111
+=13 4 #a1a1a1 #111111
+=17 11 #ededed #111111
+=28 1 #6b6b6b #111111
+=29 1 #ededed #111111
+=30 4 #a1a1a1 #111111
+=34 6 #ededed #111111
+=40 1 #6b6b6b #111111
+=41 17 #ededed #111111
+=58 1 #6b6b6b #111111
+=59 1 #ededed #111111
+=60 4 #a1a1a1 #111111
+=64 1 #ededed #111111
+=65 5 #ffffff #111111
+=70 7 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|    import { runApp, ScrollArea, text } from "tui"                           │
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 6 #a1a1a1 #111111
+=10 1 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 7 #ededed #111111
+=19 1 #6b6b6b #111111
+=20 11 #ededed #111111
+=31 1 #6b6b6b #111111
+=32 6 #ededed #111111
+=38 1 #6b6b6b #111111
+=39 1 #ededed #111111
+=40 4 #a1a1a1 #111111
+=44 1 #ededed #111111
+=45 5 #ffffff #111111
+=50 27 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|    const log: string[] = []                                                 │
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 5 #a1a1a1 #111111
+=9 4 #ededed #111111
+=13 1 #6b6b6b #111111
+=14 7 #ededed #111111
+=21 2 #6b6b6b #111111
+=23 1 #ededed #111111
+=24 1 #6b6b6b #111111
+=25 1 #ededed #111111
+=26 2 #6b6b6b #111111
+=28 49 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|    function view(frame: Frame) {                                            │
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 8 #a1a1a1 #111111
+=12 5 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 5 #ededed #111111
+=23 1 #6b6b6b #111111
+=24 6 #ededed #111111
+=30 1 #6b6b6b #111111
+=31 1 #ededed #111111
+=32 1 #6b6b6b #111111
+=33 44 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|      const { columns, rows } = frame.rect                                   │
+=0 2 #ededed #0a0a0a
+=2 4 #ededed #111111
+=6 5 #a1a1a1 #111111
+=11 1 #ededed #111111
+=12 1 #6b6b6b #111111
+=13 8 #ededed #111111
+=21 1 #6b6b6b #111111
+=22 6 #ededed #111111
+=28 1 #6b6b6b #111111
+=29 1 #ededed #111111
+=30 1 #6b6b6b #111111
+=31 6 #ededed #111111
+=37 1 #6b6b6b #111111
+=38 39 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|      text(frame                                                             │
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 66 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    › ▏Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 1 #ededed #141414
+=6 1 #3184e4 #141414
+=7 23 #6b6b6b #141414
+=30 48 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit      412 tokens · 528 tok/s                    0 fps
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 6 #ededed #0a0a0a
+=32 22 #6b6b6b #0a0a0a
+=54 20 #ededed #0a0a0a
+=74 5 #6b6b6b #0a0a0a
+=79 1 #ededed #0a0a0a
+> advance 20 60
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|      )
+=0 2 #ededed #0a0a0a
+=2 4 #ededed #111111
+=6 1 #6b6b6b #111111
+=7 70 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    }
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 1 #6b6b6b #111111
+=5 72 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    runApp({
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 2 #6b6b6b #111111
+=12 65 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      view,
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 66 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      keys: (key) => {
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 1 #ededed #111111
+=12 1 #6b6b6b #111111
+=13 3 #ededed #111111
+=16 1 #6b6b6b #111111
+=17 1 #ededed #111111
+=18 2 #6b6b6b #111111
+=20 1 #ededed #111111
+=21 1 #6b6b6b #111111
+=22 55 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|        if (matchesShortcut(key, "q")) {
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 2 #a1a1a1 #111111
+=10 1 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 15 #ededed #111111
+=27 1 #6b6b6b #111111
+=28 3 #ededed #111111
+=31 1 #6b6b6b #111111
+=32 1 #ededed #111111
+=33 3 #ffffff #111111
+=36 2 #6b6b6b #111111
+=38 1 #ededed #111111
+=39 1 #6b6b6b #111111
+=40 37 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|          process.exit(0)
+=0 2 #ededed #0a0a0a
+=2 15 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 4 #ededed #111111
+=22 3 #6b6b6b #111111
+=25 52 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|        }
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 1 #6b6b6b #111111
+=9 68 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|        return false
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 6 #a1a1a1 #111111
+=14 1 #ededed #111111
+=15 5 #a1a1a1 #111111
+=20 57 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      },
+=0 2 #ededed #0a0a0a
+=2 4 #ededed #111111
+=6 2 #6b6b6b #111111
+=8 69 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    }
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 1 #6b6b6b #111111
+=5 72 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    process.stdin.on("data", (chunk) => {
+=0 2 #ededed #0a0a0a
+=2 9 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 5 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 2 #ededed #111111
+=20 1 #6b6b6b #111111
+=21 6 #ffffff #111111
+=27 1 #6b6b6b #111111
+=28 1 #ededed #111111
+=29 1 #6b6b6b #111111
+=30 5 #ededed #111111
+=35 1 #6b6b6b #111111
+=36 1 #ededed #111111
+=37 2 #6b6b6b #111111
+=39 1 #ededed #111111
+=40 1 #6b6b6b #111111
+=41 36 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      log.push(...String(chunk).split("\n"))                                 │
+=0 2 #ededed #0a0a0a
+=2 7 #ededed #111111
+=9 1 #6b6b6b #111111
+=10 4 #ededed #111111
+=14 4 #6b6b6b #111111
+=18 6 #ededed #111111
+=24 1 #6b6b6b #111111
+=25 5 #ededed #111111
+=30 2 #6b6b6b #111111
+=32 5 #ededed #111111
+=37 1 #6b6b6b #111111
+=38 4 #ffffff #111111
+=42 2 #6b6b6b #111111
+=44 33 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|    })                                                                       │
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 2 #6b6b6b #111111
+=6 71 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|    runApp(options)                                                          │
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 7 #ededed #111111
+=18 1 #6b6b6b #111111
+=19 58 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Run it with pnpm build | ./viewer. Only the rows that change are sent to   │
+=0 14 #ededed #0a0a0a
+=14 21 #d6d6d6 #1c1c1c
+=35 42 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  the terminal, so it stays at 60 fps however long the log gets.             │
+=0 31 #ededed #0a0a0a
+=31 6 #ffffff #0a0a0a b
+=37 40 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    › ▏Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 1 #ededed #141414
+=6 1 #3291ff #141414
+=7 23 #6b6b6b #141414
+=30 48 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit      793 tokens · 529 tok/s · 1.5s             0 fps
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 6 #ededed #0a0a0a
+=32 29 #6b6b6b #0a0a0a
+=61 13 #ededed #0a0a0a
+=74 5 #6b6b6b #0a0a0a
+=79 1 #ededed #0a0a0a
+> type Thanks! And how do I ; press shift+enter ; type stop it? ; advance 100 3 ; press left
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|    }
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 1 #6b6b6b #111111
+=5 72 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    runApp({
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 2 #6b6b6b #111111
+=12 65 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      view,
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 66 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      keys: (key) => {
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 1 #ededed #111111
+=12 1 #6b6b6b #111111
+=13 3 #ededed #111111
+=16 1 #6b6b6b #111111
+=17 1 #ededed #111111
+=18 2 #6b6b6b #111111
+=20 1 #ededed #111111
+=21 1 #6b6b6b #111111
+=22 55 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|        if (matchesShortcut(key, "q")) {
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 2 #a1a1a1 #111111
+=10 1 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 15 #ededed #111111
+=27 1 #6b6b6b #111111
+=28 3 #ededed #111111
+=31 1 #6b6b6b #111111
+=32 1 #ededed #111111
+=33 3 #ffffff #111111
+=36 2 #6b6b6b #111111
+=38 1 #ededed #111111
+=39 1 #6b6b6b #111111
+=40 37 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|          process.exit(0)
+=0 2 #ededed #0a0a0a
+=2 15 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 4 #ededed #111111
+=22 3 #6b6b6b #111111
+=25 52 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|        }
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 1 #6b6b6b #111111
+=9 68 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|        return false
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 6 #a1a1a1 #111111
+=14 1 #ededed #111111
+=15 5 #a1a1a1 #111111
+=20 57 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      },
+=0 2 #ededed #0a0a0a
+=2 4 #ededed #111111
+=6 2 #6b6b6b #111111
+=8 69 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    }
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 1 #6b6b6b #111111
+=5 72 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    process.stdin.on("data", (chunk) => {
+=0 2 #ededed #0a0a0a
+=2 9 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 5 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 2 #ededed #111111
+=20 1 #6b6b6b #111111
+=21 6 #ffffff #111111
+=27 1 #6b6b6b #111111
+=28 1 #ededed #111111
+=29 1 #6b6b6b #111111
+=30 5 #ededed #111111
+=35 1 #6b6b6b #111111
+=36 1 #ededed #111111
+=37 2 #6b6b6b #111111
+=39 1 #ededed #111111
+=40 1 #6b6b6b #111111
+=41 36 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      log.push(...String(chunk).split("\n"))
+=0 2 #ededed #0a0a0a
+=2 7 #ededed #111111
+=9 1 #6b6b6b #111111
+=10 4 #ededed #111111
+=14 4 #6b6b6b #111111
+=18 6 #ededed #111111
+=24 1 #6b6b6b #111111
+=25 5 #ededed #111111
+=30 2 #6b6b6b #111111
+=32 5 #ededed #111111
+=37 1 #6b6b6b #111111
+=38 4 #ffffff #111111
+=42 2 #6b6b6b #111111
+=44 33 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    })                                                                       │
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 2 #6b6b6b #111111
+=6 71 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|    runApp(options)                                                          │
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 7 #ededed #111111
+=18 1 #6b6b6b #111111
+=19 58 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Run it with pnpm build | ./viewer. Only the rows that change are sent to   │
+=0 14 #ededed #0a0a0a
+=14 21 #d6d6d6 #1c1c1c
+=35 42 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  the terminal, so it stays at 60 fps however long the log gets.             │
+=0 31 #ededed #0a0a0a
+=31 6 #ffffff #0a0a0a b
+=37 40 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    › Thanks! And how do I
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 73 #ededed #141414
+=78 2 #ededed #0a0a0a
+|      stop it?
+=0 2 #ededed #0a0a0a
+=2 11 #ededed #141414
+=13 1 #ededed #1a2b40
+=14 64 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit      793 tokens · 529 tok/s · 1.5s             0 fps
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 6 #ededed #0a0a0a
+=32 29 #6b6b6b #0a0a0a
+=61 13 #ededed #0a0a0a
+=74 5 #6b6b6b #0a0a0a
+=79 1 #ededed #0a0a0a
+> press enter ; advance 20 4
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|        if (matchesShortcut(key, "q")) {
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 2 #a1a1a1 #111111
+=10 1 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 15 #ededed #111111
+=27 1 #6b6b6b #111111
+=28 3 #ededed #111111
+=31 1 #6b6b6b #111111
+=32 1 #ededed #111111
+=33 3 #ffffff #111111
+=36 2 #6b6b6b #111111
+=38 1 #ededed #111111
+=39 1 #6b6b6b #111111
+=40 37 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|          process.exit(0)
+=0 2 #ededed #0a0a0a
+=2 15 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 4 #ededed #111111
+=22 3 #6b6b6b #111111
+=25 52 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|        }
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 1 #6b6b6b #111111
+=9 68 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|        return false
+=0 2 #ededed #0a0a0a
+=2 6 #ededed #111111
+=8 6 #a1a1a1 #111111
+=14 1 #ededed #111111
+=15 5 #a1a1a1 #111111
+=20 57 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      },
+=0 2 #ededed #0a0a0a
+=2 4 #ededed #111111
+=6 2 #6b6b6b #111111
+=8 69 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    }
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 1 #6b6b6b #111111
+=5 72 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    process.stdin.on("data", (chunk) => {
+=0 2 #ededed #0a0a0a
+=2 9 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 5 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 2 #ededed #111111
+=20 1 #6b6b6b #111111
+=21 6 #ffffff #111111
+=27 1 #6b6b6b #111111
+=28 1 #ededed #111111
+=29 1 #6b6b6b #111111
+=30 5 #ededed #111111
+=35 1 #6b6b6b #111111
+=36 1 #ededed #111111
+=37 2 #6b6b6b #111111
+=39 1 #ededed #111111
+=40 1 #6b6b6b #111111
+=41 36 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|      log.push(...String(chunk).split("\n"))
+=0 2 #ededed #0a0a0a
+=2 7 #ededed #111111
+=9 1 #6b6b6b #111111
+=10 4 #ededed #111111
+=14 4 #6b6b6b #111111
+=18 6 #ededed #111111
+=24 1 #6b6b6b #111111
+=25 5 #ededed #111111
+=30 2 #6b6b6b #111111
+=32 5 #ededed #111111
+=37 1 #6b6b6b #111111
+=38 4 #ffffff #111111
+=42 2 #6b6b6b #111111
+=44 33 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    })
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 2 #6b6b6b #111111
+=6 71 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|    runApp(options)
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 7 #ededed #111111
+=18 1 #6b6b6b #111111
+=19 58 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 75 #ededed #111111
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Run it with pnpm build | ./viewer. Only the rows that change are sent to
+=0 14 #ededed #0a0a0a
+=14 21 #d6d6d6 #1c1c1c
+=35 42 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  the terminal, so it stays at 60 fps however long the log gets.
+=0 31 #ededed #0a0a0a
+=31 6 #ffffff #0a0a0a b
+=37 40 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  you                                                                        │
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 72 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Thanks! And how do I stop it?                                              │
+=0 2 #ededed #0a0a0a
+=2 29 #d5d5d5 #0a0a0a
+=31 46 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  assistant                                                                  │
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 66 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Thinking                                                                   │
+=0 2 #ededed #0a0a0a
+=2 1 #949494 #0a0a0a
+=3 7 #6b6b6b #0a0a0a
+=10 67 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    › ▏Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 1 #ededed #141414
+=6 1 #328bf2 #141414
+=7 23 #6b6b6b #141414
+=30 48 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit                                                0 fps
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 48 #ededed #0a0a0a
+=74 5 #6b6b6b #0a0a0a
+=79 1 #ededed #0a0a0a
+> press shift+tab up pageup pageup ; advance 100 30
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  you
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 72 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  How do I follow a build log?                                               │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  assistant                                                                  │
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 66 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Follow the log                                                             │
+=0 2 #ededed #0a0a0a
+=2 14 #ffffff #0a0a0a b
+=16 61 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Use ScrollArea with stickToEnd: true. It keeps the newest line in view
+=0 6 #ededed #0a0a0a
+=6 10 #ffffff #0a0a0a b
+=16 6 #ededed #0a0a0a
+=22 16 #d6d6d6 #1c1c1c
+=38 39 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  while the log grows, and lets go as soon as you scroll up.
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Three props do the work:
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • lines is the log, a row for each line
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 5 #d6d6d6 #1c1c1c
+=9 68 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • stickToEnd keeps the newest row in view
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 10 #d6d6d6 #1c1c1c
+=14 63 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • label names the region for screen readers
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 5 #d6d6d6 #1c1c1c
+=9 68 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  The arrows, the page keys and End scroll it. Press End to follow again.
+=0 32 #ededed #0a0a0a
+=32 3 #d6d6d6 #1c1c1c
+=35 18 #ededed #0a0a0a
+=53 3 #d6d6d6 #1c1c1c
+=56 21 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  A whole viewer
+=0 2 #ededed #0a0a0a
+=2 14 #ffffff #0a0a0a b
+=16 61 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  This one reads a build's output from stdin and follows it:
+=0 39 #ededed #0a0a0a
+=39 5 #ffffff #0a0a0a b
+=44 33 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    ›  Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 2 #ededed #141414
+=7 23 #6b6b6b #141414
+=30 48 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit      793 tokens · 529 tok/s · 1.5s             0 fps
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 6 #ededed #0a0a0a
+=32 29 #6b6b6b #0a0a0a
+=61 13 #ededed #0a0a0a
+=74 5 #6b6b6b #0a0a0a
+=79 1 #ededed #0a0a0a
+> press home
+|
+=0 80 #ededed #0a0a0a
+|  tui chat                                                      tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 54 #ededed #0a0a0a
+=64 14 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  you                                                                        │
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 72 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Where do we set the cache headers?                                         │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|                                                                             │
+=0 77 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  assistant                                                                  │
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 66 #ededed #0a0a0a
+=77 1 #2a2a2a #0a0a0a
+=78 2 #ededed #0a0a0a
+|  In vercel.json, under headers: a year for /static/*, none for /api/*.
+=0 5 #ededed #0a0a0a
+=5 11 #d6d6d6 #1c1c1c
+=16 8 #ededed #0a0a0a
+=24 7 #ffffff #0a0a0a b
+=31 13 #ededed #0a0a0a
+=44 9 #d6d6d6 #1c1c1c
+=53 11 #ededed #0a0a0a
+=64 6 #d6d6d6 #1c1c1c
+=70 7 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  you
+=0 2 #ededed #0a0a0a
+=2 3 #6b6b6b #0a0a0a
+=5 72 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  How do I follow a build log?
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  assistant
+=0 2 #ededed #0a0a0a
+=2 9 #6b6b6b #0a0a0a
+=11 66 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Follow the log
+=0 2 #ededed #0a0a0a
+=2 14 #ffffff #0a0a0a b
+=16 61 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Use ScrollArea with stickToEnd: true. It keeps the newest line in view
+=0 6 #ededed #0a0a0a
+=6 10 #ffffff #0a0a0a b
+=16 6 #ededed #0a0a0a
+=22 16 #d6d6d6 #1c1c1c
+=38 39 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  while the log grows, and lets go as soon as you scroll up.
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  Three props do the work:
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • lines is the log, a row for each line
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 5 #d6d6d6 #1c1c1c
+=9 68 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • stickToEnd keeps the newest row in view
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 10 #d6d6d6 #1c1c1c
+=14 63 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|  • label names the region for screen readers
+=0 2 #ededed #0a0a0a
+=2 2 #6b6b6b #0a0a0a
+=4 5 #d6d6d6 #1c1c1c
+=9 68 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 77 #ededed #0a0a0a
+=77 1 #6b6b6b #0a0a0a
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|    ›  Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 2 #ededed #141414
+=7 23 #6b6b6b #141414
+=30 48 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 76 #ededed #141414
+=78 2 #ededed #0a0a0a
+|
+=0 80 #ededed #0a0a0a
+|  enter send   ctrl+c quit      793 tokens · 529 tok/s · 1.5s             0 fps
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 6 #ededed #0a0a0a
+=32 29 #6b6b6b #0a0a0a
+=61 13 #ededed #0a0a0a
+=74 5 #6b6b6b #0a0a0a
+=79 1 #ededed #0a0a0a
+> resize 50 20 ; press end ; advance 100 1
+|
+=0 50 #ededed #0a0a0a
+|  tui chat                        tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 24 #ededed #0a0a0a
+=34 14 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|
+=0 50 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 45 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|    process.stdin.on("data", (chunk) => {
+=0 2 #ededed #0a0a0a
+=2 9 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 5 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 2 #ededed #111111
+=20 1 #6b6b6b #111111
+=21 6 #ffffff #111111
+=27 1 #6b6b6b #111111
+=28 1 #ededed #111111
+=29 1 #6b6b6b #111111
+=30 5 #ededed #111111
+=35 1 #6b6b6b #111111
+=36 1 #ededed #111111
+=37 2 #6b6b6b #111111
+=39 1 #ededed #111111
+=40 1 #6b6b6b #111111
+=41 6 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|      log.push(...String(chunk).split("\n"))
+=0 2 #ededed #0a0a0a
+=2 7 #ededed #111111
+=9 1 #6b6b6b #111111
+=10 4 #ededed #111111
+=14 4 #6b6b6b #111111
+=18 6 #ededed #111111
+=24 1 #6b6b6b #111111
+=25 5 #ededed #111111
+=30 2 #6b6b6b #111111
+=32 5 #ededed #111111
+=37 1 #6b6b6b #111111
+=38 4 #ffffff #111111
+=42 2 #6b6b6b #111111
+=44 3 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|    })
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 2 #6b6b6b #111111
+=6 41 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|    runApp(options)
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 7 #ededed #111111
+=18 1 #6b6b6b #111111
+=19 28 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 45 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|
+=0 47 #ededed #0a0a0a
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|  Run it with pnpm build | ./viewer. Only the
+=0 14 #ededed #0a0a0a
+=14 21 #d6d6d6 #1c1c1c
+=35 12 #ededed #0a0a0a
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|  rows that change are sent to the terminal,
+=0 47 #ededed #0a0a0a
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|  so it stays at 60 fps however long the log
+=0 17 #ededed #0a0a0a
+=17 6 #ffffff #0a0a0a b
+=23 24 #ededed #0a0a0a
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|  gets.                                        │
+=0 47 #ededed #0a0a0a
+=47 1 #2a2a2a #0a0a0a
+=48 2 #ededed #0a0a0a
+|
+=0 50 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 46 #ededed #141414
+=48 2 #ededed #0a0a0a
+|    ›  Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 2 #ededed #141414
+=7 23 #6b6b6b #141414
+=30 18 #ededed #141414
+=48 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 46 #ededed #141414
+=48 2 #ededed #0a0a0a
+|
+=0 50 #ededed #0a0a0a
+|  enter send   ctrl+c quit      793 tokens ·0 fpst
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 6 #ededed #0a0a0a
+=32 18 #6b6b6b #0a0a0a
+> press ctrl+c
+|
+=0 50 #ededed #0a0a0a
+|  tui chat                        tui-web · main
+=0 2 #ededed #0a0a0a
+=2 8 #ffffff #0a0a0a b
+=10 24 #ededed #0a0a0a
+=34 14 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|
+=0 50 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 45 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|    process.stdin.on("data", (chunk) => {
+=0 2 #ededed #0a0a0a
+=2 9 #ededed #111111
+=11 1 #6b6b6b #111111
+=12 5 #ededed #111111
+=17 1 #6b6b6b #111111
+=18 2 #ededed #111111
+=20 1 #6b6b6b #111111
+=21 6 #ffffff #111111
+=27 1 #6b6b6b #111111
+=28 1 #ededed #111111
+=29 1 #6b6b6b #111111
+=30 5 #ededed #111111
+=35 1 #6b6b6b #111111
+=36 1 #ededed #111111
+=37 2 #6b6b6b #111111
+=39 1 #ededed #111111
+=40 1 #6b6b6b #111111
+=41 6 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|      log.push(...String(chunk).split("\n"))
+=0 2 #ededed #0a0a0a
+=2 7 #ededed #111111
+=9 1 #6b6b6b #111111
+=10 4 #ededed #111111
+=14 4 #6b6b6b #111111
+=18 6 #ededed #111111
+=24 1 #6b6b6b #111111
+=25 5 #ededed #111111
+=30 2 #6b6b6b #111111
+=32 5 #ededed #111111
+=37 1 #6b6b6b #111111
+=38 4 #ffffff #111111
+=42 2 #6b6b6b #111111
+=44 3 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|    })
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #111111
+=4 2 #6b6b6b #111111
+=6 41 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|    runApp(options)
+=0 2 #ededed #0a0a0a
+=2 8 #ededed #111111
+=10 1 #6b6b6b #111111
+=11 7 #ededed #111111
+=18 1 #6b6b6b #111111
+=19 28 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 45 #ededed #111111
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|
+=0 47 #ededed #0a0a0a
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|  Run it with pnpm build | ./viewer. Only the
+=0 14 #ededed #0a0a0a
+=14 21 #d6d6d6 #1c1c1c
+=35 12 #ededed #0a0a0a
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|  rows that change are sent to the terminal,
+=0 47 #ededed #0a0a0a
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|  so it stays at 60 fps however long the log
+=0 17 #ededed #0a0a0a
+=17 6 #ffffff #0a0a0a b
+=23 24 #ededed #0a0a0a
+=47 1 #6b6b6b #0a0a0a
+=48 2 #ededed #0a0a0a
+|  gets.                                        │
+=0 47 #ededed #0a0a0a
+=47 1 #2a2a2a #0a0a0a
+=48 2 #ededed #0a0a0a
+|
+=0 50 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 46 #ededed #141414
+=48 2 #ededed #0a0a0a
+|    ›  Ask about this codebase
+=0 2 #ededed #0a0a0a
+=2 2 #ededed #141414
+=4 1 #3291ff #141414 b
+=5 2 #ededed #141414
+=7 23 #6b6b6b #141414
+=30 18 #ededed #141414
+=48 2 #ededed #0a0a0a
+|
+=0 2 #ededed #0a0a0a
+=2 46 #ededed #141414
+=48 2 #ededed #0a0a0a
+|
+=0 50 #ededed #0a0a0a
+|  enter send   ctrl+c quit      793 tokens ·0 fpst
+=0 2 #ededed #0a0a0a
+=2 5 #6b6b6b #0a0a0a
+=7 1 #ededed #0a0a0a
+=8 4 #4a4a4a #0a0a0a
+=12 3 #ededed #0a0a0a
+=15 6 #6b6b6b #0a0a0a
+=21 1 #ededed #0a0a0a
+=22 4 #4a4a4a #0a0a0a
+=26 6 #ededed #0a0a0a
+=32 18 #6b6b6b #0a0a0a
+exit 0

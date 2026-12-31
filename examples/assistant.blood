@@ -1,0 +1,481 @@
+// Ported from vercel-labs/tui examples/assistant.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.assistant
+
+priv const BG: u32 = 0x0a0a0a
+priv const RAISED: u32 = 0x141414
+priv const PANEL: u32 = 0x111111
+priv const CHIP: u32 = 0x1c1c1c
+priv const FG: u32 = 0xededed
+priv const BRIGHT: u32 = 0xffffff
+priv const SECOND: u32 = 0xa1a1a1
+priv const TERT: u32 = 0x6b6b6b
+priv const HINT: u32 = 0x4a4a4a
+priv const THUMB: u32 = 0x2a2a2a
+priv const ACCENT: u32 = 0x3291ff
+
+priv fn paint(fg: u32, bg: u32, bold: bool = false) -> btui.Style {
+    btui.Style { fg: .Rgb(fg), bg: .Rgb(bg), bold }
+}
+
+/// Every role paints the app's background, so it looks the same in a light terminal theme.
+priv fn app_theme() -> btui.Theme {
+    btui.Theme {
+        primary: paint(BRIGHT, BG, true)
+        success: paint(0x3ecf8e, BG)
+        destructive: paint(0xff6166, BG)
+        muted: paint(TERT, BG)
+        highlight: paint(BG, FG)
+        selected: paint(FG, BG, true)
+        code: paint(0xd6d6d6, CHIP)
+        link: btui.Style { underline: true, ..paint(FG, BG) }
+        heading: paint(BRIGHT, BG, true)
+        border: paint(THUMB, BG)
+        found: paint(BG, FG)
+        disabled: paint(TERT, BG)
+        hover: paint(FG, THUMB)
+        active: paint(FG, BG, true)
+        warning: paint(0xf5a623, BG, true)
+        info: paint(ACCENT, BG)
+        selection: paint(FG, THUMB)
+        focus_border: paint(ACCENT, BG, true)
+    }
+}
+
+@derive(Copy, Eq)
+priv enum From {
+    You
+    Assistant
+}
+
+priv struct Message {
+    from: From
+    body: str
+    /// When it was sent, for its fade in.
+    at: f64
+}
+
+priv const QUESTION: str = "How do I follow a build log?"
+/// When the question is asked, if nothing has been typed by then.
+priv const START: f64 = 900.0
+
+priv const ANSWER: str = r#"## Follow the log
+
+Use **ScrollArea** with `stickToEnd: true`. It keeps the newest line in view while the log grows, and lets go as soon as you scroll up.
+
+Three props do the work:
+
+- `lines` is the log, a row for each line
+- `stickToEnd` keeps the newest row in view
+- `label` names the region for screen readers
+
+The arrows, the page keys and `End` scroll it. Press `End` to follow again.
+
+## A whole viewer
+
+This one reads a build's output from **stdin** and follows it:
+
+```ts
+import { type AppOptions, type Frame, matchesShortcut } from "tui"
+import { runApp, ScrollArea, text } from "tui"
+
+const log: string[] = []
+
+function view(frame: Frame) {
+  const { columns, rows } = frame.rect
+  text(frame, 1, 0, `build · ${log.length} lines`)
+  const pane = { x: 1, y: 2, columns: columns - 2, rows: rows - 3 }
+  ScrollArea.Root(
+    frame,
+    { id: "log", label: "Build log", lines: log, stickToEnd: true },
+    (area) => ScrollArea.Viewport(area, pane),
+  )
+}
+
+runApp({
+  view,
+  keys: (key) => {
+    if (matchesShortcut(key, "q")) {
+      process.exit(0)
+    }
+    return false
+  },
+}
+
+process.stdin.on("data", (chunk) => {
+  log.push(...String(chunk).split("\n"))
+})
+runApp(options)
+```
+
+Run it with `pnpm build | ./viewer`. Only the rows that change are sent to the terminal, so it stays at **60 fps** however long the log gets."#
+
+// How long the assistant thinks, then how long its answer takes to arrive.
+priv const THINK: f64 = 200.0
+priv const STREAM: f64 = 1500.0
+priv const FADE: f64 = 180.0
+priv const BLINK: f64 = 1100.0
+/// How long the light takes to cross the word shown while the assistant thinks, and how far from
+/// it a letter is still lit.
+priv const SWEEP: f64 = 900.0
+priv const GLOW: f64 = 4.0
+priv const MS_PER_SECOND: f64 = 1000.0
+/// The margin on the left and the right: everything starts on the same column.
+priv const LEFT: i64 = 2
+/// The most rows the message box grows to.
+priv const MOST_ROWS: i64 = 5
+priv const KEYWORDS: [str; 10] = ["import", "from", "const", "let", "return", "true", "false", "function", "type", "if"]
+// The scroll bar's glyphs.
+priv const TRACK: u32 = 0x2502
+priv const HEAVY: u32 = 0x2503
+
+/// One row of the transcript: its spans, and whether it's in a code block.
+priv struct Row {
+    line: Vec<btui.Span> = []
+    code: bool = false
+}
+
+priv struct App {
+    markdown: btui.Markdown
+    messages: Vec<Message>
+    /// The answer in the pieces it arrives in.
+    tokens: Vec<str>
+    draft: str = ""
+    /// When the last question was sent, and the last edit.
+    asked: Option<f64> = .None
+    edited: f64 = 0.0
+}
+
+priv fn new_app() -> App {
+    App {
+        markdown: btui.Markdown.new(app_theme())
+        messages: [
+            Message { from: .You, body: "Where do we set the cache headers?", at: -10000.0 },
+            Message {
+                from: .Assistant
+                body: "In `vercel.json`, under **headers**: a year for `/static/*`, none for `/api/*`."
+                at: -10000.0
+            },
+        ]
+        tokens: pieces(ANSWER)
+    }
+}
+
+/// Where the piece of the answer at `at` ends; `pair` says whether it takes two letters of a word.
+priv fn piece_end(source: str, at: u64, pair: bool) -> u64 {
+    let rest: view str = source[at..]
+    if rest.starts_with("```") { return source.skip_bytes(at + 3, std.text.is_ascii_alnum) }
+    if rest.starts_with("**") { return at + 2 }
+    if rest.starts_with("#") { return source.skip_bytes(at) { byte => byte == '#' || byte == ' ' } }
+    let end = btui.cluster_boundary(source, at + 1)
+    if pair && std.text.is_ascii_alnum(source.byte(at)) && end < source.len() && std.text.is_ascii_alnum(source.byte(end)) { end + 1 } else { end }
+}
+
+/// The answer as the pieces it arrives in: a few letters of a word, or a mark, each with the
+/// space before it. Markdown's own marks stay whole.
+priv fn pieces(source: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    while from < source.len() {
+        let at = source.skip_bytes(from) { byte => byte == ' ' || byte == '\n' }
+        // Pieces of one and two letters, in turn.
+        let end = if at < source.len() { piece_end(source, at, out.len() % 2 == 1) } else { at }
+        out.push(source[from..end].clone())
+        from = end
+    }
+    out
+}
+
+priv fn last_line(source: str) -> str {
+    let newline = source.rfind("\n") ?? return source.clone()
+    source[newline + 1..].clone()
+}
+
+/// Part of the answer with the mark it stops inside closed, so it reads as it will when whole.
+priv fn settle(partial: str) -> str {
+    let last = last_line(partial)
+    let out = partial.clone()
+    if partial.count("```") % 2 == 1 || last.starts_with("```") { return out }
+    if last.count("`") % 2 == 1 { close_mark(mut out, "`") }
+    if last.count("**") % 2 == 1 { close_mark(mut out, "**") }
+    out
+}
+
+/// Takes off a mark that has only just opened, or closes one with text in it.
+priv fn close_mark(mut out: str, mark: str) {
+    if out.ends_with(mark) { out = out[..out.len() - mark.len()].clone() } else { out.push(mark) }
+}
+
+priv fn send(mut app: App, body: str, now: f64) {
+    if body.is_empty() { return }
+    if app.asked is .Some(asked) {
+        if now < asked + THINK + STREAM { return }
+        // The answer before this one joins the transcript.
+        app.messages.push(Message { from: .Assistant, body: ANSWER, at: asked })
+    }
+    app.messages.push(Message { from: .You, body: body.clone(), at: now })
+    app.draft = ""
+    app.asked = .Some(now)
+    app.edited = now
+}
+
+/// How long the answer has been arriving, up to all of it.
+priv fn streamed(since: f64) -> f64 { std.num.clamp(since - THINK, 0.0, STREAM) }
+
+/// How many pieces of the answer are in, `since` milliseconds after the question.
+priv fn arrived(app: App, since: f64) -> u64 {
+    (streamed(since) / STREAM * app.tokens.len().to_f64()).floor().to_u64()
+}
+
+/// A color between two, in 16 steps so a fade makes few styles.
+priv fn mix(from: u32, to: u32, amount: f64) -> u32 {
+    let t = (std.num.clamp(amount, 0.0, 1.0) * 16.0 + 0.5).floor() / 16.0
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let a = ((from >> shift) & 0xff).to_f64()
+        let b = ((to >> shift) & 0xff).to_f64()
+        out = (out << 8) | (a + (b - a) * t + 0.5).floor().to_u64().to_u32()
+    }
+    out
+}
+
+/// Where a word of code that starts at `at` ends.
+priv fn word_end(source: str, at: u64) -> u64 {
+    source.skip_bytes(at) { byte => std.text.is_ascii_alnum(byte) || byte == '_' || byte == '-' }
+}
+
+priv fn is_keyword(word: view str) -> bool {
+    for keyword in KEYWORDS {
+        if keyword == word { return true }
+    }
+    false
+}
+
+/// A row of code as spans: its keywords, strings and punctuation each in a style.
+priv fn highlight(mut f: btui.Frame, source: str) -> Vec<btui.Span> {
+    let spans: Vec<btui.Span> = []
+    let at: u64 = 0
+    while at < source.len() {
+        let byte = source.byte(at)
+        let end = btui.cluster_boundary(source, at + 1)
+        let color = TERT
+        if byte == '"' {
+            end = (source.find_from("\"", at + 1) ?? source.len() - 1) + 1
+            color = BRIGHT
+        } else if std.text.is_ascii_alpha(byte) || byte == '_' {
+            end = word_end(source, at)
+            color = if is_keyword(source[at..end]) { SECOND } else { FG }
+        } else if byte == ' ' {
+            color = FG
+        }
+        spans.push(btui.Span { text: source[at..end].clone(), style: f.styles.style(paint(color, PANEL)) })
+        at = end
+    }
+    spans
+}
+
+/// A message's rows: its Markdown laid out, with each code block marked and padded.
+priv fn push_rows(mut rows: Vec<Row>, mut app: App, mut f: btui.Frame, body: str, columns: i64) {
+    let code = f.styles.style(app_theme().code)
+    let inside = false
+    for line in app.markdown.lines(mut f.styles, body, columns) {
+        // A code block's rows are indented two cells and all in the code style. A blank line inside
+        // a block belongs to it.
+        let indented = !line.is_empty() && line[0].style == 0 && line[0].text == "  "
+        let coded = indented && line.len() == 2 && line[1].style == code
+        let here = coded || inside && indented && line.len() == 1
+        if here != inside { rows.push(Row { code: true }) }
+        let shown = if coded { highlight(mut f, line[1].text) } else if here { [] } else { line.clone() }
+        rows.push(Row { line: shown, code: here })
+        inside = here
+    }
+    if inside { rows.push(Row { code: true }) }
+}
+
+priv fn push_label(mut rows: Vec<Row>, mut f: btui.Frame, from: From) {
+    let text = if from == .You { "you" } else { "assistant" }
+    rows.push(Row { line: [btui.Span { text, style: f.styles.style(paint(TERT, BG)) }] })
+}
+
+/// Before the first token: the word, with a light crossing it.
+priv fn thinking(mut f: btui.Frame, since: f64) -> Row {
+    let word = "Thinking"
+    let at = since / SWEEP % 1.0 * (word.len().to_f64() + GLOW * 2.0) - GLOW
+    let line: Vec<btui.Span> = []
+    for index in 0..word.len() {
+        let near = std.f64.max(0.0, 1.0 - (index.to_f64() - at).abs() / GLOW)
+        let color = mix(TERT, FG, near * near * (3.0 - 2.0 * near))
+        line.push(btui.Span { text: word[index..index + 1].clone(), style: f.styles.style(paint(color, BG)) })
+    }
+    Row { line }
+}
+
+/// The whole transcript's rows, `columns` wide.
+priv fn transcript_rows(mut app: App, mut f: btui.Frame, columns: i64) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    for index in 0..app.messages.len() {
+        let message = app.messages[index].clone()
+        push_label(mut rows, mut f, message.from)
+        let first = rows.len()
+        push_rows(mut rows, mut app, mut f, message.body, columns)
+        if message.from == .You {
+            // A question is plain text, and one just sent fades in.
+            let shown = btui.ease_out(std.num.clamp((f.time - message.at) / FADE, 0.0, 1.0))
+            let style = f.styles.style(paint(mix(TERT, FG, shown), BG))
+            for at in first..rows.len() {
+                for span in mut rows[at].line { span.style = style }
+            }
+        }
+        rows.push(Row {})
+    }
+    if app.asked is .Some(asked) {
+        let since = f.time - asked
+        push_label(mut rows, mut f, .Assistant)
+        if since < THINK { rows.push(thinking(mut f, since)) }
+        let answer = settle(std.text.join(app.tokens.slice(0, arrived(app, since)), ""))
+        push_rows(mut rows, mut app, mut f, answer, columns)
+    }
+    rows
+}
+
+priv fn draw_transcript(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    // The thumb takes a column, and a blank one keeps the text off it.
+    let rows = transcript_rows(mut app, mut f, rect.columns - 2)
+    let total = rows.len().to_i64()
+    let _ = btui.ScrollArea.root(mut f, id: "transcript", label: "Transcript", total: .Some(total), stick_to_end: true) { mut f, area =>
+        area.viewport_with(mut f, rect) { mut f, part => draw_rows(mut f, part.rect, rows, area.offset(mut f)) }
+    }
+}
+
+priv fn draw_rows(mut f: btui.Frame, rect: btui.Rect, rows: Vec<Row>, offset: i64) {
+    for at in 0..std.num.min(rect.rows, rows.len().to_i64() - offset) {
+        let row = rows[(offset + at).to_u64()]
+        let y = rect.y + at
+        let x = rect.x
+        if row.code {
+            f.paint(btui.Rect { y, rows: 1, ..rect }, paint(FG, PANEL))
+            x += 2
+        }
+        for span in row.line { x = f.cells.write(x, y, span.text, span.style, rect.x + rect.columns, rect.x) }
+    }
+}
+
+priv fn draw_header(mut f: btui.Frame) {
+    f.text(LEFT, 1, "tui chat", paint(BRIGHT, BG, true))
+    let where_ = "tui-web · main"
+    f.text(f.rect.columns - LEFT - f.width(where_), 1, where_, paint(TERT, BG))
+}
+
+priv fn draw_footer(app: App, mut f: btui.Frame, y: i64) {
+    f.text(LEFT, y, "enter", paint(TERT, BG))
+    f.text(LEFT + 6, y, "send", paint(HINT, BG))
+    f.text(LEFT + 13, y, "ctrl+c", paint(TERT, BG))
+    f.text(LEFT + 20, y, "quit", paint(HINT, BG))
+    if app.asked is .Some(asked) && f.time - asked >= THINK {
+        // The rate while the answer arrives, then how long all of it took.
+        let elapsed = streamed(f.time - asked)
+        let count = arrived(app, f.time - asked)
+        let rate = (count.to_f64() * MS_PER_SECOND / std.f64.max(40.0, elapsed) + 0.5).floor().to_i64()
+        let took = if elapsed < STREAM { "" } else { " · ${std.text.fmt_f64_fixed(STREAM / MS_PER_SECOND, 1)}s" }
+        f.text(LEFT + 30, y, "$count tokens · $rate tok/s$took", paint(TERT, BG))
+    }
+    if f.time > MS_PER_SECOND {
+        let fps = "${std.f64.min(60.0, f.fps).to_i64()} fps"
+        f.text(f.rect.columns - f.width(fps) - 1, y, fps, paint(TERT, BG))
+    }
+}
+
+/// Components draw plain text, strong text and emphasis in the terminal's own colors: those cells
+/// take the app's. The scroll bar loses its track and keeps a thin thumb.
+priv fn recolor(mut f: btui.Frame, strip: btui.Rect) {
+    let base = f.styles.style(paint(FG, BG))
+    let raised = f.styles.style(paint(FG, RAISED))
+    let bold = f.styles.style(bold: true)
+    let strong = f.styles.style(paint(BRIGHT, BG, true))
+    let italic = f.styles.style(italic: true)
+    let emphasis = f.styles.style(btui.Style { italic: true, ..paint(FG, BG) })
+    let thumb = f.styles.style(paint(THUMB, BG))
+    let columns = f.rect.columns.to_u64()
+    let bar = f.rect.columns - LEFT - 1
+    for at in 0..f.cells.styles.len() {
+        let y = (at / columns).to_i64()
+        let raises = y >= strip.y && y < strip.y + strip.rows
+        let char = f.cells.chars[at]
+        let style = f.cells.styles[at]
+        if !raises && (at % columns).to_i64() == bar && (char == TRACK || char == HEAVY) {
+            f.cells.chars[at] = if char == HEAVY { TRACK } else { btui.SPACE }
+            f.cells.styles[at] = if char == HEAVY { thumb } else { base }
+        } else if style == 0 {
+            f.cells.styles[at] = if raises { raised } else { base }
+        } else if style == bold {
+            f.cells.styles[at] = strong
+        } else if style == italic {
+            f.cells.styles[at] = emphasis
+        }
+    }
+}
+
+/// A thin caret that fades between the accent and the strip, full again after each key.
+priv fn draw_caret(app: App, mut f: btui.Frame, caret: btui.Cursor) {
+    if !f.rect.contains(caret.x, caret.y) { return }
+    let glow = 0.5 + 0.5 * ((f.time - app.edited) / BLINK * std.f64.PI * 2.0).cos()
+    let at = (caret.y * f.rect.columns + caret.x).to_u64()
+    if f.cells.chars[at] == btui.SPACE || f.cells.chars[at] == 0 {
+        f.text(caret.x, caret.y, "▏", paint(mix(THUMB, ACCENT, glow), RAISED))
+    } else {
+        f.cells.styles[at] = f.styles.style(paint(FG, mix(RAISED, ACCENT, glow * 0.5)))
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    f.animate()
+    // Left alone, it asks the question itself, at the time of the frame before.
+    if f.is_drawing() && app.asked is .None && app.draft.is_empty() && f.time > START {
+        send(mut app, QUESTION, f.time - f.delta)
+    }
+    let width = f.rect.columns - LEFT * 2
+    let footer = f.rect.rows - 1
+    f.paint(f.rect, paint(FG, BG))
+    draw_header(mut f)
+    draw_footer(app, mut f, footer)
+
+    let strip = btui.Rect {}
+    let caret: Option<btui.Cursor> = .None
+    // The box's body draws the transcript, which changes the app: the box gets a copy of the draft.
+    let draft = app.draft.clone()
+    let message = btui.Textarea.root(mut f, id: "message", label: "Message", value: .Some(draft), submits: true) { mut f, area =>
+        // A raised strip with a row of padding. It grows with its text, up to 5 rows, and the
+        // transcript gives it the room.
+        let columns = width - 8
+        let rows = std.num.min(MOST_ROWS, area.rows(mut f, columns))
+        strip = btui.Rect { x: LEFT, y: footer - 3 - rows, columns: width, rows: rows + 2 }
+        f.paint(strip, paint(FG, RAISED))
+        f.text(LEFT + 2, strip.y + 1, "›", paint(ACCENT, RAISED, true))
+        area.field(mut f, btui.Rect { x: LEFT + 4, y: strip.y + 1, columns, rows })
+        // The placeholder starts a cell in, clear of the caret.
+        if draft.is_empty() { f.text(LEFT + 5, strip.y + 1, "Ask about this codebase", paint(TERT, RAISED)) }
+        // The app draws its own caret where the terminal's would be.
+        caret = f.cursor
+        f.cursor = .None
+        draw_transcript(mut app, mut f, btui.Rect { x: LEFT, y: 3, columns: width, rows: strip.y - 4 })
+    }
+    if f.is_drawing() {
+        recolor(mut f, strip)
+        if caret is .Some(at) { draw_caret(app, mut f, at) }
+    }
+    if message.changed is .Some(change) {
+        app.draft = change.value
+        app.edited = f.time
+    }
+    if message.submitted is .Some(sent) { send(mut app, sent.value.trim(), f.time) }
+    if f.unhandled_key() is .Some(key) && btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+        f.take_event()
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0, theme: app_theme())?
+        ()
+    }
+}
