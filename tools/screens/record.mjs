@@ -113,7 +113,10 @@ const actions = {
   input: (...pieces) => app.input(JSON.parse(`"${pieces.join(" ")}"`)),
   click: (x, y) => app.click(Number(x), Number(y)),
   wheel: (x, y, way) => app.wheel(Number(x), Number(y), way),
-  resize: (columns, rows) => app.resize(Number(columns), Number(rows)),
+  resize: (columns, rows, width, height) => {
+    const pixels = width ? { cellSize: { width: Number(width), height: Number(height) } } : {}
+    app.resize(Number(columns), Number(rows), pixels)
+  },
   advance: async (ms, times = "1") => {
     for (let count = Number(times); count > 0; count--) {
       await advance(Number(ms))

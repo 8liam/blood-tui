@@ -144,7 +144,12 @@ priv fn act<S: std.Storable>(mut app: btui.TestApp<S>, action: str) fails { std.
     } else if name == "wheel" {
         app.wheel(number(parts[1])?, number(parts[2])?, parts[3] == "down")
     } else if name == "resize" {
-        app.resize(number(parts[1])?, number(parts[2])?)
+        let cell: Option<btui.PixelSize> = if parts.len() > 4 {
+            .Some(btui.PixelSize { width: number(parts[3])?, height: number(parts[4])? })
+        } else {
+            .None
+        }
+        app.resize(number(parts[1])?, number(parts[2])?, cell_size: cell)
     } else if name == "advance" {
         let times = if parts.len() > 2 { number(parts[2])? } else { 1 }
         let ms = std.num.parse_f64(parts[1])?

@@ -2,6 +2,7 @@
 //
 //     size 80 24                the screen; `args ...` gives the example its command line
 //     > press down ; advance 16 what to do before the next screen, `start` for nothing
+//     > resize 60 20 8 16       the last two, when given, are a cell's size in device pixels
 //     |first row's text         one line a row, without trailing spaces
 //     =0 12 #ff0000 - b         under it, runs of cells with a style: column, length, colors, attributes
 //     cursor 3 4                only when it's shown
