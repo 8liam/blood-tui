@@ -83,3 +83,87 @@ test "a table leaves typed letters and Space to the app" {
     assert app.state().heard == ["bravo", "bravo", "picked bravo"]
     app.close()
 }
+
+priv fn keys_tree(mut app: ListKeysApp, mut f: Frame) {
+    let rect = f.rect
+    let items: Vec<TreeItem> = []
+    for item in app.items { items.push(TreeItem { value: item.value.clone(), label: item.label.clone() }) }
+    let events = tree(mut f, rect, items: items, typeahead: false, space_selects: false)
+    if events.highlighted is .Some(change) { app.heard.push(change.value.clone()) }
+    if events.changed is .Some(change) { app.heard.push("picked ${change.value}") }
+}
+
+test "a tree leaves typed letters and Space to the app" {
+    let app = list_keys_app(ListKeysApp {}, keys_tree)
+    app.press("b")
+    assert app.state().keys == ["b"]
+    assert app.state().heard.is_empty()
+    app.press("space")
+    assert app.state().keys == ["b", "space"]
+    assert app.state().heard.is_empty()
+    app.press("down")
+    app.press("enter")
+    assert app.state().heard == ["bravo", "bravo", "picked bravo"]
+    app.close()
+}
+
+priv fn keys_select(mut app: ListKeysApp, mut f: Frame) {
+    let rect = f.rect
+    let events = select(mut f, rect, items: app.items, typeahead: false, space_selects: false)
+    if events.open_changed is .Some(change) { app.heard.push(if change.value { "open" } else { "closed" }) }
+    if events.highlighted is .Some(change) { app.heard.push(change.value.clone()) }
+}
+
+test "a select leaves typed letters and Space to the app, closed and open" {
+    let app = list_keys_app(ListKeysApp {}, keys_select)
+    app.press("b")
+    assert app.state().keys == ["b"]
+    app.press("space")
+    assert app.state().keys == ["b", "space"]
+    assert app.state().heard.is_empty()
+    app.press("enter")
+    assert app.state().heard == ["open"]
+    app.press("b")
+    app.press("space")
+    assert app.state().keys == ["b", "space", "b", "space"]
+    assert app.state().heard == ["open"]
+    app.press("escape")
+    assert app.state().heard == ["open", "closed"]
+    app.close()
+}
+
+priv fn keys_checks(mut app: ListKeysApp, mut f: Frame) {
+    let rect = f.rect
+    let events = checkbox_group(mut f, rect, items: app.items, typeahead: false, space_selects: false)
+    if events.changed is .Some(change) { app.heard.push(comma_list(change.value)) }
+}
+
+test "a checkbox group leaves typed letters and Space to the app" {
+    let app = list_keys_app(ListKeysApp {}, keys_checks)
+    app.press("b")
+    assert app.state().keys == ["b"]
+    app.press("space")
+    assert app.state().keys == ["b", "space"]
+    assert app.state().heard.is_empty()
+    app.press("enter")
+    assert app.state().heard == ["alpha"]
+    app.close()
+}
+
+priv fn keys_radios(mut app: ListKeysApp, mut f: Frame) {
+    let rect = f.rect
+    let events = radio_group(mut f, rect, items: app.items, typeahead: false, space_selects: false)
+    if events.changed is .Some(change) { app.heard.push(change.value.clone()) }
+}
+
+test "a radio group leaves typed letters and Space to the app" {
+    let app = list_keys_app(ListKeysApp {}, keys_radios)
+    app.press("b")
+    assert app.state().keys == ["b"]
+    app.press("space")
+    assert app.state().keys == ["b", "space"]
+    assert app.state().heard.is_empty()
+    app.press("right")
+    assert app.state().heard == ["bravo"]
+    app.close()
+}

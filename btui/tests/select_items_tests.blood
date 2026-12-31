@@ -1,0 +1,133 @@
+// Ported from vercel-labs/tui packages/tui/test/select-items.test.ts (Apache-2.0). Rewritten in
+// Blood: a hole in the items is an item without a value.
+namespace btui
+
+priv struct SelectApp {
+    items: Vec<ListboxItem>
+    default_value: str = ""
+    default_open: bool = true
+    changes: Vec<str> = []
+    highlights: Vec<str> = []
+    opens: Vec<bool> = []
+    /// Where the chosen item was found last.
+    hint: i64 = -1
+}
+
+priv fn hole() -> ListboxItem { ListboxItem { value: "" } }
+
+priv fn select_view(mut app: SelectApp, mut f: Frame) {
+    let rect = f.rect
+    let hint: i64 = -1
+    let events = Select.root(mut f, id: "fruit", items: app.items, default_value: app.default_value, default_open: app.default_open) { mut f, select =>
+        select.content(mut f, rect)
+        let state = f.take_state(select.root) { => SelectState { list: List.new(), open: Value.new(false) } }
+        hint = state.list.known_chosen
+        f.put_state(select.root, move state)
+    }
+    app.hint = hint
+    if events.highlighted is .Some(change) { app.highlights.push(change.value.clone()) }
+    if events.changed is .Some(change) { app.changes.push(change.value.clone()) }
+    if events.open_changed is .Some(change) { app.opens.push(change.value) }
+}
+
+priv fn select_app(move items: Vec<ListboxItem>, value: view str = "") -> TestApp<SelectApp> {
+    test_app(SelectApp { items, default_value: value.to_owned() }, select_view, columns: 20, rows: 4, mouse: .Clicks)
+}
+
+priv fn apple() -> ListboxItem { ListboxItem { value: "apple", label: "Apple" } }
+priv fn banana() -> ListboxItem { ListboxItem { value: "banana", label: "Banana" } }
+priv fn cherry() -> ListboxItem { ListboxItem { value: "cherry", label: "Cherry" } }
+
+test "a select moves past a hole in its items, and chooses the item after it" {
+    let app = select_app([apple(), hole(), cherry()], "apple")
+    assert app.screen() == ["Apple ▴", "✓ Apple", "", "  Cherry"]
+    app.press("down")
+    assert app.state().highlights == ["cherry"]
+    app.press("enter")
+    assert app.state().changes == ["cherry"]
+    assert app.screen() == ["Cherry ▾", "", "", ""]
+    app.close()
+}
+
+test "Home and End stop on an item, not on a hole at either end" {
+    let app = select_app([apple(), banana(), hole()], "apple")
+    app.press("end")
+    assert app.state().highlights == ["banana"]
+    app.close()
+}
+
+test "the keys read a hole before the current item without throwing" {
+    let app = select_app([hole(), banana(), cherry()], "cherry")
+    app.press("down")
+    assert app.state().highlights == ["banana"]
+    app.press("home")
+    assert app.state().highlights == ["banana", "banana"]
+    app.close()
+}
+
+test "a select whose first entry is a hole opens on the first item it holds" {
+    let app = select_app([hole(), apple(), cherry()])
+    assert app.screen() == [" ▴", "", "  Apple", "  Cherry"]
+    app.press("enter")
+    assert app.state().changes == ["apple"]
+    app.close()
+}
+
+test "a hole with nothing chosen draws no chosen mark" {
+    let app = select_app([apple(), hole(), cherry()])
+    assert app.screen() == [" ▴", "  Apple", "", "  Cherry"]
+    app.close()
+}
+
+test "an entry that holds no item is a hole, as the mouse handler reads it" {
+    let app = select_app([apple(), hole(), cherry()], "apple")
+    assert app.screen() == ["Apple ▴", "✓ Apple", "", "  Cherry"]
+    app.click(3, 2)
+    assert app.state().changes.is_empty()
+    app.press("down")
+    assert app.state().highlights == ["cherry"]
+    app.click(3, 3)
+    assert app.state().changes == ["cherry"]
+    app.close()
+}
+
+// Upstream counts the reads. An item that repeats the chosen value at the top is only found by a
+// search from there, so a hint that stays says that no frame made one.
+test "drawing an open select reads the items a few times, not once per row" {
+    let app = select_app(numbered_items(2000, "item", "Item"), "item-1999")
+    app.settle()
+    assert app.state().hint == 1999
+    app.update { mut state => state.items[0] = ListboxItem { value: "item-1999" } }
+    app.settle()
+    assert app.state().hint == 1999
+    app.close()
+}
+
+test "a click on the field opens and closes the list, and Escape closes it" {
+    let app = select_app([apple(), cherry()], "apple")
+    app.click(0, 0)
+    assert app.screen()[0] == "Apple ▾"
+    app.click(0, 0)
+    app.press("escape")
+    app.press("down")
+    assert app.state().opens == [false, true, false, true]
+    app.close()
+}
+
+priv struct NarrowSelect { columns: i64 }
+
+priv fn narrow_select_view(mut app: NarrowSelect, mut f: Frame) {
+    let _ = select(mut f, Rect { columns: app.columns, rows: 1 }, label: "Color", items: [ListboxItem { value: "red", label: "Red" }], default_value: "red")
+}
+
+test "a select's field is cut to its room, in the label too" {
+    let app = test_app(NarrowSelect { columns: 12 }, narrow_select_view, columns: 12, rows: 1)
+    assert app.screen() == ["Color: Red ▾"]
+    app.update { mut state => state.columns = 11 }
+    assert app.screen() == ["Color: R… ▾"]
+    app.update { mut state => state.columns = 9 }
+    assert app.screen() == ["Color:… ▾"]
+    app.update { mut state => state.columns = 6 }
+    assert app.screen() == ["Col… ▾"]
+    app.close()
+}
