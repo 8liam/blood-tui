@@ -1,2 +1,33 @@
 # kind	key	status	where	reason
 # A test's or export's key is two fields: its file or namespace, then its title or name.
+# Core exports whose name differs
+export	btui	clear	done	btui.Cells.clear	a method of the cells it changes
+export	btui	fill	done	btui.Cells.fill	a method of the cells it changes
+export	btui	rowText	done	btui.Cells.row_text	a method of the cells it changes
+export	btui	setCell	done	btui.Cells.set_cell	a method of the cells it changes
+export	btui	setCluster	done	btui.Cells.set_cluster	a method of the cells it changes
+export	btui	write	done	btui.Cells.write	a method of the cells it changes
+export	btui	StyleInput	done	btui.Style	one type: `.{}` with the fields that are set
+export	btui	Easing	done	btui.ease_linear	any `fn(f64) -> f64`
+export	btui	linear	done	btui.ease_linear	
+export	btui	createCamera	done	btui.Camera	`Camera {}`
+export	btui	Hit	done	btui.HIT_LEFT	the four sides as bits, so a hit allocates nothing
+export	btui	clusterEnd	done	btui.cluster_at	one call returns the end and the width
+export	btui	clusterWidth	done	btui.cluster_at	one call returns the end and the width
+export	btui	paint	done	btui.Frame.paint	
+export	btui	text	done	btui.Frame.text	`Frame.write` is the one that returns the next column
+export	btui	SplitSizeOptions	done	btui.SplitSize	
+export	btui	createTestApp	done	btui.test_app	
+export	btui	runApp	done	btui.run	
+export	btui	TerminalInput	done	btui.TerminalStreams	`.Memory` stands in for a terminal in tests
+export	btui	TerminalOutput	done	btui.TerminalStreams	`.Memory` stands in for a terminal in tests
+export	btui	MouseOptions	done	btui.MouseMode	
+export	btui	ChangeDetails	done	btui.Change	returned from the part instead of passed to a callback
+export	btui	CommitDetails	done	btui.Commit	returned from the part instead of passed to a callback
+export	btui	Controllable	done	btui.Value	
+export	btui	controllable	done	btui.Value.new	
+export	btui	PartProps	done	btui.PartOptions	
+export	btui	PrimitiveContext	done	btui.Root	what the context held is on the root and the frame
+export	btui	PointerCaptureOptions	done	btui.CaptureOptions	
+export	btui	createPress	done	btui.Press	
+export	btui	unicodeVersion	done	btui.UNICODE_VERSION	

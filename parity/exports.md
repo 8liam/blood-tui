@@ -5,21 +5,21 @@ Written by `tools/parity.py`. Don't edit it.
 | Upstream | Status | Here | Why |
 |---|---|---|---|
 | btui: Cells | done | `btui.Cells` |  |
-| btui: clear | missing |  |  |
+| btui: clear | done | `btui.Cells.clear` | a method of the cells it changes |
 | btui: createCells | done | `btui.Cells.new` |  |
-| btui: fill | missing |  |  |
+| btui: fill | done | `btui.Cells.fill` | a method of the cells it changes |
 | btui: Rect | done | `btui.Rect` |  |
-| btui: rowText | missing |  |  |
-| btui: setCell | missing |  |  |
-| btui: setCluster | missing |  |  |
-| btui: write | missing |  |  |
+| btui: rowText | done | `btui.Cells.row_text` | a method of the cells it changes |
+| btui: setCell | done | `btui.Cells.set_cell` | a method of the cells it changes |
+| btui: setCluster | done | `btui.Cells.set_cluster` | a method of the cells it changes |
+| btui: write | done | `btui.Cells.write` | a method of the cells it changes |
 | btui: ColorDepth | done | `btui.ColorDepth` |  |
 | btui: colorDepthOf | done | `btui.color_depth_of` |  |
 | btui: createRenderer | done | `btui.Renderer.new` |  |
 | btui: RendererOptions | done | `btui.RendererOptions` |  |
 | btui: Color | done | `btui.Color` |  |
 | btui: createStyles | done | `btui.Styles.new` |  |
-| btui: StyleInput | missing |  |  |
+| btui: StyleInput | done | `btui.Style` | one type: `.{}` with the fields that are set |
 | btui: Styles | done | `btui.Styles` |  |
 | btui: Border | done | `btui.Border` |  |
 | btui: drawBox | done | `btui.draw_box` |  |
@@ -45,17 +45,17 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: findMatch | missing |  |  |
 | btui: createSpring | done | `btui.Spring.new` |  |
 | btui: createTransition | done | `btui.Transition.new` |  |
-| btui: Easing | missing |  |  |
+| btui: Easing | done | `btui.ease_linear` | any `fn(f64) -> f64` |
 | btui: easeIn | done | `btui.ease_in` |  |
 | btui: easeInOut | done | `btui.ease_in_out` |  |
 | btui: easeOut | done | `btui.ease_out` |  |
-| btui: linear | missing |  |  |
+| btui: linear | done | `btui.ease_linear` |  |
 | btui: Spring | done | `btui.Spring` |  |
 | btui: SpringOptions | done | `btui.SpringOptions` |  |
 | btui: Transition | done | `btui.Transition` |  |
 | btui: TransitionOptions | done | `btui.TransitionOptions` |  |
 | btui: Camera | done | `btui.Camera` |  |
-| btui: createCamera | missing |  |  |
+| btui: createCamera | done | `btui.Camera` | `Camera {}` |
 | btui: createFixedStep | done | `btui.FixedStep.new` |  |
 | btui: createSprite | done | `btui.Sprite.new` |  |
 | btui: createTilemap | done | `btui.Tilemap.new` |  |
@@ -63,7 +63,7 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: drawTilemap | done | `btui.draw_tilemap` |  |
 | btui: FixedStep | done | `btui.FixedStep` |  |
 | btui: FixedStepOptions | done | `btui.FixedStepOptions` |  |
-| btui: Hit | missing |  |  |
+| btui: Hit | done | `btui.HIT_LEFT` | the four sides as bits, so a hit allocates nothing |
 | btui: lerp | done | `btui.lerp` |  |
 | btui: moveBody | done | `btui.move_body` |  |
 | btui: overlaps | done | `btui.overlaps` |  |
@@ -94,22 +94,22 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: Keymap | missing |  |  |
 | btui: KeymapOptions | missing |  |  |
 | btui: bindTerminal | missing |  |  |
-| btui: MouseOptions | missing |  |  |
+| btui: MouseOptions | done | `btui.MouseMode` |  |
 | btui: PixelSize | done | `btui.PixelSize` |  |
 | btui: SignalName | done | `btui.SignalName` |  |
 | btui: Terminal | done | `btui.Terminal` |  |
-| btui: TerminalInput | missing |  |  |
+| btui: TerminalInput | done | `btui.TerminalStreams` | `.Memory` stands in for a terminal in tests |
 | btui: TerminalOptions | done | `btui.TerminalOptions` |  |
-| btui: TerminalOutput | missing |  |  |
+| btui: TerminalOutput | done | `btui.TerminalStreams` | `.Memory` stands in for a terminal in tests |
 | btui: clusterAt | done | `btui.cluster_at` |  |
-| btui: clusterEnd | missing |  |  |
-| btui: clusterWidth | missing |  |  |
+| btui: clusterEnd | done | `btui.cluster_at` | one call returns the end and the width |
+| btui: clusterWidth | done | `btui.cluster_at` | one call returns the end and the width |
 | btui: truncate | done | `btui.truncate` |  |
 | btui: widthOf | done | `btui.width_of` |  |
 | btui: wrap | done | `btui.wrap` |  |
 | btui: codePointWidth | done | `btui.code_point_width` |  |
 | btui: isPictographic | done | `btui.is_pictographic` |  |
-| btui: unicodeVersion | missing |  |  |
+| btui: unicodeVersion | done | `btui.UNICODE_VERSION` |  |
 | btui: align | done | `btui.align` |  |
 | btui: Align | done | `btui.Align` |  |
 | btui: center | done | `btui.center` |  |
@@ -117,17 +117,17 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: CursorShape | done | `btui.CursorShape` |  |
 | btui: FocusDetails | done | `btui.FocusDetails` |  |
 | btui: Frame | done | `btui.Frame` |  |
-| btui: PointerCaptureOptions | missing |  |  |
+| btui: PointerCaptureOptions | done | `btui.CaptureOptions` |  |
 | btui: inset | done | `btui.inset` |  |
-| btui: paint | missing |  |  |
+| btui: paint | done | `btui.Frame.paint` |  |
 | btui: split | done | `btui.split` |  |
 | btui: SplitSize | done | `btui.SplitSize` |  |
-| btui: SplitSizeOptions | missing |  |  |
-| btui: text | missing |  |  |
+| btui: SplitSizeOptions | done | `btui.SplitSize` |  |
+| btui: text | done | `btui.Frame.text` | `Frame.write` is the one that returns the next column |
 | btui: AppAgent | missing |  |  |
 | btui: AppOptions | done | `btui.AppOptions` |  |
-| btui: createTestApp | missing |  |  |
-| btui: runApp | missing |  |  |
+| btui: createTestApp | done | `btui.test_app` |  |
+| btui: runApp | done | `btui.run` |  |
 | btui: TestCell | done | `btui.TestCell` |  |
 | btui: classicTheme | done | `btui.classic_theme` |  |
 | btui: defaultTheme | done | `btui.default_theme` |  |
@@ -145,18 +145,18 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: defaultSpacing | done | `btui.default_spacing` |  |
 | btui: mergeSpacing | done | `btui.merge_spacing` |  |
 | btui: Spacing | done | `btui.Spacing` |  |
-| btui: ChangeDetails | missing |  |  |
+| btui: ChangeDetails | done | `btui.Change` | returned from the part instead of passed to a callback |
 | btui: ChangeSource | done | `btui.ChangeSource` |  |
-| btui: CommitDetails | missing |  |  |
-| btui: Controllable | missing |  |  |
-| btui: controllable | missing |  |  |
+| btui: CommitDetails | done | `btui.Commit` | returned from the part instead of passed to a callback |
+| btui: Controllable | done | `btui.Value` |  |
+| btui: controllable | done | `btui.Value.new` |  |
 | btui: definePrimitive | missing |  |  |
 | btui: LayerOptions | done | `btui.LayerOptions` |  |
 | btui: Part | done | `btui.Part` |  |
 | btui: PartFunction | missing |  |  |
 | btui: PartOptions | done | `btui.PartOptions` |  |
-| btui: PartProps | missing |  |  |
-| btui: PrimitiveContext | missing |  |  |
+| btui: PartProps | done | `btui.PartOptions` |  |
+| btui: PrimitiveContext | done | `btui.Root` | what the context held is on the root and the frame |
 | btui: RootFunction | missing |  |  |
 | btui: RootProps | done | `btui.RootProps` |  |
 | btui: capturePointer | missing |  |  |
@@ -207,7 +207,7 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: PositionOptions | missing |  |  |
 | btui: PositionedRect | missing |  |  |
 | btui: Side | missing |  |  |
-| btui: createPress | missing |  |  |
+| btui: createPress | done | `btui.Press` |  |
 | btui: PressOptions | missing |  |  |
 | btui: cellOfValue | missing |  |  |
 | btui: createRange | missing |  |  |
