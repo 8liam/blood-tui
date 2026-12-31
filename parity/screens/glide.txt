@@ -1,0 +1,522 @@
+size 84 18
+> start
+|  ◆ projects   by name
+=2 10 i6 - b
+=15 7 - - d
+|
+| ▌ storefront           48,210
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 10 #7aa2ff #1f2a44 b
+=13 11 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+|   docs                 12,877
+=24 6 - - d
+|   checkout             30,544
+=24 6 - - d
+|   dashboard             9,310
+=25 5 - - d
+|   auth                 61,022
+=24 6 - - d
+|   search               22,405
+=24 6 - - d
+|   images               17,336
+=24 6 - - d
+|   billing               5,120
+=25 5 - - d
+|   status                3,204
+=25 5 - - d
+|   blog                  7,410
+=25 5 - - d
+|   admin                 1,986
+=25 5 - - d
+|   notifications        26,730
+=24 6 - - d
+|   analytics            39,115
+=24 6 - - d
+|   uploads               8,842
+=25 5 - - d
+|   webhooks             14,509
+=24 6 - - d
+|  ↑↓ pick · enter open · esc close · s sort · q quit
+=2 50 - - d
+> advance 300 ; advance 200 ; advance 50 ; advance 50 2
+|  ◆ projects   by name
+=2 10 i6 - b
+=15 7 - - d
+|
+|   storefront           48,210
+=24 6 - - d
+| ▌ docs                 12,877
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 4 #7aa2ff #1f2a44 b
+=7 17 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+|   checkout             30,544
+=24 6 - - d
+|   dashboard             9,310
+=25 5 - - d
+|   auth                 61,022
+=24 6 - - d
+|   search               22,405
+=24 6 - - d
+|   images               17,336
+=24 6 - - d
+|   billing               5,120
+=25 5 - - d
+|   status                3,204
+=25 5 - - d
+|   blog                  7,410
+=25 5 - - d
+|   admin                 1,986
+=25 5 - - d
+|   notifications        26,730
+=24 6 - - d
+|   analytics            39,115
+=24 6 - - d
+|   uploads               8,842
+=25 5 - - d
+|   webhooks             14,509
+=24 6 - - d
+|  ↑↓ pick · enter open · esc close · s sort · q quit
+=2 50 - - d
+> advance 100 40
+|  ◆ projects   by name
+=2 10 i6 - b
+=15 7 - - d
+|
+|   storefront           48,210       ╭ checkout · fra1 ───────────────────────────╮
+=24 6 - - d
+=37 46 #7aa2ff -
+|   docs                 12,877       │                                            │
+=24 6 - - d
+=37 1 #7aa2ff -
+=82 1 #7aa2ff -
+| ▌ checkout             30,544       │ requests today       p50                   │
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 8 #7aa2ff #1f2a44 b
+=11 13 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+=37 1 #7aa2ff -
+=39 14 - - d
+=60 3 - - d
+=82 1 #7aa2ff -
+|   dashboard             9,310       │ 30,544               44 ms                 │
+=25 5 - - d
+=37 1 #7aa2ff -
+=39 6 - - b
+=60 5 - - b
+=82 1 #7aa2ff -
+|   auth                 61,022       │                                            │
+=24 6 - - d
+=37 1 #7aa2ff -
+=82 1 #7aa2ff -
+|   search               22,405       │ uptime                                     │
+=24 6 - - d
+=37 1 #7aa2ff -
+=39 6 - - d
+=82 1 #7aa2ff -
+|   images               17,336       │ 99.95%                                     │
+=24 6 - - d
+=37 1 #7aa2ff -
+=39 6 - - b
+=82 1 #7aa2ff -
+|   billing               5,120       │                                            │
+=25 5 - - d
+=37 1 #7aa2ff -
+=82 1 #7aa2ff -
+|   status                3,204       │ cpu    ██████████████████████████▌░░░░░░░  │
+=25 5 - - d
+=37 1 #7aa2ff -
+=39 3 - - d
+=46 27 #7aa2ff -
+=73 7 - - d
+=82 1 #7aa2ff -
+|   blog                  7,410       │                                            │
+=25 5 - - d
+=37 1 #7aa2ff -
+=82 1 #7aa2ff -
+|   admin                 1,986       │ memory ██████████████████████▌░░░░░░░░░░░  │
+=25 5 - - d
+=37 1 #7aa2ff -
+=39 6 - - d
+=46 23 #c58bff -
+=69 11 - - d
+=82 1 #7aa2ff -
+|   notifications        26,730       │                                            │
+=24 6 - - d
+=37 1 #7aa2ff -
+=82 1 #7aa2ff -
+|   analytics            39,115       ╰────────────────────────────────────────────╯
+=24 6 - - d
+=37 46 #7aa2ff -
+|   uploads               8,842
+=25 5 - - d
+|   webhooks             14,509
+=24 6 - - d
+|  ↑↓ pick · enter open · esc close · s sort · q quit
+=2 50 - - d
+> advance 100 45 ; advance 30 5
+|  ◆ projects   by name
+=2 10 i6 - b
+=15 7 - - d
+|
+|   storefront           48,210
+=24 6 - - d
+|   docs                 12,877
+=24 6 - - d
+|   checkout             30,544
+=24 6 - - d
+|   dashboard             9,310
+=25 5 - - d
+| ▌ auth                 61,022
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 4 #7aa2ff #1f2a44 b
+=7 17 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+|   search               22,405
+=24 6 - - d
+|   images               17,336
+=24 6 - - d
+|   billing               5,120
+=25 5 - - d
+|   status                3,204
+=25 5 - - d
+|   blog                  7,410
+=25 5 - - d
+|   admin                 1,986
+=25 5 - - d
+|   notifications        26,730
+=24 6 - - d
+|   analytics            39,115
+=24 6 - - d
+|   uploads               8,842
+=25 5 - - d
+|   webhooks             14,509
+=24 6 - - d
+|  ↑↓ pick · enter open · esc close · s sort · q quit
+=2 50 - - d
+> press end ; advance 60 3
+|  ◆ projects   by name
+=2 10 i6 - b
+=15 7 - - d
+|
+|   storefront           48,210
+=24 6 - - d
+|   docs                 12,877
+=24 6 - - d
+|   checkout             30,544
+=24 6 - - d
+|   dashboard             9,310
+=25 5 - - d
+|   auth                 61,022
+=24 6 - - d
+|   search               22,405
+=24 6 - - d
+|   images               17,336
+=24 6 - - d
+|   billing               5,120
+=25 5 - - d
+|   status                3,204
+=25 5 - - d
+|   blog                  7,410
+=25 5 - - d
+|   admin                 1,986
+=25 5 - - d
+|   notifications        26,730
+=24 6 - - d
+|   analytics            39,115
+=24 6 - - d
+| ▌ uploads               8,842
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 7 #7aa2ff #1f2a44 b
+=10 15 - #1f2a44
+=25 5 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+|   webhooks             14,509
+=24 6 - - d
+|  ↑↓ pick · enter open · esc close · s sort · q quit
+=2 50 - - d
+> press s ; advance 40 5 ; press enter ; advance 40 4
+|  ◆ projects   by requests
+=2 10 i6 - b
+=15 11 - - d
+|
+|   auth                 61,022                    ╭ webhooks · syd1 ────────────────
+=24 6 - - d
+=50 34 #7aa2ff -
+|   storefront           48,210                    │
+=24 6 - - d
+=50 1 #7aa2ff -
+|   analytics            39,115                    │ requests today       p50
+=24 6 - - d
+=50 1 #7aa2ff -
+=52 14 - - d
+=73 3 - - d
+|   checkout             30,544                    │ 6,256                11 ms
+=24 6 - - d
+=50 1 #7aa2ff -
+=52 5 - - b
+=73 5 - - b
+|   notifications        26,730                    │
+=24 6 - - d
+=50 1 #7aa2ff -
+|   search               22,405                    │ uptime
+=24 6 - - d
+=50 1 #7aa2ff -
+=52 6 - - d
+|   images               17,336                    │ 99.98%
+=24 6 - - d
+=50 1 #7aa2ff -
+=52 6 - - b
+| ▌ webhooks             14,509                    │
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 8 #7aa2ff #1f2a44 b
+=11 13 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+=50 1 #7aa2ff -
+|   docs                 12,877                    │ cpu    █████▊░░░░░░░░░░░░░░░░░░░
+=24 6 - - d
+=50 1 #7aa2ff -
+=52 3 - - d
+=59 6 #7aa2ff -
+=65 19 - - d
+|   dashboard             9,310                    │
+=25 5 - - d
+=50 1 #7aa2ff -
+|   uploads               8,842                    │ memory ████▉░░░░░░░░░░░░░░░░░░░░
+=25 5 - - d
+=50 1 #7aa2ff -
+=52 6 - - d
+=59 5 #c58bff -
+=64 20 - - d
+|   blog                  7,410                    │
+=25 5 - - d
+=50 1 #7aa2ff -
+|   billing               5,120                    ╰─────────────────────────────────
+=25 5 - - d
+=50 34 #7aa2ff -
+|   status                3,204
+=25 5 - - d
+|   admin                 1,986
+=25 5 - - d
+|  ↑↓ pick · enter open · esc close · s sort · q quit
+=2 50 - - d
+> press home up down ; resize 100 24 ; advance 40 30
+|  ◆ projects   by requests
+=2 10 i6 - b
+=15 11 - - d
+|
+|   auth                 61,022                       ╭ storefront · iad1 ─────────────────────────╮
+=24 6 - - d
+=53 46 #7aa2ff -
+| ▌ storefront           48,210                       │                                            │
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 10 #7aa2ff #1f2a44 b
+=13 11 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|   analytics            39,115                       │                                            │
+=24 6 - - d
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|   checkout             30,544                       │ requests today       p50                   │
+=24 6 - - d
+=53 1 #7aa2ff -
+=55 14 - - d
+=76 3 - - d
+=98 1 #7aa2ff -
+|   notifications        26,730                       │ 48,210               31 ms                 │
+=24 6 - - d
+=53 1 #7aa2ff -
+=55 6 - - b
+=76 5 - - b
+=98 1 #7aa2ff -
+|   search               22,405                       │                                            │
+=24 6 - - d
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|   images               17,336                       │                                            │
+=24 6 - - d
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|   webhooks             14,509                       │ uptime                                     │
+=24 6 - - d
+=53 1 #7aa2ff -
+=55 6 - - d
+=98 1 #7aa2ff -
+|   docs                 12,877                       │ 99.98%                                     │
+=24 6 - - d
+=53 1 #7aa2ff -
+=55 6 - - b
+=98 1 #7aa2ff -
+|   dashboard             9,310                       │                                            │
+=25 5 - - d
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|   uploads               8,842                       │                                            │
+=25 5 - - d
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|   blog                  7,410                       │ cpu    █████████████████████▏░░░░░░░░░░░░  │
+=25 5 - - d
+=53 1 #7aa2ff -
+=55 3 - - d
+=62 22 #7aa2ff -
+=84 12 - - d
+=98 1 #7aa2ff -
+|   billing               5,120                       │                                            │
+=25 5 - - d
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|   status                3,204                       │                                            │
+=25 5 - - d
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|   admin                 1,986                       │ memory ████████████████▍░░░░░░░░░░░░░░░░░  │
+=25 5 - - d
+=53 1 #7aa2ff -
+=55 6 - - d
+=62 17 #c58bff -
+=79 17 - - d
+=98 1 #7aa2ff -
+|                                                     │                                            │
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|                                                     │                                            │
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|                                                     │                                            │
+=53 1 #7aa2ff -
+=98 1 #7aa2ff -
+|                                                     ╰────────────────────────────────────────────╯
+=53 46 #7aa2ff -
+|
+|
+|  ↑↓ pick · enter open · esc close · s sort · q quit
+=2 50 - - d
+> resize 44 10 ; press left ; advance 50 2
+|  ◆ projects   by requests
+=2 10 i6 - b
+=15 11 - - d
+|
+|   auth                 61,022        ╭ stor
+=24 6 - - d
+=38 6 #7aa2ff -
+| ▌ storefront           48,210        │
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 10 #7aa2ff #1f2a44 b
+=13 11 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+=38 1 #7aa2ff -
+|   analytics            39,115        │ requ
+=24 6 - - d
+=38 1 #7aa2ff -
+=40 4 - - d
+|   checkout             30,544        │ 48,2
+=24 6 - - d
+=38 1 #7aa2ff -
+=40 4 - - b
+|   notifications        26,730        │
+=24 6 - - d
+=38 1 #7aa2ff -
+|   search               22,405        │ memo
+=24 6 - - d
+=38 1 #7aa2ff -
+=40 4 - - d
+|   images               17,336        ╰─99.9
+=24 6 - - d
+=38 2 #7aa2ff -
+=40 4 - - b
+|  ↑↓ pick · enter open · esc close · s sort
+=2 42 - - d
+> advance 100 90
+|  ◆ projects   by name
+=2 10 i6 - b
+=15 7 - - d
+|
+|   storefront           48,210           ╭ d
+=24 6 - - d
+=41 3 #7aa2ff -
+| ▌ docs                 12,877           │
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 4 #7aa2ff #1f2a44 b
+=7 17 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+=41 1 #7aa2ff -
+|   checkout             30,544           │ r
+=24 6 - - d
+=41 1 #7aa2ff -
+=43 1 - - d
+|   dashboard             9,310           │ 0
+=25 5 - - d
+=41 1 #7aa2ff -
+=43 1 - - b
+|   auth                 61,022           │
+=24 6 - - d
+=41 1 #7aa2ff -
+|   search               22,405           │ m
+=24 6 - - d
+=41 1 #7aa2ff -
+=43 1 - - d
+|   images               17,336           ╰─9
+=24 6 - - d
+=41 2 #7aa2ff -
+=43 1 - - b
+|  ↑↓ pick · enter open · esc close · s sort
+=2 42 - - d
+> press q
+|  ◆ projects   by name
+=2 10 i6 - b
+=15 7 - - d
+|
+|   storefront           48,210           ╭ d
+=24 6 - - d
+=41 3 #7aa2ff -
+| ▌ docs                 12,877           │
+=1 1 #7aa2ff #1f2a44 b
+=2 1 - #1f2a44
+=3 4 #7aa2ff #1f2a44 b
+=7 17 - #1f2a44
+=24 6 #7aa2ff #1f2a44 b
+=30 1 - #1f2a44
+=41 1 #7aa2ff -
+|   checkout             30,544           │ r
+=24 6 - - d
+=41 1 #7aa2ff -
+=43 1 - - d
+|   dashboard             9,310           │ 0
+=25 5 - - d
+=41 1 #7aa2ff -
+=43 1 - - b
+|   auth                 61,022           │
+=24 6 - - d
+=41 1 #7aa2ff -
+|   search               22,405           │ m
+=24 6 - - d
+=41 1 #7aa2ff -
+=43 1 - - d
+|   images               17,336           ╰─9
+=24 6 - - d
+=41 2 #7aa2ff -
+=43 1 - - b
+|  ↑↓ pick · enter open · esc close · s sort
+=2 42 - - d
+exit 0

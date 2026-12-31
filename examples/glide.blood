@@ -1,0 +1,297 @@
+// Ported from vercel-labs/tui examples/glide.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.glide
+
+/// A project, with the numbers its panel counts up to.
+priv struct Project {
+    name: str
+    place: str
+    requests: i64
+    p50: f64
+    uptime: f64
+    cpu: f64
+    memory: f64
+}
+
+priv const PROJECTS: [Project; 18] = [
+    Project { name: "storefront", place: "iad1", requests: 48210, p50: 31.0, uptime: 99.98, cpu: 0.62, memory: 0.48 },
+    Project { name: "docs", place: "sfo1", requests: 12877, p50: 18.0, uptime: 99.99, cpu: 0.21, memory: 0.3 },
+    Project { name: "checkout", place: "fra1", requests: 30544, p50: 44.0, uptime: 99.95, cpu: 0.78, memory: 0.66 },
+    Project { name: "dashboard", place: "hnd1", requests: 9310, p50: 27.0, uptime: 99.97, cpu: 0.35, memory: 0.52 },
+    Project { name: "auth", place: "iad1", requests: 61022, p50: 12.0, uptime: 100.0, cpu: 0.54, memory: 0.4 },
+    Project { name: "search", place: "cdg1", requests: 22405, p50: 38.0, uptime: 99.9, cpu: 0.69, memory: 0.71 },
+    Project { name: "images", place: "gru1", requests: 17336, p50: 23.0, uptime: 99.96, cpu: 0.44, memory: 0.58 },
+    Project { name: "billing", place: "syd1", requests: 5120, p50: 52.0, uptime: 99.93, cpu: 0.27, memory: 0.35 },
+    Project { name: "status", place: "iad1", requests: 3204, p50: 15.0, uptime: 100.0, cpu: 0.12, memory: 0.22 },
+    Project { name: "blog", place: "sfo1", requests: 7410, p50: 21.0, uptime: 99.99, cpu: 0.18, memory: 0.27 },
+    Project { name: "admin", place: "fra1", requests: 1986, p50: 35.0, uptime: 99.94, cpu: 0.24, memory: 0.41 },
+    Project { name: "notifications", place: "hnd1", requests: 26730, p50: 29.0, uptime: 99.92, cpu: 0.58, memory: 0.49 },
+    Project { name: "analytics", place: "cdg1", requests: 39115, p50: 47.0, uptime: 99.89, cpu: 0.83, memory: 0.77 },
+    Project { name: "uploads", place: "gru1", requests: 8842, p50: 61.0, uptime: 99.91, cpu: 0.47, memory: 0.63 },
+    Project { name: "webhooks", place: "syd1", requests: 14509, p50: 26.0, uptime: 99.96, cpu: 0.39, memory: 0.33 },
+    Project { name: "reports", place: "iad1", requests: 2671, p50: 74.0, uptime: 99.9, cpu: 0.66, memory: 0.59 },
+    Project { name: "feedback", place: "sfo1", requests: 1132, p50: 19.0, uptime: 99.98, cpu: 0.09, memory: 0.2 },
+    Project { name: "onboarding", place: "fra1", requests: 4378, p50: 33.0, uptime: 99.97, cpu: 0.31, memory: 0.38 },
+]
+/// The rows the header and the footer take, and the fewest projects shown.
+priv const CHROME: i64 = 3
+priv const FEWEST: i64 = 4
+/// The columns of the list.
+priv const LIST: i64 = 30
+/// A panel's widest, and its rows in a tall terminal and in a short one.
+priv const PANEL: i64 = 46
+priv const TALL_PANEL: i64 = 19
+priv const SHORT_PANEL: i64 = 13
+
+priv const ACCENT: btui.Color = .Rgb(0x7aa2ff)
+priv const BAR: btui.Color = .Rgb(0x1f2a44)
+priv const PURPLE: btui.Color = .Rgb(0xc58bff)
+
+/// What a key does.
+@derive(Copy)
+priv enum Act {
+    Up
+    Down
+    Home
+    End
+    Open
+    Close
+    Sort
+}
+
+priv const KEYS: [(str, Act); 9] = [
+    ("up", .Up),
+    ("down", .Down),
+    ("home", .Home),
+    ("end", .End),
+    ("enter", .Open),
+    ("right", .Open),
+    ("escape", .Close),
+    ("left", .Close),
+    ("s", .Sort),
+]
+
+/// The demo: the keys someone might press, one at a time, while nobody does.
+priv const DEMO: [Act; 13] = [
+    .Down, .Down, .Open, .Down, .Down, .Close, .Sort, .Down, .Open, .Up, .Close, .Sort, .Home,
+]
+// When the demo starts, how long between its keys, and how long after a key of yours it waits.
+priv const FIRST_KEY: f64 = 500.0
+priv const PACE: f64 = 1500.0
+priv const IDLE: f64 = 6000.0
+
+/// The numbers in the panel, which count to those of the picked project.
+priv struct Numbers {
+    requests: btui.Transition
+    p50: btui.Transition
+    uptime: btui.Transition
+    cpu: btui.Transition
+    memory: btui.Transition
+}
+
+priv struct App {
+    /// Where each project's row is, as it glides to a new order.
+    rows: Vec<btui.Spring> = []
+    /// The projects in the order they're listed, as indexes of `PROJECTS`.
+    order: Vec<u64> = []
+    sorted: bool = false
+    picked: i64 = 0
+    // The highlight glides to the picked row, the panel slides in, and the numbers count.
+    highlight: btui.Spring
+    panel: btui.Spring
+    numbers: Numbers
+    /// When someone last pressed a key.
+    touched: f64 = -1e9
+    /// The next key of the demo, and when it's pressed.
+    demo: u64 = 0
+    demo_at: f64 = FIRST_KEY
+}
+
+priv fn counter() -> btui.Transition { btui.Transition.new(0.0, duration: 700.0) }
+
+priv fn new_app() -> App {
+    App {
+        highlight: btui.Spring.new(0.0, stiffness: 260.0, damping: 26.0)
+        panel: btui.Spring.new(0.0, stiffness: 180.0, damping: 22.0)
+        numbers: Numbers { requests: counter(), p50: counter(), uptime: counter(), cpu: counter(), memory: counter() }
+    }
+}
+
+/// Lists as many projects as the terminal has rows for when the app starts, under the header and
+/// over the footer.
+priv fn fill_list(mut app: App, rows: i64) {
+    let room = std.num.max(FEWEST, rows - CHROME).to_u64()
+    for index in 0..std.num.min(room, PROJECTS.len()) {
+        app.rows.push(btui.Spring.new(index.to_f64(), stiffness: 210.0, damping: 24.0))
+        app.order.push(index)
+    }
+    pick(mut app, 0)
+}
+
+priv fn pick(mut app: App, index: i64) {
+    app.picked = std.num.max(0, std.num.min(app.order.len().to_i64() - 1, index))
+    app.highlight.to(app.picked.to_f64())
+    let project = PROJECTS[app.order[app.picked.to_u64()]]
+    app.numbers.requests.to(project.requests.to_f64())
+    app.numbers.p50.to(project.p50)
+    app.numbers.uptime.to(project.uptime)
+    app.numbers.cpu.to(project.cpu)
+    app.numbers.memory.to(project.memory)
+}
+
+priv fn sort(mut app: App) {
+    let kept = app.order[app.picked.to_u64()]
+    app.sorted = !app.sorted
+    let sorted = app.sorted
+    app.order.sort_by { a, b =>
+        if sorted { PROJECTS[b].requests.cmp(PROJECTS[a].requests) } else { a.cmp(b) }
+    }
+    for index in 0..app.order.len() {
+        app.rows[app.order[index]].to(index.to_f64())
+        if app.order[index] == kept { app.picked = index.to_i64() }
+    }
+    pick(mut app, app.picked)
+}
+
+/// The numbers count up from 0 as the panel opens; uptime moves from where it was.
+priv fn open_panel(mut app: App) {
+    app.panel.to(1.0)
+    app.numbers.requests.set(0.0)
+    app.numbers.p50.set(0.0)
+    app.numbers.cpu.set(0.0)
+    app.numbers.memory.set(0.0)
+    pick(mut app, app.picked)
+}
+
+priv fn do_act(mut app: App, act: Act) {
+    match act {
+        .Up => pick(mut app, app.picked - 1)
+        .Down => pick(mut app, app.picked + 1)
+        .Home => pick(mut app, 0)
+        .End => pick(mut app, app.order.len().to_i64() - 1)
+        .Open => open_panel(mut app)
+        .Close => app.panel.to(0.0)
+        .Sort => sort(mut app)
+    }
+}
+
+/// Presses the demo's keys that are due, and asks for a frame at the next.
+priv fn play_demo(mut app: App, mut f: btui.Frame) {
+    while f.time >= app.demo_at {
+        if app.demo_at - app.touched < IDLE {
+            app.demo_at = app.touched + IDLE
+        } else {
+            do_act(mut app, DEMO[app.demo])
+            app.demo = (app.demo + 1) % DEMO.len()
+            app.demo_at += PACE
+        }
+    }
+    f.redraw_after(app.demo_at - f.time)
+}
+
+/// The nearest whole number, a half going up.
+priv fn round(value: f64) -> i64 { (value + 0.5).floor().to_i64() }
+
+/// A whole number with a comma between each three digits.
+priv fn commas(value: i64) -> str {
+    let digits = "$value"
+    let out = ""
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+priv fn glow() -> btui.Style { btui.Style { fg: ACCENT, bg: BAR, bold: true } }
+
+/// The list: each row where its spring has it, under a highlight that glides.
+priv fn draw_list(mut app: App, mut f: btui.Frame, list: btui.Rect) {
+    let lit = list.y + round(app.highlight.update(mut f))
+    f.cells.fill(btui.Rect { y: lit, rows: 1, ..list }, f.styles.style(bg: BAR))
+    f.text(list.x, lit, "▌", glow())
+    for index in 0..app.rows.len() {
+        let y = list.y + round(app.rows[index].update(mut f))
+        if y >= list.y + list.rows { continue }
+        f.text(list.x + 2, y, PROJECTS[index].name, if y == lit { glow() } else { .{} })
+        let requests = commas(PROJECTS[index].requests)
+        let x = list.x + list.columns - 1 - requests.len().to_i64()
+        f.text(x, y, requests, if y == lit { glow() } else { f.theme.muted })
+    }
+}
+
+/// A number with its name over it.
+priv fn draw_number(mut f: btui.Frame, x: i64, y: i64, label: str, value: view str) {
+    f.text(x, y, label, f.theme.muted)
+    f.text(x, y + 1, value, bold: true)
+}
+
+/// The panel slides in from the right edge.
+priv fn draw_panel(mut app: App, mut f: btui.Frame, body: btui.Rect) {
+    let width = std.num.min(PANEL, f.rect.columns - LIST - 4)
+    let left = f.rect.columns - round(app.panel.update(mut f) * (width + 1).to_f64())
+    if left >= f.rect.columns - 1 { return }
+    // A tall terminal gets a taller panel, with its numbers further apart.
+    let roomy = body.rows >= 17
+    let rows = std.num.min(body.rows, if roomy { TALL_PANEL } else { SHORT_PANEL })
+    let rect = btui.Rect { x: left, y: body.y, columns: width, rows }
+    let project = PROJECTS[app.order[app.picked.to_u64()]]
+    let title = "${project.name} · ${project.place}"
+    f.cells.fill(rect, 0)
+    let inside = btui.draw_box(mut f.cells, rect, title: title, style: f.styles.style(fg: ACCENT))
+    draw_numbers(mut app.numbers, mut f, inside, roomy)
+}
+
+priv fn draw_numbers(mut numbers: Numbers, mut f: btui.Frame, inside: btui.Rect, roomy: bool) {
+    let x = inside.x + 1
+    let top = inside.y + if roomy { 2 } else { 1 }
+    draw_number(mut f, x, top, "requests today", commas(round(numbers.requests.update(mut f))))
+    draw_number(mut f, x + 21, top, "p50", "${round(numbers.p50.update(mut f))} ms")
+    let uptime = ""
+    std.text.push_f64(mut uptime, numbers.uptime.update(mut f), 2)
+    uptime.push("%")
+    draw_number(mut f, x, inside.y + if roomy { 6 } else { 4 }, "uptime", uptime)
+    let bar = btui.Rect { x: x + 7, y: inside.y + if roomy { 10 } else { 7 }, columns: inside.columns - 10, rows: 1 }
+    f.text(x, bar.y, "cpu", f.theme.muted)
+    btui.draw_meter(mut f, bar, numbers.cpu.update(mut f), style: .Some(btui.Style { fg: ACCENT }))
+    // In a short terminal the last row is the one under cpu.
+    let last = inside.y + std.num.min(if roomy { 13 } else { 9 }, inside.rows - 1)
+    f.text(x, last, "memory", f.theme.muted)
+    let memory = numbers.memory.update(mut f)
+    btui.draw_meter(mut f, btui.Rect { y: last, ..bar }, memory, style: .Some(btui.Style { fg: PURPLE }))
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if app.order.is_empty() { fill_list(mut app, f.rect.rows) }
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    play_demo(mut app, mut f)
+    let (header, body, footer) = btui.rows3(f.rect, 2, -1, 1)
+    f.text(2, header.y, "◆ projects", f.theme.primary)
+    f.text(15, header.y, if app.sorted { "by requests" } else { "by name" }, f.theme.muted)
+    draw_list(mut app, mut f, btui.Rect { x: 1, y: body.y, columns: LIST, rows: body.rows })
+    draw_panel(mut app, mut f, body)
+    f.text(2, footer.y, "↑↓ pick · enter open · esc close · s sort · q quit", f.theme.muted)
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+        return true
+    }
+    for index in 0..KEYS.len() {
+        if btui.matches_shortcut(key, KEYS[index].0) {
+            app.touched = f.time
+            do_act(mut app, KEYS[index].1)
+            return true
+        }
+    }
+    false
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view)?
+        ()
+    }
+}
