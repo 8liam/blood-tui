@@ -1,0 +1,291 @@
+// Ported from vercel-labs/tui packages/tui/test/text-selection.test.ts (Apache-2.0): its field
+// cases. Rewritten in Blood. The cases that need a scroll area or a form go with those components.
+namespace btui
+
+const COPY_KEY: str = "\u{1b}[99;9u"
+const CODER: str = "\u{1f469}\u{200d}\u{1f4bb}"
+
+priv fn press_at(x: i64, y: i64 = 0) -> str {
+    mouse_report(0, x, y, "M")
+}
+
+priv fn drag_to(x: i64, y: i64 = 0) -> str {
+    mouse_report(32, x, y, "M")
+}
+
+priv fn release_at(x: i64, y: i64 = 0) -> str {
+    mouse_report(0, x, y, "m")
+}
+
+/// Copies what's selected, and gives it: "" when nothing was copied.
+priv fn copy_selection(mut app: TestApp<FieldApp>) -> str {
+    let count = app.copied().len()
+    app.press("ctrl+insert")
+    let copied = app.copied()
+    if copied.len() > count { copied[count].clone() } else { "" }
+}
+
+priv fn selectable_field(value: view str) -> FieldProbe {
+    FieldProbe { default_value: value.to_owned(), selectable: true }
+}
+
+priv fn selectable_area(columns: i64, rows: i64, value: view str, max_length: Option<i64> = .None) -> TestApp<FieldApp> {
+    field_app(FieldProbe { lines: true, default_value: value.to_owned(), selectable: true, max_length }, columns, rows, .Motion)
+}
+
+test "selection is opt-in per field and never intercepts Ctrl+C" {
+    let first = selectable_field("first")
+    first.rect = .Some(Rect { columns: 14, rows: 1 })
+    let other = FieldProbe { id: "two", default_value: "other", rect: .Some(Rect { y: 1, columns: 14, rows: 1 }) }
+    let app = fields_app([move first, move other], 14, 2, .Motion)
+    app.input("\u{1b}[1;2D\u{1b}[1;2D\u{3}$COPY_KEY")
+    assert app.copied() == ["st"]
+    assert highlighted(mut app) == [3, 4]
+    change_field(mut app) { mut field => field.selectable = false }
+    assert highlighted(mut app).is_empty()
+    press_keys(mut app, ["ctrl+insert", "X", "tab", "shift+left", "ctrl+insert", "Y"])
+    assert app.screen() == ["firXst", "otheYr"]
+    assert app.state().unhandled == ["ctrl+c", "insert", "insert"]
+    app.close()
+}
+
+test "a canceled deletion keeps the range, a limited paste keeps the suffix" {
+    let field = FieldProbe {
+        default_value: "a界e\u{301}b"
+        selectable: true
+        max_length: .Some(5)
+        style: .{ fg: .Index(2), bold: true }
+        selection: .Some(Style { bg: .Index(4) })
+        veto: .Some("ab")
+    }
+    let app = field_app(move field, 12, 1, .Motion)
+    press_keys(mut app, ["left", "shift+left", "shift+left"])
+    for x in 1..4 {
+        let cell = app.cell(x.to_i64(), 0)
+        assert cell.fg == .Index(2) && cell.bg == .Index(4) && cell.bold
+    }
+    assert app.cell(4, 0).bg != .Index(4)
+    app.press("backspace")
+    assert copy_selection(mut app) == "界e\u{301}"
+    paste_text(mut app, "X\nYZ")
+    assert [ change.value.clone() for change in app.state().fields[0].changes ] == ["ab", "aX Yb"]
+    app.close()
+}
+
+test "wrapped selection keeps only real newlines across a resize" {
+    let app = selectable_area(6, 3, "hello world\nend")
+    press_keys(mut app, ["shift+up", "shift+up"])
+    assert highlighted(mut app, 0) == [3, 4, 5]
+    assert highlighted(mut app, 1) == [0, 1, 2, 3, 4, 5]
+    app.resize(14, 2)
+    assert copy_selection(mut app) == "lo world\nend"
+    press_keys(mut app, ["shift+right", "delete"])
+    assert app.screen() == ["hell", ""]
+    app.close()
+}
+
+test "drag focuses a scrolled textarea and Shift-click extends across the wrap" {
+    let note = selectable_field("hidden\nhello world")
+    note.lines = true
+    note.id = "note"
+    note.rect = .Some(Rect { y: 1, columns: 5, rows: 2 })
+    let top = FieldProbe { id: "top", default_value: "top", rect: .Some(Rect { columns: 5, rows: 1 }) }
+    let app = fields_app([move top, move note], 5, 3, .Motion)
+    assert app.focused() == "top/field"
+    app.input(press_at(1, 1))
+    let drawn = app.frame().generation
+    app.input("${drag_to(3, 1)}${drag_to(1, 2)}${drag_to(3, 2)}")
+    assert app.frame().generation - drawn == 1
+    app.input(release_at(3, 2))
+    assert app.focused() == "note/field"
+    app.input("$COPY_KEY\u{1b}[<4;2;3M\u{1b}[<4;2;3m$COPY_KEY")
+    assert app.copied() == ["ello wor", "ello w"]
+    app.close()
+}
+
+test "release without a drag leaves the cursor ready for word selection" {
+    let app = field_app(selectable_field("one two"), 20, 1, .Clicks)
+    app.input("${press_at(7)}${release_at(3)}")
+    assert app.cell(4, 0).bg != .Index(8)
+    app.press("ctrl+shift+left")
+    assert copy_selection(mut app) == "two"
+    press_keys(mut app, ["left", "shift+left", "shift+right", "shift+right"])
+    assert copy_selection(mut app) == "t"
+    app.close()
+}
+
+test "release after horizontal scrolling doesn't replace another character" {
+    let field = FieldProbe { value: .Some("abcdefghij"), selectable: true, rect: .Some(Rect { columns: 5, rows: 1 }) }
+    let app = field_app(move field, 6, 1, .Motion)
+    app.press("home")
+    app.input("${press_at(0)}${drag_to(5)}${release_at(5)}")
+    app.type_text("X")
+    assert field_value(app) == "Xfghij"
+    app.close()
+}
+
+test "textarea drag reaches a wrap boundary but stops on the last row dragged to" {
+    let field = selectable_field("abcdefghijklmnop")
+    field.lines = true
+    field.rect = .Some(Rect { columns: 4, rows: 2 })
+    let app = field_app(move field, 6, 3, .Motion)
+    app.press("home")
+    app.input("${press_at(0)}${drag_to(2)}${release_at(5)}$COPY_KEY")
+    app.input("${press_at(0)}${drag_to(1, 2)}")
+    app.input("${release_at(1, 2)}$COPY_KEY")
+    assert app.copied() == ["abcd", "abcdefghi"]
+    app.close()
+}
+
+test "a drag uses visible graphemes and ends on blur or disable" {
+    let field = selectable_field("1234界xyz")
+    field.rect = .Some(Rect { x: 2, columns: 6, rows: 1 })
+    let other = FieldProbe { id: "other", selectable: true, rect: .Some(Rect { y: 2, columns: 14, rows: 1 }) }
+    let app = fields_app([move field, move other], 14, 3, .Motion)
+    app.input("${press_at(3)}${drag_to(5, 2)}${release_at(5, 2)}")
+    assert copy_selection(mut app) == "界x"
+    app.input("${press_at(2)}${drag_to(5)}\u{1b}[O")
+    assert highlighted(mut app).is_empty()
+    app.input("${press_at(2)}${drag_to(5)}")
+    app.press("tab")
+    app.input("${drag_to(7)}${release_at(7)}")
+    app.press("tab")
+    assert copy_selection(mut app) == ""
+    app.input("${press_at(2)}${drag_to(4)}")
+    change_field(mut app) { mut field => field.selectable = false }
+    app.input("${drag_to(6)}${release_at(6)}")
+    change_field(mut app) { mut field => field.selectable = true }
+    assert copy_selection(mut app) == ""
+    app.close()
+}
+
+test "external and ignored changes keep the cursor between graphemes" {
+    let app = field_app(FieldProbe { value: .Some("ab"), selectable: true, ignores: true }, 12, 1, .Motion)
+    app.press("shift+left")
+    change_field(mut app) { mut field => field.value = .Some("e\u{301}!") }
+    press_keys(mut app, ["ctrl+insert", "shift+right"])
+    assert copy_selection(mut app) == "e\u{301}"
+    change_field(mut app) { mut field => field.value = .Some("a界${CODER}b") }
+    press_keys(mut app, ["end", "left", "shift+left", "X", "shift+right"])
+    assert copy_selection(mut app) == CODER
+    app.close()
+}
+
+test "a paste replaces only whole clusters and keeps the range if none fit" {
+    let app = selectable_area(5, 2, "XY", .Some(4))
+    app.press("shift+left")
+    paste_text(mut app, CODER)
+    assert copy_selection(mut app) == "Y"
+    let long = "Z".repeat(10000)
+    paste_text(mut app, "A\u{301}$long")
+    assert app.screen() == ["XA\u{301}", ""]
+    app.close()
+}
+
+test "newline markers paint empty rows and never spill onto unselected characters at a clip edge" {
+    let empty = selectable_area(8, 3, "A\n\nB")
+    press_keys(mut empty, ["home", "shift+left"])
+    assert copy_selection(mut empty) == "\n"
+    assert highlighted(mut empty, 1) == [0]
+    empty.press("delete")
+    assert empty.screen() == ["A", "B", ""]
+    empty.close()
+    let separators: Vec<str> = ["\n", " "]
+    for separator in separators {
+        let app = selectable_area(3, 2, "a界${separator}b")
+        press_keys(mut app, ["left", "shift+left"])
+        assert copy_selection(mut app) == separator
+        assert highlighted(mut app).is_empty()
+        app.close()
+    }
+}
+
+test "shift+click on an unfocused part and foreign-button releases do not create or move selections" {
+    let first = selectable_field("hello")
+    first.id = "a"
+    first.rect = .Some(Rect { columns: 10, rows: 1 })
+    let second = selectable_field("world")
+    second.id = "b"
+    second.rect = .Some(Rect { y: 1, columns: 10, rows: 1 })
+    let app = fields_app([move first, move second], 12, 2, .Motion)
+    app.input("\u{1b}[<4;3;2M\u{1b}[<4;3;2m")
+    assert copy_selection(mut app) == ""
+    app.input("\u{1b}[<0;2;2M\u{1b}[<32;4;2M\u{1b}[<2;8;2M\u{1b}[<2;8;2m")
+    assert copy_selection(mut app) == "or"
+    app.close()
+}
+
+test "Escape cancels a live press but reaches the app after the target disappears" {
+    let app = field_app(selectable_field("press"), 10, 1, .Motion)
+    app.input(press_at(0))
+    app.press("escape")
+    assert app.state().unhandled.is_empty()
+    app.input("${press_at(0)}${drag_to(2)}")
+    change_field(mut app) { mut field => field.hidden = true }
+    app.press("escape")
+    assert app.state().unhandled == ["escape"]
+    app.close()
+}
+
+test "wrapping and vertical selection use the terminal's ambiguous character width" {
+    let app = selectable_area(4, 3, "αβγδεζ")
+    assert app.screen() == ["αβγδ", "εζ", ""]
+    app.loop_.frame.cells.ambiguous_width = 2
+    app.redraw()
+    app.settle()
+    assert app.screen() == ["αβ", "γδ", "εζ"]
+    app.press("shift+up")
+    assert copy_selection(mut app) == "δεζ"
+    assert caret_at(app, 2, 1)
+    app.close()
+}
+
+test "a read-only field lets the user copy but takes no edits" {
+    let field = selectable_field("private")
+    field.read_only = true
+    let app = field_app(move field, 20, 1)
+    app.press("shift+home")
+    assert copy_selection(mut app) == "private"
+    press_keys(mut app, ["X", "delete", "ctrl+w"])
+    paste_text(mut app, "new")
+    assert app.screen() == ["private"]
+    assert app.state().fields[0].changes.is_empty()
+    app.close()
+}
+
+test "an agent's copy key never writes the user's clipboard" {
+    let app = field_app(selectable_field("private"), 20, 1)
+    app.press("shift+home")
+    app.loop_.frame.as_agent = true
+    app.press("ctrl+insert")
+    assert app.copied().is_empty()
+    // The field still took the key.
+    assert app.state().unhandled.is_empty()
+    app.loop_.frame.as_agent = false
+    assert copy_selection(mut app) == "private"
+    app.close()
+}
+
+/// A frame of its own for the functions under a component: they only read which frame it is.
+priv fn lines_cursor(app: TestApp<FieldApp>, line: u64, cursor: u64, anchor: TextAnchor) -> TextCursor {
+    TextCursor { line, cursor, anchor: .Some(anchor), selectable: true, drawn: app.frame().generation }
+}
+
+test "a selection over lines joins them and holds its ends inside each one" {
+    let app = field_app(selectable_field(""), 20, 1)
+    let source: Vec<str> = ["abc", "", "界x"]
+    let lines = TextSource.Lines(source)
+    let whole = lines_cursor(app, 2, 3, .{ line: 0, cursor: 1, print: 0 })
+    assert selected_text(app.loop_.frame, whole, lines) == "bc\n\n界"
+    let reverse = lines_cursor(app, 0, 1, .{ line: 2, cursor: 3, print: 0 })
+    assert selected_text(app.loop_.frame, reverse, lines) == "bc\n\n界"
+    // Ends past a line, inside a character, and on lines that are gone.
+    let past = lines_cursor(app, 9, 99, .{ line: 2, cursor: 1, print: 0 })
+    let text = selected_text(app.loop_.frame, past, lines)
+    assert text.starts_with("界x\n") || text.starts_with("x\n")
+    // One from another frame selects nothing.
+    let stale = whole
+    stale.drawn += 1
+    assert selected_text(app.loop_.frame, stale, lines) == ""
+    app.close()
+}

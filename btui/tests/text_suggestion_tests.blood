@@ -1,0 +1,250 @@
+// Ported from vercel-labs/tui packages/tui/test/text-suggestion.test.ts (Apache-2.0). Rewritten in
+// Blood.
+namespace btui
+
+priv fn suggesting(value: view str, suggestion: view str) -> FieldProbe {
+    FieldProbe { id: "field", value: .Some(value.to_owned()), suggestion: suggestion.to_owned() }
+}
+
+priv fn suggesting_lines(value: view str, suggestion: view str) -> FieldProbe {
+    FieldProbe { lines: true, ..suggesting(value, suggestion) }
+}
+
+priv fn field_row(y: i64) -> Option<Rect> {
+    .Some(Rect { y, columns: 10, rows: 1 })
+}
+
+/// `first` as the input `one`, over an empty one.
+priv fn two_inputs(move first: FieldProbe) -> TestApp<FieldApp> {
+    first.id = "one"
+    first.rect = field_row(0)
+    fields_app([move first, FieldProbe { id: "two", value: .Some(""), rect: field_row(1) }], 10, 2)
+}
+
+/// Whether a cell shows `text`, dimmed as a suggestion is or not.
+priv fn cell_is(mut app: TestApp<FieldApp>, x: i64, y: i64, text: view str, dim: bool) -> bool {
+    let cell = app.cell(x, y)
+    cell.text == text && cell.dim == dim
+}
+
+test "an input draws a suggestion dimmed after the caret, and Tab takes it" {
+    let app = field_app(suggesting("/he", "lp"), 12, 1)
+    assert app.screen() == ["/help"]
+    assert caret_at(app, 3, 0)
+    assert cell_is(mut app, 2, 0, "e", false)
+    assert cell_is(mut app, 3, 0, "l", true)
+    assert cell_is(mut app, 4, 0, "p", true)
+    app.press("tab")
+    assert field_value(app) == "/help"
+    assert told_changes(app) == ["suggestion-accept /help"]
+    assert caret_at(app, 5, 0)
+    assert !app.cell(3, 0).dim
+    app.close()
+}
+
+test "Right at the end takes a suggestion; Right elsewhere just moves" {
+    let app = field_app(suggesting("ab", "cd"), 12, 1)
+    app.press("left")
+    assert app.screen() == ["ab"]
+    app.press("right")
+    assert app.screen() == ["abcd"]
+    assert told_changes(app).is_empty()
+    app.press("right")
+    assert field_value(app) == "abcd"
+    assert told_changes(app) == ["suggestion-accept abcd"]
+    assert caret_at(app, 4, 0)
+    change_field(mut app) { mut field =>
+        field.suggestion = "ef"
+        field.changes.clear()
+    }
+    press_keys(mut app, ["ctrl+right", "alt+right", "shift+right"])
+    assert told_changes(app).is_empty()
+    assert field_value(app) == "abcd"
+    app.close()
+}
+
+test "Tab moves the focus when the caret is not at the end" {
+    let app = two_inputs(suggesting("ab", "cd"))
+    assert app.focused() == "one/field"
+    press_keys(mut app, ["left", "tab"])
+    assert app.focused() == "two/field"
+    assert field_value(app) == "ab"
+    app.press("shift+tab")
+    assert app.focused() == "one/field"
+    press_keys(mut app, ["right", "tab"])
+    assert app.focused() == "one/field"
+    assert field_value(app) == "abcd"
+    app.close()
+}
+
+test "a selection hides a suggestion, and Right collapses it before taking it" {
+    let app = field_app(FieldProbe { selectable: true, ..suggesting("ab", "cd") }, 12, 1)
+    app.press("shift+left")
+    assert app.cell(2, 0).text == " "
+    app.press("right")
+    assert field_value(app) == "ab"
+    assert told_changes(app).is_empty()
+    assert app.screen() == ["abcd"]
+    app.close()
+}
+
+test "read-only and disabled fields neither draw nor take a suggestion" {
+    let read_only = field_app(FieldProbe { read_only: true, selectable: true, ..suggesting("ab", "cd") }, 12, 1)
+    assert read_only.screen() == ["ab"]
+    read_only.press("tab")
+    assert field_value(read_only) == "ab"
+    assert told_changes(read_only).is_empty()
+    read_only.close()
+    let disabled = field_app(FieldProbe { disabled: true, ..suggesting("ab", "cd") }, 12, 1)
+    assert disabled.screen() == ["ab"]
+    disabled.press("tab")
+    assert field_value(disabled) == "ab"
+    disabled.close()
+}
+
+test "a suggestion shows and takes only the room maxLength leaves" {
+    let app = field_app(FieldProbe { max_length: .Some(4), ..suggesting("ab", "cdef") }, 12, 1)
+    assert app.screen() == ["abcd"]
+    app.press("tab")
+    assert field_value(app) == "abcd"
+    assert told_changes(app) == ["suggestion-accept abcd"]
+    app.close()
+}
+
+test "a suggestion takes the placeholder's place while it is drawn" {
+    let app = field_app(FieldProbe { placeholder: "Search", ..suggesting("", "/help") }, 10, 1)
+    assert app.screen() == ["/help"]
+    change_field(mut app) { mut field => field.suggestion = "" }
+    assert app.screen() == ["Search"]
+    app.close()
+}
+
+test "a textarea draws a suggestion from the caret and wraps it at the edge" {
+    let app = field_app(suggesting_lines("abc", "defgh"), 6, 3)
+    assert app.screen() == ["abcdef", "gh", ""]
+    assert caret_at(app, 3, 0)
+    assert cell_is(mut app, 3, 0, "d", true)
+    assert cell_is(mut app, 0, 1, "g", true)
+    app.press("tab")
+    assert field_value(app) == "abcdefgh"
+    assert told_changes(app) == ["suggestion-accept abcdefgh"]
+    assert caret_at(app, 2, 1)
+    app.close()
+}
+
+test "a textarea draws its suggestion on the caret's row" {
+    let app = field_app(suggesting_lines("one\ntw", "o"), 8, 3)
+    assert app.screen() == ["one", "two", ""]
+    assert cell_is(mut app, 2, 1, "o", true)
+    app.close()
+}
+
+test "only a suggestion's first line draws, and a wide character starts the next row" {
+    let area = field_app(suggesting_lines("a", "界b\nc"), 3, 2)
+    assert area.screen() == ["a界", "b"]
+    area.close()
+    let input = field_app(suggesting("a", "界b"), 3, 1)
+    assert input.screen() == ["a界"]
+    input.close()
+}
+
+test "Tab takes a suggestion after the caret reaches the end in the same read" {
+    let app = field_app(suggesting("abc", "d"), 12, 1)
+    app.press("left")
+    app.input("\u{1b}[F\t")
+    assert field_value(app) == "abcd"
+    assert told_changes(app) == ["suggestion-accept abcd"]
+    app.close()
+}
+
+test "Tab moves the focus when maxLength leaves no room for the suggestion" {
+    let app = two_inputs(FieldProbe { max_length: .Some(2), ..suggesting("ab", "cd") })
+    assert app.focused() == "one/field"
+    app.press("tab")
+    assert app.focused() == "two/field"
+    assert field_value(app) == "ab"
+    app.close()
+}
+
+test "a canceled suggestion leaves the text and the caret" {
+    let app = field_app(FieldProbe { veto: .Some(""), ..suggesting("ab", "cd") }, 12, 1)
+    app.press("tab")
+    assert field_value(app) == "ab"
+    assert told_changes(app) == ["suggestion-accept abcd"]
+    assert caret_at(app, 2, 0)
+    assert app.screen() == ["abcd"]
+    app.close()
+}
+
+test "a textarea ghost starts past a full row instead of over its characters" {
+    let narrow = field_app(suggesting_lines("abc", "de"), 3, 2)
+    assert narrow.screen() == ["abc", "de"]
+    narrow.close()
+    let wide = field_app(suggesting_lines("a界", "bc"), 3, 2)
+    assert wide.screen() == ["a界", "bc"]
+    wide.close()
+}
+
+test "Tab and Shift+Tab reach the focus when a suggestion cannot be taken" {
+    let away = two_inputs(FieldProbe { takes_tab: true, ..suggesting("ab", "cd") })
+    press_keys(mut away, ["left", "tab"])
+    assert away.focused() == "two/field"
+    assert away.state().fields[0].keys.is_empty()
+    away.close()
+
+    let backward = two_inputs(FieldProbe { takes_tab: true, ..suggesting("ab", "cd") })
+    backward.press("shift+tab")
+    assert backward.focused() == "two/field"
+    backward.close()
+
+    let selected = two_inputs(FieldProbe { takes_tab: true, selectable: true, ..suggesting("ab", "cd") })
+    press_keys(mut selected, ["shift+left", "tab"])
+    assert selected.focused() == "two/field"
+    selected.close()
+
+    let full = two_inputs(FieldProbe { takes_tab: true, max_length: .Some(2), ..suggesting("ab", "cd") })
+    full.press("tab")
+    assert full.focused() == "two/field"
+    assert full.state().fields[0].keys.is_empty()
+    full.close()
+
+    let taken = two_inputs(FieldProbe { takes_tab: true, ..suggesting("ab", "cd") })
+    taken.press("tab")
+    assert taken.focused() == "one/field"
+    assert field_value(taken) == "abcd"
+    assert taken.state().fields[0].keys.is_empty()
+    taken.close()
+}
+
+test "an input previews and takes a suggestion the way it takes a paste" {
+    let newline = field_app(suggesting("a", "b\nc"), 12, 1)
+    assert newline.screen() == ["ab c"]
+    let tab = field_app(suggesting("a", "b\tc"), 12, 1)
+    assert tab.screen() == ["ab c"]
+    newline.press("tab")
+    assert field_value(newline) == "ab c"
+    assert told_changes(newline) == ["suggestion-accept ab c"]
+    newline.close()
+    tab.close()
+}
+
+test "a suggestion is not cut inside a character at maxLength" {
+    let app = field_app(FieldProbe { max_length: .Some(7), ..suggesting("\u{1f469}", "\u{200d}\u{1f4bb}x") }, 12, 1)
+    assert app.screen() == ["\u{1f469}"]
+    app.press("tab")
+    assert field_value(app) == "\u{1f469}"
+    assert told_changes(app).is_empty()
+    app.close()
+}
+
+test "an input draws its ghost on its first row only" {
+    let app = field_app(suggesting("ab", "cdefg"), 4, 3)
+    assert app.screen() == ["abcd", "", ""]
+    app.close()
+}
+
+test "a glyph wider than a textarea row does not hide the rest of the suggestion" {
+    let app = field_app(suggesting_lines("", "界a"), 1, 3)
+    assert app.screen() == ["", "a", ""]
+    app.close()
+}

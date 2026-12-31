@@ -18,3 +18,15 @@ test "wrap drops the ASCII spaces at the end of a line" {
     assert wrap("ab   cd", 3) == ["ab", " cd"]
     assert wrap("a   b", 2) == ["a", " b"]
 }
+
+test "textarea keeps a no-break space in its word" {
+    let app = field_app(FieldProbe { lines: true, default_value: "Image\u{a0}1" }, 8, 2)
+    assert app.screen() == ["Image\u{a0}1", ""]
+    app.close()
+}
+
+test "textarea breaks at a tab" {
+    let app = field_app(FieldProbe { lines: true, default_value: "abcd\tefgh" }, 8, 2)
+    assert app.screen() == ["abcd", "efgh"]
+    app.close()
+}

@@ -1,0 +1,162 @@
+// What the Blood port adds to upstream's text field tests: events, parts of a field's own, memory
+// and hostile input.
+namespace btui
+
+priv struct PlainInput {
+    value: str = ""
+    error: str = ""
+    description: str = ""
+    heard: Vec<str> = []
+}
+
+priv fn plain_view(mut s: PlainInput, mut f: Frame) {
+    let props = InputProps { label: "Name", error: s.error, description: s.description }
+    let events = Input.root(mut f, props) { mut f, input =>
+        input.field_with(mut f, .{ x: 2, columns: 6, rows: 1 }) { mut f, part =>
+            f.text(part.rect.x, part.rect.y, if part.focused { "[mine]" } else { "mine" })
+        }
+        input.message(mut f, .{ y: 1, columns: 20, rows: 1 })
+    }
+    if events.changed is .Some(change) { s.value = change.value.clone() }
+    if events.key is .Some(key) {
+        s.heard.push(key.name.text().to_owned())
+        if key.name is .Escape { f.take_event() }
+    }
+}
+
+priv fn plain_keys(key: Key, mut s: PlainInput, mut _: Frame) -> bool {
+    s.heard.push("app ${key.name.text()}")
+    true
+}
+
+test "a field drawn by its own body still edits, and says why it's invalid" {
+    let app = test_app(PlainInput { description: "Your name" }, plain_view, columns: 20, rows: 2, keys: .Some(plain_keys))
+    assert app.screen() == ["  [mine]", "Your name"]
+    assert app.cell(0, 1).dim
+    app.type_text("Ada")
+    assert app.state().value == "Ada"
+    assert app.screen()[0] == "  [mine]"
+    app.update { mut s => s.error = "Too short" }
+    assert app.screen()[1] == "Too short"
+    assert app.cell(0, 1).fg == default_theme().destructive.fg
+    app.close()
+}
+
+test "a key the field leaves alone is the app's to take" {
+    let app = test_app(PlainInput {}, plain_view, columns: 20, rows: 2, keys: .Some(plain_keys))
+    app.press("escape")
+    assert app.state().heard == ["escape"]
+    app.press("enter")
+    assert app.state().heard == ["escape", "enter", "app enter"]
+    // A key it takes isn't told.
+    app.type_text("a")
+    assert app.state().heard.len() == 3
+    app.close()
+}
+
+priv struct LongInput {
+    text: str
+    marks: Vec<TextMark> = []
+}
+
+priv fn long_view(mut s: LongInput, mut f: Frame) {
+    let _ = btui.input(mut f, .{ columns: 20, rows: 1 }, id: "line", default_value: s.text, marks: s.marks, selectable: true, max_length: .Some(4000))
+    let _ = btui.textarea(mut f, .{ y: 1, columns: 20, rows: 3 }, id: "area", default_value: s.text, marks: s.marks, selectable: true)
+}
+
+priv fn long_app() -> TestApp<LongInput> {
+    let text = "a 界 e\u{301} word ".repeat(40)
+    test_app(LongInput { text, marks: [mark_of(3, 400)] }, long_view, columns: 20, rows: 4)
+}
+
+test "drawing a warm input and textarea allocates nothing" {
+    let app = long_app()
+    for _ in 0..4 {
+        app.redraw()
+        app.settle()
+    }
+    let before = std.perf.heap_allocs()
+    for _ in 0..10 {
+        app.redraw()
+        app.settle()
+    }
+    assert std.perf.heap_allocs() - before == 0
+    app.close()
+}
+
+/// How many allocations 10 rounds of a key take once the app is warm.
+priv fn allocs_of(mut app: TestApp<LongInput>, data: view str) -> u64 {
+    for _ in 0..10 { app.input(data) }
+    let before = std.perf.heap_allocs()
+    for _ in 0..10 { app.input(data) }
+    std.perf.heap_allocs() - before
+}
+
+test "a key in a warm input allocates the same few times however long its text is" {
+    let app = long_app()
+    // Moving: the key's text and the state kept to put back if an owner cancels.
+    assert allocs_of(mut app, "\u{1b}[D") <= 20
+    assert allocs_of(mut app, "\u{1b}[1;2D") <= 20
+    // Editing: the new text and the change the app hears, too.
+    assert allocs_of(mut app, "x") <= 40
+    assert allocs_of(mut app, "\u{7f}") <= 40
+    app.close()
+}
+
+test "a field in a rect no screen has neither hangs nor crashes" {
+    // Sums of a rect's sides must fit an integer: the core adds them everywhere.
+    let far: i64 = 1 << 40
+    let rects: Vec<Rect> = [
+        Rect { columns: far, rows: far }
+        Rect { x: -5, y: -5, columns: far, rows: far }
+        Rect { x: far, y: far, columns: far, rows: far }
+        Rect { x: -far, y: -far, columns: far, rows: far }
+        Rect { columns: -far, rows: -far }
+        Rect { x: 3, y: 1, columns: -1, rows: 2 }
+    ]
+    let kinds: Vec<bool> = [false, true]
+    for rect in rects {
+        for lines in kinds {
+            let field = FieldProbe {
+                lines
+                rect: .Some(rect)
+                default_value: "a界\nb\t\u{0}c"
+                selectable: true
+                suggestion: "more\nof it"
+                marks: [mark_of(0, 5)]
+                history: ["old\nentry"]
+            }
+            let app = field_app(move field, 10, 3, .Motion)
+            app.input("${press_at(1, 1)}${drag_to(9, 2)}${release_at(9, 2)}")
+            press_keys(mut app, ["home", "shift+end", "x", "up", "down", "end", "tab"])
+            assert app.screen().len() == 3
+            app.close()
+        }
+    }
+}
+
+test "a field keeps hostile text in one piece and its cursor in the text" {
+    let kinds: Vec<bool> = [false, true]
+    let marks = "\u{301}".repeat(5000)
+    let joiners = "\u{1f468}\u{200d}".repeat(2000)
+    let texts: Vec<str> = [marks, joiners, "\u{1b}]52;c;x\u{7}\u{9b}31m", "\u{202e}\u{feff}\u{0}\r\r\n\t", "\u{1f1fa}".repeat(999)]
+    for lines in kinds {
+        for text in texts {
+            let app = field_app(FieldProbe { lines, selectable: true }, 12, 2)
+            paste_text(mut app, text)
+            press_keys(mut app, ["left", "a", "home", "shift+right", "b", "end", "backspace", "ctrl+left", "ctrl+k"])
+            let shown = app.state().fields[0].text.clone()
+            if !lines { assert !shown.contains("\n") && !shown.contains("\r") }
+            for row in app.screen() { assert !row.contains("\u{1b}") && width_of(row) <= 12 }
+            app.close()
+        }
+    }
+}
+
+test "a long line edits in a field" {
+    let text = "word ".repeat(40_000)
+    let app = field_app(FieldProbe { default_value: text, selectable: true }, 20, 1)
+    press_keys(mut app, ["ctrl+left", "shift+home", "right", "backspace"])
+    assert app.state().fields[0].text.len() == 199_999
+    app.close()
+}

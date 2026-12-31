@@ -40,3 +40,16 @@ test "ASCII closing punctuation does not start a row beside Chinese text" {
     assert wrap("a 讨.", 4) == ["a", "讨."]
     assert wrap("a (讨", 4) == ["a", "(讨"]
 }
+
+test "a textarea wraps its rows beside Chinese characters" {
+    let sentence = "讨论 Costco 估值：分析师和 PM 这次不再追问估值问题，而是更关注基本面分析。"
+    let app = field_app(FieldProbe { lines: true, value: .Some(sentence), measure: 20 }, 20, 4)
+    assert app.screen() == [
+        "讨论 Costco 估值：分",
+        "析师和 PM 这次不再追",
+        "问估值问题，而是更关",
+        "注基本面分析。",
+    ]
+    assert app.state().fields[0].rows == 4
+    app.close()
+}

@@ -1,0 +1,205 @@
+// Ported from vercel-labs/tui packages/tui/test/input-history.test.ts (Apache-2.0). Rewritten in
+// Blood.
+namespace btui
+
+/// A field that a history writes to.
+priv struct HistoryField {
+    history: InputHistory
+    entries: Vec<str>
+    value: str = "draft"
+    writes: Vec<str> = []
+    edges: Vec<TextEdge> = []
+    at_edge: bool = true
+    refuses: bool = false
+}
+
+priv fn history_field(entries: Vec<str>) -> HistoryField {
+    HistoryField { history: InputHistory.new(), entries: entries.clone() }
+}
+
+priv fn send_key(mut run: HistoryField, key: Key) -> bool {
+    let edges: Vec<TextEdge> = []
+    let written: Option<str> = .None
+    let at_edge = run.at_edge
+    let refuses = run.refuses
+    let took = run.history.keys(
+        key,
+        run.entries,
+        run.value,
+        { edge =>
+            edges.push(edge)
+            at_edge
+        },
+        { text =>
+            if !refuses { written = .Some(text.to_owned()) }
+            !refuses
+        },
+    )
+    run.edges.append_move(move edges)
+    if written is .Some(text) {
+        run.value = text.clone()
+        run.writes.push(text.clone())
+    }
+    took
+}
+
+priv fn walk(mut run: HistoryField, name: KeyName) -> bool {
+    send_key(mut run, edit_key(name))
+}
+
+const ENTRIES: [str; 3] = ["first", "second", "third"]
+
+priv fn three_entries() -> HistoryField {
+    history_field([ entry.clone() for entry in ENTRIES ])
+}
+
+test "Up walks back through the entries and Down walks forward to the draft" {
+    let run = three_entries()
+    assert walk(mut run, .Up)
+    assert run.value == "third"
+    assert walk(mut run, .Up)
+    assert run.value == "second"
+    assert walk(mut run, .Up)
+    assert run.value == "first"
+    assert !walk(mut run, .Up)
+    assert walk(mut run, .Down)
+    assert run.value == "second"
+    assert walk(mut run, .Down)
+    assert run.value == "third"
+    assert walk(mut run, .Down)
+    assert run.value == "draft"
+    assert !walk(mut run, .Down)
+    assert run.writes == ["third", "second", "first", "second", "third", "draft"]
+}
+
+test "it only takes a plain Up or Down" {
+    let run = three_entries()
+    assert !send_key(mut run, edit_key(.Up, ctrl: true))
+    assert !send_key(mut run, edit_key(.Down, alt: true))
+    assert !send_key(mut run, edit_key(.Up, shift: true))
+    assert !send_key(mut run, Key { name: .Up, base: "up", alone: false })
+    assert !walk(mut run, .Enter)
+    assert run.value == "draft"
+}
+
+test "it leaves the key to a multiline field that is not at the edge" {
+    let run = three_entries()
+    run.at_edge = false
+    assert !walk(mut run, .Up)
+    assert run.edges == [TextEdge.Up]
+    run.at_edge = true
+    assert walk(mut run, .Up)
+}
+
+test "an empty history and a refused write take nothing" {
+    let empty = history_field([])
+    assert !walk(mut empty, .Up)
+    let refused = three_entries()
+    refused.refuses = true
+    assert !walk(mut refused, .Up)
+    assert refused.value == "draft"
+    refused.refuses = false
+    assert walk(mut refused, .Up)
+    assert refused.value == "third"
+}
+
+test "reset forgets the position and keeps a new draft" {
+    let run = three_entries()
+    let _ = walk(mut run, .Up)
+    let _ = walk(mut run, .Up)
+    run.history.reset()
+    let _ = walk(mut run, .Up)
+    assert run.value == "third"
+}
+
+test "a history that got shorter walks on from its newest entry" {
+    let run = three_entries()
+    let _ = walk(mut run, .Up)
+    run.entries.truncate(1)
+    assert !walk(mut run, .Up)
+    assert walk(mut run, .Down)
+    assert run.value == "draft"
+}
+
+test "an input walks its history with Up and Down, and keeps the draft after the newest" {
+    let app = field_app(FieldProbe { id: "cmd", history: ["one", "two", "three"] }, 20, 1)
+    app.type_text("draft")
+    app.press("up")
+    assert app.screen() == ["three"]
+    app.press("up")
+    assert app.screen() == ["two"]
+    press_keys(mut app, ["up", "up"])
+    assert app.screen() == ["one"]
+    app.press("down")
+    assert app.screen() == ["two"]
+    press_keys(mut app, ["down", "down"])
+    assert app.screen() == ["draft"]
+    app.close()
+}
+
+test "a textarea takes Up for its own rows and recalls only at the first one" {
+    let app = field_app(FieldProbe { lines: true, id: "note", history: ["alpha", "beta"] }, 10, 3)
+    app.type_text("ab")
+    app.press("enter")
+    app.type_text("cd")
+    assert app.screen() == ["ab", "cd", ""]
+    app.press("up")
+    assert app.state().fields[0].text == "ab\ncd"
+    app.press("up")
+    assert app.state().fields[0].text == "beta"
+    assert app.screen() == ["beta", "", ""]
+    app.close()
+}
+
+test "a range selected in the field keeps Up and Down, and Enter starts the walk over" {
+    let app = field_app(FieldProbe { id: "cmd", selectable: true, submits: true, history: ["one", "two"] }, 20, 1)
+    app.type_text("typed")
+    press_keys(mut app, ["shift+left", "up"])
+    assert app.screen() == ["typed"]
+    press_keys(mut app, ["right", "up"])
+    assert app.screen() == ["two"]
+    app.press("enter")
+    assert app.state().fields[0].submitted == ["two"]
+    app.press("up")
+    assert app.screen() == ["two"]
+    app.close()
+}
+
+test "submitting through the api starts the next walk at the newest entry" {
+    let app = field_app(FieldProbe { id: "cmd", submits: true, history: ["one", "two"] }, 20, 1)
+    press_keys(mut app, ["up", "up"])
+    assert app.screen() == ["one"]
+    assert ask_field(mut app, .Submit) == .Some(true)
+    assert app.state().fields[0].submitted == ["one"]
+    app.press("up")
+    assert app.screen() == ["two"]
+    app.close()
+}
+
+test "a recalled entry is cut to the field's maxLength" {
+    let app = field_app(FieldProbe { id: "cmd", history: ["a rather long command"], max_length: .Some(5) }, 20, 1)
+    app.press("up")
+    assert app.screen() == ["a rat"]
+    app.close()
+}
+
+test "a recall reports the key that asked for it" {
+    let app = field_app(FieldProbe { id: "cmd", history: ["one"] }, 20, 1)
+    app.press("up")
+    let told = [ "${change.reason}:${change.source}:${change.key}" for change in app.state().fields[0].changes ]
+    assert told == ["history-recall:keyboard:up"]
+    app.close()
+}
+
+test "a canceled recall leaves the walk where it was" {
+    let app = field_app(FieldProbe { history: ["one", "two"], veto: .Some("two") }, 20, 1)
+    app.type_text("x")
+    app.press("up")
+    assert app.screen() == ["x"]
+    change_field(mut app) { mut field => field.veto = .None }
+    app.press("up")
+    assert app.screen() == ["two"]
+    app.press("down")
+    assert app.screen() == ["x"]
+    app.close()
+}

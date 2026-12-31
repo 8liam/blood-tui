@@ -1,0 +1,217 @@
+// Ported from vercel-labs/tui packages/tui/test/text-marks.test.ts (Apache-2.0). Rewritten in
+// Blood. Cells and offsets are whole numbers here, so the cases with fractions of a cell and with
+// offsets that aren't numbers have nothing to test.
+namespace btui
+
+priv fn mark_of(start: u64, end: u64, fg: u8 = 6) -> TextMark {
+    TextMark { start, end, style: .{ fg: .Index(fg) } }
+}
+
+priv fn marked_app(value: view str, marks: Vec<TextMark>, columns: i64 = 8, lines: bool = false, rows: i64 = 1) -> TestApp<FieldApp> {
+    field_app(FieldProbe { default_value: value.to_owned(), marks: marks.clone(), lines }, columns, rows)
+}
+
+/// The columns of the first row that draw bold.
+priv fn bold_cells(mut app: TestApp<FieldApp>, columns: i64) -> Vec<i64> {
+    [ x for x in 0..columns if app.cell(x, 0).bold ]
+}
+
+test "a mark draws its own color over the field's and keeps what its style leaves out" {
+    let field = FieldProbe { default_value: "abcdef", style: .{ fg: .Index(2), bg: .Index(4) }, marks: [mark_of(2, 4)] }
+    let app = field_app(move field, 10, 1)
+    assert row_colors(mut app, 6) == [2, 2, 6, 6, 2, 2]
+    // The field's background stays behind a mark.
+    for x in 0..6 { assert app.cell(x.to_i64(), 0).bg == .Index(4) }
+    app.press("end")
+    app.type_text("x")
+    assert app.screen() == ["abcdefx"]
+    // Typing after a mark leaves it where it was.
+    assert row_colors(mut app, 7) == [2, 2, 6, 6, 2, 2, 2]
+    app.close()
+}
+
+test "a mark over a style of its own, such as a truecolor one, keeps that style" {
+    let field = FieldProbe {
+        default_value: "abcd"
+        style: .{ fg: .Rgb(0xff8800), bg: .Rgb(0x101010), italic: true }
+        marks: [TextMark { start: 1, end: 2, style: .{ bold: true } }, mark_of(2, 3, 3)]
+    }
+    let app = field_app(move field, 8, 1)
+    assert row_colors(mut app, 4) == [0xff8800, 0xff8800, 3, 0xff8800]
+    assert bold_cells(mut app, 4) == [1]
+    for x in 0..3 {
+        let cell = app.cell(x.to_i64(), 0)
+        assert cell.bg == .Rgb(0x101010) && cell.italic
+    }
+    app.close()
+}
+
+test "a mark covers whole characters, and one that starts inside a character starts after it" {
+    let wide = "a界b\u{1f44d}\u{1f3fd}c"
+    let app = marked_app(wide, [mark_of(1, 4), mark_of(5, 13, 3), mark_of(6, 14, 4)], 10)
+    assert app.screen() == [wide]
+    // The emoji keeps its two columns as one character, and the mark from inside it starts after.
+    assert row_colors(mut app, 7) == [-1, 6, 6, -1, 3, 3, 4]
+    app.close()
+}
+
+test "a wrapped textarea carries each mark across its rows, and scrolling moves it" {
+    let app = marked_app("hello world", [mark_of(3, 8)], 6, true, 3)
+    assert app.screen() == ["hello", "world", ""]
+    assert row_colors(mut app, 6) == [-1, -1, -1, 6, 6, 6]
+    assert row_colors(mut app, 6, 1) == [6, 6, -1, -1, -1, -1]
+    app.close()
+    let lines = marked_app("ab\ncd", [mark_of(1, 4)], 6, true, 3)
+    assert row_colors(mut lines, 2) == [-1, 6]
+    assert row_colors(mut lines, 2, 1) == [6, -1]
+    lines.close()
+    let scrolled = marked_app("aa\nbb\ncc\ndd", [mark_of(3, 5)], 6, true, 2)
+    assert scrolled.screen() == ["cc", "dd"]
+    assert row_colors(mut scrolled, 6) == [-1, -1, -1, -1, -1, -1]
+    press_keys(mut scrolled, ["up", "up"])
+    assert scrolled.screen() == ["bb", "cc"]
+    assert row_colors(mut scrolled, 6) == [6, 6, -1, -1, -1, -1]
+    scrolled.close()
+}
+
+test "the selection draws over a mark and keeps its own style" {
+    let field = FieldProbe {
+        default_value: "abcdef"
+        selectable: true
+        selection: .Some(Style { bg: .Index(8), fg: .Index(7) })
+        marks: [mark_of(1, 5)]
+    }
+    let app = field_app(move field, 10, 1, .Motion)
+    press_keys(mut app, ["home", "shift+right", "shift+right"])
+    for x in 0..2 {
+        let cell = app.cell(x.to_i64(), 0)
+        assert cell.fg == .Index(7) && cell.bg == .Index(8)
+    }
+    // The mark shows again beyond the selection.
+    assert row_colors(mut app, 5) == [7, 7, 6, 6, 6]
+    app.close()
+}
+
+test "a later mark draws over an earlier one, and no mark draws outside its field" {
+    let plain = FieldProbe { default_value: "abcdef", rect: .Some(Rect { x: 2, columns: 8, rows: 1 }) }
+    let marked = FieldProbe {
+        id: "marked"
+        default_value: "abcdef"
+        marks: [mark_of(0, 4), mark_of(2, 6, 3)]
+        rect: .Some(Rect { x: 2, y: 1, columns: 8, rows: 1 })
+    }
+    let app = fields_app([move plain, move marked], 12, 2)
+    assert app.screen() == ["  abcdef", "  abcdef"]
+    assert row_colors(mut app, 12, 1) == [-1, -1, 6, 6, 3, 3, 3, 3, -1, -1, -1, -1]
+    assert row_colors(mut app, 12) == [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+    app.close()
+}
+
+test "a mark scrolled out of an input draws nothing, and a partly seen one draws its columns" {
+    let app = marked_app("abcdefgh", [mark_of(0, 2), mark_of(5, 8)], 5)
+    app.press("end")
+    assert app.screen() == ["efgh"]
+    assert row_colors(mut app, 5) == [-1, 6, 6, 6, -1]
+    app.press("home")
+    assert app.screen() == ["abcde"]
+    assert row_colors(mut app, 5) == [6, 6, -1, -1, -1]
+    app.close()
+}
+
+test "marks that make no sense draw nothing and never break the field" {
+    let broken: Vec<TextMark> = [
+        mark_of(3, 1)
+        mark_of(std.u64.MAX, 4)
+        mark_of(std.u64.MAX, std.u64.MAX)
+        mark_of(0, std.u64.MAX)
+        mark_of(3, 4, 3)
+        TextMark { start: 4, end: 6 }
+    ]
+    let field = FieldProbe { default_value: "abcdef", marks: broken.clone(), rect: .Some(Rect { columns: 8, rows: 1 }) }
+    let app = field_app(move field, 8, 2)
+    assert app.screen() == ["abcdef", ""]
+    // A mark to the end of the text covers it, the last one wins, and one with no style is left
+    // out.
+    assert row_colors(mut app, 8) == [6, 6, 6, 3, 6, 6, -1, -1]
+    assert row_colors(mut app, 8, 1) == [-1, -1, -1, -1, -1, -1, -1, -1]
+    app.close()
+}
+
+test "a field without marks, one with none, and a disabled one draw the same" {
+    let app = field_app(FieldProbe { default_value: "abcdef", style: .{ fg: .Index(2) } }, 8, 1)
+    assert row_colors(mut app, 6) == [2, 2, 2, 2, 2, 2]
+    app.close()
+    let off = field_app(FieldProbe { default_value: "abcdef", disabled: true, marks: [mark_of(1, 3)] }, 8, 1)
+    // A mark over a dim field still draws its own color, and the field's dim stays around it.
+    assert row_colors(mut off, 6) == [-1, 6, 6, -1, -1, -1]
+    assert off.cell(2, 0).dim
+    off.close()
+}
+
+test "marks rebuilt each frame with the same ranges keep their styles, and changed ones do not" {
+    let app = marked_app("abcdef", [mark_of(1, 3)])
+    assert row_colors(mut app, 6) == [-1, 6, 6, -1, -1, -1]
+    change_field(mut app) { mut field => field.marks = [mark_of(1, 3)] }
+    assert row_colors(mut app, 6) == [-1, 6, 6, -1, -1, -1]
+    change_field(mut app) { mut field => field.marks.push(mark_of(4, 5, 2)) }
+    assert row_colors(mut app, 6) == [-1, 6, 6, -1, 2, -1]
+    change_field(mut app) { mut field => field.marks = [mark_of(0, 2, 4)] }
+    assert row_colors(mut app, 6) == [4, 4, -1, -1, -1, -1]
+    app.close()
+}
+
+test "a style changed in place draws again, without a new marks array" {
+    let app = marked_app("abcdef", [mark_of(1, 3)])
+    assert row_colors(mut app, 6) == [-1, 6, 6, -1, -1, -1]
+    change_field(mut app) { mut field => field.marks[0].style.fg = .Index(3) }
+    assert row_colors(mut app, 6) == [-1, 3, 3, -1, -1, -1]
+    change_field(mut app) { mut field => field.marks[0].style = .{ fg: .Index(6), bold: true } }
+    assert row_colors(mut app, 6) == [-1, 6, 6, -1, -1, -1]
+    assert bold_cells(mut app, 6) == [1, 2]
+    app.close()
+}
+
+test "a character the writer left out at the left edge keeps its style" {
+    let field = FieldProbe {
+        default_value: "界ab"
+        marks: [mark_of(0, 3), mark_of(3, 4, 3)]
+        rect: .Some(Rect { x: -1, columns: 6, rows: 1 })
+    }
+    let app = field_app(move field, 8, 1)
+    assert app.screen() == [" ab"]
+    // The wide character the half off-screen edge left out draws no mark, and the next one does.
+    assert row_colors(mut app, 5) == [-1, 3, -1, -1, -1]
+    app.close()
+}
+
+test "marks past the text add no styles, however many there are" {
+    let marks: Vec<TextMark> = []
+    for index in 0..70000 {
+        marks.push(TextMark { start: 1000 + index, end: 1001 + index, style: .{ fg: .Rgb(index.to_u32()) } })
+    }
+    let app = marked_app("abcdef", marks)
+    assert app.screen() == ["abcdef"]
+    assert row_colors(mut app, 6) == [-1, -1, -1, -1, -1, -1]
+    let styles = app.frame().styles
+    // The style table never starts over, and only the field's own styles are in it.
+    assert styles.generation() == 0
+    assert styles.foregrounds.len() < 10
+    app.close()
+}
+
+test "a field of no height paints nothing over what is behind it" {
+    let flat = FieldProbe { default_value: "abcdef", marks: [mark_of(0, 6)], rect: .Some(Rect { columns: 8, rows: 0 }) }
+    let above = FieldProbe {
+        id: "above"
+        default_value: "abcdef"
+        marks: [mark_of(0, 6)]
+        rect: .Some(Rect { y: -1, columns: 8, rows: 1 })
+    }
+    let app = fields_app([move flat, move above], 10, 2)
+    app.update { mut s => s.behind = "behind" }
+    app.settle()
+    assert app.screen() == ["behind", ""]
+    // The text behind keeps its style, and a row above the screen paints nothing.
+    assert row_colors(mut app, 6) == [2, 2, 2, 2, 2, 2]
+    app.close()
+}

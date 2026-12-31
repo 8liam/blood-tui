@@ -1,0 +1,231 @@
+// Ported from vercel-labs/tui packages/tui/test/textarea.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A controlled textarea, 10 columns by 3 rows.
+priv fn area_app(move field: FieldProbe) -> TestApp<FieldApp> {
+    field.lines = true
+    field.id = "message"
+    field.measure = 10
+    if field.value is .None { field.value = .Some(field.default_value.clone()) }
+    field_app(move field, 10, 3)
+}
+
+priv fn area_with(value: view str, max_length: Option<i64> = .None) -> TestApp<FieldApp> {
+    area_app(FieldProbe { value: .Some(value.to_owned()), max_length })
+}
+
+/// Calls an action of a component as an agent would, and gives its answer.
+priv fn act_on(mut l: Loop<FieldApp>, id: view str, action: view str, args: Vec<str>) -> Option<str> {
+    l.frame.call = .Some(AgentCall { action: action.to_owned(), args: args.clone() })
+    l.frame.answer = .None
+    l.frame.as_agent = true
+    l.frame.target_root = l.frame.ids.get_cloned(id) ?? 0
+    run_view(mut l, .Act)
+    drop_undo(mut l.frame)
+    l.frame.target_root = 0
+    l.frame.as_agent = false
+    l.frame.call = .None
+    std.mem.replace(mut l.frame.answer, .None)
+}
+
+test "text wraps after the last space that fits, and a long word anywhere" {
+    let app = area_with("")
+    app.type_text("hello there world")
+    assert app.screen() == ["hello", "there", "world"]
+    assert app.state().fields[0].rows == 3
+    assert caret_at(app, 5, 2)
+    app.press("ctrl+u")
+    app.type_text("abcdefghijklm")
+    assert app.screen() == ["abcdefghij", "klm", ""]
+    app.close()
+}
+
+test "Enter submits; Shift+Enter, Alt+Enter and Ctrl+J start a line; a paste keeps its lines" {
+    let app = area_app(FieldProbe { submits: true })
+    app.type_text("one")
+    app.press("shift+newline")
+    app.input("\u{1b}\r")
+    app.input("\n")
+    paste_text(mut app, "two\r\nthree")
+    assert field_value(app) == "one\n\n\ntwo\nthree"
+    app.press("enter")
+    assert app.state().fields[0].submitted == ["one\n\n\ntwo\nthree"]
+    app.close()
+    // Without `submits`, Enter starts a line too.
+    let plain = area_with("")
+    plain.type_text("a")
+    plain.press("enter")
+    plain.type_text("b")
+    assert field_value(plain) == "a\nb"
+    plain.close()
+}
+
+test "a line's edits stay on it, and the arrows and Backspace cross line breaks" {
+    let app = area_with("first\nsecond")
+    app.press("ctrl+a")
+    assert caret_at(app, 0, 1)
+    app.press("backspace")
+    assert field_value(app) == "firstsecond"
+    press_keys(mut app, ["enter", "ctrl+k"])
+    assert field_value(app) == "first\n"
+    press_keys(mut app, ["left", "ctrl+u"])
+    assert field_value(app) == "\n"
+    app.press("delete")
+    assert field_value(app) == ""
+    app.close()
+}
+
+test "typing at the start of text that begins with a line break goes before it" {
+    let app = area_with("\nabc")
+    app.press("up")
+    assert caret_at(app, 0, 0)
+    app.type_text("x")
+    assert field_value(app) == "x\nabc"
+    assert caret_at(app, 1, 0)
+    app.close()
+}
+
+test "Up and Down keep their column across rows, and leave the first and last row to the app" {
+    let app = field_app(FieldProbe { lines: true, id: "m", default_value: "abcdef\nab\nabcdef" }, 10, 3)
+    press_keys(mut app, ["left", "left"])
+    assert caret_at(app, 4, 2)
+    app.press("up")
+    assert caret_at(app, 2, 1)
+    app.press("up")
+    assert caret_at(app, 4, 0)
+    assert app.state().unhandled.is_empty()
+    app.press("up")
+    assert app.state().unhandled == ["up"]
+    app.close()
+}
+
+test "it scrolls to keep the cursor in view, and an agent can set and submit it" {
+    let app = area_with("1\n2\n3\n4\n5")
+    assert app.screen() == ["3", "4", "5"]
+    press_keys(mut app, ["up", "up", "up"])
+    assert app.screen() == ["2", "3", "4"]
+    app.close()
+    let agent = area_app(FieldProbe { submits: true })
+    assert act_on(mut agent.loop_, "message", "setValue", ["two\nlines"]) == .Some("")
+    agent.settle()
+    assert act_on(mut agent.loop_, "message", "submit", []) == .Some("")
+    assert agent.state().fields[0].submitted == ["two\nlines"]
+    assert agent.state().fields[0].changes[0].source == "agent"
+    assert agent.screen() == ["two", "lines", ""]
+    agent.close()
+}
+
+test "Ctrl+J starts a line as the kitty keyboard protocol sends it too" {
+    let app = area_app(FieldProbe { submits: true })
+    app.type_text("a")
+    app.input("\u{1b}[106;5u")
+    app.input("\u{1b}[13;2u")
+    app.type_text("b")
+    assert field_value(app) == "a\n\nb"
+    app.close()
+}
+
+test "mod+enter waits for Ctrl+Enter to submit, and clear empties the text" {
+    let app = field_app(FieldProbe { lines: true, default_value: "hello", submits: true, shortcut: .ModEnter }, 10, 3)
+    app.press("enter")
+    assert app.state().fields[0].submitted.is_empty()
+    assert app.screen() == ["hello", "", ""]
+    app.press("ctrl+enter")
+    assert app.state().fields[0].submitted == ["hello\n"]
+    assert ask_field(mut app, .Clear) == .Some(true)
+    assert app.screen() == ["", "", ""]
+    assert ask_field(mut app, .Clear) == .Some(false)
+    app.close()
+}
+
+test "an empty focused textarea draws at a width of -1, 0 and 1" {
+    let widths: Vec<i64> = [-1, 0, 1]
+    for columns in widths {
+        let app = field_app(FieldProbe { lines: true, id: "empty", rect: .Some(Rect { columns, rows: 1 }) }, 4, 2)
+        assert app.focused() == "empty/field"
+        assert app.screen() == ["", ""]
+        app.close()
+    }
+}
+
+priv fn check_pasted(text: view str, max_length: i64, initial: view str, value: view str) {
+    let app = area_with(initial, .Some(max_length))
+    paste_text(mut app, text)
+    assert field_value(app) == value
+    app.close()
+}
+
+test "maxLength keeps a textarea to whole characters" {
+    let typed = area_with("", .Some(3))
+    typed.type_text("\u{1f600}")
+    assert field_value(typed) == ""
+    typed.close()
+    check_pasted("e\u{301}", 2, "", "")
+    check_pasted("\u{301}x", 3, "e", "e\u{301}")
+    check_pasted(FIELD_FAMILY, 25, "a", "a")
+}
+
+test "maxLength keeps the whole characters a paste leaves room for" {
+    let cut = area_with("", .Some(9))
+    cut.type_text("abc")
+    paste_text(mut cut, "e\u{301}\u{1f600}")
+    assert field_value(cut) == "abce\u{301}"
+    assert caret_at(cut, 4, 0)
+    cut.close()
+    let full = area_with("", .Some(7))
+    full.type_text("abc")
+    paste_text(mut full, "\u{1f600}\u{1f600}")
+    assert field_value(full) == "abc\u{1f600}"
+    paste_text(mut full, "\u{1f600}")
+    assert field_value(full) == "abc\u{1f600}"
+    full.close()
+}
+
+test "maxLength counts an insertion that joins the text as one character" {
+    let joined = area_with("\u{1f469}", .Some(7))
+    paste_text(mut joined, "\u{200d}\u{1f4bb}")
+    assert field_value(joined) == "\u{1f469}"
+    joined.close()
+    let flag = area_with(FIELD_FLAG_S, .Some(8))
+    flag.press("home")
+    paste_text(mut flag, "${FIELD_FLAG_U}x")
+    assert field_value(flag) == FIELD_FLAG
+    assert caret_at(flag, 2, 0)
+    flag.press("backspace")
+    assert field_value(flag) == ""
+    flag.close()
+    let limits: Vec<Option<i64>> = [.Some(8), .None]
+    for max_length in limits {
+        let exact = area_with(FIELD_FLAG_S, max_length)
+        exact.press("home")
+        paste_text(mut exact, FIELD_FLAG_U)
+        assert field_value(exact) == FIELD_FLAG
+        assert caret_at(exact, 2, 0)
+        exact.press("backspace")
+        assert field_value(exact) == ""
+        exact.close()
+    }
+    let merged = area_with("$FIELD_FLAG_U\n$FIELD_FLAG_S")
+    press_keys(mut merged, ["home", "backspace"])
+    assert field_value(merged) == FIELD_FLAG
+    assert caret_at(merged, 2, 0)
+    merged.press("backspace")
+    assert field_value(merged) == ""
+    merged.close()
+}
+
+priv fn check_area_set(max_length: i64, given: view str, value: view str) {
+    let app = area_with("", .Some(max_length))
+    let _ = ask_field(mut app, .SetValue(given.to_owned()))
+    assert field_value(app) == value
+    app.close()
+}
+
+test "maxLength cuts a set textarea value at a whole character" {
+    check_area_set(24, FIELD_FAMILY, "")
+    check_area_set(25, "${FIELD_FAMILY}x", FIELD_FAMILY)
+    check_area_set(2, "abc", "ab")
+    check_area_set(std.i64.MAX, "\u{1f600}\u{1f600}", "\u{1f600}\u{1f600}")
+    // A length that makes no sense keeps nothing.
+    check_area_set(-1, "abc", "")
+}

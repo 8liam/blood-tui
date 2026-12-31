@@ -1,0 +1,494 @@
+// Ported from vercel-labs/tui packages/tui/test/components.test.ts (Apache-2.0): its Input and
+// text editing cases. Rewritten in Blood. The other text field tests share this file's test app.
+namespace btui
+
+/// What a test asks of a field's own functions, the next time the view runs.
+priv enum FieldAsk {
+    Nothing
+    Clear
+    Submit
+    SetValue(str)
+}
+
+priv struct FieldChange {
+    value: str
+    reason: str
+    source: str
+    key: str
+}
+
+/// A field of a test app: its props, and what it told the app.
+priv struct FieldProbe {
+    lines: bool = false
+    hidden: bool = false
+    id: str = ""
+    rect: Option<Rect> = .None
+    /// Controlled when it's set: a change that isn't refused is written back.
+    value: Option<str> = .None
+    /// Whether the app leaves `value` as it is when it hears a change.
+    ignores: bool = false
+    default_value: str = ""
+    placeholder: str = ""
+    submits: bool = false
+    shortcut: SubmitShortcut = .Enter
+    disabled: bool = false
+    read_only: bool = false
+    selectable: bool = false
+    max_length: Option<i64> = .None
+    marks: Vec<TextMark> = []
+    suggestion: str = ""
+    history: Vec<str> = []
+    style: Style = .{}
+    selection: Option<Style> = .None
+    /// Cancels a change to a text with this in it.
+    veto: Option<str> = .None
+    /// Takes the Tab the field left alone.
+    takes_tab: bool = false
+    ask: FieldAsk = .Nothing
+    answer: Option<bool> = .None
+    /// The text, its rows and what's selected, as the field's own functions gave them when it was
+    /// last drawn.
+    text: str = ""
+    measure: i64 = 80
+    rows: i64 = 0
+    selected: str = ""
+    changes: Vec<FieldChange> = []
+    submitted: Vec<str> = []
+    keys: Vec<str> = []
+}
+
+priv struct FieldApp {
+    fields: Vec<FieldProbe>
+    unhandled: Vec<str> = []
+    behind: str = ""
+}
+
+/// What a field's own functions gave while it was drawn.
+priv struct FieldSeen {
+    answer: Option<bool>
+    text: str = ""
+    rows: i64 = 0
+    selected: str = ""
+}
+
+priv fn probe_lines(mut f: Frame, props: TextareaProps, rect: Rect, ask: FieldAsk, measure: i64, mut seen: FieldSeen) -> InputEvents {
+    Textarea.root(mut f, props) { mut f, area =>
+        match ask {
+            .Nothing => {}
+            .Clear => { seen.answer = .Some(area.clear(mut f)) }
+            .Submit => { seen.answer = .Some(area.submit(mut f)) }
+            .SetValue(next) => area.set_value(mut f, next)
+        }
+        seen.text = area.value(mut f)
+        seen.rows = area.rows(mut f, measure)
+        area.field(mut f, rect)
+        seen.selected = area.selected_text(mut f)
+    }
+}
+
+priv fn probe_line(mut f: Frame, props: InputProps, rect: Rect, ask: FieldAsk, mut seen: FieldSeen) -> InputEvents {
+    Input.root(mut f, props) { mut f, field =>
+        match ask {
+            .Nothing => {}
+            .Clear => { seen.answer = .Some(field.clear(mut f)) }
+            .Submit => { seen.answer = .Some(field.submit(mut f)) }
+            .SetValue(next) => field.set_value(mut f, next)
+        }
+        seen.text = field.value(mut f)
+        field.field(mut f, rect)
+        seen.selected = field.selected_text(mut f)
+    }
+}
+
+priv fn probe_field(mut f: Frame, lines: bool, props: TextareaProps, rect: Rect, ask: FieldAsk, measure: i64, mut seen: FieldSeen) -> InputEvents {
+    if lines { return probe_lines(mut f, props, rect, ask, measure, mut seen) }
+    probe_line(mut f, shared_props(props), rect, ask, mut seen)
+}
+
+priv fn draw_probe(mut app: FieldProbe, mut f: Frame) {
+    if app.hidden { return }
+    let ask = std.mem.replace(mut app.ask, .Nothing)
+    let rect = app.rect ?? f.rect
+    let theme = Theme { selection: app.selection ?? Style {} }
+    let look: Look = if app.selection is .Some(_) { .{ theme: .Some(theme) } } else { .{} }
+    let given: Option<view str> = match app.value {
+        .Some(text) => .Some(text)
+        .None => .None
+    }
+    let seen = FieldSeen { answer: app.answer }
+    let props = TextareaProps {
+        id: app.id
+        value: given
+        default_value: app.default_value
+        placeholder: app.placeholder
+        submits: app.submits
+        submit_shortcut: app.shortcut
+        disabled: app.disabled
+        read_only: app.read_only
+        selectable: app.selectable
+        max_length: app.max_length
+        marks: app.marks
+        suggestion: app.suggestion
+        history: app.history
+        style: app.style
+        look
+    }
+    let events = probe_field(mut f, app.lines, props, rect, ask, app.measure, mut seen)
+    app.answer = seen.answer
+    app.text = seen.text
+    app.rows = seen.rows
+    app.selected = seen.selected
+    hear_probe(mut app, mut f, events)
+}
+
+priv fn hear_probe(mut app: FieldProbe, mut f: Frame, events: InputEvents) {
+    if events.changed is .Some(change) { hear_change(mut app, mut f, change) }
+    if events.submitted is .Some(sent) { app.submitted.push(sent.value.clone()) }
+    if events.key is .Some(key) {
+        app.keys.push(key.name.text().to_owned())
+        if app.takes_tab && key.name is .Tab { f.take_event() }
+    }
+}
+
+priv fn hear_change(mut app: FieldProbe, mut f: Frame, change: Change<str>) {
+    let refused = match app.veto {
+        .Some(part) => change.value.contains(part)
+        .None => false
+    }
+    if refused { change.cancel(mut f) } else if app.value is .Some(_) && !app.ignores { app.value = .Some(change.value.clone()) }
+    let key = match change.key {
+        .Some(key) => key.name.text().to_owned()
+        .None => "none"
+    }
+    app.changes.push(FieldChange { value: change.value.clone(), reason: change.reason.clone(), source: change.source.text().to_owned(), key })
+}
+
+priv fn field_view(mut app: FieldApp, mut f: Frame) {
+    if !app.behind.is_empty() { f.text(0, 0, app.behind, fg: .Index(2)) }
+    for i in 0..app.fields.len() { draw_probe(mut app.fields[i], mut f) }
+}
+
+/// Keeps what no field took, and takes it.
+priv fn field_keys(key: Key, mut app: FieldApp, mut _: Frame) -> bool {
+    app.unhandled.push(if key.ctrl && !key.text.is_empty() { "ctrl+${key.text}" } else { key.name.text().to_owned() })
+    true
+}
+
+priv fn field_app(move field: FieldProbe, columns: i64 = 80, rows: i64 = 24, mouse: MouseMode = .Off) -> TestApp<FieldApp> {
+    fields_app([move field], columns, rows, mouse)
+}
+
+priv fn fields_app(move fields: Vec<FieldProbe>, columns: i64, rows: i64, mouse: MouseMode = .Off) -> TestApp<FieldApp> {
+    test_app(FieldApp { fields: move fields }, field_view, columns: columns, rows: rows, keys: .Some(field_keys), mouse: mouse)
+}
+
+priv fn press_keys(mut app: TestApp<FieldApp>, shortcuts: Vec<str>) {
+    for shortcut in shortcuts { app.press(shortcut) }
+}
+
+/// Changes the first field's props and draws again.
+priv fn change_field(mut app: TestApp<FieldApp>, change: (mut FieldProbe) -> ()) {
+    app.update { mut s => change(mut s.fields[0]) }
+    app.settle()
+}
+
+priv fn paste_text(mut app: TestApp<FieldApp>, text: view str) {
+    app.input("\u{1b}[200~$text\u{1b}[201~")
+}
+
+/// Asks something of the first field and gives what it answered.
+priv fn ask_field(mut app: TestApp<FieldApp>, move ask: FieldAsk) -> Option<bool> {
+    app.loop_.state.fields[0].ask = ask
+    app.redraw()
+    app.settle()
+    app.settle()
+    app.state().fields[0].answer
+}
+
+/// The controlled value of the first field.
+priv fn field_value(app: TestApp<FieldApp>) -> str {
+    match app.state().fields[0].value {
+        .Some(value) => value.clone()
+        .None => app.state().fields[0].text.clone()
+    }
+}
+
+priv fn caret_at(app: TestApp<FieldApp>, x: i64, y: i64) -> bool {
+    app.frame().cursor == .Some(Cursor { x, y })
+}
+
+/// The changes the first field told, each as `reason value`.
+priv fn told_changes(app: TestApp<FieldApp>) -> Vec<str> {
+    [ "${change.reason} ${change.value}" for change in app.state().fields[0].changes ]
+}
+
+@derive(Copy)
+priv struct EditMods {
+    ctrl: bool = false
+    alt: bool = false
+    shift: bool = false
+}
+
+priv fn edit_char(text: view str, mods: EditMods = .{}) -> Key {
+    Key { text: text.to_owned(), base: text.to_owned(), ctrl: mods.ctrl, alt: mods.alt, alone: true }
+}
+
+priv fn edit_key(name: KeyName, mods: EditMods = .{}) -> Key {
+    Key { name, base: name.text().to_owned(), ctrl: mods.ctrl, alt: mods.alt, shift: mods.shift, alone: true }
+}
+
+priv fn text_after(value: view str, cursor: u64, key: Key) -> str {
+    match edit_text(.{ value, cursor }, key) {
+        .Some(edit) => edit.value.clone()
+        .None => "nothing"
+    }
+}
+
+priv fn cursor_after(value: view str, cursor: u64, key: Key) -> u64 {
+    match edit_text(.{ value, cursor }, key) {
+        .Some(edit) => edit.cursor
+        .None => std.u64.MAX
+    }
+}
+
+/// The columns of row `y` with the default theme's selection behind them.
+priv fn highlighted(mut app: TestApp<FieldApp>, y: i64 = 0) -> Vec<i64> {
+    let columns = app.frame().rect.columns
+    [ x for x in 0..columns if app.cell(x, y).bg == .Index(8) ]
+}
+
+/// The foreground of each of the first `columns` cells of row `y`, or -1 for the default one.
+priv fn row_colors(mut app: TestApp<FieldApp>, columns: i64, y: i64 = 0) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for x in 0..columns {
+        out.push(match app.cell(x, y).fg {
+            .Index(value) => value.to_i64()
+            .Rgb(value) => value.to_i64()
+            _ => -1
+        })
+    }
+    out
+}
+
+const FIELD_FAMILY: str = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}\u{200d}\u{1f466}"
+const FIELD_FLAG: str = "\u{1f1fa}\u{1f1f8}"
+const FIELD_FLAG_U: str = "\u{1f1fa}"
+const FIELD_FLAG_S: str = "\u{1f1f8}"
+
+test "a change can be canceled" {
+    let app = field_app(FieldProbe { veto: .Some("x") })
+    app.type_text("abxc")
+    assert app.state().fields[0].text == "abc"
+    // The app hears the refused change once.
+    assert told_changes(app) == ["input-change a", "input-change ab", "input-change abx", "input-change abc"]
+    app.close()
+}
+
+test "an input's api clears its text" {
+    let app = field_app(FieldProbe { default_value: "hello" }, 20, 1)
+    assert app.screen() == ["hello"]
+    assert ask_field(mut app, .Clear) == .Some(true)
+    assert app.screen() == [""]
+    assert told_changes(app) == ["clear-press "]
+    assert ask_field(mut app, .Clear) == .Some(false)
+    app.close()
+}
+
+priv fn limited_input(max_length: Option<i64>, initial: view str) -> TestApp<FieldApp> {
+    field_app(FieldProbe { value: .Some(initial.to_owned()), max_length })
+}
+
+priv fn check_joined_flag(max_length: Option<i64>, pasted: view str) {
+    let app = limited_input(max_length, FIELD_FLAG_S)
+    app.press("home")
+    paste_text(mut app, pasted)
+    assert field_value(app) == FIELD_FLAG
+    assert caret_at(app, 2, 0)
+    app.press("backspace")
+    assert field_value(app) == ""
+    app.close()
+}
+
+priv fn check_set_value(max_length: i64, given: view str, value: view str) {
+    let app = limited_input(.Some(max_length), "")
+    let _ = ask_field(mut app, .SetValue(given.to_owned()))
+    assert field_value(app) == value
+    app.close()
+}
+
+test "an input's maxLength keeps whole characters, as a textarea does" {
+    let typed = limited_input(.Some(3), "")
+    typed.type_text("\u{1f600}")
+    assert field_value(typed) == ""
+    typed.close()
+    let room = limited_input(.Some(7), "")
+    room.type_text("abc")
+    paste_text(mut room, "\u{1f600}\u{1f600}")
+    assert field_value(room) == "abc\u{1f600}"
+    room.close()
+    check_joined_flag(.Some(8), "${FIELD_FLAG_U}x")
+    check_joined_flag(.Some(8), FIELD_FLAG_U)
+    check_joined_flag(.None, FIELD_FLAG_U)
+    let deleting = limited_input(.None, "${FIELD_FLAG_U}x$FIELD_FLAG_S")
+    press_keys(mut deleting, ["home", "right", "delete"])
+    assert field_value(deleting) == FIELD_FLAG
+    assert caret_at(deleting, 2, 0)
+    deleting.press("backspace")
+    assert field_value(deleting) == ""
+    deleting.close()
+    check_set_value(24, FIELD_FAMILY, "")
+    check_set_value(2, "abc", "ab")
+}
+
+test "an input edits like a shell and takes a paste whole" {
+    let app = field_app(FieldProbe { submits: true }, 30, 1)
+    app.type_text("hello world")
+    app.press("ctrl+w")
+    assert app.screen() == ["hello"]
+    paste_text(mut app, "there\nfriend")
+    assert app.screen() == ["hello there friend"]
+    app.press("ctrl+a")
+    app.type_text(">")
+    app.press("enter")
+    assert app.state().fields[0].submitted == [">hello there friend"]
+    assert caret_at(app, 1, 0)
+    app.close()
+}
+
+test "an input scrolls sideways to keep the cursor in view, wide characters included" {
+    let app = field_app(FieldProbe {}, 6, 1)
+    app.type_text("漢字かなabc")
+    assert app.screen() == ["なabc"]
+    assert caret_at(app, 5, 0)
+    app.press("home")
+    assert app.screen() == ["漢字か"]
+    assert caret_at(app, 0, 0)
+    app.close()
+}
+
+test "a scrolled input starts at a character, so its cursor meets its text" {
+    let app = field_app(FieldProbe {}, 4, 1)
+    app.type_text("你好世界")
+    assert app.screen() == ["界"]
+    assert caret_at(app, 2, 0)
+    app.press("left")
+    assert caret_at(app, 0, 0)
+    app.type_text("a")
+    assert app.screen() == ["a界"]
+    assert caret_at(app, 1, 0)
+    app.close()
+}
+
+test "a click on a scrolled input puts the cursor before the character clicked" {
+    let app = field_app(FieldProbe {}, 4, 1, .Motion)
+    app.type_text("你好世界")
+    // The view starts at 界, so its first column is where 界 starts.
+    app.click(0, 0)
+    app.type_text("x")
+    assert app.screen() == ["x界"]
+    app.close()
+}
+
+test "a scrolled input keeps the cursor on a character through a long run of wide text" {
+    let app = field_app(FieldProbe {}, 4, 1)
+    let thumb = "\u{1f44d}\u{1f3fd}"
+    app.type_text(thumb.repeat(500))
+    assert app.screen() == [thumb]
+    for _ in 0..501 {
+        let x = match app.frame().cursor {
+            .Some(cursor) => cursor.x
+            .None => -1
+        }
+        assert x == 0 || x == 2
+        app.press("left")
+    }
+    app.close()
+}
+
+test "a placeholder shows while an input is empty" {
+    let app = field_app(FieldProbe { placeholder: "Search" }, 20, 1)
+    assert app.screen() == ["Search"]
+    app.type_text("a")
+    assert app.screen() == ["a"]
+    app.close()
+}
+
+test "state lasts while a component is drawn, and resets after it isn't" {
+    let app = field_app(FieldProbe {}, 10, 1)
+    app.type_text("abc")
+    assert app.screen() == ["abc"]
+    change_field(mut app) { mut field => field.hidden = true }
+    assert app.screen() == [""]
+    change_field(mut app) { mut field => field.hidden = false }
+    assert app.screen() == [""]
+    app.close()
+}
+
+test "text editing moves by word and deletes by word" {
+    let value = "one two  three"
+    assert cursor_after(value, 14, edit_key(.Left, alt: true)) == 9
+    assert cursor_after(value, 9, edit_key(.Left, alt: true)) == 4
+    assert cursor_after(value, 0, edit_key(.Right, ctrl: true)) == 3
+    assert text_after(value, 14, edit_key(.Backspace, alt: true)) == "one two  "
+    assert text_after(value, 4, edit_char("k", ctrl: true)) == "one "
+    assert text_after("a\u{1f44d}\u{1f3fd}", 9, edit_key(.Backspace)) == "a"
+    assert edit_text(.{ value: "", cursor: 0 }, edit_key(.Backspace)) is .None
+}
+
+/// Where the character before byte `from` starts, found by walking from the start of the text.
+priv fn slow_previous(text: view str, from: u64) -> u64 {
+    let at: u64 = 0
+    let before: u64 = 0
+    while at < from && at < text.len() {
+        before = at
+        at = cluster_at(text, at).end
+    }
+    before
+}
+
+/// The word move as a walk back from the cursor one character at a time, the slow way it reads.
+priv fn slow_word_before(text: view str, index: u64) -> u64 {
+    let at = index
+    while at > 0 && !in_word(text, slow_previous(text, at)) { at = slow_previous(text, at) }
+    while at > 0 && in_word(text, slow_previous(text, at)) { at = slow_previous(text, at) }
+    at
+}
+
+test "a word move lands where a walk back over the clusters lands, at every cursor" {
+    let lines: Vec<str> = [
+        "one two  three",
+        "  leading, and trailing ...  ",
+        "snake_case and kebab-case, url https://example.com/a?b=c#d!",
+        "a\u{1f44d}\u{1f3fd}b \u{1f1fa}\u{1f1f8} \u{1f44d}\u{1f3fd}\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} e\u{301}x 1\u{fe0f}\u{20e3}key",
+        "word\u{a0}nbsp\u{a0}here",
+        "((((( )))))....;;;;",
+    ]
+    for value in lines {
+        for cursor in 0..value.len() + 1 {
+            if !value.is_char_boundary(cursor) { continue }
+            let at = slow_word_before(value, cursor)
+            assert cursor_after(value, cursor, edit_key(.Left, alt: true)) == at
+            assert cursor_after(value, cursor, edit_key(.Left, ctrl: true)) == at
+            assert cursor_after(value, cursor, edit_char("b", alt: true)) == at
+            let left = if at == cursor { "nothing" } else { "${value[..at]}${value[cursor..]}" }
+            assert text_after(value, cursor, edit_key(.Backspace, alt: true)) == left
+            assert text_after(value, cursor, edit_char("w", ctrl: true)) == left
+        }
+    }
+}
+
+test "a word move over a long token lands at its start" {
+    let token = "x".repeat(32_000)
+    let value = "keep $token"
+    assert cursor_after(value, value.len(), edit_key(.Left, alt: true)) == 5
+    assert cursor_after(value, value.len(), edit_char("b", alt: true)) == 5
+    assert text_after(value, value.len(), edit_key(.Backspace, alt: true)) == "keep "
+}
+
+test "a controlled input keeps every key of a burst, its owner's value in between" {
+    let app = field_app(FieldProbe { value: .Some("") }, 20, 1)
+    app.input("banana")
+    assert field_value(app) == "banana"
+    assert app.screen() == ["banana"]
+    app.close()
+}
