@@ -2,15 +2,27 @@
 // Blood.
 namespace btui
 
+priv const CHINESE_SENTENCE: str = "讨论 Costco 估值：分析师和 PM 这次不再追问估值问题，而是更关注基本面分析。"
+priv const CHINESE_LINES: [str; 4] = [
+    "讨论 Costco 估值：分",
+    "析师和 PM 这次不再追",
+    "问估值问题，而是更关",
+    "注基本面分析。",
+]
+
 test "wrap breaks a run of Chinese text beside its characters" {
-    let sentence = "讨论 Costco 估值：分析师和 PM 这次不再追问估值问题，而是更关注基本面分析。"
-    assert wrap(sentence, 20) == [
-        "讨论 Costco 估值：分",
-        "析师和 PM 这次不再追",
-        "问估值问题，而是更关",
-        "注基本面分析。",
-    ]
+    assert wrap(CHINESE_SENTENCE, 20) == CHINESE_LINES
     assert wrap("こんにちは、世界", 8) == ["こんにち", "は、世界"]
+}
+
+test "markdown breaks a paragraph beside Chinese characters" {
+    let markdown = Markdown.new()
+    let styles = Styles.new()
+    let lines = markdown.lines(mut styles, CHINESE_SENTENCE, 20)
+    assert lines.len() == CHINESE_LINES.len()
+    for at in 0..lines.len() {
+        assert lines[at].len() == 1 && lines[at][0].text == CHINESE_LINES[at]
+    }
 }
 
 test "closing punctuation does not start a row and an opening bracket does not end one" {

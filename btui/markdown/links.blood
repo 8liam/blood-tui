@@ -1,0 +1,214 @@
+// Ported from vercel-labs/tui packages/tui/src/markdown/markdown.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How deep a link address's parentheses may nest, and how many bytes a title's quote may run.
+priv const MOST_LINK_DEPTH: u64 = 32
+priv const MOST_TITLE: u64 = 4096
+
+/// ASCII punctuation, the only thing a backslash escapes.
+priv fn is_escapable(byte: u8) -> bool {
+    byte > ' ' && byte < 0x7f && !std.text.is_ascii_alnum(byte)
+}
+
+priv fn is_escape_at(bytes: [u8], at: u64) -> bool {
+    bytes[at] == '\\' && at + 1 < bytes.len() && is_escapable(bytes[at + 1])
+}
+
+priv fn is_line_space(byte: u8) -> bool {
+    byte == ' ' || byte == '\t'
+}
+
+priv fn skip_line_spaces(bytes: [u8], at: u64) -> u64 {
+    let end = at
+    while end < bytes.len() && is_line_space(bytes[end]) {
+        end += 1
+    }
+    end
+}
+
+/// A search for one character, remembered between calls: it isn't in `[from, at)`, and `at` is the
+/// first one from `from` on, or the end of the text.
+@derive(Copy)
+priv struct Spot {
+    byte: u8
+    started: bool = false
+    from: u64 = 0
+    at: u64 = 0
+}
+
+/// The first `spot.byte` at or after `at`. A place the window covers is answered at once, and one
+/// before it only reads the text in between, so the text is searched once in all however many
+/// openers ask.
+priv fn Spot.find(mut spot: Spot, bytes: [u8], at: u64) -> Option<u64> {
+    if !spot.started || at > spot.at {
+        spot.at = std.bytes.find_byte(bytes, at, bytes.len(), spot.byte)
+        spot.from = at
+        spot.started = true
+    } else if at < spot.from {
+        let found = std.bytes.find_byte(bytes, at, spot.from, spot.byte)
+        if found < spot.from { spot.at = found }
+        spot.from = at
+    }
+    if spot.at < bytes.len() { .Some(spot.at) } else { .None }
+}
+
+/// The searches the openers of one text share: the `]` that ends a label, the `)` that ends an
+/// address, the two quotes a title can close with, and the address that found no link.
+@derive(Copy)
+priv struct LinkSearch {
+    label: Spot = Spot { byte: ']' }
+    paren: Spot = Spot { byte: ')' }
+    quote: Spot = Spot { byte: '"' }
+    apostrophe: Spot = Spot { byte: '\'' }
+    failed: Option<u64> = .None
+}
+
+/// Where a link's text and address are, the address still with its backslashes, and the `)` that
+/// ends it.
+@derive(Copy)
+priv struct LinkParts {
+    label: TextRange
+    address: TextRange
+    end: u64
+}
+
+/// Whether a backslash after `floor` escapes the character at `at`.
+priv fn is_escaped(bytes: [u8], at: u64, floor: u64) -> bool {
+    let before = at
+    while before > floor + 1 && bytes[before - 1] == '\\' {
+        before -= 1
+    }
+    (at - before) % 2 == 1
+}
+
+/// The `)` that ends a link whose title starts at the white space at `at`. A quoted title stops at
+/// its quote, so parentheses in it don't nest, and a quote that runs past `MOST_TITLE` isn't a
+/// title.
+priv fn LinkSearch.title_end(mut search: LinkSearch, bytes: [u8], at: u64) -> Option<u64> {
+    let open = skip_line_spaces(bytes, at)
+    if open >= bytes.len() { return .None }
+    let kind = bytes[open]
+    let limit = open + MOST_TITLE
+    let from = open + 1
+    while from < limit {
+        let found = match kind {
+            '"' => search.quote.find(bytes, from)
+            '\'' => search.apostrophe.find(bytes, from)
+            '(' => search.paren.find(bytes, from)
+            _ => { return .None }
+        }
+        let .Some(end) = found else { return .None }
+        if end >= limit { return .None }
+        if !is_escaped(bytes, end, open) {
+            let after = skip_line_spaces(bytes, end + 1)
+            return if after < bytes.len() && bytes[after] == ')' { .Some(after) } else { .None }
+        }
+        from = end + 1
+    }
+    .None
+}
+
+/// The `>` that closes an address in `<...>`. A line break or another `<` ends it without a close,
+/// so the scan never runs past the link.
+priv fn angle_close(bytes: [u8], start: u64) -> Option<u64> {
+    let at = start + 1
+    while at < bytes.len() {
+        if is_escape_at(bytes, at) {
+            at += 2
+            continue
+        }
+        if bytes[at] == '>' { return .Some(at) }
+        if bytes[at] == '<' || bytes[at] == '\n' { return .None }
+        at += 1
+    }
+    .None
+}
+
+/// An address without a title quoted at its end, which one whose parentheses don't balance can
+/// carry after its white space.
+priv fn without_title(bytes: [u8], address: TextRange) -> TextRange {
+    if address.to < address.from + 2 || bytes[address.to - 1] != '"' { return address }
+    let .Some(open) = std.bytes.rfind_byte(bytes[address.from..address.to - 1], '"') else { return address }
+    if open == 0 { return address }
+    let quote = address.from + open
+    let cut = skip_blanks_back(bytes, address.from, quote)
+    if cut < quote { TextRange { from: address.from, to: cut } } else { address }
+}
+
+/// A link's address from `start`, and the `)` after it: balanced parentheses nest, an escaped
+/// character is itself, and a title after white space is dropped. One whose parentheses don't
+/// balance ends at the first `)`. One in `<...>` loses its brackets when only a title or nothing
+/// follows its `>`.
+priv fn LinkSearch.address(mut search: LinkSearch, bytes: [u8], start: u64) -> Option<(TextRange, u64)> {
+    if search.failed is .Some(failed) && failed == start { return .None }
+    let .Some(paren) = search.paren.find(bytes, start) else {
+        search.failed = .Some(start)
+        return .None
+    }
+    if bytes[start] == '<' {
+        if search.angled(bytes, start) is .Some(found) { return .Some(found) }
+    }
+    let depth: u64 = 0
+    let at = start
+    while at < bytes.len() {
+        let byte = bytes[at]
+        if is_escape_at(bytes, at) {
+            at += 2
+            continue
+        }
+        if byte == '(' {
+            depth += 1
+            if depth > MOST_LINK_DEPTH { break }
+        } else if byte == ')' {
+            if depth == 0 { return .Some((trimmed(bytes, TextRange { from: start, to: at }), at)) }
+            depth -= 1
+        } else if depth == 0 && is_line_space(byte) && (at == start || !is_line_space(bytes[at - 1])) {
+            // A title opens at the start of a run of white space outside the parentheses.
+            if search.title_end(bytes, at) is .Some(end) {
+                return .Some((trimmed(bytes, TextRange { from: start, to: at }), end))
+            }
+        }
+        at += 1
+    }
+    .Some((without_title(bytes, trimmed(bytes, TextRange { from: start, to: paren })), paren))
+}
+
+/// An address in `<...>`, when a `)` or a title and a `)` follow it.
+priv fn LinkSearch.angled(mut search: LinkSearch, bytes: [u8], start: u64) -> Option<(TextRange, u64)> {
+    let .Some(close) = angle_close(bytes, start) else { return .None }
+    let after = skip_line_spaces(bytes, close + 1)
+    let end: Option<u64> = if after < bytes.len() && bytes[after] == ')' {
+        .Some(after)
+    } else if after > close + 1 {
+        search.title_end(bytes, close + 1)
+    } else {
+        .None
+    }
+    let .Some(found) = end else { return .None }
+    .Some((trimmed(bytes, TextRange { from: start + 1, to: close }), found))
+}
+
+/// The link whose `[` is at `open`: only a `(` right after its `]` makes one.
+priv fn link_at(mut search: LinkSearch, bytes: [u8], open: u64) -> Option<LinkParts> {
+    let .Some(label) = search.label.find(bytes, open + 1) else { return .None }
+    if label + 1 >= bytes.len() || bytes[label + 1] != '(' { return .None }
+    let .Some(found) = search.address(bytes, label + 2) else { return .None }
+    .Some(LinkParts { label: TextRange { from: open + 1, to: label }, address: found.0, end: found.1 })
+}
+
+/// Adds `source` to `out` with each backslash before ASCII punctuation removed.
+priv fn push_unescaped(source: view str, mut out: str) {
+    let bytes: [u8] = source
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < bytes.len() {
+        if is_escape_at(bytes, at) {
+            out.push(source[from..at])
+            from = at + 1
+            at += 2
+        } else {
+            at += 1
+        }
+    }
+    out.push(source[from..])
+}

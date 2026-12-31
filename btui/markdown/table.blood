@@ -1,0 +1,282 @@
+// Ported from vercel-labs/tui packages/tui/src/markdown/markdown.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How Markdown draws tables: `Box` puts a border around the table and a rule between body rows,
+/// `Open` keeps the header's rule and the separators only.
+@derive(Copy, Eq, Show)
+pub enum MarkdownBorder {
+    Box
+    Open
+}
+
+/// The most cells a table is drawn with, counting each row of a wrapped cell. A short text can ask
+/// for far more: one row of many cells makes every row as wide, and one long cell makes its row's
+/// others as high.
+priv const MOST_TABLE_CELLS: u64 = 0x20_0000
+/// An open column is never narrowed below this.
+priv const FEWEST_OPEN_COLUMNS: i64 = 3
+/// Columns that a separator takes in an open table.
+priv const SEPARATOR_COLUMNS: i64 = 3
+
+/// A table's cells, each a run of pieces, row by row.
+priv struct TableCells {
+    /// For each cell, the first of its pieces. The next cell's first ends it.
+    firsts: Vec<u64> = []
+    /// For each row, its first cell. The next row's first ends it.
+    rows: Vec<u64> = []
+}
+
+/// Splits a table's row into its cells at the pipes that aren't escaped, and reads each one.
+priv fn add_table_row(mut cells: TableCells, line: view str, flags: u8, mut cell: str, mut pieces: Pieces) {
+    let bytes: [u8] = line
+    let row = trimmed(bytes, TextRange { from: 0, to: bytes.len() })
+    if row.from < row.to && bytes[row.from] == '|' { row.from += 1 }
+    if row.from < row.to && bytes[row.to - 1] == '|' && !(row.from + 1 < row.to && bytes[row.to - 2] == '\\') {
+        row.to -= 1
+    }
+    cells.rows.push(cells.firsts.len())
+    cell.clear()
+    let from = row.from
+    let at = row.from
+    while at <= row.to {
+        if at == row.to || bytes[at] == '|' {
+            cell.push(line[from..at])
+            cells.firsts.push(pieces.items.len())
+            let inside = trimmed(cell, TextRange { from: 0, to: cell.len() })
+            read_inline(cell[inside.from..inside.to], flags, mut pieces)
+            cell.clear()
+            from = at + 1
+        } else if bytes[at] == '\\' && at + 1 < row.to && bytes[at + 1] == '|' {
+            cell.push(line[from..at])
+            from = at + 1
+            at += 1
+        }
+        at += 1
+    }
+}
+
+/// How many cells a row has of its own.
+priv fn TableCells.count(cells: TableCells, row: u64) -> u64 {
+    let end = if row + 1 < cells.rows.len() { cells.rows[row + 1] } else { cells.firsts.len() }
+    end - cells.rows[row]
+}
+
+/// A cell's pieces, from the first to the one after the last: none past the row's end.
+priv fn TableCells.pieces_of(cells: TableCells, pieces: Pieces, row: u64, column: u64) -> (u64, u64) {
+    if column >= cells.count(row) { return (0, 0) }
+    let at = cells.rows[row] + column
+    let last = if at + 1 < cells.firsts.len() { cells.firsts[at + 1] } else { pieces.items.len() }
+    (cells.firsts[at], last)
+}
+
+/// A table's columns, once they fit.
+priv struct TableShape {
+    widths: Vec<i64>
+    boxed: bool
+    /// Spaces on each side of a boxed cell.
+    padding: i64 = 0
+    muted: u32
+}
+
+/// The widths of the columns, and the widest character in each: a column narrower than that would
+/// break the border's alignment.
+priv fn measure_columns(cells: TableCells, pieces: Pieces, count: u64) -> (Vec<i64>, Vec<i64>) {
+    let widths = Vec.filled(count, 1i64)
+    let least = Vec.filled(count, 1i64)
+    for row in 0..cells.rows.len() {
+        for column in 0..cells.count(row) {
+            let (first, last) = cells.pieces_of(pieces, row, column)
+            if first == last { continue }
+            let from = pieces.items[first].text.from
+            let bytes: [u8] = pieces.text[from..pieces.items[last - 1].text.to]
+            let width: i64 = 0
+            let at: u64 = 0
+            while at < bytes.len() {
+                let cluster = scan_cluster(bytes, at, 1)
+                width += cluster.width
+                least[column] = std.num.max(least[column], cluster.width)
+                at = cluster.end
+            }
+            widths[column] = std.num.max(widths[column], width)
+        }
+    }
+    (widths, least)
+}
+
+priv fn sum_of(values: [i64]) -> i64 {
+    let total: i64 = 0
+    for value in values {
+        total += value
+    }
+    total
+}
+
+/// What the columns take when none is wider than `cap` or narrower than its floor.
+priv fn total_at(widths: [i64], floors: [i64], cap: i64) -> i64 {
+    let total: i64 = 0
+    for column in 0..widths.len() {
+        total += std.num.max(floors[column], std.num.min(widths[column], cap))
+    }
+    total
+}
+
+/// Narrows the widest columns until the sum fits `room`, keeping each at or above its floor. What
+/// taking one cell at a time from the widest column would give is a level that cuts them all, and
+/// one more cell for some of the last ones, so it's found by halving.
+priv fn fit_widths(mut widths: Vec<i64>, floors: [i64], room: i64) {
+    let widest: i64 = 0
+    for width in widths {
+        widest = std.num.max(widest, width)
+    }
+    let cap = widest
+    if total_at(widths, floors, widest) > room {
+        let low: i64 = 0
+        let high = widest
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if total_at(widths, floors, middle) <= room { low = middle } else { high = middle - 1 }
+        }
+        cap = low
+    }
+    let spare = std.num.max(0, room - total_at(widths, floors, cap))
+    let column = widths.len()
+    while column > 0 {
+        column -= 1
+        let raised = spare > 0 && widths[column] > cap && floors[column] <= cap
+        if raised { spare -= 1 }
+        widths[column] = if raised { cap + 1 } else { std.num.max(floors[column], std.num.min(widths[column], cap)) }
+    }
+}
+
+priv fn table_shape(cells: TableCells, pieces: Pieces, count: u64, columns: i64, boxed: bool, muted: u32) -> TableShape {
+    let (widths, least) = measure_columns(cells, pieces, count)
+    let across = count.to_i64()
+    // A boxed cell gets a space on each side when the table has room for it.
+    let padding: i64 = 0
+    let room = columns - SEPARATOR_COLUMNS * (across - 1)
+    if boxed {
+        let bare = columns - (across + 1)
+        let padded = bare - 2 * across
+        let pads = columns >= 4 * across + 1 && sum_of(least) <= padded
+        padding = if pads { 1 } else { 0 }
+        room = if pads { padded } else { bare }
+    } else {
+        for column in 0..count {
+            least[column] = std.num.min(FEWEST_OPEN_COLUMNS, widths[column])
+        }
+    }
+    fit_widths(mut widths, least, room)
+    TableShape { widths, boxed, padding, muted }
+}
+
+/// Draws a table's rows in `out`. False when it would take too many cells, with nothing drawn.
+priv fn flow_table(
+    cells: TableCells,
+    pieces: Pieces,
+    columns: i64,
+    border: MarkdownBorder,
+    mut book: MarkdownStyles,
+    mut styles: Styles,
+    mut out: Vec<Vec<Span>>,
+) -> bool {
+    let count: u64 = 0
+    for row in 0..cells.rows.len() {
+        count = std.num.max(count, cells.count(row))
+    }
+    let drawn = count * cells.rows.len()
+    if drawn > MOST_TABLE_CELLS { return false }
+    let shape = table_shape(cells, pieces, count, columns, border is .Box, text_style(mut book, mut styles, TEXT_MUTED))
+    let started = out.len()
+    let wrapped: Vec<Vec<Span>> = []
+    // Where each cell of the row starts in `wrapped`.
+    let starts: Vec<u64> = []
+    let joined = ""
+    if shape.boxed { out.push(shape.rule("┌", "┬", "┐")) }
+    for row in 0..cells.rows.len() {
+        wrapped.clear()
+        starts.clear()
+        let height: u64 = if shape.boxed { 1 } else { 0 }
+        for column in 0..count {
+            starts.push(wrapped.len())
+            let (first, last) = cells.pieces_of(pieces, row, column)
+            flow(pieces, first, last, shape.widths[column], mut book, mut styles, mut wrapped)
+            height = std.num.max(height, wrapped.len() - starts[column])
+        }
+        starts.push(wrapped.len())
+        drawn += (height - 1) * count
+        if drawn > MOST_TABLE_CELLS {
+            out.truncate(started)
+            return false
+        }
+        for y in 0..height {
+            out.push(shape.row(mut wrapped, starts, y, mut joined))
+        }
+        if shape.boxed {
+            if row + 1 < cells.rows.len() { out.push(shape.rule("├", "┼", "┤")) }
+        } else if row == 0 {
+            out.push([Span { text: open_rule(shape.widths), style: shape.muted }])
+        }
+    }
+    if shape.boxed {
+        // A table with only a header still has the rule under it.
+        if cells.rows.len() == 1 { out.push(shape.rule("├", "┼", "┤")) }
+        out.push(shape.rule("└", "┴", "┘"))
+    }
+    true
+}
+
+priv fn open_rule(widths: [i64]) -> str {
+    let rule = ""
+    for column in 0..widths.len() {
+        if column > 0 { rule.push("─┼─") }
+        rule.push("─".repeat(widths[column].to_u64()))
+    }
+    rule
+}
+
+priv fn TableShape.rule(shape: TableShape, left: view str, join: view str, right: view str) -> Vec<Span> {
+    let count = shape.widths.len()
+    let style = shape.muted
+    let line: Vec<Span> = Vec.with_capacity(2 * count + 1)
+    line.push(Span { text: left.to_owned(), style })
+    for column in 0..count {
+        line.push(Span { text: "─".repeat((shape.widths[column] + 2 * shape.padding).to_u64()), style })
+        line.push(Span { text: if column + 1 == count { right.to_owned() } else { join.to_owned() }, style })
+    }
+    line
+}
+
+/// Row `y` of a table's row, whose cells were laid out in `wrapped`. It takes their spans.
+priv fn TableShape.row(shape: TableShape, mut wrapped: Vec<Vec<Span>>, starts: [u64], y: u64, mut joined: str) -> Vec<Span> {
+    let count = shape.widths.len()
+    let line: Vec<Span> = Vec.with_capacity(4 * count + 1)
+    if shape.boxed { line.push(Span { text: "│", style: shape.muted }) }
+    for column in 0..count {
+        if shape.boxed {
+            if shape.padding > 0 { line.push(Span { text: " ", style: 0 }) }
+        } else if column > 0 {
+            line.push(Span { text: " │ ", style: shape.muted })
+        }
+        let at = starts[column] + y
+        let used: i64 = 0
+        if at < starts[column + 1] {
+            used = spans_width(wrapped[at], mut joined)
+            line.append_move(move std.mem.replace(mut wrapped[at], []))
+        }
+        let rest = std.num.max(0, shape.widths[column] - used + shape.padding)
+        if shape.boxed || column + 1 < count { line.push(Span { text: " ".repeat(rest.to_u64()), style: 0 }) }
+        if shape.boxed { line.push(Span { text: "│", style: shape.muted }) }
+    }
+    line
+}
+
+/// The columns spans take together: a mark that starts one joins the character before it.
+priv fn spans_width(spans: [Span], mut joined: str) -> i64 {
+    if spans.is_empty() { return 0 }
+    if spans.len() == 1 { return width_of(spans[0].text) }
+    joined.clear()
+    for span in spans {
+        joined.push(span.text)
+    }
+    width_of(joined)
+}

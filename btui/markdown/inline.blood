@@ -1,0 +1,349 @@
+// Ported from vercel-labs/tui packages/tui/src/markdown/markdown.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// What a run of text is, as flags: a style is made once for each mix of them.
+priv const TEXT_STRONG: u8 = 1
+priv const TEXT_EMPHASIS: u8 = 2
+priv const TEXT_CODE: u8 = 4
+priv const TEXT_STRIKE: u8 = 8
+priv const TEXT_LINK: u8 = 16
+priv const TEXT_HEADING: u8 = 32
+priv const TEXT_MUTED: u8 = 64
+priv const TEXT_ACCENT: u8 = 128
+
+/// Deeper text shows as it is, so hostile input can't exhaust the stack.
+priv const MOST_INLINE_DEPTH: u64 = 32
+priv const MOST_MARKER_RUN: u64 = 3
+
+/// A run of text and its flags, before it's wrapped.
+@derive(Copy)
+priv struct Piece {
+    /// Its text, in `Pieces.text`.
+    text: TextRange
+    flags: u8
+    /// Where it links to, in `Pieces.links`: empty for nowhere.
+    link: TextRange
+}
+
+/// Runs of text, end to end in one buffer that's used again for the next paragraph.
+priv struct Pieces {
+    text: str = ""
+    links: str = ""
+    items: Vec<Piece> = []
+}
+
+priv const NO_LINK: TextRange = TextRange { from: 0, to: 0 }
+
+priv fn clear_pieces(mut pieces: Pieces) {
+    pieces.text.clear()
+    pieces.links.clear()
+    pieces.items.clear()
+}
+
+/// Makes a piece of the text added from `from` on, if any was.
+priv fn close_piece(mut pieces: Pieces, from: u64, flags: u8, link: TextRange = NO_LINK) {
+    let to = pieces.text.len()
+    if to > from { pieces.items.push(Piece { text: TextRange { from, to }, flags, link }) }
+}
+
+priv fn add_piece(mut pieces: Pieces, text: view str, flags: u8, link: TextRange = NO_LINK) {
+    let from = pieces.text.len()
+    pieces.text.push(text)
+    close_piece(mut pieces, from, flags, link)
+}
+
+/// What reading one text remembers, so that no opener reads the text after it again.
+priv struct InlineScan {
+    links: LinkSearch = LinkSearch {}
+    /// Where the search for each marker's closer stopped. Openers come in order, so a search goes on
+    /// from there, and one that found nothing leaves the end for every opener after it. There's one
+    /// for each of `*`, `_` and `~`, in ones, twos and threes.
+    closers: [u64; 9] = [0; 9]
+    /// For each byte, the longest run of backticks from there on, once a run found no close.
+    fences: Option<Vec<u32>> = .None
+    tags: Option<TagEnds> = .None
+    closing: Option<ClosingNames> = .None
+    /// Whether no comment closes from here on.
+    comments_done: bool = false
+}
+
+/// Whether a byte can start something other than text.
+priv fn is_inline_marker(byte: u8) -> bool {
+    match byte {
+        '\\' | '`' | '*' | '_' | '~' | '[' | '!' | '<' => true
+        _ => false
+    }
+}
+
+/// Reads the inline parts of a paragraph into `out`: code spans, strong and emphasis with `*` or
+/// `_`, `~~` strikethrough, links and autolinks, HTML and backslash escapes. What doesn't close is
+/// text.
+priv fn read_inline(source: view str, flags: u8, mut out: Pieces, depth: u64 = 0) {
+    if depth >= MOST_INLINE_DEPTH {
+        add_piece(mut out, source, flags)
+        return
+    }
+    let bytes: [u8] = source
+    let scan = InlineScan {}
+    let plain = out.text.len()
+    let index: u64 = 0
+    while index < bytes.len() {
+        let marker = index
+        while marker < bytes.len() && !is_inline_marker(bytes[marker]) {
+            marker += 1
+        }
+        if marker > index {
+            out.text.push(source[index..marker])
+            index = marker
+            if index == bytes.len() { break }
+        }
+        let byte = bytes[index]
+        if byte == '\\' {
+            let escapes = is_escape_at(bytes, index)
+            let from = if escapes { index + 1 } else { index }
+            out.text.push(source[from..from + 1])
+            index = from + 1
+            continue
+        }
+        if byte == '`' {
+            let run = run_of(bytes, index, byte)
+            let from = index + run
+            if scan.code_close(bytes, from, run) is .Some(close) {
+                close_piece(mut out, plain, flags)
+                let code = code_text(bytes, from, close)
+                add_piece(mut out, source[code.from..code.to], flags | TEXT_CODE)
+                plain = out.text.len()
+                index = close + run
+            } else {
+                out.text.push(source[index..from])
+                index = from
+            }
+            continue
+        }
+        if byte == '*' || byte == '_' || byte == '~' {
+            let run = run_of(bytes, index, byte, MOST_MARKER_RUN)
+            let from = index + run
+            let close: Option<u64> = if opens_marker(bytes, index, run) { scan.closer(bytes, byte, run, from) } else { .None }
+            if close is .Some(to) {
+                close_piece(mut out, plain, flags)
+                read_inline(source[from..to], flags | marker_flags(byte, run), mut out, depth + 1)
+                plain = out.text.len()
+                index = to + run
+            } else {
+                out.text.push(source[index..from])
+                index = from
+            }
+            continue
+        }
+        if byte == '[' || (byte == '!' && index + 1 < bytes.len() && bytes[index + 1] == '[') {
+            let open = if byte == '[' { index } else { index + 1 }
+            if link_at(mut scan.links, bytes, open) is .Some(link) {
+                close_piece(mut out, plain, flags)
+                add_link(source, link, flags, mut out, depth)
+                plain = out.text.len()
+                index = link.end + 1
+                continue
+            }
+        }
+        if byte == '<' {
+            let end = scan.html(source, index, flags, mut out, mut plain)
+            if end > index {
+                index = end
+                continue
+            }
+        }
+        out.text.push(source[index..index + 1])
+        index += 1
+    }
+    close_piece(mut out, plain, flags)
+}
+
+priv fn marker_flags(byte: u8, run: u64) -> u8 {
+    if byte == '~' { return TEXT_STRIKE }
+    match run {
+        1 => TEXT_EMPHASIS
+        2 => TEXT_STRONG
+        _ => TEXT_STRONG | TEXT_EMPHASIS
+    }
+}
+
+/// Whether the character that ends at `at` is a letter or a number.
+priv fn is_word_before(bytes: [u8], at: u64) -> bool {
+    at > 0 && is_word_code(code_before(bytes, 0, at))
+}
+
+/// Whether a marker can open: not before a space, `~` only in twos, and not `_` inside a word, like
+/// snake_case.
+priv fn opens_marker(bytes: [u8], at: u64, run: u64) -> bool {
+    let after = at + run
+    if after >= bytes.len() || is_blank_code(scalar_at(bytes, after).code) { return false }
+    match bytes[at] {
+        '~' => run == 2
+        '_' => !is_word_before(bytes, at)
+        _ => true
+    }
+}
+
+/// Where `byte` repeated `run` times closes first from `from` on: a closer follows text, not a
+/// space, and for `_` isn't before a letter or a number.
+priv fn InlineScan.closer(mut scan: InlineScan, bytes: [u8], byte: u8, run: u64, from: u64) -> Option<u64> {
+    let slot = run - 1 + match byte {
+        '*' => 0
+        '_' => MOST_MARKER_RUN
+        _ => 2 * MOST_MARKER_RUN
+    }
+    let at = std.num.max(scan.closers[slot], from)
+    while at + run <= bytes.len() {
+        at = std.bytes.find_byte(bytes, at, bytes.len(), byte)
+        if at == bytes.len() { break }
+        // Only the last markers of a run can close, since another one can't follow them.
+        let end = at + run_of(bytes, at, byte)
+        if end >= at + run {
+            let close = end - run
+            if !is_blank_code(code_before(bytes, 0, close)) && ends_marker(bytes, end, byte) {
+                scan.closers[slot] = close + 1
+                return .Some(close)
+            }
+        }
+        at = end
+    }
+    scan.closers[slot] = bytes.len()
+    .None
+}
+
+/// Whether a run of markers that ends at `after` can close there.
+priv fn ends_marker(bytes: [u8], after: u64, byte: u8) -> bool {
+    byte != '_' || after == bytes.len() || !is_word_code(scalar_at(bytes, after).code)
+}
+
+/// The run of backticks that closes a code span: the first one from `from` on that's as long as the
+/// one that opened it.
+priv fn InlineScan.code_close(mut scan: InlineScan, bytes: [u8], from: u64, run: u64) -> Option<u64> {
+    if scan.fences is .Some(widest) && widest[from].to_u64() < run { return .None }
+    let at = from
+    loop {
+        at = std.bytes.find_byte(bytes, at, bytes.len(), '`')
+        if at == bytes.len() { break }
+        let length = run_of(bytes, at, '`')
+        if length >= run { return .Some(at) }
+        at += length
+    }
+    scan.fences = .Some(longest_runs(bytes))
+    .None
+}
+
+priv fn longest_runs(bytes: [u8]) -> Vec<u32> {
+    let widest = Vec.filled(bytes.len() + 1, 0u32)
+    let run: u32 = 0
+    let at = bytes.len()
+    while at > 0 {
+        at -= 1
+        run = if bytes[at] == '`' && run < std.u32.MAX { run + 1 } else { 0 }
+        widest[at] = std.num.max(run, widest[at + 1])
+    }
+    widest
+}
+
+/// A code span's text, without the space on each side that keeps its backticks apart.
+priv fn code_text(bytes: [u8], from: u64, to: u64) -> TextRange {
+    if to - from > 2 && bytes[from] == ' ' && bytes[to - 1] == ' ' {
+        TextRange { from: from + 1, to: to - 1 }
+    } else {
+        TextRange { from, to }
+    }
+}
+
+/// Adds a link or an image: its text links to the address, and the address follows in muted text.
+/// With no text, the address is the linked text. A `#fragment` has no target.
+priv fn add_link(source: view str, link: LinkParts, flags: u8, mut out: Pieces, depth: u64) {
+    let from = out.links.len()
+    push_unescaped(source[link.address.from..link.address.to], mut out.links)
+    let address = TextRange { from, to: out.links.len() }
+    let url: str = out.links[address.from..address.to].clone()
+    let target = if url.starts_with("#") { NO_LINK } else { address }
+    let label: view str = source[link.label.from..link.label.to]
+    if label.is_empty() {
+        add_piece(mut out, url, flags | TEXT_LINK, target)
+        return
+    }
+    let first = out.items.len()
+    read_inline(label, flags | TEXT_LINK, mut out, depth + 1)
+    if target == NO_LINK || url.is_empty() { return }
+    for at in first..out.items.len() {
+        out.items[at].link = target
+    }
+    if url != label {
+        let start = out.text.len()
+        out.text.push(" (")
+        out.text.push(url)
+        out.text.push(")")
+        close_piece(mut out, start, flags | TEXT_MUTED)
+    }
+}
+
+/// Where an address like `https://...>` in angle brackets ends, from the character after the `<`.
+priv fn autolink_end(bytes: [u8], from: u64) -> Option<u64> {
+    if !is_letter_at(bytes, from) { return .None }
+    let at = from + 1
+    while at < bytes.len() && is_scheme_byte(bytes[at]) {
+        at += 1
+    }
+    if at >= bytes.len() || bytes[at] != ':' { return .None }
+    let start = at + 1
+    at = start
+    while at < bytes.len() {
+        let next = scalar_at(bytes, at)
+        if next.code == '>' { return if at > start { .Some(at) } else { .None } }
+        if next.code == '<' || is_blank_code(next.code) { return .None }
+        at = next.end
+    }
+    .None
+}
+
+priv fn is_scheme_byte(byte: u8) -> bool {
+    is_name_byte(byte) || byte == '+' || byte == '.'
+}
+
+/// Reads the comment, autolink or tag at `index`, and gives where it ends, or `index` when the `<`
+/// is text.
+priv fn InlineScan.html(
+    mut scan: InlineScan,
+    source: view str,
+    index: u64,
+    flags: u8,
+    mut out: Pieces,
+    mut plain: u64,
+) -> u64 {
+    let bytes: [u8] = source
+    if !scan.comments_done && starts_with_at(bytes, index, COMMENT_START) {
+        let found = (try source.find_from(COMMENT_END, index + COMMENT_START.len())).ok()
+        if found is .Some(close) { return close + COMMENT_END.len() }
+        scan.comments_done = true
+    }
+    if !starts_tag(bytes, index) { return index }
+    // An autolink runs to the first `>`, so an apostrophe in its URL isn't a quote.
+    if autolink_end(bytes, index + 1) is .Some(end) {
+        close_piece(mut out, plain, flags)
+        let from = out.links.len()
+        out.links.push(source[index + 1..end])
+        let link = TextRange { from, to: out.links.len() }
+        add_piece(mut out, source[index + 1..end], flags | TEXT_LINK, link)
+        plain = out.text.len()
+        return end + 1
+    }
+    if scan.tags is .None { scan.tags = .Some(tag_ends(bytes)) }
+    let end: Option<u64> = if scan.tags is .Some(tags) { tag_end_from(tags, index + 1) } else { .None }
+    let .Some(close) = end else { return index }
+    if scan.closing is .None { scan.closing = .Some(closing_names(bytes)) }
+    let kind: TagText = if scan.closing is .Some(closing) { tag_text(bytes, index + 1, close, closing) } else { .Dropped }
+    match kind {
+        .Dropped => {}
+        .Break => {
+            close_piece(mut out, plain, flags)
+            add_piece(mut out, "\n", flags)
+            plain = out.text.len()
+        }
+        .Literal => out.text.push(source[index..close + 1])
+    }
+    close + 1
+}

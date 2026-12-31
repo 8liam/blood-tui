@@ -1,0 +1,131 @@
+// Ported from vercel-labs/tui packages/tui/test/markdown-tables.test.ts (Apache-2.0). Rewritten in
+// Blood.
+namespace btui
+
+priv const TABLE_LINEAR_MS: u64 = 3000
+priv const EXAMPLE_TABLE: str = "| Fix | Status |\n|---|---|\n| Closure adapter and record keys | waiting on a re-check |\n| Typed input | done |"
+
+/// The text of each row a table is laid out in.
+priv fn table_rows(source: view str, columns: i64, border: MarkdownBorder = .Box) -> Vec<str> {
+    let styles = Styles.new()
+    let markdown = Markdown.new(default_theme(), tables: border)
+    let out: Vec<str> = []
+    for line in markdown.lines(mut styles, source, columns) {
+        let text = ""
+        for span in line {
+            text.push(span.text)
+        }
+        out.push(text)
+    }
+    out
+}
+
+/// The columns a row's upright borders are at.
+priv fn bars(line: view str) -> Vec<i64> {
+    let out: Vec<i64> = []
+    let column: i64 = 0
+    let at: u64 = 0
+    while at < line.len() {
+        let cluster = cluster_at(line, at)
+        if line[at..cluster.end] == "│" { out.push(column) }
+        column += cluster.width
+        at = cluster.end
+    }
+    out
+}
+
+priv fn table_ms(source: view str) -> u64 {
+    let styles = Styles.new()
+    let markdown = Markdown.new()
+    let started = std.perf.now_ns()
+    let _ = markdown.lines(mut styles, source, 40)
+    (std.perf.now_ns() - started) / 1_000_000
+}
+
+test "a table is boxed by default, with a rule between body rows and wrapped cells" {
+    let rows = table_rows(EXAMPLE_TABLE, 40)
+    assert rows == [
+        "┌──────────────────┬───────────────────┐",
+        "│ Fix              │ Status            │",
+        "├──────────────────┼───────────────────┤",
+        "│ Closure adapter  │ waiting on a      │",
+        "│ and record keys  │ re-check          │",
+        "├──────────────────┼───────────────────┤",
+        "│ Typed input      │ done              │",
+        "└──────────────────┴───────────────────┘",
+    ]
+    // The box fits the width.
+    for row in rows {
+        assert width_of(row) <= 40
+    }
+}
+
+test "the open table style keeps the header rule and no border" {
+    assert table_rows(EXAMPLE_TABLE, 40, .Open) == [
+        "Fix                │ Status",
+        "───────────────────┼────────────────────",
+        "Closure adapter    │ waiting on a",
+        "and record keys    │ re-check",
+        "Typed input        │ done",
+    ]
+}
+
+test "a boxed table still breaks inside a word wider than its column" {
+    assert table_rows("| a | b |\n|---|---|\n| x | abcdefghij |", 12) == [
+        "┌───┬──────┐",
+        "│ a │ b    │",
+        "├───┼──────┤",
+        "│ x │ abcd │",
+        "│   │ efgh │",
+        "│   │ ij   │",
+        "└───┴──────┘",
+    ]
+}
+
+test "a narrow boxed table keeps wide characters aligned" {
+    let source = "| 中 | 文 | 字 |\n|---|---|---|\n| 甲 | 乙 | 丙 |"
+    // Nine columns cannot hold three two-column characters and the border (the minimum is ten),
+    // so the table is as narrow as it can be; every row still has the same width and borders.
+    let rows = table_rows(source, 9)
+    let expected = bars(rows[1])
+    assert expected.len() == 4
+    for row in rows {
+        assert width_of(row) == 10
+        if row.starts_with("│") { assert bars(row) == expected }
+    }
+    for row in table_rows(source, 10) {
+        assert width_of(row) == 10
+    }
+}
+
+test "a table with 200k columns fits its width in linear time" {
+    assert table_ms("|${"aa|".repeat(200_000)}\n|${"---|".repeat(200_000)}\n") < TABLE_LINEAR_MS
+    let varied = "|"
+    for index in 0..200_000 {
+        varied.push("h$index|")
+    }
+    varied.push("\n|${"---|".repeat(200_000)}\n")
+    assert table_ms(varied) < TABLE_LINEAR_MS
+}
+
+// Upstream draws it, and runs out of memory.
+test "a table of more cells than a screen could want is laid out as text" {
+    let wide = "a|".repeat(20_000)
+    let rows = "x|\n".repeat(20_000)
+    let source = "|$wide\n|---|\n|$rows"
+    assert table_ms(source) < TABLE_LINEAR_MS
+    assert !table_rows(source, 40)[0].starts_with("┌")
+    // One long cell makes the others of its row as high.
+    let tall = "|a|${"b|".repeat(3000)}\n|---|\n|${"a ".repeat(4000)}|b|\n"
+    assert table_ms(tall) < TABLE_LINEAR_MS
+}
+
+test "an escaped pipe is text, and a short row has empty cells" {
+    assert table_rows("|a\\|b|c|\n|-|-|\n|x|", 20) == [
+        "┌─────┬───┐",
+        "│ a|b │ c │",
+        "├─────┼───┤",
+        "│ x   │   │",
+        "└─────┴───┘",
+    ]
+}

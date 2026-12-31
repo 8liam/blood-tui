@@ -1,0 +1,258 @@
+// Ported from vercel-labs/tui packages/tui/src/markdown/markdown.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The most spaces before a fence, a heading, a rule, a quote or HTML.
+priv const MOST_INDENT: u64 = 3
+/// The most spaces before a list item.
+priv const MOST_ITEM_INDENT: u64 = 12
+priv const MOST_ITEM_DIGITS: u64 = 9
+priv const MOST_HEADING_MARKS: u64 = 6
+priv const FEWEST_FENCE_MARKS: u64 = 3
+priv const FEWEST_RULE_MARKS: u64 = 3
+priv const LAST_UNIT: u32 = 0xffff
+
+/// Part of a text, in bytes. A line of a document is one, and so is the line of a quote or a list
+/// item inside it, since both are what's left of the document's line.
+@derive(Copy, Eq)
+priv struct TextRange {
+    from: u64
+    to: u64
+}
+
+/// Whether a code point is a letter or a number, as upstream tests one UTF-16 unit: past U+FFFF,
+/// none is.
+priv fn is_word_code(code: u32) -> bool {
+    if code < 0x80 { return code <= 0x7f && std.text.is_ascii_alnum(code.to_u8()) }
+    if code > LAST_UNIT { return false }
+    let low: u64 = 0
+    let high = LETTER_EDGES.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if LETTER_EDGES[middle].to_u32() <= code { low = middle + 1 } else { high = middle }
+    }
+    low & 1 == 1
+}
+
+/// Whether a code point is white space to JavaScript's `trim` and `\s`.
+priv fn is_blank_code(code: u32) -> bool {
+    if code <= 0x20 { return code == 0x20 || (code >= 0x09 && code <= 0x0d) }
+    if code < 0xa0 { return false }
+    match code {
+        0xa0 | 0x1680 | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff => true
+        _ => code >= 0x2000 && code <= 0x200a
+    }
+}
+
+/// Where the white space at `at` ends, `to` at the latest.
+priv fn skip_blanks(bytes: [u8], at: u64, to: u64) -> u64 {
+    let end = at
+    while end < to {
+        let byte = bytes[end]
+        if byte < 0x80 {
+            if !is_blank_code(byte.to_u32()) { return end }
+            end += 1
+            continue
+        }
+        let next = scalar_at(bytes, end)
+        if !is_blank_code(next.code) { return end }
+        end = next.end
+    }
+    to
+}
+
+/// Where the white space that ends at `to` starts, `from` at the earliest.
+priv fn skip_blanks_back(bytes: [u8], from: u64, to: u64) -> u64 {
+    let start = to
+    while start > from {
+        let at = start - 1
+        while at > from && is_continuation(bytes[at]) {
+            at -= 1
+        }
+        if !is_blank_code(scalar_at(bytes, at).code) { return start }
+        start = at
+    }
+    from
+}
+
+/// `range` without the white space around it.
+priv fn trimmed(bytes: [u8], range: TextRange) -> TextRange {
+    let from = skip_blanks(bytes, range.from, range.to)
+    TextRange { from, to: skip_blanks_back(bytes, from, range.to) }
+}
+
+priv fn is_blank_line(line: [u8]) -> bool {
+    skip_blanks(line, 0, line.len()) == line.len()
+}
+
+/// Whether text has a line or paragraph separator, which upstream's `.` doesn't match.
+priv fn has_separator(bytes: [u8]) -> bool {
+    let at: u64 = 0
+    loop {
+        at = std.bytes.find_byte(bytes, at, bytes.len(), 0xe2)
+        if at + 2 >= bytes.len() { return false }
+        if bytes[at + 1] == 0x80 && (bytes[at + 2] == 0xa8 || bytes[at + 2] == 0xa9) { return true }
+        at += 1
+    }
+}
+
+/// How many of `byte` there are from `at` on, `most` at the most.
+priv fn run_of(bytes: [u8], at: u64, byte: u8, most: u64 = std.u64.MAX) -> u64 {
+    let count: u64 = 0
+    while count < most && at + count < bytes.len() && bytes[at + count] == byte {
+        count += 1
+    }
+    count
+}
+
+/// The fence a line opens: its character and how many there are.
+@derive(Copy)
+priv struct Fence {
+    byte: u8
+    count: u64
+}
+
+priv fn fence_of(line: [u8]) -> Option<Fence> {
+    let at = run_of(line, 0, ' ', MOST_INDENT)
+    if at >= line.len() { return .None }
+    let byte = line[at]
+    if byte != '`' && byte != '~' { return .None }
+    let count = run_of(line, at, byte)
+    if count < FEWEST_FENCE_MARKS || has_separator(line[at + count..]) { return .None }
+    .Some(Fence { byte, count })
+}
+
+priv fn closes_fence(line: [u8], fence: Fence) -> bool {
+    let at = skip_blanks(line, 0, line.len())
+    run_of(line, at, fence.byte, fence.count) == fence.count
+}
+
+@derive(Copy)
+priv struct Heading {
+    level: u64
+    /// Its text, without the marks that may close it.
+    text: TextRange
+}
+
+priv fn heading_of(line: [u8]) -> Option<Heading> {
+    let at = run_of(line, 0, ' ', MOST_INDENT)
+    let level = run_of(line, at, '#', MOST_HEADING_MARKS)
+    if level == 0 { return .None }
+    let after = at + level
+    let from = skip_blanks(line, after, line.len())
+    // White space, closing marks and white space again are left out from the end.
+    let to = skip_blanks_back(line, after, line.len())
+    while to > after && line[to - 1] == '#' {
+        to -= 1
+    }
+    to = skip_blanks_back(line, after, to)
+    if to <= from { return .Some(Heading { level, text: TextRange { from: after, to: after } }) }
+    if from == after || has_separator(line[from..to]) { return .None }
+    .Some(Heading { level, text: TextRange { from, to } })
+}
+
+priv fn is_rule(line: [u8]) -> bool {
+    let at = run_of(line, 0, ' ', MOST_INDENT)
+    if at >= line.len() { return false }
+    let mark = line[at]
+    if mark != '-' && mark != '*' && mark != '_' { return false }
+    let count: u64 = 0
+    while at < line.len() {
+        if line[at] != mark { return false }
+        count += 1
+        at = skip_blanks(line, at + 1, line.len())
+    }
+    count >= FEWEST_RULE_MARKS
+}
+
+/// Where a quoted line's text starts.
+priv fn quote_of(line: [u8]) -> Option<u64> {
+    let at = run_of(line, 0, ' ', MOST_INDENT)
+    if at >= line.len() || line[at] != '>' { return .None }
+    let from = if at + 1 < line.len() && line[at + 1] == ' ' { at + 2 } else { at + 1 }
+    if has_separator(line[from..]) { .None } else { .Some(from) }
+}
+
+/// The start of a list item.
+@derive(Copy)
+priv struct Item {
+    indent: u64
+    /// Its bullet, or its number with the `.` or `)` after it.
+    marker: TextRange
+    /// The bullet, or the character after the number: another one starts a new list.
+    kind: u8
+    ordered: bool
+    /// Where its text starts.
+    text: u64
+}
+
+priv fn item_of(line: [u8]) -> Option<Item> {
+    let indent = run_of(line, 0, ' ', MOST_ITEM_INDENT)
+    if indent >= line.len() { return .None }
+    let end = indent
+    while end < line.len() && end - indent < MOST_ITEM_DIGITS && std.text.is_ascii_digit(line[end]) {
+        end += 1
+    }
+    let ordered = end > indent
+    if end >= line.len() { return .None }
+    let kind = line[end]
+    let marks = if ordered { kind == '.' || kind == ')' } else { kind == '-' || kind == '*' || kind == '+' }
+    if !marks { return .None }
+    end += 1
+    let text = skip_blanks(line, end, line.len())
+    if text == end && end < line.len() || has_separator(line[text..]) { return .None }
+    .Some(Item { indent, marker: TextRange { from: indent, to: end }, kind, ordered, text })
+}
+
+/// A task's box at `at`: whether it's ticked, and where the text after it starts.
+@derive(Copy)
+priv struct Task {
+    done: bool
+    text: u64
+}
+
+priv fn task_of(line: [u8], at: u64) -> Option<Task> {
+    if at + 3 > line.len() || line[at] != '[' || line[at + 2] != ']' { return .None }
+    let mark = line[at + 1]
+    if mark != ' ' && mark != 'x' && mark != 'X' { return .None }
+    let text = skip_blanks(line, at + 3, line.len())
+    if text == at + 3 { return .None }
+    .Some(Task { done: mark != ' ', text })
+}
+
+/// How many characters of white space a line starts with.
+priv fn indent_of(line: [u8]) -> u64 {
+    let end = skip_blanks(line, 0, line.len())
+    let count: u64 = 0
+    for at in 0..end {
+        if !is_continuation(line[at]) { count += 1 }
+    }
+    count
+}
+
+/// Where a line's character number `count` starts, counting from 0.
+priv fn after_characters(line: [u8], count: u64) -> u64 {
+    let at: u64 = 0
+    for _ in 0..count {
+        if at >= line.len() { break }
+        at = scalar_at(line, at).end
+    }
+    at
+}
+
+/// Whether a line is the rule under a table's header, like `|---|:-:|`.
+priv fn is_table_divider(line: [u8]) -> bool {
+    let at = skip_blanks(line, 0, line.len())
+    if at < line.len() && line[at] == '|' { at = skip_blanks(line, at + 1, line.len()) }
+    loop {
+        at += run_of(line, at, ':', 1)
+        let dashes = run_of(line, at, '-')
+        if dashes == 0 { return false }
+        at += dashes
+        at += run_of(line, at, ':', 1)
+        at = skip_blanks(line, at, line.len())
+        if at == line.len() { return true }
+        if line[at] != '|' { return false }
+        at = skip_blanks(line, at + 1, line.len())
+        if at == line.len() { return true }
+    }
+}

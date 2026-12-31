@@ -1,0 +1,523 @@
+// Ported from vercel-labs/tui packages/tui/src/markdown/markdown.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Deeper quotes and list items are laid out as text: hostile input can't exhaust the stack.
+priv const MOST_NESTING: u64 = 16
+/// The most layouts kept: after a resize, every message is laid out again.
+priv const MOST_LAYOUTS: u64 = 2000
+/// The most bytes of source those layouts may be of. Text that streams in is a new source with each
+/// piece, and a long one would hold far more than its 2000 layouts are worth.
+priv const MOST_LAYOUT_BYTES: u64 = 0x200_0000
+/// The fewest and the most columns a layout is made for.
+priv const FEWEST_COLUMNS: i64 = 4
+priv const MOST_COLUMNS: i64 = 0x1_0000
+priv const NO_LAYOUT: u64 = 0xffff_ffff_ffff_ffff
+priv const BULLETS: [str; 3] = ["•", "◦", "▪"]
+priv const QUOTE_BAR: str = "│ "
+
+/// Options for `Markdown.new`.
+@derive(Copy)
+pub struct MarkdownOptions {
+    /// How tables are drawn.
+    pub tables: MarkdownBorder = .Box
+}
+
+/// One source laid out at one width.
+priv struct MarkdownLayout {
+    columns: i64
+    rows: Vec<Vec<Span>>
+    /// The oldest link handle in it, or 0. Once that opens nothing, it's laid out again.
+    oldest_link: u32
+    /// The layout of the same source made before this one, or `NO_LAYOUT`.
+    older: u64
+}
+
+/// What laying out uses again and again: buffers, and the styles it asked for.
+priv struct MarkdownWork {
+    /// The lines of the document, and after them those of the quotes and items being laid out.
+    lines: Vec<TextRange> = []
+    /// A paragraph's text, or a table cell's.
+    paragraph: str = ""
+    pieces: Pieces = Pieces {}
+    book: MarkdownStyles
+    border: MarkdownBorder
+}
+
+/// Turns Markdown into rows of styled text that fit a width, for a chat's messages or a document.
+/// It reads what agents write: paragraphs, headings, lists and task lists, quotes, code blocks,
+/// tables, rules, HTML, and the inline code, strong, emphasis, strikethrough and links in them. A
+/// link shows its address after its text. Keep one with the app's state: each source is laid out
+/// once for each width it's drawn at.
+///
+/// ```
+/// let lines = app.markdown.lines(mut f.styles, app.source, f.rect.columns)
+/// btui.draw_lines(mut f, f.rect, lines)
+/// ```
+pub struct Markdown {
+    priv work: MarkdownWork
+    priv layouts: Vec<MarkdownLayout> = []
+    /// The newest layout of each source.
+    priv newest: Map<str, u64> = []
+    priv bytes: u64 = 0
+    /// The generation of the style table that the styles and the layouts came from: a table that
+    /// fills starts over, and every id from before is a style of another table.
+    priv generation: u64 = 0
+}
+
+/// A renderer that draws with `theme`'s styles: pass `f.theme` to match the app.
+pub fn Markdown.new(theme: Theme = default_theme(), options: MarkdownOptions = .{}) -> Markdown {
+    Markdown { work: MarkdownWork { book: markdown_styles(theme), border: options.tables } }
+}
+
+/// The rows `source` takes, `columns` wide. They're laid out once for each source and width, and
+/// asking for them again allocates nothing. Pass the same `styles` each time: the frame's.
+pub fn Markdown.lines(mut md: Markdown, mut styles: Styles, source: view str, columns: i64) -> [Vec<Span>] from { md } {
+    if styles.generation() != md.generation { md.forget(styles) }
+    let width = std.num.max(FEWEST_COLUMNS, std.num.min(columns, MOST_COLUMNS))
+    let at = md.layout_at(source, width)
+    if at != NO_LAYOUT {
+        let oldest = md.layouts[at].oldest_link
+        if oldest != 0 && styles.link_url(oldest).is_empty() {
+            let rows = md.lay_out(mut styles, source, width)
+            // The table may have started over, and taken the layouts with it.
+            if at >= md.layouts.len() { return md.keep(source, width, move rows) }
+            md.layouts[at].rows = rows
+            md.layouts[at].oldest_link = md.work.book.oldest_link
+        }
+        return md.layouts[at].rows
+    }
+    let rows = md.lay_out(mut styles, source, width)
+    md.keep(source, width, move rows)
+}
+
+/// Drops the styles and the layouts, which are of the table that was there before.
+priv fn Markdown.forget(mut md: Markdown, styles: Styles) {
+    md.generation = styles.generation()
+    forget_styles(mut md.work.book)
+    md.drop_layouts()
+}
+
+priv fn Markdown.drop_layouts(mut md: Markdown) {
+    md.layouts.clear()
+    md.newest.clear()
+    md.bytes = 0
+}
+
+priv fn Markdown.layout_at(md: Markdown, source: view str, columns: i64) -> u64 {
+    let at = md.newest.get_cloned_str(source) ?? NO_LAYOUT
+    while at != NO_LAYOUT && md.layouts[at].columns != columns {
+        at = md.layouts[at].older
+    }
+    at
+}
+
+priv fn Markdown.keep(mut md: Markdown, source: view str, columns: i64, move rows: Vec<Vec<Span>>) -> [Vec<Span>] from { md } {
+    if md.layouts.len() >= MOST_LAYOUTS || md.bytes + source.len() > MOST_LAYOUT_BYTES { md.drop_layouts() }
+    let at = md.layouts.len()
+    let older = md.newest.get_cloned_str(source) ?? NO_LAYOUT
+    md.layouts.push(MarkdownLayout { columns, rows, oldest_link: md.work.book.oldest_link, older })
+    md.newest.insert(source.to_owned(), at)
+    md.bytes += source.len()
+    md.layouts[at].rows
+}
+
+priv fn Markdown.lay_out(mut md: Markdown, mut styles: Styles, source: view str, columns: i64) -> Vec<Vec<Span>> {
+    let started = styles.generation()
+    let rows = md.work.document(mut styles, source, columns)
+    if styles.generation() != started {
+        // Text that fills the table while it's laid out has ids from before the start in its first
+        // rows: laid out again, against the table that's there now, so no row mixes two.
+        md.forget(styles)
+        rows = md.work.document(mut styles, source, columns)
+    }
+    // Text with more links than are kept loses its first ones however often it's laid out.
+    if styles.link_url(md.work.book.oldest_link).is_empty() { md.work.book.oldest_link = 0 }
+    rows
+}
+
+priv fn MarkdownWork.document(mut work: MarkdownWork, mut styles: Styles, source: view str, columns: i64) -> Vec<Vec<Span>> {
+    work.book.oldest_link = 0
+    let out: Vec<Vec<Span>> = []
+    if source.contains("\r") {
+        let plain = source.to_owned().replace("\r\n", "\n").replace_ascii_byte('\r', '\n')
+        work.whole(mut styles, plain, columns, mut out)
+    } else {
+        work.whole(mut styles, source, columns, mut out)
+    }
+    out
+}
+
+priv fn MarkdownWork.whole(mut work: MarkdownWork, mut styles: Styles, text: view str, columns: i64, mut out: Vec<Vec<Span>>) {
+    let bytes: [u8] = text
+    work.lines.clear()
+    let from: u64 = 0
+    while from <= bytes.len() {
+        let to = std.bytes.find_byte(bytes, from, bytes.len(), '\n')
+        work.lines.push(TextRange { from, to })
+        from = to + 1
+    }
+    let place = BlockPlace { from: 0, to: work.lines.len(), columns, depth: 0, nesting: 0 }
+    work.blocks(mut styles, text, place, mut out)
+}
+
+/// The lines a run of blocks is read from, and where it's drawn.
+@derive(Copy)
+priv struct BlockPlace {
+    /// The lines, by their places in `MarkdownWork.lines`.
+    from: u64
+    to: u64
+    columns: i64
+    /// How many list items it's in.
+    depth: u64
+    /// How many quotes and list items it's in.
+    nesting: u64
+}
+
+/// A line's bytes, or none past the end of its block.
+priv fn MarkdownWork.line(work: MarkdownWork, text: view str, at: u64, place: BlockPlace) -> [u8] from { text } {
+    let bytes: [u8] = text
+    if at >= place.to { return bytes[..0] }
+    let line = work.lines[at]
+    bytes[line.from..line.to]
+}
+
+/// Reads the piece of text in `paragraph` and lays it out.
+priv fn MarkdownWork.lay_text(mut work: MarkdownWork, mut styles: Styles, flags: u8, columns: i64, mut out: Vec<Vec<Span>>) {
+    clear_pieces(mut work.pieces)
+    read_inline(work.paragraph, flags, mut work.pieces)
+    flow(work.pieces, 0, work.pieces.items.len(), columns, mut work.book, mut styles, mut out)
+}
+
+/// Lays lines out as paragraphs of one text: a soft break is a space, and a hard one, two spaces or
+/// a backslash at the end of a line, starts a new row.
+priv fn MarkdownWork.paragraphs(mut work: MarkdownWork, mut styles: Styles, text: view str, place: BlockPlace, mut out: Vec<Vec<Span>>) {
+    let bytes: [u8] = text
+    let open = false
+    work.paragraph.clear()
+    for at in place.from..place.to {
+        let line = work.lines[at]
+        let slash = line.to > line.from && bytes[line.to - 1] == '\\'
+        let spaces = line.to >= line.from + 2 && bytes[line.to - 1] == ' ' && bytes[line.to - 2] == ' '
+        let content = trimmed(bytes, line)
+        if content.to > content.from && bytes[content.to - 1] == '\\' { content.to -= 1 }
+        if open || content.to > content.from {
+            if open { work.paragraph.push(" ") }
+            work.paragraph.push(text[content.from..content.to])
+            open = true
+        }
+        if slash || spaces {
+            work.lay_text(mut styles, 0, place.columns, mut out)
+            work.paragraph.clear()
+            open = false
+        }
+    }
+    if open { work.lay_text(mut styles, 0, place.columns, mut out) }
+}
+
+/// Lays out the blocks of some lines. The lines of a quote or an item go after `work.lines` while
+/// it's laid out, each what's left of its line.
+priv fn MarkdownWork.blocks(mut work: MarkdownWork, mut styles: Styles, text: view str, place: BlockPlace, mut out: Vec<Vec<Span>>) {
+    if place.nesting >= MOST_NESTING {
+        // The rest is laid out as text, markers and all, so the words still show.
+        work.paragraphs(mut styles, text, place, mut out)
+        return
+    }
+    let started = out.len()
+    let blank = false
+    let index = place.from
+    while index < place.to {
+        let line = work.line(text, index, place)
+        if is_blank_line(line) {
+            blank = true
+            index += 1
+            continue
+        }
+        // Blocks are a blank row apart; inside a list item, only where the source had a blank line.
+        if out.len() > started && (place.depth == 0 || blank) { out.push([]) }
+        blank = false
+        if fence_of(line) is .Some(fence) {
+            index = work.fenced(mut styles, text, place, index, fence, mut out)
+            continue
+        }
+        let html = html_start(line)
+        if html != .None {
+            index = work.html(mut styles, text, place, index, html, mut out)
+            continue
+        }
+        if heading_of(line) is .Some(heading) {
+            let from = work.lines[index].from
+            work.paragraph.clear()
+            work.paragraph.push(text[from + heading.text.from..from + heading.text.to])
+            let flags = if heading.level == 1 { TEXT_HEADING | TEXT_ACCENT } else { TEXT_HEADING }
+            work.lay_text(mut styles, flags, place.columns, mut out)
+            index += 1
+            continue
+        }
+        if is_rule(line) {
+            let rule = "─".repeat(std.num.max(1, place.columns).to_u64())
+            out.push([Span { text: rule, style: text_style(mut work.book, mut styles, TEXT_MUTED) }])
+            index += 1
+            continue
+        }
+        if quote_of(line) is .Some(_) {
+            index = work.quote(mut styles, text, place, index, mut out)
+            continue
+        }
+        if item_of(line) is .Some(item) {
+            index = work.list(mut styles, text, place, index, item, mut out)
+            continue
+        }
+        if has_pipe(line) && is_table_divider(work.line(text, index + 1, place)) {
+            index = work.table(mut styles, text, place, index, mut out)
+            continue
+        }
+        // A paragraph runs to a blank line, or a line that starts another block.
+        let end = index + 1
+        while end < place.to && !interrupts(work.line(text, end, place)) {
+            end += 1
+        }
+        work.paragraphs(mut styles, text, BlockPlace { from: index, to: end, ..place }, mut out)
+        index = end
+    }
+}
+
+priv fn has_pipe(line: [u8]) -> bool {
+    std.bytes.find_byte(line, 0, line.len(), '|') < line.len()
+}
+
+priv fn interrupts(line: [u8]) -> bool {
+    is_blank_line(line)
+        || fence_of(line) is .Some(_)
+        || heading_of(line) is .Some(_)
+        || quote_of(line) is .Some(_)
+        || is_rule(line)
+        || item_of(line) is .Some(_)
+        || html_interrupt(line) != .None
+}
+
+// Each of these lays out the block that starts at line `index`, and gives the line after it.
+
+priv fn MarkdownWork.fenced(
+    mut work: MarkdownWork,
+    mut styles: Styles,
+    text: view str,
+    place: BlockPlace,
+    index: u64,
+    fence: Fence,
+    mut out: Vec<Vec<Span>>,
+) -> u64 {
+    let style = text_style(mut work.book, mut styles, TEXT_CODE)
+    let at = index + 1
+    while at < place.to && !closes_fence(work.line(text, at, place), fence) {
+        let line = work.lines[at]
+        let code: view str = text[line.from..line.to]
+        if code.contains("\t") {
+            let spaced: str = code.to_owned().replace("\t", CODE_INDENT)
+            flow_code(spaced, place.columns - CODE_COLUMNS, style, mut out)
+        } else {
+            flow_code(code, place.columns - CODE_COLUMNS, style, mut out)
+        }
+        at += 1
+    }
+    at + 1
+}
+
+priv fn MarkdownWork.html(
+    mut work: MarkdownWork,
+    mut styles: Styles,
+    text: view str,
+    place: BlockPlace,
+    index: u64,
+    start: HtmlStart,
+    mut out: Vec<Vec<Span>>,
+) -> u64 {
+    let to_blank = start is .Element | .Tag
+    let at = index
+    work.paragraph.clear()
+    while at < place.to {
+        let line = work.lines[at]
+        if to_blank && at > index && is_blank_line(work.line(text, at, place)) { break }
+        if at > index { work.paragraph.push(" ") }
+        work.paragraph.push(text[line.from..line.to])
+        at += 1
+        // Each line is checked once, never the whole block again, so a long one stays linear.
+        if ends_html(start, text[line.from..line.to]) { break }
+    }
+    // An HTML block is raw: its text isn't Markdown, so it's laid out as it is.
+    clear_pieces(mut work.pieces)
+    push_html_text(work.paragraph, mut work.pieces.text)
+    let kept = trimmed(work.pieces.text, TextRange { from: 0, to: work.pieces.text.len() })
+    if kept.to > kept.from {
+        work.pieces.items.push(Piece { text: kept, flags: 0, link: NO_LINK })
+        flow(work.pieces, 0, 1, place.columns, mut work.book, mut styles, mut out)
+    }
+    at
+}
+
+priv fn MarkdownWork.quote(
+    mut work: MarkdownWork,
+    mut styles: Styles,
+    text: view str,
+    place: BlockPlace,
+    index: u64,
+    mut out: Vec<Vec<Span>>,
+) -> u64 {
+    let from = work.lines.len()
+    let at = index
+    while at < place.to {
+        let line = work.line(text, at, place)
+        if is_blank_line(line) { break }
+        let whole = work.lines[at]
+        work.lines.push(TextRange { from: whole.from + (quote_of(line) ?? 0), to: whole.to })
+        at += 1
+    }
+    let first = out.len()
+    let inside = BlockPlace {
+        from
+        to: work.lines.len()
+        columns: place.columns - width_of(QUOTE_BAR)
+        depth: place.depth
+        nesting: place.nesting + 1
+    }
+    work.blocks(mut styles, text, inside, mut out)
+    work.lines.truncate(from)
+    let muted = text_style(mut work.book, mut styles, TEXT_MUTED)
+    for row in first..out.len() {
+        for span in mut out[row] {
+            if span.style == 0 { span.style = muted }
+        }
+    }
+    let bar = Span { text: QUOTE_BAR.clone(), style: muted }
+    prefix_rows(mut out, first, bar, bar)
+    at
+}
+
+/// The items of one list, each with the lines indented under it.
+priv fn MarkdownWork.list(
+    mut work: MarkdownWork,
+    mut styles: Styles,
+    text: view str,
+    place: BlockPlace,
+    index: u64,
+    head: Item,
+    mut out: Vec<Vec<Span>>,
+) -> u64 {
+    let at = index
+    let next = item_in_list(work.line(text, at, place), head)
+    while next is .Some(item) {
+        at = work.item(mut styles, text, place, at, item, mut out)
+        // Blank lines between two items of the list are part of it.
+        let blanks = at
+        while blanks < place.to && is_blank_line(work.line(text, blanks, place)) {
+            if item_in_list(work.line(text, blanks + 1, place), head) is .None { break }
+            blanks += 1
+        }
+        at = blanks
+        next = if at < place.to { item_in_list(work.line(text, at, place), head) } else { .None }
+    }
+    at
+}
+
+/// The item a line starts, when it goes on the list that `head` started.
+priv fn item_in_list(line: [u8], head: Item) -> Option<Item> {
+    let found = item_of(line)
+    if found is .Some(item) && item.indent == head.indent && item.kind == head.kind { found } else { .None }
+}
+
+priv fn MarkdownWork.item(
+    mut work: MarkdownWork,
+    mut styles: Styles,
+    text: view str,
+    place: BlockPlace,
+    index: u64,
+    item: Item,
+    mut out: Vec<Vec<Span>>,
+) -> u64 {
+    let whole = work.lines[index]
+    let line = work.line(text, index, place)
+    let marker: str = if item.ordered {
+        text[whole.from + item.marker.from..whole.from + item.marker.to].clone()
+    } else {
+        BULLETS[place.depth % BULLETS.len()].clone()
+    }
+    let content = item.text
+    if task_of(line, item.text) is .Some(task) {
+        marker = if task.done { "☑" } else { "☐" }
+        content = task.text
+    }
+    let from = work.lines.len()
+    work.lines.push(TextRange { from: whole.from + content, to: whole.to })
+    let under = item.marker.to + 1
+    let at = index + 1
+    while at < place.to {
+        let next = work.line(text, at, place)
+        let spaces = indent_of(next)
+        if is_blank_line(next) {
+            // A blank line ends the item unless an indented line comes after it.
+            let after = work.line(text, at + 1, place)
+            if is_blank_line(after) || indent_of(after) < under { break }
+        } else if spaces < under && (spaces <= item.indent || item_of(next) is .Some(_)) {
+            break
+        }
+        let cut = after_characters(next, std.num.min(spaces, under))
+        let range = work.lines[at]
+        work.lines.push(TextRange { from: range.from + cut, to: range.to })
+        at += 1
+    }
+    let width = width_of(marker) + 1
+    let first = out.len()
+    let inside = BlockPlace {
+        from
+        to: work.lines.len()
+        columns: place.columns - width
+        depth: place.depth + 1
+        nesting: place.nesting + 1
+    }
+    work.blocks(mut styles, text, inside, mut out)
+    work.lines.truncate(from)
+    marker.push(" ")
+    let bullet = Span { text: marker, style: text_style(mut work.book, mut styles, TEXT_MUTED) }
+    prefix_rows(mut out, first, bullet, Span { text: " ".repeat(width.to_u64()), style: 0 })
+    at
+}
+
+priv fn MarkdownWork.table(
+    mut work: MarkdownWork,
+    mut styles: Styles,
+    text: view str,
+    place: BlockPlace,
+    index: u64,
+    mut out: Vec<Vec<Span>>,
+) -> u64 {
+    let cells = TableCells {}
+    clear_pieces(mut work.pieces)
+    let header = work.lines[index]
+    add_table_row(mut cells, text[header.from..header.to], TEXT_STRONG, mut work.paragraph, mut work.pieces)
+    let at = index + 2
+    while at < place.to && has_pipe(work.line(text, at, place)) {
+        let line = work.lines[at]
+        add_table_row(mut cells, text[line.from..line.to], 0, mut work.paragraph, mut work.pieces)
+        at += 1
+    }
+    if !flow_table(cells, work.pieces, place.columns, work.border, mut work.book, mut styles, mut out) {
+        for row in index..at {
+            work.paragraphs(mut styles, text, BlockPlace { from: row, to: row + 1, ..place }, mut out)
+        }
+    }
+    at
+}
+
+/// Draws rows of styled text in a rect, from row `offset` of them: what `Markdown.lines` lays out.
+pub fn draw_lines(mut f: Frame, rect: Rect, lines: [Vec<Span>], offset: i64 = 0) {
+    let right = rect.x.saturating_add(rect.columns)
+    for row in 0..rect.rows {
+        let at = offset.saturating_add(row)
+        if at < 0 { continue }
+        if at >= lines.len().to_i64() { break }
+        let x = rect.x
+        for span in lines[at.to_u64()] {
+            if x >= right { break }
+            x = f.cells.write(x, rect.y + row, span.text, span.style, right, rect.x)
+        }
+    }
+}

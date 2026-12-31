@@ -1,0 +1,118 @@
+// Ported from vercel-labs/tui packages/tui/test/markdown-html.test.ts (Apache-2.0). Rewritten in
+// Blood.
+namespace btui
+
+priv const HTML_LINEAR_MS: u64 = 2000
+
+/// The text of each row a source is laid out in.
+priv fn html_rows(source: view str) -> Vec<str> {
+    let styles = Styles.new()
+    let markdown = Markdown.new()
+    let out: Vec<str> = []
+    for line in markdown.lines(mut styles, source, 40) {
+        let text = ""
+        for span in line {
+            text.push(span.text)
+        }
+        out.push(text)
+    }
+    out
+}
+
+/// How many milliseconds laying a source out takes.
+priv fn html_ms(source: view str) -> u64 {
+    let styles = Styles.new()
+    let markdown = Markdown.new()
+    let started = std.perf.now_ns()
+    let _ = markdown.lines(mut styles, source, 80)
+    (std.perf.now_ns() - started) / 1_000_000
+}
+
+/// Lays a source out as a paragraph and as an HTML block, each within the bound.
+priv fn assert_scanned_once(source: view str) {
+    assert html_ms(source) < HTML_LINEAR_MS
+    assert html_ms("<pre>\n$source\n</pre>") < HTML_LINEAR_MS
+}
+
+test "an HTML block shows its text without the tags" {
+    assert html_rows("<p align=\"center\">Centered</p>") == ["Centered"]
+    assert html_rows("<div>\nline one\nline two\n</div>") == ["line one line two"]
+    assert html_rows("<section><h2>Title</h2><p>Body</p></section>") == ["TitleBody"]
+}
+
+test "inline HTML drops its tags and keeps the text around it" {
+    assert html_rows("Hello <b>world</b>") == ["Hello world"]
+    assert html_rows("A <a href=\"https://example.com\">link</a> here") == ["A link here"]
+    assert html_rows("a<span>b</span>c") == ["abc"]
+}
+
+test "a <br> starts a new line" {
+    assert html_rows("one<br>two") == ["one", "two"]
+    assert html_rows("one<br/>two<br />three") == ["one", "two", "three"]
+    assert html_rows("one <br> two") == ["one", "two"]
+}
+
+test "an HTML block that holds no text takes no rows" {
+    assert html_rows("<!-- a note -->") == []
+    assert html_rows("<hr>") == []
+}
+
+test "a complete tag on its own line does not interrupt a paragraph" {
+    assert html_rows("text\n<span>\nmore") == ["text <span> more"]
+    assert html_rows("text\n<div>x</div>") == ["text", "", "x"]
+}
+
+test "quoted angle brackets stay inside the tag and literal comparisons stay visible" {
+    assert html_rows("<a title=\"a>b\">link</a>") == ["link"]
+    assert html_rows("<div>a < b > c</div>") == ["a < b > c"]
+    assert html_rows("x < y > z") == ["x < y > z"]
+}
+
+test "an HTML block keeps its Markdown characters literally" {
+    assert html_rows("<div>Use *this* and [a](https://x)</div>") == ["Use *this* and [a](https://x)"]
+}
+
+test "adversarial tags and huge HTML blocks parse in linear time" {
+    assert html_ms("<custom ${" ".repeat(50_000)}x") < HTML_LINEAR_MS
+    assert html_ms("<pre>\n${"\n".repeat(100_000)}</pre>") < HTML_LINEAR_MS
+}
+
+test "an unpaired tag is a literal comparison" {
+    assert html_rows("a<b>c") == ["a<b>c"]
+    assert html_rows("x<y>z") == ["x<y>z"]
+    assert html_rows("a <b> c") == ["a <b> c"]
+    assert html_rows("<div>a<b>c</div>") == ["a<b>c"]
+    assert html_rows("<b>bold</b>") == ["bold"]
+}
+
+test "an autolink keeps an apostrophe in its URL" {
+    assert html_rows("<https://example.com/it's>") == ["https://example.com/it's"]
+}
+
+test "whitespace around an attribute's equals still starts an HTML block" {
+    assert html_rows("<my-tag class = \"x\" data-y = \"1\">\n*text*\n</my-tag>") == ["*text*"]
+}
+
+test "a long run of < is scanned once in a paragraph and an HTML block" {
+    assert_scanned_once("a${"<".repeat(64_000)}b")
+}
+
+test "unmatched quotes and tag prefixes are scanned once in paragraphs and blocks" {
+    assert_scanned_once("a${"<a".repeat(32_000)}\">b")
+    assert_scanned_once("<!".repeat(32_000))
+    assert_scanned_once("</a".repeat(32_000))
+    // Matched quote pairs then one unmatched quote: every `<` used to walk them all again.
+    assert_scanned_once("${"<a".repeat(24_000)}${"\"\"".repeat(24_000)}\">")
+}
+
+test "an unmatched quote only blocks its own fragment" {
+    assert html_rows("<a \" <b>bold</b> <https://x>") == ["<a \" bold https://x"]
+}
+
+test "quoted-only closes, unterminated comments and later tags stay linear at 2k to 64k" {
+    for size in [2_000u64, 8_000, 32_000, 64_000] {
+        assert_scanned_once("${"<a".repeat(size)}${"\">\"".repeat(size)}")
+        assert_scanned_once("a${"<!--".repeat(size)}")
+        assert_scanned_once("<a \" <b>x</b> <https://x> ".repeat(size))
+    }
+}

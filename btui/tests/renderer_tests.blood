@@ -589,13 +589,14 @@ test "randomized frames leave the screen the cells describe, at every color dept
     assert frames >= 200
 }
 
-// The sprite's half of upstream's case. Its Markdown half waits for `createMarkdown`'s port.
 test "a style table that fills leaves the caches of styles asking again" {
     let sprite = Sprite.new(["x"], [("x", Paint { char: .Some("█"), style: .{ fg: hex("#ff0000") } })])
     let frame = new_frame(Cells.new(8, 1), Styles.new(), default_theme(), default_glyphs(), default_spacing())
-    // Styles before it, so its id differs in the table that starts over.
-    let _ = frame.styles.style(bold: true)
-    let _ = frame.styles.style(dim: true)
+    let markdown = Markdown.new()
+    let source = "**bold** and `code`"
+    // Styles before the sprite's, so its id differs in the table that starts over.
+    let bold = markdown.lines(mut frame.styles, source, 20)[0][0].style
+    assert bold == frame.styles.style(.{ bold: true })
     draw_sprite(mut frame, sprite, 0.0, 0.0)
     let first = frame.cells.styles[0]
     assert first == frame.styles.style(.{ fg: hex("#ff0000") })
@@ -606,6 +607,8 @@ test "a style table that fills leaves the caches of styles asking again" {
     draw_sprite(mut frame, sprite, 0.0, 0.0)
     assert frame.cells.styles[0] != first
     assert frame.cells.styles[0] == frame.styles.style(.{ fg: hex("#ff0000") })
+    let again = markdown.lines(mut frame.styles, source, 20)[0][0].style
+    assert again == frame.styles.style(.{ bold: true })
 }
 
 test "a style table that fills starts over, and the next frame is drawn whole" {

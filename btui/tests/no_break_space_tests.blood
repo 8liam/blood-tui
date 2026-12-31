@@ -2,6 +2,28 @@
 // Blood.
 namespace btui
 
+/// The rows of a paragraph in one style.
+priv fn paragraph_rows(source: view str, columns: i64) -> Vec<str> {
+    let styles = Styles.new()
+    let markdown = Markdown.new()
+    let out: Vec<str> = []
+    for line in markdown.lines(mut styles, source, columns) {
+        assert line.len() == 1
+        out.push(line[0].text.clone())
+    }
+    out
+}
+
+test "markdown keeps a no-break space inside its word" {
+    assert paragraph_rows("Image\u{a0}1", 8) == ["Image\u{a0}1"]
+    assert paragraph_rows("Image\u{202f}1", 8) == ["Image\u{202f}1"]
+    assert paragraph_rows("Image\u{2060}1", 8) == ["Image\u{2060}1"]
+}
+
+test "markdown still breaks at the next real space" {
+    assert paragraph_rows("Image\u{a0}1 two", 10) == ["Image\u{a0}1", "two"]
+}
+
 test "wrap keeps a no-break space in its word" {
     assert wrap("Image\u{a0}1", 8) == ["Image\u{a0}1"]
     assert wrap("Image\u{202f}1", 8) == ["Image\u{202f}1"]

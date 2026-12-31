@@ -1,0 +1,360 @@
+// Ported from vercel-labs/tui packages/tui/src/markdown/markdown.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Elements whose block runs to their closing tag, and the tag.
+priv const RAW_ELEMENTS: [(str, str); 4] = [
+    ("script", "</script>"),
+    ("pre", "</pre>"),
+    ("style", "</style>"),
+    ("textarea", "</textarea>"),
+]
+
+/// Elements that start a block which runs to a blank line.
+priv const BLOCK_ELEMENTS: [str; 62] = [
+    "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center",
+    "col", "colgroup", "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset",
+    "figcaption", "figure", "footer", "form", "frame", "frameset", "h1", "h2", "h3", "h4", "h5",
+    "h6", "head", "header", "hr", "html", "iframe", "legend", "li", "link", "main", "menu",
+    "menuitem", "nav", "noframes", "ol", "optgroup", "option", "p", "param", "search", "section",
+    "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title", "tr", "track", "ul",
+]
+
+/// Elements that have no closing tag.
+priv const VOID_ELEMENTS: [str; 14] = [
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
+    "track", "wbr",
+]
+
+priv const COMMENT_START: str = "<!--"
+priv const COMMENT_END: str = "-->"
+priv const CDATA_START: str = "<![CDATA["
+/// No position in a `TagEnds`.
+priv const NOWHERE: u32 = 0xffff_ffff
+/// Letters of a closing tag's name that are read: a longer name pairs with nothing.
+priv const TAG_NAME_LENGTH: u64 = 32
+
+/// How a line starts an HTML block, by what ends the block.
+@derive(Copy, Eq)
+priv enum HtmlStart {
+    None
+    /// A closing tag, by its place in `RAW_ELEMENTS`.
+    Raw(u64)
+    Comment
+    Instruction
+    Cdata
+    Declaration
+    /// A blank line.
+    Element
+    /// A blank line too, but a complete tag of another name can't interrupt a paragraph.
+    Tag
+}
+
+priv fn is_name_byte(byte: u8) -> bool {
+    std.text.is_ascii_alnum(byte) || byte == '-'
+}
+
+/// Where the tag name at `at` ends, or `at` when there's none.
+priv fn name_end(bytes: [u8], at: u64) -> u64 {
+    if at >= bytes.len() || !std.text.is_ascii_alpha(bytes[at]) { return at }
+    let end = at + 1
+    while end < bytes.len() && is_name_byte(bytes[end]) {
+        end += 1
+    }
+    end
+}
+
+priv fn is_letter_at(bytes: [u8], at: u64) -> bool {
+    at < bytes.len() && std.text.is_ascii_alpha(bytes[at])
+}
+
+priv fn starts_with_at(bytes: [u8], at: u64, text: [u8]) -> bool {
+    at + text.len() <= bytes.len() && bytes[at..at + text.len()] == text
+}
+
+/// Whether two names are the same but for the case of their letters.
+priv fn same_name(left: [u8], right: [u8]) -> bool {
+    if left.len() != right.len() { return false }
+    for at in 0..left.len() {
+        if std.text.ascii_lower(left[at]) != std.text.ascii_lower(right[at]) { return false }
+    }
+    true
+}
+
+priv fn names_one_of(names: [str], name: [u8]) -> bool {
+    for known in names {
+        if same_name(known, name) { return true }
+    }
+    false
+}
+
+priv fn skip_tag_spaces(line: [u8], at: u64) -> u64 {
+    let end = at
+    while end < line.len() && (line[end] == ' ' || line[end] == '\t' || line[end] == '\n') {
+        end += 1
+    }
+    end
+}
+
+/// How the line opens an HTML block, but for a complete tag of a name that isn't in the lists: that
+/// one can't interrupt a paragraph.
+priv fn html_interrupt(line: [u8]) -> HtmlStart {
+    let at = run_of(line, 0, ' ', MOST_INDENT)
+    if at + 1 >= line.len() || line[at] != '<' { return .None }
+    let next = line[at + 1]
+    if next == '?' { return .Instruction }
+    if next == '!' {
+        if starts_with_at(line, at, COMMENT_START) { return .Comment }
+        if starts_with_at(line, at, CDATA_START) { return .Cdata }
+        return if is_letter_at(line, at + 2) { .Declaration } else { .None }
+    }
+    let from = if next == '/' { at + 2 } else { at + 1 }
+    let end = name_end(line, from)
+    if end == from { return .None }
+    let name = line[from..end]
+    let ends = end == line.len() || line[end] == '>' || is_blank_code(scalar_at(line, end).code)
+    if ends && next != '/' {
+        for i in 0..RAW_ELEMENTS.len() {
+            if same_name(RAW_ELEMENTS[i].0, name) { return .Raw(i) }
+        }
+    }
+    if !ends && !starts_with_at(line, end, "/>") { return .None }
+    if names_one_of(BLOCK_ELEMENTS, name) { .Element } else { .None }
+}
+
+priv fn html_start(line: [u8]) -> HtmlStart {
+    let found = html_interrupt(line)
+    if found is .None && is_complete_tag(line) { .Tag } else { found }
+}
+
+/// Whether a line of an HTML block ends it.
+priv fn ends_html(start: HtmlStart, line: view str) -> bool {
+    match start {
+        .Raw(i) => (try line.find_fold_from(RAW_ELEMENTS[i].1, 0)).ok() is .Some(_)
+        .Comment => line.contains(COMMENT_END)
+        .Instruction => line.contains("?>")
+        .Cdata => line.contains("]]>")
+        .Declaration => line.contains(">")
+        .None | .Element | .Tag => false
+    }
+}
+
+/// Whether a line is one complete open or closing tag with nothing else on it: CommonMark's seventh
+/// kind of HTML block. Each byte is read once.
+priv fn is_complete_tag(line: [u8]) -> bool {
+    let at = run_of(line, 0, ' ', MOST_INDENT)
+    if at >= line.len() || line[at] != '<' { return false }
+    at += 1
+    at += run_of(line, at, '/', 1)
+    let named = name_end(line, at)
+    if named == at { return false }
+    at = named
+    loop {
+        let before = at
+        at = skip_tag_spaces(line, at)
+        if at >= line.len() { return false }
+        if line[at] == '>' {
+            at += 1
+            break
+        }
+        if starts_with_at(line, at, "/>") {
+            at += 2
+            break
+        }
+        if at == before { return false }
+        let .Some(after) = attribute_end(line, at) else { return false }
+        at = after
+    }
+    while at < line.len() && (line[at] == ' ' || line[at] == '\t') {
+        at += 1
+    }
+    at == line.len()
+}
+
+priv fn is_attribute_byte(byte: u8) -> bool {
+    is_name_byte(byte) || byte == '_' || byte == '.' || byte == ':'
+}
+
+/// Where the attribute at `at` ends, with its value if it has one.
+priv fn attribute_end(line: [u8], at: u64) -> Option<u64> {
+    let end = at
+    while end < line.len() && is_attribute_byte(line[end]) {
+        end += 1
+    }
+    if end == at || !(is_letter_at(line, at) || line[at] == '_' || line[at] == ':') { return .None }
+    let equals = skip_tag_spaces(line, end)
+    if equals >= line.len() || line[equals] != '=' { return .Some(end) }
+    let value = skip_tag_spaces(line, equals + 1)
+    if value >= line.len() { return .None }
+    let quote = line[value]
+    if quote == '"' || quote == '\'' {
+        let close = std.bytes.find_byte(line, value + 1, line.len(), quote)
+        return if close == line.len() { .None } else { .Some(close + 1) }
+    }
+    end = value
+    while end < line.len() && !ends_bare_value(line[end]) {
+        end += 1
+    }
+    if end == value { .None } else { .Some(end) }
+}
+
+priv fn ends_bare_value(byte: u8) -> bool {
+    match byte {
+        ' ' | '\t' | '\n' | '"' | '\'' | '=' | '<' | '>' | '`' => true
+        _ => false
+    }
+}
+
+/// Whether the `<` at `at` can start a tag, a comment, a declaration or an instruction.
+priv fn starts_tag(bytes: [u8], at: u64) -> bool {
+    if at + 1 >= bytes.len() { return false }
+    let next = bytes[at + 1]
+    next == '!' || next == '?' || is_letter_at(bytes, at + 1) || (next == '/' && is_letter_at(bytes, at + 2))
+}
+
+/// Where the tag scanned from each byte closes: at the first `>` outside quotes. It's filled in one
+/// pass from the end, so no `<` ever reads the text after it again.
+priv struct TagEnds {
+    ends: Vec<u32>
+}
+
+priv fn tag_ends(bytes: [u8]) -> TagEnds {
+    let ends = Vec.filled(bytes.len() + 1, NOWHERE)
+    // The close from here when here is outside quotes, in double ones, and in single ones.
+    let plain = NOWHERE
+    let double = NOWHERE
+    let single = NOWHERE
+    let at = bytes.len()
+    while at > 0 {
+        at -= 1
+        match bytes[at] {
+            '>' => { plain = if at < NOWHERE { at.to_u32() } else { NOWHERE } }
+            '"' => {
+                let outside = plain
+                plain = double
+                double = outside
+            }
+            '\'' => {
+                let outside = plain
+                plain = single
+                single = outside
+            }
+            _ => {}
+        }
+        ends[at] = plain
+    }
+    TagEnds { ends }
+}
+
+priv fn tag_end_from(tags: TagEnds, at: u64) -> Option<u64> {
+    let end = tags.ends[at]
+    if end == NOWHERE { .None } else { .Some(end.to_u64()) }
+}
+
+/// A tag's name in lower case, packed so that names compare as numbers.
+@derive(Copy, Eq, Ord)
+priv struct TagName {
+    first: u64 = 0
+    second: u64 = 0
+    third: u64 = 0
+    fourth: u64 = 0
+}
+
+/// Names of at most `TAG_NAME_LENGTH` bytes.
+priv fn TagName.of(name: [u8]) -> TagName {
+    let words: [u64; 4] = [0; 4]
+    for at in 0..name.len() {
+        words[at / 8] = (words[at / 8] << 8) | std.text.ascii_lower(name[at]).to_u64()
+    }
+    TagName { first: words[0], second: words[1], third: words[2], fourth: words[3] }
+}
+
+/// The names that have a closing tag somewhere in a text, so an opening tag pairs with one. They're
+/// sorted, not hashed: no choice of names makes the search slow.
+priv struct ClosingNames {
+    names: Vec<TagName>
+}
+
+priv fn closing_names(bytes: [u8]) -> ClosingNames {
+    let names: Vec<TagName> = []
+    let at: u64 = 0
+    loop {
+        at = std.bytes.find_byte(bytes, at, bytes.len(), '<')
+        if at + 2 >= bytes.len() { break }
+        at += 1
+        if bytes[at] != '/' { continue }
+        let end = name_end(bytes, at + 1)
+        if end > at + 1 {
+            names.push(TagName.of(bytes[at + 1..std.num.min(end, at + 1 + TAG_NAME_LENGTH)]))
+        }
+    }
+    names.sort()
+    ClosingNames { names }
+}
+
+priv fn ClosingNames.has(closing: ClosingNames, name: [u8]) -> bool {
+    if name.len() > TAG_NAME_LENGTH { return false }
+    let wanted = TagName.of(name)
+    let names = closing.names.view_of()
+    let at = names.partition_point({ known => known < wanted })
+    at < names.len() && names[at] == wanted
+}
+
+/// What a tag does to the text around it.
+@derive(Copy, Eq)
+priv enum TagText {
+    /// It's dropped: it pairs with another, or needs no pair.
+    Dropped
+    /// `<br>`: a new line.
+    Break
+    /// An opening tag with no pair is text, as in `a <b> c`.
+    Literal
+}
+
+/// Reads the tag whose inside is `bytes[from..to]`.
+priv fn tag_text(bytes: [u8], from: u64, to: u64, closing: ClosingNames) -> TagText {
+    let first = bytes[from]
+    if first == '!' || first == '?' || first == '/' { return .Dropped }
+    let name = bytes[from..name_end(bytes[..to], from)]
+    if same_name(name, "br") { return .Break }
+    let last = skip_blanks_back(bytes, from, to)
+    let whole = bytes[last - 1] == '/' || names_one_of(VOID_ELEMENTS, name) || closing.has(name)
+    if whole { .Dropped } else { .Literal }
+}
+
+/// Adds the text of a run of HTML to `out`: its tags dropped, and each `<br>` a line break.
+priv fn push_html_text(source: view str, mut out: str) {
+    let bytes: [u8] = source
+    let first = std.bytes.find_byte(bytes, 0, bytes.len(), '<')
+    out.push(source[..first])
+    if first == bytes.len() { return }
+    let tags = tag_ends(bytes)
+    let closing = closing_names(bytes)
+    let index = first
+    while index < bytes.len() {
+        if bytes[index] != '<' {
+            let next = std.bytes.find_byte(bytes, index, bytes.len(), '<')
+            out.push(source[index..next])
+            index = next
+            continue
+        }
+        if starts_with_at(bytes, index, COMMENT_START) {
+            // An unterminated comment runs to the end.
+            let found = (try source.find_from(COMMENT_END, index + COMMENT_START.len())).ok()
+            let .Some(close) = found else { return }
+            index = close + COMMENT_END.len()
+            continue
+        }
+        let end: Option<u64> = if starts_tag(bytes, index) { tag_end_from(tags, index + 1) } else { .None }
+        let .Some(close) = end else {
+            out.push("<")
+            index += 1
+            continue
+        }
+        match tag_text(bytes, index + 1, close, closing) {
+            .Dropped => {}
+            .Break => out.push("\n")
+            .Literal => out.push(source[index..close + 1])
+        }
+        index = close + 1
+    }
+}

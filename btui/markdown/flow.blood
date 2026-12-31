@@ -1,0 +1,254 @@
+// Ported from vercel-labs/tui packages/tui/src/markdown/markdown.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A run of text in one style, from `Styles.style`.
+@derive(Eq, Show)
+pub struct Span {
+    pub text: str
+    pub style: u32
+}
+
+/// Every mix of a piece's flags.
+priv const FLAG_MIXES: u64 = 256
+/// A style that wasn't made yet.
+priv const UNMADE_STYLE: u32 = 0xffff_ffff
+/// What code is set in by, and what a tab in it is drawn as.
+priv const CODE_INDENT: str = "  "
+priv const CODE_COLUMNS: i64 = 2
+
+/// The styles Markdown draws with, each made once.
+priv struct MarkdownStyles {
+    theme: Theme
+    /// The style of each mix of flags, or `UNMADE_STYLE`.
+    ids: Vec<u32>
+    /// The oldest link handle asked for since it was last reset, or 0.
+    oldest_link: u32 = 0
+}
+
+priv fn markdown_styles(theme: Theme) -> MarkdownStyles {
+    MarkdownStyles { theme, ids: Vec.filled(FLAG_MIXES, UNMADE_STYLE) }
+}
+
+/// Forgets the ids: the style table they came from started over.
+priv fn forget_styles(mut book: MarkdownStyles) {
+    std.slice.fill(mut book.ids.view_of_mut(), UNMADE_STYLE)
+}
+
+/// The theme's roles over what the text is, the most specific last.
+priv fn markdown_style(theme: Theme, flags: u8) -> Style {
+    let style = Style {
+        bold: flags & TEXT_STRONG != 0
+        italic: flags & TEXT_EMPHASIS != 0
+        strikethrough: flags & TEXT_STRIKE != 0
+    }
+    if flags & TEXT_HEADING != 0 { style = merge_styles(style, theme.heading) }
+    if flags & TEXT_ACCENT != 0 { style = merge_styles(style, theme.primary) }
+    if flags & TEXT_CODE != 0 { style = merge_styles(style, theme.code) }
+    if flags & TEXT_LINK != 0 { style = merge_styles(style, theme.link) }
+    if flags & TEXT_MUTED != 0 { style = merge_styles(style, theme.muted) }
+    style
+}
+
+priv fn text_style(mut book: MarkdownStyles, mut styles: Styles, flags: u8) -> u32 {
+    let known = book.ids[flags.to_u64()]
+    if known != UNMADE_STYLE { return known }
+    let id = styles.style(markdown_style(book.theme, flags))
+    book.ids[flags.to_u64()] = id
+    id
+}
+
+/// A piece's style: its flags', and its link, clickable where the terminal can.
+priv fn link_style(mut book: MarkdownStyles, mut styles: Styles, flags: u8, url: view str) -> u32 {
+    if url.is_empty() { return text_style(mut book, mut styles, flags) }
+    let link = styles.link(url)
+    if link == 0 { return text_style(mut book, mut styles, flags) }
+    if book.oldest_link == 0 || link < book.oldest_link { book.oldest_link = link }
+    styles.style(merge_styles(markdown_style(book.theme, flags), Style { link }))
+}
+
+/// A row being filled with words.
+priv struct RowFill {
+    room: i64
+    spans: Vec<Span> = []
+    used: i64 = 0
+    /// The style of a space that's only drawn if a word follows it on the row.
+    space: Option<u32> = .None
+}
+
+/// Adds text to the row, to its last span when that has the same style.
+priv fn RowFill.add(mut row: RowFill, text: view str, style: u32) {
+    let count = row.spans.len()
+    if count > 0 && row.spans[count - 1].style == style {
+        row.spans[count - 1].text.push(text)
+    } else {
+        row.spans.push(Span { text: text.to_owned(), style })
+    }
+}
+
+priv fn RowFill.add_space(mut row: RowFill) {
+    if row.space is .Some(style) {
+        row.add(" ", style)
+        row.space = .None
+    }
+}
+
+/// A space between words. One where a row ends is dropped, and none starts a row.
+priv fn RowFill.put_space(mut row: RowFill, style: u32) {
+    if row.used == 0 || row.used >= row.room { return }
+    row.add_space()
+    row.space = .Some(style)
+    row.used += 1
+}
+
+/// Ends the row: the white space after its last span's text goes.
+priv fn RowFill.next(mut row: RowFill, mut out: Vec<Vec<Span>>) {
+    let count = row.spans.len()
+    // A space in a style of its own is the last span, so the one before it keeps its text.
+    let own = if row.space is .Some(style) { count > 0 && row.spans[count - 1].style != style } else { false }
+    if count > 0 && !own {
+        let text: view str = row.spans[count - 1].text
+        let end = skip_blanks_back(text, 0, text.len())
+        if end == 0 {
+            row.spans.truncate(count - 1)
+        } else if end < text.len() {
+            let kept: str = text[..end].clone()
+            row.spans[count - 1].text = kept
+        }
+    }
+    out.push(std.mem.replace(mut row.spans, []))
+    row.space = .None
+    row.used = 0
+}
+
+/// Puts text that can't break on the row, or on the next one when it doesn't fit. What's wider than
+/// a row is broken between its characters.
+priv fn RowFill.place(mut row: RowFill, text: view str, width: i64, style: u32, mut out: Vec<Vec<Span>>) {
+    if row.used + width > row.room && row.used > 0 { row.next(mut out) }
+    if width <= row.room {
+        row.add_space()
+        row.add(text, style)
+        row.used += width
+        return
+    }
+    let bytes: [u8] = text
+    let at: u64 = 0
+    let chunk: u64 = 0
+    while at < bytes.len() {
+        let cluster = scan_cluster(bytes, at, 1)
+        if row.used + cluster.width > row.room && row.used > 0 {
+            if at > chunk { row.spans.push(Span { text: text[chunk..at].clone(), style }) }
+            row.next(mut out)
+            chunk = at
+        }
+        row.used += cluster.width
+        at = cluster.end
+    }
+    if at > chunk { row.spans.push(Span { text: text[chunk..at].clone(), style }) }
+}
+
+/// Puts a word on the row: one with Chinese or Japanese characters may break beside them, any other
+/// stays whole.
+priv fn RowFill.put_word(mut row: RowFill, word: view str, style: u32, mut out: Vec<Vec<Span>>) {
+    let bytes: [u8] = word
+    if std.bytes.find_non_ascii(bytes, 0, bytes.len()) == bytes.len() {
+        row.place(word, bytes.len().to_i64(), style, mut out)
+        return
+    }
+    let start: u64 = 0
+    let width: i64 = 0
+    let previous: u64 = 0
+    let at: u64 = 0
+    while at < bytes.len() {
+        let cluster = scan_cluster(bytes, at, 1)
+        if start < at && breaks_at(bytes, previous, at) {
+            row.place(word[start..at], width, style, mut out)
+            start = at
+            width = 0
+        }
+        width += cluster.width
+        previous = at
+        at = cluster.end
+    }
+    if start < at { row.place(word[start..at], width, style, mut out) }
+}
+
+/// Lays the pieces from `first` to `last` out in rows `columns` wide, breaking at spaces, beside
+/// Chinese and Japanese characters, or in a word wider than a row. A line break in a piece is a
+/// hard one. A no-break space stays in its word.
+priv fn flow(
+    pieces: Pieces,
+    first: u64,
+    last: u64,
+    columns: i64,
+    mut book: MarkdownStyles,
+    mut styles: Styles,
+    mut out: Vec<Vec<Span>>,
+) {
+    let text: view str = pieces.text
+    let bytes: [u8] = text
+    let started = out.len()
+    let row = RowFill { room: std.num.max(1, columns) }
+    for item in first..last {
+        let piece = pieces.items[item]
+        let style = link_style(mut book, mut styles, piece.flags, pieces.links[piece.link.from..piece.link.to])
+        let at = piece.text.from
+        while at < piece.text.to {
+            if bytes[at] == '\n' {
+                row.next(mut out)
+                at += 1
+                continue
+            }
+            let start = at
+            if is_breaking_space(bytes[at]) {
+                while at < piece.text.to && bytes[at] != '\n' && is_breaking_space(bytes[at]) {
+                    at += 1
+                }
+                row.put_space(style)
+                continue
+            }
+            while at < piece.text.to && !is_breaking_space(bytes[at]) {
+                at += 1
+            }
+            row.put_word(text[start..at], style, mut out)
+        }
+    }
+    if !row.spans.is_empty() || out.len() == started { row.next(mut out) }
+}
+
+/// Puts `first` before the rows from `from` on, and `rest` before the ones after the first.
+priv fn prefix_rows(mut out: Vec<Vec<Span>>, from: u64, first: Span, rest: Span) {
+    for at in from..out.len() {
+        let line: Vec<Span> = Vec.with_capacity(out[at].len() + 1)
+        line.push(if at == from { first.clone() } else { rest.clone() })
+        line.append_move(move std.mem.replace(mut out[at], []))
+        out[at] = line
+    }
+}
+
+/// Lays a line of code out in rows. Code keeps its spaces: it's broken between characters, never at
+/// them.
+priv fn flow_code(line: view str, columns: i64, style: u32, mut out: Vec<Vec<Span>>) {
+    let bytes: [u8] = line
+    let room = std.num.max(1, columns)
+    let start: u64 = 0
+    let used: i64 = 0
+    let at: u64 = 0
+    while at < bytes.len() {
+        let cluster = scan_cluster(bytes, at, 1)
+        if used + cluster.width > room && used > 0 {
+            push_code(line[start..at], style, mut out)
+            start = at
+            used = 0
+        }
+        used += cluster.width
+        at = cluster.end
+    }
+    push_code(line[start..], style, mut out)
+}
+
+priv fn push_code(text: view str, style: u32, mut out: Vec<Vec<Span>>) {
+    let row: Vec<Span> = Vec.with_capacity(2)
+    row.push(Span { text: CODE_INDENT.clone(), style: 0 })
+    if !text.is_empty() { row.push(Span { text: text.to_owned(), style }) }
+    out.push(row)
+}
