@@ -1,0 +1,119 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/grid-navigation.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A cell in a grid: its row and column, both from 0.
+@derive(Copy, Eq, Show)
+pub struct GridCell {
+    pub row: i64
+    pub column: i64
+}
+
+/// Where the arrows, Home and End, Ctrl+Home and Ctrl+End, and the page keys move in a 2D grid.
+/// Rows and columns wrap only when asked.
+@derive(Copy)
+pub struct GridNavigation {
+    pub rows: i64
+    pub columns: i64
+    /// Whether moving past the first or last row wraps.
+    pub loop_rows: bool = false
+    /// Whether moving past the first or last column wraps within its row.
+    pub loop_columns: bool = false
+    /// Whether Left at a row's start and Right at its end move to the row before or after.
+    pub wrap_row: bool = false
+    /// Rows the page keys move.
+    pub page: i64 = NAVIGATION_PAGE
+}
+
+/// The first enabled cell in a row from `column` toward `direction`.
+priv fn grid_row_cell(g: GridNavigation, row: i64, column: i64, direction: i64, is_disabled: (i64, i64) -> bool) -> Option<GridCell> {
+    let at = column
+    while at >= 0 && at < g.columns {
+        if !is_disabled(row, at) { return .Some(GridCell { row, column: at }) }
+        at += direction
+    }
+    .None
+}
+
+priv fn grid_vertical(g: GridNavigation, at: GridCell, delta: i64, is_disabled: (i64, i64) -> bool) -> Option<GridCell> {
+    let row = at.row + delta
+    for _ in 0..g.rows {
+        if row < 0 || row >= g.rows {
+            if !g.loop_rows { return .None }
+            row = if row < 0 { g.rows - 1 } else { 0 }
+        }
+        if !is_disabled(row, at.column) { return .Some(GridCell { row, column: at.column }) }
+        row += delta
+    }
+    .None
+}
+
+/// The first or last enabled cell in the whole grid, row by row.
+priv fn grid_corner(g: GridNavigation, first: bool, is_disabled: (i64, i64) -> bool) -> Option<GridCell> {
+    for step in 0..g.rows {
+        let row = if first { step } else { g.rows - 1 - step }
+        let cell = grid_row_cell(g, row, if first { 0 } else { g.columns - 1 }, if first { 1 } else { -1 }, is_disabled)
+        if cell is .Some(_) { return cell }
+    }
+    .None
+}
+
+/// The nearest enabled cell in the same column to a page row, preferring the direction.
+priv fn grid_paged(g: GridNavigation, at: GridCell, delta: i64, is_disabled: (i64, i64) -> bool) -> Option<GridCell> {
+    let target = std.num.max(0, std.num.min(g.rows - 1, at.row + delta))
+    let direction: i64 = if target >= at.row { 1 } else { -1 }
+    let row = target
+    while row >= 0 && row < g.rows {
+        if !is_disabled(row, at.column) { return .Some(GridCell { row, column: at.column }) }
+        row += direction
+    }
+    row = target - direction
+    while row >= 0 && row < g.rows {
+        if !is_disabled(row, at.column) { return .Some(GridCell { row, column: at.column }) }
+        row -= direction
+    }
+    .None
+}
+
+priv fn grid_horizontal(g: GridNavigation, at: GridCell, delta: i64, is_disabled: (i64, i64) -> bool) -> Option<GridCell> {
+    let row = at.row
+    let column = at.column + delta
+    for _ in 0..g.rows * g.columns {
+        if column < 0 || column >= g.columns {
+            if g.wrap_row {
+                row += delta
+                if row < 0 || row >= g.rows {
+                    if !g.loop_rows { return .None }
+                    row = if row < 0 { g.rows - 1 } else { 0 }
+                }
+            } else if !g.loop_columns {
+                return .None
+            }
+            column = if delta < 0 { g.columns - 1 } else { 0 }
+        }
+        if !is_disabled(row, column) { return .Some(GridCell { row, column }) }
+        column += delta
+    }
+    .None
+}
+
+/// The next cell a key moves to from `at`, past the disabled cells in the direction of travel.
+/// None when the key doesn't move it.
+pub fn GridNavigation.move_from(g: GridNavigation, at: GridCell, key: Key, is_disabled: (i64, i64) -> bool) -> Option<GridCell> {
+    if g.rows <= 0 || g.columns <= 0 || key.alt { return .None }
+    let page = std.num.max(1, g.page)
+    match key.name {
+        .Left => grid_horizontal(g, at, -1, is_disabled)
+        .Right => grid_horizontal(g, at, 1, is_disabled)
+        .Up => grid_vertical(g, at, -1, is_disabled)
+        .Down => grid_vertical(g, at, 1, is_disabled)
+        .PageUp => grid_paged(g, at, -page, is_disabled)
+        .PageDown => grid_paged(g, at, page, is_disabled)
+        .Home | .End => {
+            let first = key.name is .Home
+            if key.ctrl { return grid_corner(g, first, is_disabled) }
+            let next = grid_row_cell(g, at.row, if first { 0 } else { g.columns - 1 }, if first { 1 } else { -1 }, is_disabled)
+            if next == .Some(at) { .None } else { next }
+        }
+        _ => .None
+    }
+}

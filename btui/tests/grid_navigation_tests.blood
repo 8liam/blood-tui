@@ -1,0 +1,92 @@
+// Ported from vercel-labs/tui packages/tui/test/grid-navigation.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Where a key moves in a grid from a cell, past the cells named `row,column` in `off`: the cell as
+/// `row,column`, or "" when it doesn't move.
+priv fn grid_lands(g: GridNavigation, off: Vec<str>, row: i64, column: i64, key: Key) -> str {
+    match g.move_from(GridCell { row, column }, key, { r, c => off.contains("$r,$c") }) {
+        .Some(cell) => "${cell.row},${cell.column}"
+        .None => ""
+    }
+}
+
+test "the arrows move one cell and stop at the edges" {
+    let cells = GridNavigation { rows: 3, columns: 4 }
+    let cells_off: Vec<str> = []
+    assert grid_lands(cells, cells_off, 0, 0, Key { name: .Right }) == "0,1"
+    assert grid_lands(cells, cells_off, 0, 1, Key { name: .Down }) == "1,1"
+    assert grid_lands(cells, cells_off, 1, 1, Key { name: .Left }) == "1,0"
+    assert grid_lands(cells, cells_off, 1, 1, Key { name: .Up }) == "0,1"
+    assert grid_lands(cells, cells_off, 0, 0, Key { name: .Left }) == ""
+    assert grid_lands(cells, cells_off, 2, 3, Key { name: .Right }) == ""
+    assert grid_lands(cells, cells_off, 0, 0, Key { name: .Down, alt: true }) == ""
+}
+
+test "columns and rows wrap only when asked, and a wrap stays in its row or enters the next" {
+    let columns = GridNavigation { rows: 3, columns: 4, loop_columns: true }
+    let columns_off: Vec<str> = []
+    assert grid_lands(columns, columns_off, 1, 3, Key { name: .Right }) == "1,0"
+    let rows = GridNavigation { rows: 3, columns: 4, loop_rows: true }
+    let rows_off: Vec<str> = []
+    assert grid_lands(rows, rows_off, 2, 2, Key { name: .Down }) == "0,2"
+    assert grid_lands(rows, rows_off, 0, 2, Key { name: .Up }) == "2,2"
+    let wrap = GridNavigation { rows: 3, columns: 4, wrap_row: true }
+    let wrap_off: Vec<str> = []
+    assert grid_lands(wrap, wrap_off, 0, 3, Key { name: .Right }) == "1,0"
+    assert grid_lands(wrap, wrap_off, 1, 0, Key { name: .Left }) == "0,3"
+}
+
+test "disabled cells are skipped in the direction of travel" {
+    let cells = GridNavigation { rows: 2, columns: 4 }
+    let cells_off: Vec<str> = ["0,1", "0,2", "1,1"]
+    assert grid_lands(cells, cells_off, 0, 0, Key { name: .Right }) == "0,3"
+    assert grid_lands(cells, cells_off, 1, 0, Key { name: .Right }) == "1,2"
+    assert grid_lands(cells, cells_off, 0, 3, Key { name: .Right }) == ""
+}
+
+test "the page keys move by pages and clamp at the ends" {
+    let cells = GridNavigation { rows: 20, columns: 3, page: 5 }
+    let cells_off: Vec<str> = []
+    assert grid_lands(cells, cells_off, 2, 1, Key { name: .PageDown }) == "7,1"
+    assert grid_lands(cells, cells_off, 2, 1, Key { name: .PageUp }) == "0,1"
+    assert grid_lands(cells, cells_off, 18, 1, Key { name: .PageDown }) == "19,1"
+}
+
+test "Home and End move to a row's ends, and Ctrl with them to the grid's corners" {
+    let cells = GridNavigation { rows: 3, columns: 4 }
+    let cells_off: Vec<str> = []
+    assert grid_lands(cells, cells_off, 1, 2, Key { name: .Home }) == "1,0"
+    assert grid_lands(cells, cells_off, 1, 2, Key { name: .End }) == "1,3"
+    assert grid_lands(cells, cells_off, 1, 2, Key { name: .Home, ctrl: true }) == "0,0"
+    assert grid_lands(cells, cells_off, 1, 2, Key { name: .End, ctrl: true }) == "2,3"
+    assert grid_lands(cells, cells_off, 1, 0, Key { name: .Home }) == ""
+}
+
+test "Ctrl+Home and Ctrl+End skip a fully disabled edge row" {
+    let cells = GridNavigation { rows: 3, columns: 3 }
+    let cells_off: Vec<str> = ["0,0", "0,1", "0,2", "2,0", "2,1", "2,2"]
+    assert grid_lands(cells, cells_off, 1, 1, Key { name: .Home, ctrl: true }) == "1,0"
+    assert grid_lands(cells, cells_off, 1, 1, Key { name: .End, ctrl: true }) == "1,2"
+}
+
+test "page keys skip a disabled page row and prefer the direction" {
+    let down = GridNavigation { rows: 20, columns: 2, page: 10 }
+    let down_off: Vec<str> = ["10,0", "19,0"]
+    assert grid_lands(down, down_off, 0, 0, Key { name: .PageDown }) == "11,0"
+    assert grid_lands(down, down_off, 18, 0, Key { name: .PageDown }) == "18,0"
+    let up = GridNavigation { rows: 20, columns: 2, page: 10 }
+    let up_off: Vec<str> = ["9,0"]
+    assert grid_lands(up, up_off, 19, 0, Key { name: .PageUp }) == "8,0"
+}
+
+test "an empty or fully disabled grid reports no move" {
+    let empty1 = GridNavigation { rows: 0, columns: 4 }
+    let empty1_off: Vec<str> = []
+    assert grid_lands(empty1, empty1_off, 0, 0, Key { name: .Down }) == ""
+    let empty2 = GridNavigation { rows: 2, columns: 0 }
+    let empty2_off: Vec<str> = []
+    assert grid_lands(empty2, empty2_off, 0, 0, Key { name: .Right }) == ""
+    let all = GridNavigation { rows: 2, columns: 2 }
+    let all_off: Vec<str> = ["0,0", "0,1", "1,0", "1,1"]
+    assert grid_lands(all, all_off, 0, 0, Key { name: .Right }) == ""
+}
