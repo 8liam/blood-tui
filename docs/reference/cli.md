@@ -102,7 +102,7 @@ All checks passed.
 ```
 
 Reports the compiler, the native toolchain, the project and what the terminal can show. It exits with
-1 when something an app needs is missing. `--json` prints the same as one object.
+1 when something an app needs is missing, such as dependencies that `blood pkg lock` hasn't fetched. `--json` prints the same as one object.
 
 ## The compiler
 

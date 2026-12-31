@@ -15,6 +15,7 @@ Options:
 priv const CLANG_OVERRIDE: str = "BLOOD_CC"
 priv const DARWIN_HINT: str = "native builds need Xcode Command Line Tools: xcode-select --install"
 priv const LINUX_HINT: str = "native builds need Clang 16 or later. On Debian or Ubuntu: sudo apt-get install clang lld libc6-dev"
+priv const UNLOCKED_HINT: str = "The dependencies are not fetched. Run `blood pkg lock` once, and commit package.lock."
 
 /// One thing `doctor` looked at, and what to do about it when it isn't in order.
 pub struct Finding {
@@ -138,6 +139,12 @@ priv fn inspect_project(machine: Machine, mut report: DoctorReport) needs { std.
         .Err(error) => detail = error.message
     }
     report.findings.push(Finding { name: "project", ok: detail.is_empty(), detail: detail })
+    if report.manifest is .Some(manifest) && manifest.fetches {
+        let locked = is_there(std.path.join(machine.cwd, LOCK_FILE))
+        report.findings.push(Finding {
+            name: "dependencies", ok: locked, detail: if locked { "" } else { UNLOCKED_HINT.clone() }
+        })
+    }
 }
 
 /// Looks at the compiler, the toolchain, the project and the terminal.

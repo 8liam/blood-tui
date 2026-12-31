@@ -93,6 +93,18 @@ test "build refuses two optimization modes" {
     }
 }
 
+test "build doesn't write an executable over a source file" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-build")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = bench(root.path(), "source")?
+        let ran = cli(machine, ["build", "-o", "app.blood"])
+        assert ran.code == 1 && ran.err == "btui: app.blood is a source file, not a place for an executable\n"
+        assert calls(machine).is_empty()
+        assert std.sys.Fs.read_text(std.path.join(machine.cwd, "app.blood"))? == "namespace app\n"
+    }
+}
+
 test "build adds .exe to an explicit output for a Windows target" {
     provide { Bench } {
         let root = std.test.TempDir.with_prefix("btui-build")?
@@ -494,6 +506,20 @@ test "doctor --json escapes the control characters JSON leaves raw" {
         let ran = cli(machine, ["doctor", "--json"])
         assert !has_control(ran.out)
         assert json_text(std.json.Value.parse(ran.out)?, "project", "name") == name
+    }
+}
+
+test "doctor says when the dependencies aren't fetched" {
+    provide { Bench } {
+        let root = std.test.TempDir.with_prefix("btui-doctor")?
+        defer std.test.TempDir.close_quiet(move root)
+        let machine = with_clang(root.path(), bench(root.path(), "unlocked")?)?
+        assert finding(doctor_report(machine), "dependencies") == "missing"
+        std.sys.write_text(std.path.join(machine.cwd, "package.blood"), manifest_text("unlocked"))?
+        let ran = cli(machine, ["doctor"])
+        assert ran.code == 1 && ran.err.contains("Run `blood pkg lock` once")
+        std.sys.write_text(std.path.join(machine.cwd, "package.lock"), "")?
+        assert finding(doctor_report(machine), "dependencies") == "ok"
     }
 }
 

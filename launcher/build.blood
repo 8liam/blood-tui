@@ -137,6 +137,8 @@ pub fn build_command(machine: Machine, move args: Vec<str>) -> u8 needs { Host }
     let entry = find_entry(machine, asked)?
     let optimize = mode ?? .Release
     if out.is_empty() { out = "./${entry.name}" }
+    // `btui build -o app.blood` would write the executable over the program.
+    if out.ends_with(SOURCE_ENDING) { refuse("$out is a source file, not a place for an executable")? }
     execute_build(machine, BuildSettings {
         out: windows_output(out, target)
         entry: entry

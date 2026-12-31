@@ -2,6 +2,9 @@
 namespace launcher
 
 priv const MANIFEST: str = "package.blood"
+priv const LOCK_FILE: str = "package.lock"
+/// How a manifest writes a dependency's source when that is a git repository.
+priv const GIT_SOURCE: str = ".Git"
 /// Where `btui init` writes, then the names a project usually gives its entry.
 priv const CANDIDATES: [str; 4] = ["app.blood", "src/app.blood", "src/main.blood", "main.blood"]
 priv const NAMESPACE: str = "namespace "
@@ -23,6 +26,8 @@ pub struct Manifest {
     pub name: Option<str> = .None
     pub entry: Option<str> = .None
     pub toolchain: Option<str> = .None
+    /// Whether a dependency comes from a git repository, which `package.lock` pins.
+    pub fetches: bool = false
 }
 
 /// The text of the string at the start of `text`, with its escapes as written.
@@ -52,6 +57,7 @@ priv fn parse_manifest(text: str) -> Manifest {
             at += (quoted_at(text[at..].clone()) ?? "").len() + 2
             continue
         }
+        if byte == '.' && text[at..].starts_with(GIT_SOURCE) { manifest.fetches = true }
         if byte == '{' || byte == '[' { depth += 1 }
         if byte == '}' || byte == ']' { depth -= 1 }
         if depth != 1 || !is_word(byte) {

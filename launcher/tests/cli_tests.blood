@@ -13,7 +13,9 @@ test "init writes app.ts and package.json" {
         assert app.contains("namespace app\n") && app.contains("btui.run(App {}, view)")
         assert std.sys.Fs.read_text(std.path.join(project, "app_tests.blood"))?.contains("btui.test_app(")
         let manifest = read_manifest(project) ?? .{}
-        assert manifest == Manifest { name: .Some("fresh"), entry: .Some("app.main"), toolchain: .Some(BLOOD_VERSION.clone()) }
+        assert manifest == Manifest {
+            name: .Some("fresh"), entry: .Some("app.main"), toolchain: .Some(BLOOD_VERSION.clone()), fetches: true
+        }
         let text = std.sys.Fs.read_text(std.path.join(project, "package.blood"))?
         assert text.contains("source: .Git { url: \"$REPOSITORY\", branch: \"$BRANCH\", path: \"btui\" }")
         assert ran.out.contains("Created app.blood, app_tests.blood, package.blood in fresh\n")
