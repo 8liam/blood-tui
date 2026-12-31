@@ -294,6 +294,11 @@ priv fn step<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (),
         .None => .None
     }
     s.terminal.wait(timeout, mut s.events)
+    take_events(mut s, view)
+}
+
+/// Hands on what a wait brought, and draws.
+priv fn take_events<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> ()) needs { Live } {
     s.l.now = session_time(s)
     s.l.frame.clock = s.l.now
     if s.events.signal is .Some(signal) {
@@ -369,9 +374,15 @@ priv fn Session.run_timers<S>(mut s: Session<S>) {
 
 /// Gives the terminal back, and leaves an inline app's last frame on screen: drawn again first, so
 /// a change made just before, like a prompt's answer, is in it.
-priv fn close_session<S: std.Storable>(move s: Session<S>, view: (mut S, mut Frame) -> ()) -> Ended<S> needs { Live } {
+priv fn leave_session<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> ()) needs { Live } {
     s.l.frame.dirty = true
     paint(mut s, view, true)
+    release_terminal(mut s.terminal)
+}
+
+/// Gives the terminal back, and says how the app ended.
+priv fn close_session<S: std.Storable>(move s: Session<S>, view: (mut S, mut Frame) -> ()) -> Ended<S> needs { Live } {
+    leave_session(mut s, view)
     let Session { l, terminal, signal, interrupted, .. } = s
     terminal.restore()
     let Loop { frame, state, .. } = l
