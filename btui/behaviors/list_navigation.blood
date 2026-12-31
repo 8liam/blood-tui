@@ -1,0 +1,105 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/list-navigation.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Which arrow keys move a list: Up and Down, Left and Right, or both.
+@derive(Copy, Eq, Show)
+pub enum Orientation {
+    Vertical
+    Horizontal
+    Both
+}
+
+/// How many items a page key moves by.
+const NAVIGATION_PAGE: i64 = 10
+
+/// Where a key moves the highlight in a list: up, down, Home, End and the page keys, plus Ctrl+P
+/// and Ctrl+N. Left and Right move a horizontal or both-way list.
+@derive(Copy)
+pub struct Navigation {
+    /// Whether moving past the last item goes to the first, and back.
+    pub loops: bool = false
+    /// How many items a page key moves by.
+    pub page: i64 = NAVIGATION_PAGE
+    pub orientation: Orientation = .Vertical
+}
+
+/// Whether a key is Ctrl with this letter, on its own.
+priv fn ctrl_letter(key: Key, letter: view str) -> bool {
+    key.ctrl && key.name is .Char && key.text == letter
+}
+
+/// The first or last enabled index, or none when every item is disabled.
+priv fn edge_index(count: i64, direction: i64, is_disabled: i64 -> bool) -> Option<i64> {
+    let start = if direction > 0 { 0 } else { count - 1 }
+    for moved in 0..count {
+        let index = start + moved * direction
+        if !is_disabled(index) { return .Some(index) }
+    }
+    .None
+}
+
+/// Where `by` items from index `at` land, skipping disabled items the way it moves.
+priv fn step_index(loops: bool, count: i64, at: i64, by: i64, is_disabled: i64 -> bool) -> Option<i64> {
+    let last = count - 1
+    let direction: i64 = if by > 0 { 1 } else { -1 }
+    let wraps = loops && by == direction
+    let wanted = if at < 0 { if by > 0 { 0 } else { last } } else { at + by }
+    let next = if wraps && wanted < 0 { last } else if wraps && wanted > last { 0 } else { std.num.max(0, std.num.min(last, wanted)) }
+    if !is_disabled(next) { return .Some(next) }
+    let index = next
+    // At most one pass, so an all-disabled list ends without looping forever.
+    for _ in 0..count {
+        index += direction
+        if index < 0 || index > last {
+            if !wraps { break }
+            index = if direction > 0 { 0 } else { last }
+        }
+        if !is_disabled(index) { return .Some(index) }
+    }
+    // Nothing enabled past the jump: take the nearest enabled item on the way back to the
+    // current one, so a page key stops at the last enabled item instead of not moving.
+    if at < 0 || at > last { return .None }
+    let scan = next - direction
+    while if direction > 0 { scan >= at } else { scan <= at } {
+        if !is_disabled(scan) { return .Some(scan) }
+        scan -= direction
+    }
+    .None
+}
+
+/// Where a key moves the highlight from index `at` of `count` items, -1 for none. None when it
+/// doesn't move it or when every item is disabled.
+pub fn Navigation.move_index(n: Navigation, count: i64, at: i64, key: Key, is_disabled: i64 -> bool) -> Option<i64> {
+    if count <= 0 || key.alt { return .None }
+    let vertical = !(n.orientation is .Horizontal)
+    let horizontal = !(n.orientation is .Vertical)
+    let page = std.num.max(1, n.page)
+    let by: i64 = match key.name {
+        .Down => if vertical { 1 } else { 0 }
+        .Up => if vertical { -1 } else { 0 }
+        .Char => if vertical && ctrl_letter(key, "n") { 1 } else if vertical && ctrl_letter(key, "p") { -1 } else { 0 }
+        .Left => if horizontal { -1 } else { 0 }
+        .Right => if horizontal { 1 } else { 0 }
+        .PageDown => page
+        .PageUp => -page
+        .Home if !key.ctrl => { return edge_index(count, 1, is_disabled) }
+        .End if !key.ctrl => { return edge_index(count, -1, is_disabled) }
+        _ => 0
+    }
+    if by == 0 { .None } else { step_index(n.loops, count, at, by, is_disabled) }
+}
+
+/// Where a key moves the highlight of `rows` from index `at`, -1 for none, past disabled items.
+pub fn Navigation.move_in<T: ListItem>(n: Navigation, rows: [T], at: i64, key: Key) -> Option<i64> {
+    n.move_index(rows.len().to_i64(), at, key, { index => ListItem.disabled(rows[index.to_u64()]) })
+}
+
+/// The index of the item with this value, or -1. It checks `hint` first, so a steady highlight
+/// reads one item instead of the whole list.
+pub fn hinted_index<T: ListItem>(rows: [T], value: view str, hint: i64) -> i64 {
+    if hint >= 0 && hint < rows.len().to_i64() && ListItem.value(rows[hint.to_u64()]) == value { return hint }
+    for index in 0..rows.len() {
+        if ListItem.value(rows[index]) == value { return index.to_i64() }
+    }
+    -1
+}

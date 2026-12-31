@@ -1,0 +1,75 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/typeahead.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How long letters typed one after another add up, in milliseconds.
+const TYPEAHEAD_TIMEOUT: f64 = 500.0
+
+/// Finds an item by typing the start of its label. Keys typed within `timeout` milliseconds of
+/// each other add up; one letter typed again cycles through the items it starts. Items that
+/// cannot be chosen are skipped.
+pub struct Typeahead {
+    pub timeout: f64 = TYPEAHEAD_TIMEOUT
+    priv query: str = ""
+    priv last: f64 = 0.0
+}
+
+/// How many bytes of the query to match: one letter typed again asks for the next item that
+/// starts with it.
+priv fn typeahead_prefix(query: view str) -> u64 {
+    let first = std.text.decode_char(query, 0)
+    loop (at: u64 = first.len) {
+        if at >= query.len() { break first.len }
+        let next = std.text.decode_char(query, at)
+        if std.text.lower_char(next.c) != std.text.lower_char(first.c) { break query.len() }
+        continue(at + next.len)
+    }
+}
+
+/// Whether a label starts with the first `end` bytes of the query, whatever the case of either.
+priv fn typeahead_matches(label: view str, query: view str, end: u64) -> bool {
+    loop (at: u64 = 0, asked: u64 = 0) {
+        if asked >= end { break true }
+        if at >= label.len() { break false }
+        let have = std.text.decode_char(label, at)
+        let want = std.text.decode_char(query, asked)
+        if std.text.lower_char(have.c) != std.text.lower_char(want.c) { break false }
+        continue(at + have.len, asked + want.len)
+    }
+}
+
+priv fn typeahead_search<T: ListItem>(rows: [T], at: i64, query: view str) -> Option<u64> {
+    let end = typeahead_prefix(query)
+    let single = end == std.text.decode_char(query, 0).len
+    // One letter starts after the highlight, so typing it again moves on.
+    let start: u64 = if at < 0 { 0 } else if single { at.to_u64() + 1 } else { at.to_u64() }
+    for step in 0..rows.len() {
+        let index = (start + step) % rows.len()
+        if ListItem.disabled(rows[index]) { continue }
+        if typeahead_matches(ListItem.label(rows[index]), query, end) { return .Some(index) }
+    }
+    .None
+}
+
+/// The item whose label starts with the typed query, searching from index `at`, -1 for none. None
+/// when nothing does, or when the key types nothing. `now` is the time in milliseconds.
+pub fn Typeahead.find<T: ListItem>(mut t: Typeahead, rows: [T], at: i64, key: Key, now: f64) -> Option<u64> {
+    if rows.is_empty() || !(key.name is .Char) || key.ctrl || key.alt || key.text == " " || key.text.is_empty() { return .None }
+    if now - t.last > t.timeout { t.query = key.text.clone() } else { t.query.push(key.text) }
+    t.last = now
+    let found = typeahead_search(rows, at, t.query)
+    if found is .Some(_) || t.query.len() == key.text.len() { return found }
+    // Nothing starts with all of it: start over from the last letter.
+    t.query = key.text.clone()
+    typeahead_search(rows, at, t.query)
+}
+
+/// Whether a query of more than one letter is still within the timeout.
+pub fn Typeahead.is_typing(t: Typeahead, now: f64) -> bool {
+    !t.query.is_empty() && std.text.decode_char(t.query, 0).len < t.query.len() && now - t.last <= t.timeout
+}
+
+/// Forgets the query, so the next key starts it.
+pub fn Typeahead.reset(mut t: Typeahead) {
+    t.query = ""
+    t.last = 0.0
+}

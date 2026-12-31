@@ -1,0 +1,70 @@
+// Ported from vercel-labs/tui packages/tui/test/components.test.ts (Apache-2.0): the Listbox,
+// ScrollArea and typeahead cases. Rewritten in Blood.
+namespace btui
+
+priv fn letter(text: view str) -> Key { Key { text: text.to_owned(), base: text.to_owned(), alone: true } }
+
+/// The index a typed letter finds, or -1.
+priv fn typed_at<T: ListItem>(mut t: Typeahead, rows: Vec<T>, at: i64, text: view str, now: f64) -> i64 {
+    match t.find(rows, at, letter(text), now) {
+        .Some(index) => index.to_i64()
+        .None => -1
+    }
+}
+
+test "typeahead matches labels whatever the case of the keys" {
+    let t = Typeahead {}
+    let values: Vec<str> = ["apple", "banana"]
+    assert typed_at(mut t, values, -1, "A", 0.0) == 0
+    t.reset()
+    assert typed_at(mut t, values, -1, "B", 0.0) == 1
+}
+
+test "typeahead skips items that cannot be chosen" {
+    let t = Typeahead {}
+    let some: Vec<CollectionItem> = [CollectionItem { value: "apple", disabled: true }, CollectionItem { value: "apricot" }, CollectionItem { value: "banana" }]
+    assert typed_at(mut t, some, -1, "a", 0.0) == 1
+    t.reset()
+    let none: Vec<CollectionItem> = [CollectionItem { value: "apple", disabled: true }, CollectionItem { value: "apricot", disabled: true }]
+    assert typed_at(mut t, none, -1, "a", 0.0) == -1
+}
+
+test "typeahead cycles through values with repeated letters" {
+    let t = Typeahead {}
+    let values: Vec<str> = ["apple", "apricot", "avocado", "banana"]
+    assert typed_at(mut t, values, -1, "a", 0.0) == 0
+    assert typed_at(mut t, values, 0, "a", 0.0) == 1
+    assert typed_at(mut t, values, 1, "a", 0.0) == 2
+}
+
+test "typeahead finds an index and skips the items it cannot choose" {
+    let t = Typeahead {}
+    let items: Vec<CollectionItem> = [CollectionItem { value: "1", label: "Apple", disabled: true }, CollectionItem { value: "2", label: "Apricot" }, CollectionItem { value: "3", label: "Banana" }]
+    assert typed_at(mut t, items, -1, "a", 0.0) == 1
+    t.reset()
+    assert typed_at(mut t, items, 0, "b", 0.0) == 2
+    let none: Vec<str> = []
+    assert typed_at(mut t, none, 0, "a", 0.0) == -1
+    assert t.find(items, 0, Key { name: .Down, alone: true }, 0.0) is .None
+}
+
+test "typeahead reports a multi-letter query within its timeout" {
+    let t = Typeahead {}
+    let values: Vec<str> = ["apple"]
+    assert !t.is_typing(0.0)
+    let _ = typed_at(mut t, values, -1, "a", 0.0)
+    assert !t.is_typing(0.0)
+    let _ = typed_at(mut t, values, -1, "p", 100.0)
+    assert t.is_typing(100.0)
+    assert !t.is_typing(700.0)
+    t.reset()
+    assert !t.is_typing(700.0)
+}
+
+test "typeahead starts over after a pause" {
+    let t = Typeahead {}
+    let values: Vec<str> = ["apple", "apricot", "banana"]
+    assert typed_at(mut t, values, -1, "a", 0.0) == 0
+    assert typed_at(mut t, values, 0, "p", 100.0) == 0
+    assert typed_at(mut t, values, 0, "b", 2000.0) == 2
+}
