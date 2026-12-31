@@ -1,0 +1,670 @@
+// Ported from vercel-labs/tui examples/earth.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.earth
+
+// The earth, a color for every pixel: sunlight, clouds, city lights on the night side, and the
+// requests between regions as arcs above it.
+
+// Land, in bands of 5° from the north pole: a band, and the longitudes a stretch of it runs between.
+priv const LAND: [(u64, f64, f64); 139] = [
+    (1, -90.0, -20.0),
+    (2, -120.0, -78.0), (2, -72.0, -18.0), (2, 12.0, 28.0), (2, 55.0, 68.0), (2, 90.0, 112.0),
+    (3, -165.0, -142.0), (3, -128.0, -75.0), (3, -58.0, -20.0), (3, 20.0, 30.0), (3, 52.0, 58.0),
+    (3, 68.0, 160.0),
+    (4, -180.0, -170.0), (4, -165.0, -62.0), (4, -53.0, -22.0), (4, 13.0, 180.0),
+    (5, -165.0, -93.0), (5, -78.0, -64.0), (5, -51.0, -41.0), (5, -24.0, -14.0), (5, 5.0, 180.0),
+    (6, -162.0, -154.0), (6, -135.0, -93.0), (6, -78.0, -61.0), (6, -7.0, -2.0), (6, 8.0, 18.0),
+    (6, 21.0, 138.0), (6, 156.0, 163.0),
+    (7, -130.0, -56.0), (7, -10.0, 1.0), (7, 4.0, 141.0), (7, 156.0, 160.0),
+    (8, -124.0, -60.0), (8, -59.0, -53.0), (8, -4.0, 48.0), (8, 53.0, 140.0), (8, 142.0, 144.0),
+    (9, -124.0, -70.0), (9, -9.0, 28.0), (9, 41.0, 49.0), (9, 53.0, 132.0), (9, 140.0, 145.0),
+    (10, -123.0, -76.0), (10, -9.0, -1.0), (10, 2.0, 10.0), (10, 13.0, 17.0), (10, 20.0, 24.0),
+    (10, 26.0, 49.0), (10, 54.0, 122.0), (10, 126.0, 129.0), (10, 136.0, 141.0),
+    (11, -118.0, -78.0), (11, -9.0, 122.0), (11, 130.0, 136.0),
+    (12, -115.0, -97.0), (12, -83.0, -80.0), (12, -14.0, 33.0), (12, 35.0, 121.0),
+    (13, -106.0, -97.0), (13, -91.0, -87.0), (13, -84.0, -75.0), (13, -17.0, 37.0),
+    (13, 39.0, 59.0), (13, 69.0, 117.0), (13, 120.0, 121.0),
+    (14, -105.0, -84.0), (14, -74.0, -69.0), (14, -17.0, 39.0), (14, 42.0, 55.0), (14, 73.0, 84.0),
+    (14, 94.0, 109.0), (14, 120.0, 122.0),
+    (15, -91.0, -83.0), (15, -74.0, -62.0), (15, -17.0, 51.0), (15, 75.0, 80.0), (15, 99.0, 109.0),
+    (15, 121.0, 125.0),
+    (16, -85.0, -53.0), (16, -13.0, 49.0), (16, 76.0, 78.0), (16, 80.0, 82.0), (16, 99.0, 103.0),
+    (16, 115.0, 119.0), (16, 122.0, 126.0),
+    (17, -80.0, -50.0), (17, 9.0, 46.0), (17, 97.0, 104.0), (17, 109.0, 118.0), (17, 120.0, 125.0),
+    (18, -81.0, -42.0), (18, 9.0, 42.0), (18, 99.0, 106.0), (18, 110.0, 117.0), (18, 119.0, 123.0),
+    (18, 131.0, 147.0),
+    (19, -81.0, -35.0), (19, 12.0, 39.0), (19, 106.0, 125.0), (19, 138.0, 148.0),
+    (20, -77.0, -37.0), (20, 13.0, 40.0), (20, 48.0, 50.0), (20, 125.0, 137.0), (20, 141.0, 145.0),
+    (21, -73.0, -39.0), (21, 12.0, 40.0), (21, 44.0, 50.0), (21, 122.0, 146.0),
+    (22, -70.0, -41.0), (22, 14.0, 35.0), (22, 43.0, 48.0), (22, 114.0, 150.0),
+    (23, -71.0, -48.0), (23, 15.0, 33.0), (23, 114.0, 153.0),
+    (24, -72.0, -51.0), (24, 17.0, 30.0), (24, 115.0, 127.0), (24, 133.0, 152.0),
+    (25, -73.0, -57.0), (25, 140.0, 150.0), (25, 174.0, 178.0),
+    (26, -74.0, -63.0), (26, 145.0, 148.0), (26, 170.0, 174.0),
+    (27, -75.0, -66.0), (27, 167.0, 170.0),
+    (28, -75.0, -68.0), (28, -61.0, -58.0),
+    (30, -62.0, -57.0),
+    (31, -68.0, -60.0), (31, 45.0, 160.0),
+    (32, -105.0, -62.0), (32, -20.0, 165.0),
+    (33, -155.0, -60.0), (33, -35.0, 165.0),
+    (34, -180.0, 180.0),
+    (35, -180.0, 180.0),
+]
+/// The grid the land is read into: the bands, and a point every two degrees across each.
+priv const BANDS: i64 = 36
+priv const ACROSS: i64 = 180
+
+priv struct Region {
+    name: str
+    latitude: f64
+    longitude: f64
+}
+
+priv const REGIONS: [Region; 9] = [
+    Region { name: "San Francisco", latitude: 37.8, longitude: -122.4 },
+    Region { name: "New York", latitude: 40.7, longitude: -74.0 },
+    Region { name: "São Paulo", latitude: -23.5, longitude: -46.6 },
+    Region { name: "London", latitude: 51.5, longitude: -0.1 },
+    Region { name: "Cape Town", latitude: -33.9, longitude: 18.4 },
+    Region { name: "Mumbai", latitude: 19.1, longitude: 72.9 },
+    Region { name: "Singapore", latitude: 1.4, longitude: 103.8 },
+    Region { name: "Tokyo", latitude: 35.7, longitude: 139.7 },
+    Region { name: "Sydney", latitude: -33.9, longitude: 151.2 },
+]
+// Requests, as the two regions each runs between.
+priv const ROUTES: [(u64, u64); 13] = [
+    (0, 1), (1, 3), (3, 5), (5, 6), (6, 7), (7, 0), (1, 2), (2, 4), (4, 3), (6, 8), (8, 7), (0, 8), (3, 7),
+]
+// Where people live, for the lights: latitude and longitude.
+priv const TOWNS: [(f64, f64); 47] = [
+    (37.8, -122.4), (34.0, -118.2), (19.4, -99.1), (41.9, -87.6), (40.7, -74.0), (25.8, -80.2),
+    (45.5, -73.6), (29.8, -95.4), (4.7, -74.1), (-12.0, -77.0), (-23.5, -46.6), (-22.9, -43.2),
+    (-34.6, -58.4), (51.5, -0.1), (48.9, 2.3), (40.4, -3.7), (52.5, 13.4), (41.9, 12.5),
+    (55.8, 37.6), (41.0, 29.0), (30.0, 31.2), (6.5, 3.4), (-1.3, 36.8), (-26.2, 28.0), (35.7, 51.4),
+    (24.9, 67.0), (28.6, 77.2), (19.1, 72.9), (13.0, 77.6), (23.8, 90.4), (13.8, 100.5),
+    (1.4, 103.8), (-6.2, 106.8), (22.3, 114.2), (31.2, 121.5), (39.9, 116.4), (37.6, 127.0),
+    (35.7, 139.7), (14.6, 121.0), (-33.9, 151.2), (-37.8, 145.0), (50.4, 30.5), (59.9, 30.3),
+    (33.6, -7.6), (9.0, 38.7), (-33.9, 18.4), (43.7, -79.4),
+]
+
+/// How dry a stretch of the planet is, and how softly its edges fade.
+@derive(Copy)
+priv struct Desert {
+    dry: f64 = 1.0
+    south: f64
+    north: f64
+    down: f64
+    west: f64
+    east: f64
+    across: f64
+}
+
+// The Sahara and Arabia, Australia, central Asia, and the smaller deserts.
+priv const DESERTS: [Desert; 7] = [
+    Desert { south: 14.0, north: 33.0, down: 4.0, west: -17.0, east: 58.0, across: 5.0 },
+    Desert { south: -31.0, north: -19.0, down: 4.0, west: 116.0, east: 146.0, across: 5.0 },
+    Desert { dry: 0.85, south: 35.0, north: 47.0, down: 5.0, west: 52.0, east: 112.0, across: 8.0 },
+    Desert { dry: 0.7, south: 25.0, north: 37.0, down: 6.0, west: -116.0, east: -103.0, across: 6.0 },
+    Desert { dry: 0.8, south: 24.0, north: 36.0, down: 3.0, west: 58.0, east: 72.0, across: 4.0 },
+    Desert { dry: 0.7, south: -30.0, north: -17.0, down: 4.0, west: 12.0, east: 25.0, across: 4.0 },
+    Desert { dry: 0.6, south: -50.0, north: -38.0, down: 4.0, west: -72.0, east: -64.0, across: 3.0 },
+]
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+priv const RADIANS: f64 = std.f64.PI / 180.0
+priv const TILT: f64 = 0.36
+/// How fast it turns by itself, and with an arrow key held, in radians a millisecond.
+priv const SPEED: f64 = 0.00005
+priv const HELD_SPEED: f64 = 0.0016
+/// Where the sun is, from the viewer: to the left, a little above, and in front.
+priv const SUN: Vec3 = Vec3 { x: -0.8, y: 0.25, z: 0.55 }
+
+/// How many samples of the requests are kept, and how often one is taken, in milliseconds.
+priv const SAMPLES: i64 = 120
+priv const SAMPLE_EVERY: f64 = 200.0
+
+priv const SKY: btui.Color = .Rgb(0x7cc4ff)
+priv const SUNLIT: btui.Color = .Rgb(0xffd27a)
+priv const NIGHT: btui.Color = .Rgb(0x6d7fd6)
+priv const NIGHT_BAR: btui.Color = .Rgb(0x4b62c4)
+
+@derive(Copy)
+priv struct Vec3 {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    z: f64 = 0.0
+}
+
+priv fn Vec3.dot(a: Vec3, b: Vec3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+/// Where a point landed: across, down, and how far it faces the viewer.
+@derive(Copy)
+priv struct Spot {
+    x: f64
+    y: f64
+    facing: f64
+}
+
+/// What the frame being drawn shares with every pixel of it.
+@derive(Copy)
+priv struct Picture {
+    width: i64 = 1
+    height: i64 = 1
+    center_x: f64 = 0.0
+    center_y: f64 = 0.0
+    radius: f64 = 1.0
+    sin_tilt: f64 = 0.0
+    cos_tilt: f64 = 1.0
+    sin_turn: f64 = 0.0
+    cos_turn: f64 = 1.0
+    /// How far the clouds have drifted.
+    sin_drift: f64 = 0.0
+    cos_drift: f64 = 1.0
+    /// Halfway between the sun and the viewer, for the glint on the sea.
+    half: Vec3 = .{}
+}
+
+priv struct App {
+    /// The land as a grid, softened across so a coast is a slope rather than a step.
+    mask: Vec<f64>
+    towns: Vec<Vec3> = []
+    picture: Picture = .{}
+    /// Light added on top of the picture, a value for each pixel: the arcs and the regions' rings.
+    glow: Vec<f64> = []
+    turn: f64 = 0.45
+    speed: f64 = SPEED
+    /// The requests a second, the last of them, and how long since it was taken.
+    served: Vec<f64> = []
+    total: f64 = 0.0
+    since: f64 = 0.0
+}
+
+priv fn new_app() -> App {
+    let app = App { mask: soften(soften(read_land())) }
+    for (latitude, longitude) in TOWNS { app.towns.push(on_sphere(latitude, longitude)) }
+    for index in 0..SAMPLES { sample(mut app, ((index - SAMPLES).to_f64()) * SAMPLE_EVERY) }
+    app
+}
+
+/// 1 where the grid's point is on land, and 0 at sea.
+priv fn read_land() -> Vec<f64> {
+    let mask = Vec.filled((BANDS * ACROSS).to_u64(), 0.0)
+    for (band, from, to) in LAND {
+        for column in 0..ACROSS {
+            let longitude = (column * 2 - 179).to_f64()
+            if longitude >= from && longitude <= to { mask[band * ACROSS.to_u64() + column.to_u64()] = 1.0 }
+        }
+    }
+    mask
+}
+
+/// The grid with each point blended with the ones beside it.
+priv fn soften(before: Vec<f64>) -> Vec<f64> {
+    let across = ACROSS.to_u64()
+    let mask = Vec.with_capacity(before.len())
+    for at in 0..before.len() {
+        let row = at / across * across
+        let left = before[row + (at + across - 1) % across]
+        let right = before[row + (at + 1) % across]
+        mask.push((left + 2.0 * before[at] + right) / 4.0)
+    }
+    mask
+}
+
+/// A place on the unit sphere.
+priv fn on_sphere(latitude: f64, longitude: f64) -> Vec3 {
+    let level = (latitude * RADIANS).cos()
+    Vec3 {
+        x: level * (longitude * RADIANS).sin()
+        y: (latitude * RADIANS).sin()
+        z: level * (longitude * RADIANS).cos()
+    }
+}
+
+/// A number from 0 to 1 that's always the same for three others. It keeps the low 32 bits.
+@overflow(wrap)
+priv fn hash(x: i64, y: i64, z: i64) -> f64 {
+    let value = x.to_u32() * 374761393 + y.to_u32() * 668265263 + z.to_u32() * 1274126177
+    value = (value ^ (value >> 13)) * 1274126177
+    (value ^ (value >> 16)).to_f64() / 4294967296.0
+}
+
+/// 0 up to `from`, 1 past `to`, and a smooth slope between.
+priv fn smooth(from: f64, to: f64, value: f64) -> f64 {
+    let share = ((value - from) / (to - from)).clamp(0.0, 1.0)
+    share * share * (3.0 - 2.0 * share)
+}
+
+/// A value between four corners.
+priv fn blend(a: f64, b: f64, c: f64, d: f64, x: f64, y: f64) -> f64 {
+    a + (b - a) * x + (c - a + (a - b - c + d) * x) * y
+}
+
+/// Noise on one level of the lattice: a random number at each corner, blended between them.
+priv fn level_noise(x: i64, y: i64, z: i64, sx: f64, sy: f64) -> f64 {
+    blend(hash(x, y, z), hash(x + 1, y, z), hash(x, y + 1, z), hash(x + 1, y + 1, z), sx, sy)
+}
+
+priv fn noise(x: f64, y: f64, z: f64) -> f64 {
+    let fx = x - x.floor()
+    let fy = y - y.floor()
+    let fz = z - z.floor()
+    let sx = fx * fx * (3.0 - 2.0 * fx)
+    let sy = fy * fy * (3.0 - 2.0 * fy)
+    let sz = fz * fz * (3.0 - 2.0 * fz)
+    let x0 = x.floor().to_i64()
+    let y0 = y.floor().to_i64()
+    let z0 = z.floor().to_i64()
+    let near = level_noise(x0, y0, z0, sx, sy)
+    let far = level_noise(x0, y0, z0 + 1, sx, sy)
+    near + (far - near) * sz
+}
+
+priv fn within(value: f64, from: f64, to: f64, soft: f64) -> f64 {
+    smooth(from - soft, from + soft, value) * (1.0 - smooth(to - soft, to + soft, value))
+}
+
+/// How dry a place is.
+priv fn desert(latitude: f64, longitude: f64) -> f64 {
+    let most: f64 = 0.0
+    for d in DESERTS {
+        let down = d.dry * within(latitude, d.south, d.north, d.down)
+        most = std.f64.max(most, down * within(longitude, d.west, d.east, d.across))
+    }
+    most
+}
+
+/// How much land is at a place, 0 to 1, between the grid's points.
+priv fn land_at(app: App, latitude: f64, longitude: f64) -> f64 {
+    let across = (longitude + 179.0) / 2.0
+    let down = ((90.0 - latitude) / 5.0 - 0.5).clamp(0.0, (BANDS - 1).to_f64())
+    let column = across.floor().to_i64()
+    let band = std.num.min(BANDS - 2, down.to_i64())
+    let left = (column + ACROSS) % ACROSS
+    let right = (column + 1 + ACROSS) % ACROSS
+    let above = band * ACROSS
+    let below = above + ACROSS
+    blend(
+        app.mask[(above + left).to_u64()],
+        app.mask[(above + right).to_u64()],
+        app.mask[(below + left).to_u64()],
+        app.mask[(below + right).to_u64()],
+        across - column.to_f64(),
+        down - band.to_f64(),
+    )
+}
+
+@derive(Copy)
+priv struct Rgb {
+    r: f64
+    g: f64
+    b: f64
+}
+
+priv fn Rgb.scaled(c: Rgb, by: f64) -> Rgb { Rgb { r: c.r * by, g: c.g * by, b: c.b * by } }
+priv fn Rgb.plus(c: Rgb, o: Rgb) -> Rgb { Rgb { r: c.r + o.r, g: c.g + o.g, b: c.b + o.b } }
+
+/// This color, `share` of the way to another.
+priv fn Rgb.toward(c: Rgb, o: Rgb, share: f64) -> Rgb {
+    Rgb { r: c.r + (o.r - c.r) * share, g: c.g + (o.g - c.g) * share, b: c.b + (o.b - c.b) * share }
+}
+
+/// The sky past the edge of the planet: the air, brightest on the sun's side, and the stars.
+priv fn space(x: i64, y: i64, u: f64, v: f64, time: f64) -> Rgb {
+    let away = (u * u + v * v).sqrt()
+    let side = 0.5 + 0.5 * (u * SUN.x + v * SUN.y) / away
+    let air = std.f64.max(0.0, (-(away - 1.0) * 13.0).exp() * (0.08 + 0.92 * side * side) - 0.03)
+    let seed = hash(x, y, 7)
+    let star: f64 = if seed > 0.9945 {
+        (seed - 0.9945) * 130.0 * (0.5 + 0.5 * (time * 1.7 + seed * 900.0).sin())
+    } else {
+        0.0
+    }
+    Rgb { r: star + air * 0.22, g: star + air * 0.5, b: star * 1.15 + air }
+}
+
+/// A pixel's place on the planet, as the ground's color and the lights read it.
+@derive(Copy)
+priv struct Place {
+    at: Vec3
+    latitude: f64
+    longitude: f64
+    /// How much of it is land, 0 to 1, and whether that's under ice all year.
+    land: f64
+    frozen: bool
+}
+
+/// The ground's color: forest, desert and tundra.
+priv fn ground(place: Place, rough: f64) -> Rgb {
+    if place.frozen { return Rgb { r: 0.86, g: 0.9, b: 0.95 } }
+    let north = place.latitude.abs()
+    let at = place.at
+    let from_tropic = (north - 24.0) / 11.0
+    let arid = desert(place.latitude, place.longitude) + 0.25 * (-(from_tropic * from_tropic)).exp()
+    let dry = std.f64.min(1.0, arid * (0.55 + 0.9 * noise(at.x * 2.3, at.y * 2.3, at.z * 2.3)))
+    let cold = smooth(48.0, 70.0, north)
+    Rgb {
+        r: 0.1 + 0.52 * dry + 0.3 * cold
+        g: 0.3 + 0.18 * dry + 0.12 * cold
+        b: 0.09 + 0.17 * dry + 0.3 * cold
+    }.scaled(0.75 + 0.5 * rough)
+}
+
+/// The planet's color without its light: the sea, shallow by a coast, the land, and the ice.
+priv fn surface(place: Place, amount: f64, rough: f64) -> Rgb {
+    let shallow = smooth(0.18, 0.5, amount)
+    let color = Rgb { r: 0.012 + shallow * 0.03, g: 0.075 + shallow * 0.16, b: 0.24 + shallow * 0.2 }
+    if place.land > 0.0 { color = color.toward(ground(place, rough), place.land) }
+    let pack = smooth(78.0, 84.0, place.latitude.abs() + rough * 6.0)
+    color.toward(Rgb { r: 0.8, g: 0.86, b: 0.93 }, pack)
+}
+
+/// How thick the clouds over a place are. They drift a little faster than the ground turns.
+priv fn cloud_at(p: Picture, at: Vec3) -> f64 {
+    let x = at.x * p.cos_drift - at.z * p.sin_drift
+    let z = at.x * p.sin_drift + at.z * p.cos_drift
+    let cover = (noise(x * 3.1, at.y * 5.2, z * 3.1)
+        + 0.5 * noise(x * 6.3, at.y * 10.4 + 9.0, z * 6.3)
+        + 0.25 * noise(x * 12.7, at.y * 21.0 + 4.0, z * 12.7)) / 1.75
+    smooth(0.55, 0.78, cover) * 0.85
+}
+
+/// The towns' lights at a place, on its night side.
+priv fn town_lights(app: App, place: Place) -> f64 {
+    let towns: f64 = 0.0
+    for town in app.towns {
+        let near = place.at.dot(town) - 0.988
+        if near > 0.0 { towns += near * 80.0 }
+    }
+    let grain = hash((place.longitude * 1.3).floor().to_i64(), (place.latitude * 1.3).floor().to_i64(), 3)
+    let scattered: f64 = if grain > 0.9 && place.latitude.abs() < 58.0 { 0.3 } else { 0.0 }
+    std.f64.min(1.0, towns * grain * grain * 1.6 + scattered)
+}
+
+/// The place under a point of the picture: the tilt undone, then the turn.
+priv fn ground_under(p: Picture, u: f64, v: f64, z: f64) -> Vec3 {
+    let y1 = v * p.cos_tilt + z * p.sin_tilt
+    let z1 = -v * p.sin_tilt + z * p.cos_tilt
+    Vec3 { x: u * p.cos_turn - z1 * p.sin_turn, y: y1, z: u * p.sin_turn + z1 * p.cos_turn }
+}
+
+/// Always under ice: the far north and south, and Greenland.
+priv fn is_frozen(latitude: f64, longitude: f64) -> bool {
+    latitude < -60.0 || latitude > 74.0 || (latitude > 59.0 && longitude > -58.0 && longitude < -16.0)
+}
+
+/// The planet's color at a point of the unit disk.
+priv fn planet(app: App, facing: Vec3) -> Rgb {
+    let p = app.picture
+    let light = facing.dot(SUN)
+    let day = smooth(-0.12, 0.28, light)
+    let at = ground_under(p, facing.x, facing.y, facing.z)
+    let latitude = at.y.clamp(-1.0, 1.0).asin() / RADIANS
+    let longitude = std.f64.atan2(at.x, at.z) / RADIANS
+    let rough = noise(at.x * 7.0, at.y * 7.0, at.z * 7.0)
+    let amount = land_at(app, latitude, longitude) + (rough - 0.5) * 0.34
+    let land = smooth(0.46, 0.54, amount)
+    let place = Place { at, latitude, longitude, land, frozen: is_frozen(latitude, longitude) }
+    let cloud = cloud_at(p, at)
+
+    // A little light on the night side too, as the moon gives, so the planet keeps its shape.
+    let sun = 0.035 + day * (0.3 + 0.7 * std.f64.max(0.0, light))
+    let glint = std.f64.max(0.0, facing.dot(p.half)).pow(240.0) * (1.0 - land) * (1.0 - cloud)
+    let shine = Rgb { r: glint * 0.75, g: glint * 0.7, b: glint * 0.55 }
+    let lit = surface(place, amount, rough).scaled(sun).plus(shine)
+    let color = lit.toward(Rgb { r: sun, g: sun, b: sun * 1.02 }, cloud)
+
+    // The night side: the towns' lights, and a little of the sea's own blue.
+    let night = (1.0 - day) * (1.0 - day)
+    if night > 0.02 {
+        color.b += 0.02 * night
+        if land > 0.5 && !place.frozen {
+            let lights = town_lights(app, place) * night * (1.0 - cloud * 0.7)
+            color = color.plus(Rgb { r: lights, g: lights * 0.7, b: lights * 0.32 })
+        }
+    }
+
+    // The air, thickest toward the edge.
+    let rim = (1.0 - facing.z).pow(2.2) * (0.2 + 0.8 * day)
+    color.plus(Rgb { r: rim * 0.2, g: rim * 0.48, b: rim * 0.95 })
+}
+
+priv fn shade(app: App, x: f64, y: f64, time: f64) -> u32 {
+    let p = app.picture
+    let u = (x + 0.5 - p.center_x) / p.radius
+    let v = (p.center_y - y - 0.5) / p.radius
+    let square = u * u + v * v
+    let color = if square >= 1.0 {
+        space(x.to_i64(), y.to_i64(), u, v, time)
+    } else {
+        planet(app, Vec3 { x: u, y: v, z: (1.0 - square).sqrt() })
+    }
+    let lit = app.glow[(y.to_i64() * p.width + x.to_i64()).to_u64()]
+    btui.rgb(color.r + lit * 0.45, color.g + lit * 0.8, color.b + lit)
+}
+
+/// Turns a point with the planet, tips it, and puts it on the picture.
+priv fn project(p: Picture, point: Vec3) -> Spot {
+    let x1 = point.x * p.cos_turn + point.z * p.sin_turn
+    let z1 = -point.x * p.sin_turn + point.z * p.cos_turn
+    Spot {
+        x: p.center_x + x1 * p.radius
+        y: p.center_y - (point.y * p.cos_tilt - z1 * p.sin_tilt) * p.radius
+        facing: point.y * p.sin_tilt + z1 * p.cos_tilt
+    }
+}
+
+priv fn brighten(mut app: App, x: f64, y: f64, amount: f64) {
+    let column = x.floor().to_i64()
+    let row = y.floor().to_i64()
+    if column < 0 || row < 0 || column >= app.picture.width || row >= app.picture.height { return }
+    let at = (row * app.picture.width + column).to_u64()
+    app.glow[at] = std.f64.max(app.glow[at], amount)
+}
+
+/// The nearest whole number, a half going up.
+priv fn round(value: f64) -> i64 { (value + 0.5).floor().to_i64() }
+
+/// A request on its way: the stretch of the arc behind its head, lifted off the ground.
+priv fn arc(mut app: App, from: Region, to: Region, progress: f64) {
+    let a = on_sphere(from.latitude, from.longitude)
+    let b = on_sphere(to.latitude, to.longitude)
+    let angle = a.dot(b).clamp(-1.0, 1.0).acos()
+    let sine = angle.sin()
+    if sine < 0.001 { return }
+    let steps = std.num.max(12, round(angle * app.picture.radius * 2.4))
+    for step in 0..=steps {
+        let along = step.to_f64() / steps.to_f64()
+        let behind = progress - along
+        if behind < 0.0 || behind > 0.5 { continue }
+        let near = ((1.0 - along) * angle).sin() / sine
+        let far = (along * angle).sin() / sine
+        let lift = 1.0 + 0.2 * (std.f64.PI * along).sin()
+        let point = Vec3 {
+            x: (near * a.x + far * b.x) * lift
+            y: (near * a.y + far * b.y) * lift
+            z: (near * a.z + far * b.z) * lift
+        }
+        let at = project(app.picture, point)
+        if at.facing > 0.0 {
+            brighten(mut app, at.x, at.y, if behind < 0.025 { 1.3 } else { 0.8 * (1.0 - behind * 2.0) })
+        }
+    }
+}
+
+/// How many points a ring is drawn with.
+priv const RING: i64 = 28
+
+/// A region: a point, and a ring that widens and fades.
+priv fn mark_region(mut app: App, index: u64, time: f64) {
+    let at = project(app.picture, on_sphere(REGIONS[index].latitude, REGIONS[index].longitude))
+    if at.facing <= 0.05 { return }
+    brighten(mut app, at.x, at.y, 1.2)
+    let phase = (time * 0.7 + index.to_f64() * 0.37) % 1.0
+    let reach = 1.5 + phase * std.f64.max(3.0, app.picture.radius * 0.11)
+    for turn in 0..RING {
+        let angle = turn.to_f64() / RING.to_f64() * std.f64.PI * 2.0
+        brighten(mut app, at.x + angle.cos() * reach, at.y + angle.sin() * reach, (1.0 - phase) * 0.3)
+    }
+}
+
+/// Lights the arcs and the rings, on an empty picture.
+priv fn draw_glow(mut app: App, ms: f64) {
+    let count = (app.picture.width * app.picture.height).to_u64()
+    if app.glow.len() == count {
+        std.slice.fill(mut app.glow.view_of_mut(), 0.0)
+    } else {
+        app.glow = Vec.filled(count, 0.0)
+    }
+    for route in 0..ROUTES.len() {
+        let (from, to) = ROUTES[route]
+        let started = ms / 3200.0 + (route * 2).to_f64() * 0.37
+        arc(mut app, REGIONS[from], REGIONS[to], started % 1.0 * 1.5)
+    }
+    for index in 0..REGIONS.len() { mark_region(mut app, index, ms / MS_PER_SECOND) }
+}
+
+/// Takes a sample of the requests a second, dropping the oldest when there are enough.
+priv fn sample(mut app: App, ms: f64) {
+    app.total = 41800.0 + 5200.0 * (ms / 9000.0).sin() + 1900.0 * (ms / 1700.0).sin() + 600.0 * (ms / 310.0).sin()
+    app.served.push(app.total)
+    if app.served.len().to_i64() > SAMPLES { let _ = app.served.remove(0) ?? 0.0 }
+}
+
+priv fn turn_planet(mut app: App, f: btui.Frame, stage: btui.Rect) {
+    app.turn += app.speed * f.delta
+    if f.is_held("left") { app.turn += HELD_SPEED * f.delta }
+    if f.is_held("right") { app.turn -= HELD_SPEED * f.delta }
+    let width = stage.columns.to_f64()
+    let height = (stage.rows * 2).to_f64()
+    let (sin_turn, cos_turn) = app.turn.sin_cos()
+    let (sin_drift, cos_drift) = (f.time / MS_PER_SECOND * 0.012).sin_cos()
+    let (sin_tilt, cos_tilt) = TILT.sin_cos()
+    let ahead = Vec3 { z: SUN.z + 1.0, ..SUN }
+    let length = ahead.dot(ahead).sqrt()
+    app.picture = Picture {
+        width: stage.columns
+        height: stage.rows * 2
+        center_x: if is_wide(stage) { width * 0.5 - 4.0 } else { width / 2.0 }
+        center_y: height * 0.56
+        radius: std.f64.min(height * 0.54, width * 0.36)
+        sin_tilt
+        cos_tilt
+        sin_turn
+        cos_turn
+        sin_drift
+        cos_drift
+        half: Vec3 { x: ahead.x / length, y: ahead.y / length, z: ahead.z / length }
+    }
+}
+
+/// Whether there's room for the numbers beside the planet.
+priv fn is_wide(stage: btui.Rect) -> bool { stage.columns >= 120 }
+
+/// A whole number with a comma between each three digits.
+priv fn commas(value: i64) -> str {
+    let digits = "$value"
+    let out = ""
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+/// The top of a block of rows centered in the stage.
+priv fn middle(stage: btui.Rect, rows: i64) -> i64 {
+    stage.y + std.num.max(1, std.i64.div_floor(stage.rows - rows, 2))
+}
+
+/// Each region with what it's serving, and whether the sun is up there. Returns how many are lit.
+priv fn draw_regions(p: Picture, mut f: btui.Frame, stage: btui.Rect) -> i64 {
+    let x = stage.columns - 37
+    let top = middle(stage, REGIONS.len().to_i64() * 2 + 2)
+    f.text(x, top, "Regions", f.theme.muted)
+    let sunlit: i64 = 0
+    for index in 0..REGIONS.len() {
+        let row = top + 2 + index.to_i64() * 2
+        let at = project(p, on_sphere(REGIONS[index].latitude, REGIONS[index].longitude))
+        // Whether the sun is up there, wherever the region is on the picture.
+        let toward = Vec3 { x: (at.x - p.center_x) / p.radius, y: (p.center_y - at.y) / p.radius, z: at.facing }
+        let up = toward.dot(SUN) > 0.0
+        if up { sunlit += 1 }
+        let place = index.to_f64()
+        let share = 0.55 + 0.4 * (f.time / (1900.0 + place * 310.0) + place * 1.7).sin()
+        f.text(x, row, if up { "●" } else { "○" }, fg: if up { SUNLIT } else { NIGHT })
+        f.text(x + 2, row, REGIONS[index].name, bold: at.facing > 0.0)
+        let bar = btui.Rect { x: x + 17, y: row, columns: 11, rows: 1 }
+        btui.draw_meter(mut f, bar, share, style: .Some(btui.Style { fg: if up { SKY } else { NIGHT_BAR } }))
+        f.text(x + 29, row, commas(round(140.0 + share * 1100.0)), f.theme.muted)
+    }
+    sunlit
+}
+
+/// The whole network's numbers.
+priv fn draw_totals(app: App, mut f: btui.Frame, stage: btui.Rect, sunlit: i64) {
+    let x: i64 = 3
+    let top = middle(stage, 14)
+    f.text(x, top, "Requests / s", f.theme.muted)
+    f.text(x, top + 1, commas(round(app.total)), bold: true)
+    let history = btui.Rect { x, y: top + 3, columns: 26, rows: 3 }
+    btui.draw_sparkline(mut f, history, app.served, min: 33000.0, style: .Some(btui.Style { fg: SKY }))
+    f.text(x, top + 8, "In daylight", f.theme.muted)
+    f.text(x, top + 9, "$sunlit of ${REGIONS.len()} regions", bold: true)
+    f.text(x, top + 11, "Median latency", f.theme.muted)
+    let latency = ""
+    std.text.push_f64(mut latency, 27.0 + 3.0 * (f.time / MS_PER_SECOND / 5.0).sin(), 1)
+    f.text(x, top + 12, "$latency ms", bold: true)
+}
+
+priv fn draw_footer(p: Picture, mut f: btui.Frame, footer: btui.Rect) {
+    f.text(2, footer.y, "←→ turn · space pauses · q quits", f.theme.muted)
+    // The rate counts the frames of the last second: until a second has passed, it would read low.
+    let rate = if f.time > MS_PER_SECOND { " · ${std.f64.min(FPS, f.fps).to_i64()} fps" } else { "" }
+    let size = "${p.width}×${p.height} pixels"
+    // Where it starts once the rate shows, so the size doesn't move when it does.
+    let start = footer.columns - f.width(size) - f.width(" · 60 fps") - 2
+    f.text(start, footer.y, "$size$rate", f.theme.muted)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    let (header, stage, footer) = btui.rows3(f.rect, 1, -1, 1)
+    turn_planet(mut app, f, stage)
+    app.since += f.delta
+    if app.since >= SAMPLE_EVERY {
+        app.since = 0.0
+        sample(mut app, f.time)
+    }
+    draw_glow(mut app, f.time)
+    btui.draw_shader(mut f, stage) { x, y, time => shade(app, x, y, time) }
+
+    f.text(2, header.y, "◆ edge", fg: SKY, bold: true)
+    f.text(10, header.y, "requests between regions", f.theme.muted)
+    if is_wide(stage) {
+        let sunlit = draw_regions(app.picture, mut f, stage)
+        draw_totals(app, mut f, stage, sunlit)
+    }
+    draw_footer(app.picture, mut f, footer)
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "space") {
+        app.speed = if app.speed > 0.0 { 0.0 } else { SPEED }
+        return true
+    }
+    if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+        return true
+    }
+    false
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS, held_keys: true)?
+        ()
+    }
+}
