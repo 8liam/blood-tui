@@ -111,6 +111,7 @@ test "a controlled expanded prop wins, and its callback reports the reason" {
     assert rows_shown(mut app, 4) == ["▾ Alpha", "    One", "  ▸ Two", "▸ Beta"]
     app.press("left")
     assert app.state().expansions == [" list-navigation"]
+    assert agent_state(mut app, "tree", "expanded") == .Some(.List(["a"]))
     assert rows_shown(mut app, 4) == ["▾ Alpha", "    One", "  ▸ Two", "▸ Beta"]
     app.close()
 }
@@ -312,6 +313,16 @@ test "the keys and typeahead skip a disabled node" {
     assert app.state().seen == ["c list-navigation"]
     app.press("enter")
     assert app.state().picked == ["c item-press keyboard"]
+    app.close()
+}
+
+test "a click on a disabled node, or on its marker, does nothing" {
+    let some = [TreeItem { value: "a", label: "Alpha" }, TreeItem { value: "b", label: "Bravo", disabled: true, children: [TreeItem { value: "c" }] }]
+    let app = tree_app(TreeApp { items: some.to_vec() }, 20, 3)
+    app.click(4, 1)
+    app.click(0, 1)
+    assert app.state().seen.is_empty() && app.state().picked.is_empty() && app.state().expansions.is_empty()
+    assert app.screen() == ["  Alpha", "▸ Bravo", ""]
     app.close()
 }
 

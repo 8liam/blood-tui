@@ -361,6 +361,7 @@ order: `keys` and `wheel` when the part hears them, `settle` once for the first 
 | `typeahead` | `bool` | `true` | Whether typed letters find rows. |
 | `space_selects` | `bool` | `true` | Whether Space picks the highlighted row. |
 | `select_all` | `bool` | `true` | Whether Ctrl+A selects every enabled row in multiple mode. |
+| `pick_reveals` | `bool` | `false` | Whether Enter and Space scroll back to the row they pick when the wheel moved it out of view. |
 | `typing_extends` | `bool` | `true` | Whether a letter typed with Shift extends the range to the row it finds. |
 | `multiple_click` | `MultipleClick` | `.Replace` | What a plain click does when many can be picked. |
 | `anchor` | `ScrollAnchor` | `.Top` | What the view keeps in place as rows change. |

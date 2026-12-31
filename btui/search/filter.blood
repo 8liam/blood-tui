@@ -164,11 +164,11 @@ pub fn draw_matches(
 ) -> i64 {
     let clip = options.clip ?? f.rect
     let after = f.write_in(clip, x, y, value, options.style)
-    if y < clip.y || y >= clip.y + clip.rows || y < 0 || y >= f.cells.rows || f.cells.muted { return after }
+    if y < clip.y || y >= clip.y.saturating_add(clip.rows) || y < 0 || y >= f.cells.rows || f.cells.muted { return after }
     let next = find_match(value, query)
     if next is .None { return after }
     let id = f.styles.style(options.found ?? f.theme.found)
-    let end = std.num.min(f.cells.columns, clip.x + clip.columns)
+    let end = std.num.min(f.cells.columns, clip.x.saturating_add(clip.columns))
     let origin = std.num.max(0, std.num.max(x, clip.x))
     let ambiguous = std.num.min(f.cells.ambiguous_width, MAX_CELL_WIDTH)
     let row_start = y * f.cells.columns

@@ -191,7 +191,7 @@ pub fn RadioGroup.content(group: RadioGroup, mut f: Frame, rect: Rect) {
     group.content_with(mut f, rect) { mut f, part =>
         let items = group.props.items
         let state = group.take(mut f)
-        let offset = state.list.settle(items, part.rect.rows, group.options())
+        let offset = if f.is_drawing() { state.list.settle(items, part.rect.rows, group.options()) } else { state.list.offset }
         f.put_state(group.root, move state)
         let shown = std.num.min(part.rect.rows, items.len().to_i64() - offset)
         for row in 0..std.num.max(0, shown) {
@@ -213,7 +213,7 @@ pub fn RadioGroup.content_with(group: RadioGroup, mut f: Frame, rect: Rect, body
     let drawn = state.items_run == f.runs
     let offset = state.list.offset
     f.put_state(group.root, move state)
-    if !drawn && choice_pressed(f, part, group.props.items.len(), offset) is .Some(index) {
+    if !drawn && choice_pressed(f, part, group.props.items.len(), offset) is .Some(index) && !group.props.items[index].value.is_empty() {
         let _ = group.choose(mut f, group.props.items[index].value, gesture_of(f.key))
         f.take_event()
     }
@@ -233,7 +233,7 @@ pub fn RadioGroup.item(group: RadioGroup, mut f: Frame, rect: Rect, item: Listbo
 pub fn RadioGroup.item_with(group: RadioGroup, mut f: Frame, rect: Rect, item: ListboxItem, body: (mut Frame, Part) -> ()) {
     let row = group.row(mut f, item.value)
     let style = choice_style(f.theme_of(group.root), row)
-    let part = f.open_part(group.root, rect, name: "item", press: !row.disabled, style: style)
+    let part = f.open_part(group.root, rect, name: "item", press: !row.disabled && !item.value.is_empty(), style: style)
     if part.hears is .Press {
         let _ = group.choose(mut f, item.value, gesture_of(f.key))
         f.take_event()

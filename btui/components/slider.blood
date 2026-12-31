@@ -222,8 +222,10 @@ priv fn Slider.point(slider: Slider, mut f: Frame, part: Part) {
         return
     }
     let state = slider.take(mut f)
-    // Read before the drag starts: from then on, the track stays where it was.
-    if part.hears is .Mouse && !state.drag.is_dragging() { state.track = part.rect }
+    // Read on a press: until the next one, the track stays where it was.
+    if part.hears is .Mouse && f.event_mouse() is .Some(mouse) && mouse.action is .Press && mouse.button is .Left {
+        state.track = part.rect
+    }
     let drag = state.drag.hear(mut f, part)
     if drag.started is .Some(at) { let _ = slider.follow(mut f, mut state, at) }
     if drag.moved is .Some(at) && !slider.follow(mut f, mut state, at) {
@@ -300,10 +302,18 @@ priv fn Slider.draw_track(slider: Slider, mut f: Frame, part: Part) {
     let _ = f.repeat_in(rect, at, empty, width - knob - 1, slider.role(theme, theme.muted))
 }
 
-/// Writes a glyph `count` times on the first row of `rect`, and gives the column after it.
+/// Writes a glyph `count` times on the first row of `rect`, and gives the column after it, or one
+/// past the screen.
 priv fn Frame.repeat_in(mut f: Frame, rect: Rect, x: i64, glyph: view str, count: i64, style: Style) -> i64 {
-    let at = x
-    for _ in 0..std.num.max(0, count) { at = f.write_in(rect, at, rect.y, glyph, style) }
+    let width = f.width(glyph)
+    if width <= 0 { return x }
+    // Only the glyphs on the screen are written, however wide the rect is.
+    let hidden = std.num.min(std.num.max(0, count), (0i64).saturating_sub(std.num.min(0, x)) / width)
+    let at = x + hidden * width
+    for _ in hidden..std.num.max(hidden, count) {
+        if at >= f.cells.columns { break }
+        at = f.write_in(rect, at, rect.y, glyph, style)
+    }
     at
 }
 

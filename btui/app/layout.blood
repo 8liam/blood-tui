@@ -337,5 +337,19 @@ pub fn center(rect: Rect, columns: i64, rows: i64) -> Rect {
 
 /// Whether a cell is in the rect.
 pub fn Rect.contains(rect: Rect, x: i64, y: i64) -> bool {
-    x >= rect.x && y >= rect.y && x < rect.x + rect.columns && y < rect.y + rect.rows
+    x >= rect.x && y >= rect.y && x < rect.x.saturating_add(rect.columns) && y < rect.y.saturating_add(rect.rows)
+}
+
+/// The farthest a rect reaches: far past any screen, and small enough that sums of a few of them
+/// don't overflow.
+priv const FARTHEST: i64 = 1 << 40
+
+/// The rect with its place and size kept in the range that a component can add up.
+priv fn bounded(rect: Rect) -> Rect {
+    Rect {
+        x: std.num.max(-FARTHEST, std.num.min(rect.x, FARTHEST))
+        y: std.num.max(-FARTHEST, std.num.min(rect.y, FARTHEST))
+        columns: std.num.max(-FARTHEST, std.num.min(rect.columns, FARTHEST))
+        rows: std.num.max(-FARTHEST, std.num.min(rect.rows, FARTHEST))
+    }
 }

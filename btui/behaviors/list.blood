@@ -63,6 +63,8 @@ pub struct ListOptions {
     pub space_selects: bool = true
     /// Whether Ctrl+A selects every enabled row in multiple mode.
     pub select_all: bool = true
+    /// Whether Enter and Space scroll back to the row they pick when the wheel moved it out of view.
+    pub pick_reveals: bool = false
     /// Whether a letter typed with Shift extends the range to the row it finds.
     pub typing_extends: bool = true
     /// What a plain click does when many can be picked.
@@ -205,7 +207,11 @@ pub fn List.selected(l: List, options: ListOptions) -> Vec<str> {
 
 /// Whether a value is selected.
 pub fn List.is_selected(l: List, value: view str, options: ListOptions) -> bool {
-    if options.selection_mode is .Single { return !value.is_empty() && l.single(options) == value }
+    if options.selection_mode is .Single {
+        // No value chosen is the same as "" chosen, unless a list of values says that it's empty.
+        let none = options.selected_values is .Some(given) && given.is_empty()
+        return !none && l.single(options) == value
+    }
     listed(options.selected_values ?? l.selected_values.stored, value)
 }
 
@@ -355,10 +361,12 @@ priv fn List.move_to<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [
 /// there is none.
 pub fn List.pick_current<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], key: Key, options: ListOptions) -> bool {
     if !options.selects || options.disabled { return false }
+    if l.current(rows, options) < 0 && !(options.resting is .Kept) { return false }
     let value = l.current_value(rows, options).to_owned()
-    if value.is_empty() { return false }
     let gesture = gesture_of(key)
+    let reveals = l.reveal || options.pick_reveals
     let _ = if options.selection_mode is .Multiple { l.toggle(mut f, root, rows, value, options, gesture) } else { l.select(mut f, root, rows, value, options, gesture) }
+    l.reveal = reveals
     true
 }
 
@@ -378,6 +386,12 @@ pub fn List.keys<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], 
 pub fn List.settle<T: ListItem>(mut l: List, rows: [T], height: i64, options: ListOptions) -> i64 {
     let index = l.current(rows, options)
     settle_list(mut l, index, rows.len().to_i64(), height, options)
+}
+
+/// The first row in view for a component: settled when it draws. Several keys can come in one read,
+/// and the view follows where they end.
+priv fn drawn_offset(mut l: List, f: Frame, index: i64, total: i64, height: i64, options: ListOptions) -> i64 {
+    if f.is_drawing() { settle_list(mut l, index, total, height, options) } else { l.offset }
 }
 
 /// Settles the view when the current row is known.
@@ -401,7 +415,11 @@ pub fn List.wheel<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T],
     if options.disabled { return false }
     if options.wheel_as_arrows {
         let .Some(arrow) = wheel_key(key) else { return false }
-        return l.keys(mut f, root, rows, arrow, options)
+        // The owner is told of the arrow, not of the wheel.
+        let report = std.mem.replace(mut f.key, arrow.clone())
+        let took = l.keys(mut f, root, rows, arrow, options)
+        f.key = report
+        return took
     }
     let ticks = wheel_steps(key)
     if ticks == 0 || height <= 0 { return false }

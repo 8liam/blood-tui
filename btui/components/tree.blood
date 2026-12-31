@@ -244,7 +244,7 @@ pub fn Tree.is_expanded(tree: Tree, mut f: Frame, value: view str) -> bool {
 pub fn Tree.settle(tree: Tree, mut f: Frame, height: i64) -> i64 {
     let state = tree.take(mut f)
     let at = tree.locate(mut f, mut state)
-    let first = settle_list(mut state.list, at, state.visible.rows.len().to_i64(), height, tree.options())
+    let first = drawn_offset(mut state.list, f, at, state.visible.rows.len().to_i64(), height, tree.options())
     f.put_state(tree.root, move state)
     first
 }
@@ -389,7 +389,7 @@ pub fn Tree.content(tree: Tree, mut f: Frame, rect: Rect) {
         let state = tree.take(mut f)
         let current = tree.locate(mut f, mut state)
         let total = state.visible.rows.len().to_i64()
-        let offset = settle_list(mut state.list, current, total, part.rect.rows, tree.options())
+        let offset = drawn_offset(mut state.list, f, current, total, part.rect.rows, tree.options())
         let chosen: view str = tree.props.value ?? state.list.value.stored
         for index in offset..std.num.max(offset, std.num.min(offset + part.rect.rows, total)) {
             // The rows are drawn here, without a part each: a click finds its row by position.
@@ -421,7 +421,7 @@ pub fn Tree.content_with(tree: Tree, mut f: Frame, rect: Rect, body: (mut Frame,
     // A body that draws no items keeps the click on a row by its position.
     let state = tree.take(mut f)
     let pressed = ""
-    if state.items_run != f.runs && choice_pressed(f, part, state.visible.rows.len(), state.list.offset) is .Some(index) {
+    if state.items_run != f.runs && choice_pressed(f, part, state.visible.rows.len(), state.list.offset) is .Some(index) && !state.visible.rows[index].disabled {
         pressed = state.visible.rows[index].value.clone()
     }
     f.put_state(tree.root, move state)
@@ -460,7 +460,7 @@ pub fn Tree.item_with(tree: Tree, mut f: Frame, rect: Rect, row: TreeRow, body: 
     let look = ListRow { selected: row.value == chosen, current: at >= 0 && state.visible.rows[at.to_u64()].value == row.value }
     f.put_state(tree.root, move state)
     let style = list_row_style(mut f, tree.root, look)
-    let part = f.open_part(tree.root, rect, name: "item", press: !tree.props.disabled, style: style)
+    let part = f.open_part(tree.root, rect, name: "item", press: !tree.props.disabled && !row.disabled && !row.value.is_empty(), style: style)
     if part.hears is .Press {
         tree.press(mut f, row.value, rect.x)
         f.take_event()
@@ -488,5 +488,5 @@ priv fn draw_tree_row(mut f: Frame, root: Root, rect: Rect, row: TreeRow, style:
         }
     }
     let x = start + marker + spacing.gap
-    let _ = f.cut_in(rect, x, rect.y, row.label, std.num.max(0, rect.x + rect.columns - x), style)
+    let _ = f.cut_in(rect, x, rect.y, row.label, std.num.max(0, rect.x.saturating_add(rect.columns) - x), style)
 }

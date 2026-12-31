@@ -319,10 +319,10 @@ pub fn ScrollArea.viewport_with(area: ScrollArea, mut f: Frame, rect: Rect, body
 
 /// Writes one of a component's glyphs as `write_in` does, without a copy of it.
 priv fn write_glyph(mut f: Frame, root: Root, clip: Rect, x: i64, y: i64, pick: fn(view Glyphs) -> view str, move style: Style) -> i64 {
-    if y < clip.y || y >= clip.y + clip.rows { return x }
+    if y < clip.y || y >= clip.y.saturating_add(clip.rows) { return x }
     let id = f.styles.style(style)
     let glyph: view str = if root.look == 0 { pick(f.glyphs) } else { pick(f.looks[root.look.to_u64() - 1].glyphs) }
-    f.cells.write(x, y, glyph, id, clip.x + clip.columns, clip.x)
+    f.cells.write(x, y, glyph, id, clip.x.saturating_add(clip.columns), clip.x)
 }
 
 /// A style of the theme under the instance's own.
@@ -334,7 +334,7 @@ priv fn part_style(root: Root, style: Style) -> Style {
 priv fn ScrollArea.draw_bar(area: ScrollArea, mut f: Frame, rect: Rect, offset: i64, total: i64) {
     let .Some(thumb) = scroll_thumb(offset, rect.rows, total) else { return }
     let track = part_style(area.root, f.theme_of(area.root).muted)
-    let x = rect.x + rect.columns - 1
+    let x = rect.x.saturating_add(rect.columns) - 1
     for row in 0..rect.rows {
         let on = row >= thumb.top && row < thumb.top + thumb.height
         if on {

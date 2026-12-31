@@ -494,8 +494,8 @@ pub fn Frame.write_in(mut f: Frame, clip: Rect, x: i64, y: i64, value: view str,
 pub fn Frame.spaces_in(mut f: Frame, clip: Rect, x: i64, y: i64, count: i64, move style: Style = .{}) -> i64 {
     let id = f.styles.style(style)
     let left = std.num.max(x, clip.x)
-    let right = std.num.min(x + count, clip.x + clip.columns)
-    if y >= clip.y && y < clip.y + clip.rows && right > left {
+    let right = std.num.min(x + count, clip.x.saturating_add(clip.columns))
+    if y >= clip.y && y < clip.y.saturating_add(clip.rows) && right > left {
         f.cells.fill(Rect { x: left, y, columns: right - left, rows: 1 }, id)
     }
     std.num.max(x, right)
@@ -505,7 +505,7 @@ pub fn Frame.spaces_in(mut f: Frame, clip: Rect, x: i64, y: i64, count: i64, mov
 pub fn Frame.cut_in(mut f: Frame, clip: Rect, x: i64, y: i64, value: view str, columns: i64, move style: Style = .{}) -> i64 {
     if y < clip.y || y >= clip.y.saturating_add(clip.rows) { return x }
     let id = f.styles.style(style)
-    let right = clip.x + clip.columns
+    let right = clip.x.saturating_add(clip.columns)
     let cut = truncate_end(value, columns, ELLIPSIS, f.cells.ambiguous_width)
     let at = f.cells.write(x, y, value[..cut.end], id, right, clip.x)
     if cut.ellipsis { f.cells.write(at, y, ELLIPSIS, id, right, clip.x) } else { at }

@@ -6,7 +6,7 @@ namespace btui
 pub struct SelectProps {
     pub id: view str = ""
     pub label: view str = ""
-    /// The choices, drawn by `content`. An item without a value is no choice: its row stays blank.
+    /// The choices, drawn by `content`. An item with no value and no label is no choice: its row stays blank.
     pub items: [ListboxItem] = []
     /// The chosen item's value, controlled.
     pub value: Option<view str> = .None
@@ -286,11 +286,11 @@ pub fn Select.content(select: Select, mut f: Frame, rect: Rect) {
             let chosen = select.chosen(mut state)
             let current = current_in_run(mut state.list, f.runs, items, options)
             let total = items.len().to_i64()
-            let offset = settle_list(mut state.list, current, total, height, options)
+            let offset = drawn_offset(mut state.list, f, current, total, height, options)
             for index in offset..std.num.max(offset, std.num.min(offset + height, total)) {
                 // The rows are drawn here, without a part each: a click finds its row by position.
                 let at = index.to_u64()
-                if items[at].value.is_empty() { continue }
+                if is_gap(items[at]) { continue }
                 let look = select_row(items, items[at].value, chosen, current)
                 let line = Rect { y: part.rect.y + SELECT_FIELD + index - offset, rows: 1, ..part.rect }
                 draw_select_row(mut f, select.root, line, choice_label(items[at]), look.selected, part_style(select.root, select_style(f, select.root, look)))
@@ -392,7 +392,7 @@ pub fn Select.item_with(select: Select, mut f: Frame, rect: Rect, item: ListboxI
     f.put_state(select.root, move state)
     let look = select_row(items, item.value, chosen, current)
     let style = select_style(f, select.root, look)
-    let part = f.open_part(select.root, rect, name: "item", press: !select.props.disabled, style: style)
+    let part = f.open_part(select.root, rect, name: "item", press: !select.props.disabled && !item.value.is_empty(), style: style)
     if part.hears is .Press {
         let held = select.take(mut f)
         let _ = select.choose(mut f, mut held, item.value, true)
@@ -424,11 +424,20 @@ priv fn draw_select_row(mut f: Frame, root: Root, rect: Rect, label: view str, s
     // On a surface, a row is as wide as its rect.
     if root.raised { f.paint(rect, style) }
     let mark = glyph_width(f, root, { glyphs => glyphs.selected })
+    let lead = mark.saturating_add(f.spacing_of(root).gap)
+    if rect.columns > 0 && rect.columns <= lead && !label.is_empty() {
+        // The label has no room: the row is cut before it.
+        let cut = Rect { columns: rect.columns - 1, ..rect }
+        let at = if selected { write_glyph(mut f, root, cut, rect.x, rect.y, { glyphs => glyphs.selected }, style) } else { rect.x }
+        let end = f.spaces_in(cut, at, rect.y, cut.columns, style)
+        let _ = f.write_in(rect, end, rect.y, btui.ELLIPSIS, style)
+        return
+    }
     let after = if selected {
         write_glyph(mut f, root, rect, rect.x, rect.y, { glyphs => glyphs.selected }, style)
     } else {
         f.spaces_in(rect, rect.x, rect.y, mark, style)
     }
     let x = f.spaces_in(rect, after, rect.y, f.spacing_of(root).gap, style)
-    let _ = f.cut_in(rect, x, rect.y, label, std.num.max(0, rect.x + rect.columns - x), style)
+    let _ = f.cut_in(rect, x, rect.y, label, std.num.max(0, rect.x.saturating_add(rect.columns) - x), style)
 }

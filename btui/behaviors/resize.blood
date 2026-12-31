@@ -113,18 +113,18 @@ priv fn resized(origin: Rect, dx: i64, dy: i64, options: ResizeOptions) -> Rect 
     }
     if moves_west(options.edge) {
         next.columns = size_between(origin.columns - dx, limits.min.columns, limits.max.columns)
-        next.x = origin.x + origin.columns - next.columns
+        next.x = origin.x.saturating_add(origin.columns) - next.columns
     }
     if moves_south(options.edge) {
         next.rows = size_between(origin.rows + dy, limits.min.rows, limits.max.rows)
     }
     if moves_north(options.edge) {
         next.rows = size_between(origin.rows - dy, limits.min.rows, limits.max.rows)
-        next.y = origin.y + origin.rows - next.rows
+        next.y = origin.y.saturating_add(origin.rows) - next.rows
     }
     if options.bounds is .Some(bounds) {
-        let right = std.num.min(bounds.x + bounds.columns, next.x + next.columns)
-        let bottom = std.num.min(bounds.y + bounds.rows, next.y + next.rows)
+        let right = std.num.min(bounds.x.saturating_add(bounds.columns), next.x.saturating_add(next.columns))
+        let bottom = std.num.min(bounds.y.saturating_add(bounds.rows), next.y.saturating_add(next.rows))
         next.x = std.num.max(bounds.x, next.x)
         next.y = std.num.max(bounds.y, next.y)
         next.columns = std.num.max(limits.min.columns, right - next.x)

@@ -1,0 +1,152 @@
+// What tools/component_diff found: the same input gave another result than upstream's components do.
+namespace btui
+
+priv struct Told {
+    items: Vec<ListboxItem> = [.{ value: "", label: "None" }, .{ value: "x" }]
+    wheel_as_arrows: bool = false
+    log: Vec<str> = []
+}
+
+priv fn told_view(mut app: Told, mut f: Frame) {
+    let rect = f.rect
+    let events = listbox(mut f, rect, id: "list", items: app.items, wheel_as_arrows: app.wheel_as_arrows)
+    if events.changed is .Some(change) { app.log.push("picked [${change.value}] ${change.source.text()}") }
+    if events.highlighted is .Some(change) { app.log.push("on [${change.value}] ${change.source.text()}") }
+}
+
+priv fn long_list() -> Told {
+    let items: Vec<ListboxItem> = []
+    for index in 0..30 { items.push(ListboxItem { value: "item $index" }) }
+    Told { items }
+}
+
+test "the keys pick an item whose value is empty, and it starts as the chosen one" {
+    let app = test_app(Told {}, told_view, columns: 12, rows: 2)
+    assert app.screen() == [" None     ✓", " x"]
+    app.press("down")
+    app.press("up")
+    app.press("enter")
+    assert app.state().log == ["on [x] keyboard", "on [] keyboard", "picked [] keyboard", "on [] keyboard"]
+    app.close()
+}
+
+test "a click picks no item whose value is empty" {
+    let app = test_app(Told {}, told_view, columns: 12, rows: 2, mouse: .Clicks)
+    app.click(2, 0)
+    assert app.state().log.is_empty()
+    app.click(2, 1)
+    assert app.state().log == ["picked [x] mouse", "on [x] mouse"]
+    app.close()
+}
+
+test "Space on an item that the wheel moved out of view leaves the view where it is" {
+    let app = test_app(long_list(), told_view, columns: 12, rows: 4, mouse: .Clicks)
+    app.press("down")
+    for _ in 0..4 { app.wheel(2, 1, true) }
+    let before = app.screen()
+    app.press("space")
+    assert app.state().log[1] == "picked [item 1] keyboard"
+    assert app.screen() == before
+    app.close()
+}
+
+test "keys that come in one read scroll the view once, to where they end" {
+    let app = test_app(long_list(), told_view, columns: 12, rows: 4)
+    // End, then Page Up twice: the row they end on is above the first view, not in the middle.
+    app.input("\u{1b}[F\u{1b}[5~\u{1b}[5~")
+    let once = app.screen()
+    app.close()
+    let slow = test_app(long_list(), told_view, columns: 12, rows: 4)
+    for key in ["end", "pageup", "pageup"] { slow.press(key) }
+    assert slow.state().log == app.state().log
+    assert once[3] == slow.screen()[0]
+    slow.close()
+}
+
+test "the wheel that moves the highlight reports the arrow it stands for" {
+    let app = test_app(Told { wheel_as_arrows: true }, told_view, columns: 12, rows: 2, mouse: .Clicks)
+    app.wheel(2, 1, true)
+    assert app.state().log == ["on [x] keyboard"]
+    app.close()
+}
+
+priv fn open_select_view(mut app: Told, mut f: Frame) {
+    let rect = f.rect
+    let _ = select(mut f, rect, id: "select", items: app.items, open: .Some(true))
+}
+
+test "a select with no room for a label says that the row is cut" {
+    let app = test_app(Told { items: [.{ value: "x" }, .{ value: "y" }] }, open_select_view, columns: 1, rows: 3)
+    assert app.screen()[1] == "…"
+    app.resize(2, 3)
+    assert app.screen()[2] == " …"
+    app.close()
+}
+
+priv fn track_view(mut app: Vec<f64>, mut f: Frame) {
+    let events = slider(mut f, Rect { rows: 1, ..f.rect }, id: "level", label: "V", min: -5.0, max: 5.0, step: 0.5)
+    if events.changed is .Some(change) { app.push(change.value) }
+}
+
+test "a press during a drag whose release was lost starts from the track as it's drawn now" {
+    let app = test_app(no_levels(), track_view, columns: 20, rows: 1, mouse: .Motion)
+    app.input(press_at(19, 0))
+    app.input(press_at(5, 0))
+    let width = app.screen()[0].char_count()
+    app.input(drag_to(18, 0))
+    let last = app.state()[app.state().len() - 1]
+    app.close()
+    let fresh = test_app(no_levels(), track_view, columns: 20, rows: 1, mouse: .Motion)
+    fresh.input(press_at(5, 0))
+    fresh.input(drag_to(18, 0))
+    assert width == 20
+    assert last == fresh.state()[fresh.state().len() - 1]
+    fresh.close()
+}
+
+priv fn no_levels() -> Vec<f64> { [] }
+
+/// Rects far past the screen, from a view that adds without checking.
+priv const FAR_SIZES: [i64; 3] = [1_000_000_000, 1_000_000_000_000, std.i64.MAX]
+
+priv struct FarApp {
+    size: i64
+    text: str = "some text"
+}
+
+priv fn far_view(mut app: FarApp, mut f: Frame) {
+    let rect = Rect { x: 5, y: 1, columns: app.size, rows: app.size }
+    let row = Rect { rows: 1, ..rect }
+    let items: Vec<ListboxItem> = [.{ value: "a" }, .{ value: "b" }]
+    let _ = slider(mut f, row, id: "slider", label: "V")
+    let _ = tabs(mut f, row, id: "tabs", items: items)
+    let _ = listbox(mut f, rect, id: "list", items: items)
+    let _ = select(mut f, rect, id: "select", items: items, open: .Some(true))
+    let _ = checkbox_group(mut f, rect, id: "checks", items: items)
+    let _ = radio_group(mut f, rect, id: "radios", items: items)
+    let _ = table(mut f, rect, id: "table", columns: [.{ label: "Name" }], rows: [.{ value: "a", cells: ["one"] }])
+    let _ = tree(mut f, rect, id: "tree", items: project_nodes())
+    let _ = scroll_area(mut f, rect, id: "area", lines: ["one", "two"], selectable: true)
+    let _ = input(mut f, row, id: "input", value: .Some(app.text), suggestion: "some text and more")
+    let _ = textarea(mut f, rect, id: "textarea", value: .Some(app.text))
+    let _ = button(mut f, row, id: "button", label: "Go")
+    let _ = switch(mut f, row, id: "switch", label: "On")
+    let fields: Vec<FormField> = [FormField { name: "name" }, FormField { name: "notes", kind: .Textarea }]
+    let _ = Form.root(mut f, id: "form", fields: fields) { mut f, form => form.content(mut f, rect) }
+    let inside = draw_box(mut f.cells, rect, title: "Box")
+    f.text(inside.x, inside.y, "inside")
+    draw_sparkline(mut f, rect, [1.0, 2.0])
+}
+
+test "a rect far larger than the screen neither traps nor hangs" {
+    for size in FAR_SIZES {
+        let app = test_app(FarApp { size }, far_view, columns: 30, rows: 8, mouse: .Motion)
+        for key in ["tab", "right", "down", "end", "pagedown", "tab", "x", "end", "tab", "end", "pagedown", "tab"] { app.press(key) }
+        app.click(6, 2)
+        app.input(press_at(8, 1))
+        app.input(drag_to(29, 7))
+        app.wheel(8, 3, true)
+        assert app.screen()[1].contains("┌") || app.screen()[1].contains("╭")
+        app.close()
+    }
+}

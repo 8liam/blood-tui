@@ -297,7 +297,8 @@ pub fn Frame.part_focused(f: Frame, root: Root, name: view str) -> bool {
 }
 
 /// Starts drawing a part of a component in `rect`.
-pub fn Frame.open_part(mut f: Frame, root: Root, rect: Rect, options: PartOptions) -> Part {
+pub fn Frame.open_part(mut f: Frame, root: Root, asked: Rect, options: PartOptions) -> Part {
+    let rect = bounded(asked)
     f.parts += 1
     let number = f.parts
     let focusable = options.focusable && root.focusable

@@ -12,6 +12,9 @@ pub struct ListboxItem {
     pub label: str = ""
 }
 
+/// Whether an item has neither a value nor a label.
+priv fn is_gap(item: ListboxItem) -> bool { item.value.is_empty() && item.label.is_empty() }
+
 /// What is drawn for an item: its label, or its value without one.
 priv fn choice_label(item: ListboxItem) -> view str {
     if item.label.is_empty() { item.value } else { item.label }
@@ -52,10 +55,11 @@ priv fn draw_choice(mut f: Frame, part: Part, mark: view str, label: view str, r
     let rect = part.rect
     let at = f.write_in(rect, rect.x, rect.y, mark, style)
     at = f.spaces_in(rect, at, rect.y, f.spacing_of(part.root).gap, style)
-    let _ = f.cut_in(rect, at, rect.y, label, std.num.max(0, rect.x + rect.columns - at), part.style)
+    let _ = f.cut_in(rect, at, rect.y, label, std.num.max(0, rect.x.saturating_add(rect.columns) - at), part.style)
 }
 
 /// The item a left press on the content is on, for a body that drew no items: the one at its row.
+/// No click picks an item whose value is empty. The keys do.
 priv fn choice_pressed(f: Frame, part: Part, count: u64, offset: i64) -> Option<u64> {
     if !(part.hears is .Mouse) { return .None }
     let .Some(mouse) = f.event_mouse() else { return .None }

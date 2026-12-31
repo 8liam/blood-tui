@@ -5,7 +5,8 @@ namespace btui
 impl ListItem for ListboxItem {
     fn value(item: ListboxItem) -> view str { item.value }
     fn label(item: ListboxItem) -> view str { label_or(item.label, item.value) }
-    fn disabled(item: ListboxItem) -> bool { item.value.is_empty() }
+    /// An item with nothing in it is a gap in the list: no key stops there and nothing picks it.
+    fn disabled(item: ListboxItem) -> bool { is_gap(item) }
 }
 
 /// A listbox's options.
@@ -216,7 +217,7 @@ pub fn Listbox.is_selected(list: Listbox, mut f: Frame, value: view str) -> bool
 /// of its own.
 pub fn Listbox.settle(list: Listbox, mut f: Frame, height: i64) -> i64 {
     let state = list.take(mut f)
-    let first = state.list.settle(list.props.items, height, list.options())
+    let first = if f.is_drawing() { state.list.settle(list.props.items, height, list.options()) } else { state.list.offset }
     f.put_state(list.root, move state)
     first
 }
@@ -285,7 +286,7 @@ pub fn Listbox.content(list: Listbox, mut f: Frame, rect: Rect) {
         let options = list.options()
         let state = list.take(mut f)
         let current = current_in_run(mut state.list, f.runs, items, options)
-        let offset = settle_list(mut state.list, current, items.len().to_i64(), part.rect.rows, options)
+        let offset = drawn_offset(mut state.list, f, current, items.len().to_i64(), part.rect.rows, options)
         let end = std.num.min(offset + part.rect.rows, items.len().to_i64())
         for index in offset..std.num.max(offset, end) {
             // The rows are drawn here, without a part each: a click finds its row by position.
@@ -311,7 +312,7 @@ pub fn Listbox.content_with(list: Listbox, mut f: Frame, rect: Rect, body: (mut 
     let after = list.take(mut f)
     let pressed: Option<u64> = if after.items_run == f.runs { .None } else { choice_pressed(f, part, items.len(), after.list.offset) }
     f.put_state(list.root, move after)
-    if pressed is .Some(index) && !list.props.disabled {
+    if pressed is .Some(index) && !list.props.disabled && !items[index].value.is_empty() {
         list.pick(mut f, items[index].value)
         f.take_event()
     }
@@ -338,7 +339,7 @@ pub fn Listbox.item_with(list: Listbox, mut f: Frame, rect: Rect, item: ListboxI
     }
     f.put_state(list.root, move state)
     let style = list_row_style(mut f, list.root, row)
-    let part = f.open_part(list.root, rect, name: "item", press: !list.props.disabled, style: style)
+    let part = f.open_part(list.root, rect, name: "item", press: !list.props.disabled && !item.value.is_empty(), style: style)
     if part.hears is .Press {
         list.pick(mut f, item.value)
         f.take_event()

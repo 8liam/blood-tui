@@ -268,7 +268,7 @@ priv fn draw_text_row(
     let to = if line == span.last_line { std.num.min(row.end, span.last) } else { row.end }
     let breaks = line < span.last_line || (span.last > row.end && row.end < value.len() && value.byte(row.end) == '\n')
     if from > to || (from == to && !breaks) { return }
-    let right = std.num.min(f.cells.columns, rect.x + rect.columns)
+    let right = std.num.min(f.cells.columns, rect.x.saturating_add(rect.columns))
     let x = rect.x
     let left: Option<i64> = .None
     let at = row.start

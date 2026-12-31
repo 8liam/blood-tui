@@ -166,7 +166,7 @@ pub fn Tabs.list(tabs: Tabs, mut f: Frame, rect: Rect) {
         if part.rect.rows > 0 {
             for item in tabs.props.items {
                 let width = tabs.width_of_tab(f, item)
-                if column + width > part.rect.x + part.rect.columns { break }
+                if column + width > part.rect.x.saturating_add(part.rect.columns) { break }
                 tabs.item(mut f, Rect { x: column, y: part.rect.y, columns: width, rows: 1 }, item)
                 column += width
             }
@@ -195,7 +195,7 @@ priv fn Tabs.point(tabs: Tabs, mut f: Frame, part: Part) {
     if state.items_run != f.runs {
         for item in tabs.props.items {
             let width = tabs.width_of_tab(f, item)
-            if column + width > part.rect.x + part.rect.columns { break }
+            if column + width > part.rect.x.saturating_add(part.rect.columns) { break }
             if mouse.x >= column && mouse.x < column + width {
                 let _ = tabs.change(mut f, mut state, item.value, "item-press", true)
                 f.take_event()
@@ -233,7 +233,7 @@ pub fn Tabs.item_with(tabs: Tabs, mut f: Frame, rect: Rect, item: ListboxItem, b
     } else {
         chosen
     }
-    let part = f.open_part(tabs.root, rect, name: "item", press: !tabs.props.disabled, style: style)
+    let part = f.open_part(tabs.root, rect, name: "item", press: !tabs.props.disabled && !item.value.is_empty(), style: style)
     if part.hears is .Press {
         let held = tabs.take(mut f)
         let _ = tabs.change(mut f, mut held, item.value, "item-press", true)

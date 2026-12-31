@@ -216,4 +216,23 @@ test "a large table's typeahead reads only the labels it searches" {
     assert app.state().seen == ["row-1"]
     assert app.cell(1, 2).inverse
     app.close()
+    // The same search, over rows that trap when the ones past the match are read.
+    let rows: Vec<UnreadRow> = []
+    for index in 0..10000 { rows.push(UnreadRow { value: "row-$index", unread: index > 1 }) }
+    let typeahead = Typeahead.new()
+    assert typeahead.find(rows, 0, key_of("r"), 0.0) == .Some(1)
+}
+
+/// A row that no search may read, when `unread` is set.
+priv struct UnreadRow {
+    value: str
+    unread: bool
+}
+
+impl ListItem for UnreadRow {
+    fn value(row: UnreadRow) -> view str { row.value }
+    fn label(row: UnreadRow) -> view str {
+        assert !row.unread
+        row.value
+    }
 }

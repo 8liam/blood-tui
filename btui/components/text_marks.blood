@@ -40,10 +40,10 @@ priv fn paint_marks(
     marks: [TextMark],
     mut candidates: Vec<u64>,
 ) {
-    let edge = std.num.min(rect.x + rect.columns, f.cells.columns)
+    let edge = std.num.min(rect.x.saturating_add(rect.columns), f.cells.columns)
     let origin = std.num.max(0, rect.x)
     // A row the field didn't draw, such as one of a field of no height, shows what's behind it.
-    if f.cells.muted || y < rect.y || y >= rect.y + rect.rows || y < 0 || y >= f.cells.rows || edge <= origin { return }
+    if f.cells.muted || y < rect.y || y >= rect.y.saturating_add(rect.rows) || y < 0 || y >= f.cells.rows || edge <= origin { return }
     let end = start + row.len()
     candidates.clear()
     // Only a mark that reaches a row that's drawn gets a style, however many there are.

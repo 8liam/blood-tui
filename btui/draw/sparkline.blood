@@ -27,13 +27,16 @@ pub fn draw_sparkline(mut f: Frame, rect: Rect, values: [f64], options: Sparklin
     let range = most - options.min
     if !(range > 0.0) { return }
     let height = rect.rows.to_f64() * CELL_EIGHTHS.to_f64()
-    let x = rect.x + rect.columns - shown.to_i64()
+    let x = rect.x.saturating_add(rect.columns) - shown.to_i64()
+    // A bar grows from the rect's last row: the rows of it below the screen aren't walked.
+    let below = std.num.min(rect.rows, std.num.max(0, rect.y.saturating_add(rect.rows) - f.cells.rows))
+    let first = std.num.max(0, (0i64).saturating_sub(rect.y))
     for column in 0..shown {
         let value = recent[column]
         if value.is_nan() { continue }
-        let eighths = round_half_up((std.f64.min(most, value) - options.min) / range * height).to_i64()
-        let row = rect.rows - 1
-        while row >= 0 && eighths > 0 {
+        let eighths = round_half_up((std.f64.min(most, value) - options.min) / range * height).to_i64().saturating_sub(below.saturating_mul(CELL_EIGHTHS))
+        let row = rect.rows - 1 - below
+        while row >= first && eighths > 0 {
             let bar = SPARK_BARS[(std.num.min(CELL_EIGHTHS, eighths) - 1).to_u64()]
             f.cells.set_cell(x + column.to_i64(), rect.y + row, bar, style)
             eighths -= CELL_EIGHTHS

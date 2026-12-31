@@ -195,6 +195,7 @@ priv fn Table.options(table: Table) -> ListOptions {
         typeahead: props.typeahead
         space_selects: props.space_selects
         select_all: false
+        pick_reveals: true
         typing_extends: false
         anchor: props.anchor
         wheel_as_arrows: props.wheel_as_arrows
@@ -230,7 +231,7 @@ pub fn Table.is_selected(table: Table, mut f: Frame, value: view str) -> bool {
 /// of its own.
 pub fn Table.settle(table: Table, mut f: Frame, height: i64) -> i64 {
     let state = table.take(mut f)
-    let first = state.list.settle(table.props.rows, height, table.options())
+    let first = if f.is_drawing() { state.list.settle(table.props.rows, height, table.options()) } else { state.list.offset }
     f.put_state(table.root, move state)
     first
 }
@@ -285,7 +286,7 @@ pub fn Table.content(table: Table, mut f: Frame, rect: Rect) {
         let height = std.num.max(0, part.rect.rows - TABLE_HEADER)
         let state = table.take(mut f)
         let current = current_in_run(mut state.list, f.runs, rows, options)
-        let offset = settle_list(mut state.list, current, rows.len().to_i64(), height, options)
+        let offset = drawn_offset(mut state.list, f, current, rows.len().to_i64(), height, options)
         let end = std.num.min(offset + height, rows.len().to_i64())
         for index in offset..std.num.max(offset, end) {
             // The rows are drawn here, without a part each: a click finds its row by position.
@@ -315,7 +316,7 @@ pub fn Table.content_with(table: Table, mut f: Frame, rect: Rect, body: (mut Fra
     let drawn = after.items_run == f.runs
     let offset = after.list.offset
     f.put_state(table.root, move after)
-    if under && !drawn && !table.props.disabled && choice_pressed(f, part, rows.len(), offset - TABLE_HEADER) is .Some(index) {
+    if under && !drawn && !table.props.disabled && choice_pressed(f, part, rows.len(), offset - TABLE_HEADER) is .Some(index) && !rows[index].value.is_empty() {
         table.pick(mut f, rows[index].value)
         f.take_event()
     }
@@ -350,7 +351,7 @@ pub fn Table.item_with(table: Table, mut f: Frame, rect: Rect, row: TableRow, bo
     }
     f.put_state(table.root, move state)
     let style = list_row_style(mut f, table.root, look)
-    let part = f.open_part(table.root, rect, name: "item", press: !table.props.disabled, style: style)
+    let part = f.open_part(table.root, rect, name: "item", press: !table.props.disabled && !row.value.is_empty(), style: style)
     if part.hears is .Press {
         table.pick(mut f, row.value)
         f.take_event()

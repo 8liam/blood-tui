@@ -53,8 +53,8 @@ pub fn draw_box(mut cells: Cells, rect: Rect, options: BoxOptions = .{}) -> Rect
     if rect.columns < 2 || rect.rows < 2 { return Rect { x: rect.x, y: rect.y } }
     let lines = border_lines(options.border)
     let style = options.style
-    let right = rect.x + rect.columns
-    let bottom = rect.y + rect.rows - 1
+    let right = rect.x.saturating_add(rect.columns)
+    let bottom = rect.y.saturating_add(rect.rows) - 1
     edge(mut cells, rect, rect.y, lines.top_left, lines.across, lines.top_right, style)
     edge(mut cells, rect, bottom, lines.bottom_left, lines.across, lines.bottom_right, style)
     // Written as text, not cells: where a line takes two columns, the right one doesn't fit.
@@ -77,7 +77,7 @@ priv fn joins_space(text: view str) -> bool {
 }
 
 priv fn draw_title(mut cells: Cells, rect: Rect, title: view str, style: u32) {
-    let end = rect.x + rect.columns - 1
+    let end = rect.x.saturating_add(rect.columns) - 1
     // Upstream cuts a title as if ambiguous characters took one column on every screen.
     let cut = truncate_end(title, rect.columns - TITLE_ROOM, ELLIPSIS)
     let at = if joins_space(title) {
@@ -94,7 +94,7 @@ priv fn draw_title(mut cells: Cells, rect: Rect, title: view str, style: u32) {
 /// right edge and the rest, the corner among them, are cut off.
 priv fn edge(mut cells: Cells, rect: Rect, y: i64, first: u32, across: u32, last: u32, style: u32) {
     if y < 0 || y >= cells.rows { return }
-    let right = rect.x + rect.columns
+    let right = rect.x.saturating_add(rect.columns)
     let wide = code_point_width(first, cells.ambiguous_width) > 1
     if !wide {
         cells.set_cell(rect.x, y, first, style)
