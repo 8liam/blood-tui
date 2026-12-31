@@ -339,6 +339,8 @@ pub struct Frame {
     priv sent: Vec<Key> = []
     priv wakes: Option<Waker> = .None
     priv waits_for_wake: bool = false
+    /// Whether the terminal says where a paste starts and ends.
+    priv framed: bool = true
 
     // What the last frame registered, for keys and the mouse.
     priv parts: u32 = 0
@@ -566,6 +568,10 @@ pub fn Frame.waker(mut f: Frame) -> Option<Waker> {
     f.waits_for_wake = true
     f.wakes
 }
+
+/// Whether the terminal says where a paste starts and ends. When it can't, as with a plain output, a
+/// key on its own may have been pasted, and shouldn't approve anything alone.
+pub fn Frame.paste_framed(f: Frame) -> bool { f.framed }
 
 /// Puts text on the system clipboard, through the terminal: it works over SSH too. Some terminals
 /// ask first, or need it turned on.

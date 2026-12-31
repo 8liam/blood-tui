@@ -45,6 +45,8 @@ priv struct Session<S> {
     asks: bool
     /// In plain mode, the frame last written, to leave out one that changes nothing.
     shown: Option<Vec<u8>> = .None
+    /// Whether the last wait brought keys, not only the terminal's answers.
+    heard: bool = false
     /// When the last frames reached the terminal, to measure `f.fps`.
     painted: Vec<f64>
     paints: u64 = 0
@@ -71,10 +73,15 @@ pub fn run<S: std.Storable>(
     view: (mut S, mut Frame) -> (),
     options: AppOptions = .{},
 ) -> S needs { Live } fails { TerminalError } {
-    let ended = run_until_done(move state, view, options)?
+    Ended.state_or_exit(move run_until_done(move state, view, options)?)
+}
+
+/// The app's state after `f.stop()`. Anything else that ended it ends the process with its code, as
+/// `run` does.
+pub fn Ended.state_or_exit<S>(move ended: Ended<S>) -> S needs { std.sys.Process } {
     if !ended.returns { std.sys.Process.exit(ended.code) }
-    let Ended { state: last, .. } = ended
-    last
+    let Ended { state, .. } = ended
+    state
 }
 
 /// Runs an app as `run` does, and always comes back: after Ctrl+C, a signal or `f.exit` the caller
@@ -114,6 +121,7 @@ priv fn open_session<S: std.Storable>(move state: S, options: AppOptions) -> Ses
     let l = new_loop(move state, options, size.columns, rows, depth)
     l.live = true
     l.frame.scrolls = inline
+    l.frame.framed = terminal.paste_framed()
     // Unicode placeholders need every color, which carries an image's id. Through a multiplexer
     // they reach the terminal only in passthrough escapes.
     let passthrough = !plain && options.graphics_passthrough
@@ -307,6 +315,8 @@ priv fn step<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (),
 priv fn take_events<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> ()) needs { Live } {
     s.l.now = session_time(s)
     s.l.frame.clock = s.l.now
+    s.heard = false
+    for key in s.events.keys { if key.name != .Reply { s.heard = true } }
     if s.events.signal is .Some(signal) {
         // The terminal is put back already, so no frame follows.
         s.signal = .Some(signal)

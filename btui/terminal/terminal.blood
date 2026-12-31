@@ -71,6 +71,23 @@ pub enum TerminalStreams {
     Memory(MemoryTerminal)
 }
 
+/// Whether keys come from a terminal, and not from a pipe or a file.
+pub fn TerminalStreams.input_is_terminal(streams: TerminalStreams) -> bool needs { std.os.Libc } {
+    match streams {
+        .Memory(fake) => fake.input_tty
+        _ => read_termios(STDIN) is .Some(_)
+    }
+}
+
+/// Whether the output takes nothing but text: it isn't a terminal, or `TERM=dumb`.
+pub fn TerminalStreams.is_plain(streams: TerminalStreams) -> bool needs { std.os.Libc, std.sys.Env } {
+    match streams {
+        .Memory(fake) => !fake.output_tty
+        .Stdout => plain_output(std.sys.Env.var("TERM"), read_termios(STDOUT) is .Some(_))
+        .Stderr => plain_output(std.sys.Env.var("TERM"), read_termios(STDERR) is .Some(_))
+    }
+}
+
 /// The terminal a test stands in for.
 @derive(Copy)
 pub struct MemoryTerminal {
@@ -300,8 +317,9 @@ priv fn release_terminal(mut terminal: Terminal) needs { Live } {
     terminal.core.clear_output()
     if terminal.saved is .Some(saved) {
         let _ = write_termios(STDIN, saved)
-        // Drops the answers to questions the app won't hear, before the shell reads them.
-        let _ = std.os.term_leave(STDIN)
+        // Drops the answers to questions the app won't hear, before the shell reads them. What was
+        // typed ahead of an inline app stays, for the prompt that comes next.
+        let _ = std.os.term_leave(if terminal.core.modes.inline { NO_FD } else { STDIN })
     } else {
         let _ = std.os.term_leave(NO_FD)
     }

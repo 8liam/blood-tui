@@ -71,7 +71,7 @@ pub fn Cells.clear(mut cells: Cells) {
 }
 
 /// The character a control code is drawn as, so it never reaches the terminal.
-priv fn picture_of(code_point: u32) -> u32 {
+pub fn picture_of(code_point: u32) -> u32 {
     if code_point == 0x09 { return SPACE }
     if code_point < 0x20 { return 0x2400 + code_point }
     if code_point == 0x7f { 0x2421 } else { REPLACEMENT }

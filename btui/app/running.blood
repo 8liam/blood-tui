@@ -1,0 +1,74 @@
+// Ported from vercel-labs/tui packages/tui/src/app/app.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// An app that runs a step at a time, for a program that does its own work between two frames: what
+/// upstream's `runApp` returns. Give it back with `finish`.
+///
+/// ```
+/// let app = btui.start(App {}, view, rows: .Some(1))?
+/// while app.is_running() { app.step(view, .Some(100.0)) }
+/// let ended = btui.RunningApp.finish(move app, view)
+/// ```
+pub struct RunningApp<S> {
+    priv session: Session<S>
+}
+
+/// Takes the terminal and draws the first frame. Every step has to be given the same view.
+pub fn start<S: std.Storable>(
+    move state: S,
+    view: (mut S, mut Frame) -> (),
+    options: AppOptions = .{},
+) -> RunningApp<S> needs { Live } fails { TerminalError } {
+    let session = open_session(move state, options)?
+    paint(mut session, view)
+    RunningApp { session }
+}
+
+/// Whether the app goes on: false after `f.stop()`, `f.exit`, an unhandled Ctrl+C or a signal.
+pub fn RunningApp.is_running<S>(app: RunningApp<S>) -> bool { !session_over(app.session) }
+
+/// Waits for the terminal or a timer, at most `most_ms`, hands on what came, and draws what changed.
+/// `Some(0.0)` only looks. True when the terminal sent keys.
+pub fn RunningApp.step<S: std.Storable>(
+    mut app: RunningApp<S>,
+    view: (mut S, mut Frame) -> (),
+    most_ms: Option<f64> = .None,
+) -> bool needs { Live } {
+    if session_over(app.session) { return false }
+    step(mut app.session, view, most_ms)
+    app.session.heard
+}
+
+/// Milliseconds since the app started.
+pub fn RunningApp.time<S>(app: RunningApp<S>) -> f64 { session_time(app.session) }
+
+/// The app's state.
+pub fn RunningApp.state<S>(app: RunningApp<S>) -> view S { app.session.l.state }
+
+/// Changes the app's state from outside the view. The next step draws it.
+pub fn RunningApp.update<S>(mut app: RunningApp<S>, change: (mut S) -> ()) {
+    change(mut app.session.l.state)
+    app.session.l.frame.dirty = true
+}
+
+/// Presses one key by its shortcut in the next step, as `Frame.send_key` does.
+pub fn RunningApp.press<S>(mut app: RunningApp<S>, shortcut: view str) {
+    app.session.l.frame.send_key(shortcut)
+}
+
+/// Leaves input that isn't a terminal unread, for whatever reads it next.
+pub fn RunningApp.leave_pipe<S>(mut app: RunningApp<S>) {
+    if !app.session.terminal.core.input_tty { app.session.terminal.in_fd = NO_FD }
+}
+
+/// Types into a memory terminal, for a test: one read for a later step.
+pub fn RunningApp.send<S>(mut app: RunningApp<S>, bytes: [u8]) { app.session.terminal.send(bytes) }
+
+/// Everything written to a memory terminal, for a test.
+pub fn RunningApp.written<S>(app: RunningApp<S>) -> [u8] from { app } { app.session.terminal.written() }
+
+/// Draws the last frame, gives the terminal back, and says how the app ended.
+pub fn RunningApp.finish<S: std.Storable>(move app: RunningApp<S>, view: (mut S, mut Frame) -> ()) -> Ended<S> needs { Live } {
+    let RunningApp { session } = app
+    close_session(move session, view)
+}
