@@ -6,7 +6,7 @@ Written by `tools/parity.py`. Don't edit it.
 |---|---|---|---|
 | btui: Cells | done | `btui.Cells` |  |
 | btui: clear | missing |  |  |
-| btui: createCells | missing |  |  |
+| btui: createCells | done | `btui.Cells.new` |  |
 | btui: fill | missing |  |  |
 | btui: Rect | done | `btui.Rect` |  |
 | btui: rowText | missing |  |  |
@@ -15,23 +15,23 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: write | missing |  |  |
 | btui: ColorDepth | done | `btui.ColorDepth` |  |
 | btui: colorDepthOf | done | `btui.color_depth_of` |  |
-| btui: createRenderer | missing |  |  |
+| btui: createRenderer | done | `btui.Renderer.new` |  |
 | btui: RendererOptions | done | `btui.RendererOptions` |  |
 | btui: Color | done | `btui.Color` |  |
-| btui: createStyles | missing |  |  |
+| btui: createStyles | done | `btui.Styles.new` |  |
 | btui: StyleInput | missing |  |  |
 | btui: Styles | done | `btui.Styles` |  |
 | btui: Border | done | `btui.Border` |  |
 | btui: drawBox | done | `btui.draw_box` |  |
 | btui: Canvas | done | `btui.Canvas` |  |
 | btui: CanvasMode | done | `btui.CanvasMode` |  |
-| btui: createCanvas | missing |  |  |
+| btui: createCanvas | done | `btui.Canvas.new` |  |
 | btui: drawCanvas | done | `btui.draw_canvas` |  |
 | btui: Chart | done | `btui.Chart` |  |
 | btui: ChartOptions | done | `btui.ChartOptions` |  |
 | btui: ChartSeries | done | `btui.ChartSeries` |  |
-| btui: createChart | missing |  |  |
-| btui: createImage | missing |  |  |
+| btui: createChart | done | `btui.Chart.new` |  |
+| btui: createImage | done | `btui.Image.new` |  |
 | btui: drawImage | done | `btui.draw_image` |  |
 | btui: freeImage | done | `btui.free_image` |  |
 | btui: Image | done | `btui.Image` |  |
@@ -43,8 +43,8 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: drawMatches | missing |  |  |
 | btui: Filter | missing |  |  |
 | btui: findMatch | missing |  |  |
-| btui: createSpring | missing |  |  |
-| btui: createTransition | missing |  |  |
+| btui: createSpring | done | `btui.Spring.new` |  |
+| btui: createTransition | done | `btui.Transition.new` |  |
 | btui: Easing | missing |  |  |
 | btui: easeIn | done | `btui.ease_in` |  |
 | btui: easeInOut | done | `btui.ease_in_out` |  |
@@ -56,9 +56,9 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: TransitionOptions | done | `btui.TransitionOptions` |  |
 | btui: Camera | done | `btui.Camera` |  |
 | btui: createCamera | missing |  |  |
-| btui: createFixedStep | missing |  |  |
-| btui: createSprite | missing |  |  |
-| btui: createTilemap | missing |  |  |
+| btui: createFixedStep | done | `btui.FixedStep.new` |  |
+| btui: createSprite | done | `btui.Sprite.new` |  |
+| btui: createTilemap | done | `btui.Tilemap.new` |  |
 | btui: drawSprite | done | `btui.draw_sprite` |  |
 | btui: drawTilemap | done | `btui.draw_tilemap` |  |
 | btui: FixedStep | done | `btui.FixedStep` |  |
@@ -76,7 +76,7 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: MeterOptions | done | `btui.MeterOptions` |  |
 | btui: drawSparkline | done | `btui.draw_sparkline` |  |
 | btui: SparklineOptions | done | `btui.SparklineOptions` |  |
-| btui: createKeyReader | missing |  |  |
+| btui: createKeyReader | done | `btui.KeyReader.new` |  |
 | btui: Key | done | `btui.Key` |  |
 | btui: KeyEvent | done | `btui.KeyEvent` |  |
 | btui: KeyName | done | `btui.KeyName` |  |

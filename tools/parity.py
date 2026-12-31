@@ -221,7 +221,8 @@ class Matcher:
         for wanted in (name, snake(name)):
             if wanted in self.symbols:
                 return f"{space}.{wanted}"
-        return ""
+        made = name.removeprefix("create")
+        return f"{space}.{made}.new" if made != name and f"{made}.new" in self.symbols else ""
 
     def match_part(self, key: str) -> str:
         owner, name = key.split(".")
