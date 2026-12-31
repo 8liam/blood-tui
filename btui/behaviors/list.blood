@@ -1,0 +1,394 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/list.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Whether the selection follows the highlight.
+@derive(Copy, Eq, Show)
+pub enum Activation {
+    /// Picks as the keys move.
+    Automatic
+    /// Waits for Enter or Space.
+    Manual
+}
+
+/// What a plain click does in a list that picks many.
+@derive(Copy, Eq, Show)
+pub enum MultipleClick {
+    Replace
+    Toggle
+}
+
+/// Which row the keys are on when the highlight names none that's enabled.
+@derive(Copy, Eq, Show)
+pub enum Resting {
+    /// The first row, but only while nothing was ever highlighted: a highlight whose row is gone
+    /// or disabled stays where it is. A listbox's.
+    Kept
+    /// The first enabled row.
+    First
+    /// The first selected row that's enabled, then the first enabled row.
+    Chosen
+}
+
+/// How a `List` works in this frame, from the component's props.
+@derive(Copy)
+pub struct ListOptions {
+    /// The value the keys are on, controlled.
+    pub highlighted: Option<view str> = .None
+    /// The row the keys are on instead, while the highlighted one isn't among the rows: the branch
+    /// it's folded in.
+    pub stands_in: Option<view str> = .None
+    /// The selected value in single mode, controlled.
+    pub value: Option<view str> = .None
+    /// The selected values, controlled. In single mode the last one counts.
+    pub selected_values: Option<view Vec<str>> = .None
+    /// Whether it selects at all. Without it Enter, Space and clicks pick nothing.
+    pub selects: bool = true
+    pub selection_mode: SelectionMode = .Single
+    pub activation: Activation = .Manual
+    pub orientation: Orientation = .Vertical
+    /// Whether moving past an end goes around.
+    pub loops: bool = false
+    pub resting: Resting = .Chosen
+    /// Whether typed letters find rows.
+    pub typeahead: bool = true
+    /// Whether Space picks the highlighted row.
+    pub space_selects: bool = true
+    /// Whether Ctrl+A selects every enabled row in multiple mode.
+    pub select_all: bool = true
+    /// Whether a letter typed with Shift extends the range to the row it finds.
+    pub typing_extends: bool = true
+    pub multiple_click: MultipleClick = .Replace
+    /// What the view keeps in place as rows change.
+    pub anchor: ScrollAnchor = .Top
+    /// Whether the wheel moves the highlight instead of the view.
+    pub wheel_as_arrows: bool = false
+    /// Whether it takes no keys, clicks or wheel.
+    pub disabled: bool = false
+}
+
+/// The list engine shared by list-like components: a highlight, navigation, typeahead, scrolling
+/// and the selection. Keep it in a component's state. It reads the rows it's given, any slice of a
+/// `ListItem`, and draws nothing. Changes wait in its values, named `highlighted`, `value` and
+/// `selected_values`.
+pub struct List {
+    pub highlighted: Value<str>
+    /// The selected value in single mode.
+    pub value: Value<str>
+    /// The selected values in multiple mode.
+    pub selected_values: Value<Vec<str>>
+    priv typeahead: Typeahead = .{}
+    priv selection: Selection = .{}
+    /// The first row in view.
+    priv offset: i64 = 0
+    /// The row count when the first row was last derived.
+    priv shown_total: i64 = -1
+    /// The height settled last: a resize scrolls back to the highlight.
+    priv shown_rows: i64 = -1
+    /// The highlight's row at the last settle: the view scrolls to it when that changes.
+    priv shown_index: i64 = -1
+    /// Whether the next settle scrolls the highlight into view, even when it didn't move.
+    priv reveal: bool = false
+    /// Where the highlight and the first selected value were found last.
+    priv known: i64 = -1
+    priv known_chosen: i64 = -1
+    /// The row the keys are on and the run of the view it was read in, so a draw that asks for
+    /// every row it draws works it out once.
+    priv at: i64 = -1
+    priv at_run: Option<u64> = .None
+}
+
+pub fn List.new(highlighted: view str = "", value: view str = "", move selected_values: Vec<str> = []) -> List {
+    List { highlighted: Value.new(highlighted.to_owned()), value: Value.new(value.to_owned()), selected_values: Value.new(selected_values) }
+}
+
+/// The highlighted value in force, whether or not a row has it.
+priv fn List.wanted(l: List, options: ListOptions) -> view str from { l, options } {
+    match options.highlighted {
+        .Some(given) => given
+        .None => l.highlighted.stored
+    }
+}
+
+priv fn first_enabled_row<T: ListItem>(rows: [T]) -> i64 {
+    for index in 0..rows.len() {
+        if !ListItem.disabled(rows[index]) { return index.to_i64() }
+    }
+    -1
+}
+
+/// The index of a value whose row is enabled, or -1.
+priv fn enabled_index<T: ListItem>(rows: [T], value: view str, hint: i64) -> i64 {
+    let index = hinted_index(rows, value, hint)
+    if index >= 0 && ListItem.disabled(rows[index.to_u64()]) { -1 } else { index }
+}
+
+/// The index of the row the keys are on, or -1: the highlighted one, or the one `resting` names.
+pub fn List.current<T: ListItem>(mut l: List, rows: [T], options: ListOptions) -> i64 {
+    let asked = options.stands_in ?? l.wanted(options)
+    if !asked.is_empty() {
+        let found = hinted_index(rows, asked, l.known)
+        l.known = found
+        if options.resting is .Kept { return found }
+        if found >= 0 && !ListItem.disabled(rows[found.to_u64()]) { return found }
+    }
+    if options.resting is .Chosen {
+        let chosen = l.first_chosen(rows, options)
+        l.known_chosen = chosen
+        if chosen >= 0 { return chosen }
+    }
+    first_enabled_row(rows)
+}
+
+priv fn List.first_chosen<T: ListItem>(l: List, rows: [T], options: ListOptions) -> i64 {
+    if options.selection_mode is .Single {
+        let value = l.single(options)
+        return if value.is_empty() { -1 } else { enabled_index(rows, value, l.known_chosen) }
+    }
+    for value in options.selected_values ?? l.selected_values.stored {
+        let index = enabled_index(rows, value, l.known_chosen)
+        if index >= 0 { return index }
+    }
+    -1
+}
+
+/// The current row, worked out once in each run of the view.
+priv fn List.current_in<T: ListItem>(mut l: List, run: u64, rows: [T], options: ListOptions) -> i64 {
+    if l.at_run is .Some(last) && last == run && l.at < rows.len().to_i64() { return l.at }
+    l.at = l.current(rows, options)
+    l.at_run = .Some(run)
+    l.at
+}
+
+/// The value the keys are on, or "" when there is none.
+pub fn List.current_value<T: ListItem>(mut l: List, rows: [T], options: ListOptions) -> view str from { rows } {
+    let index = l.current(rows, options)
+    if index < 0 { "" } else { ListItem.value(rows[index.to_u64()]) }
+}
+
+// The selection
+
+/// The selected value in single mode, or "".
+priv fn List.single(l: List, options: ListOptions) -> view str from { l, options } {
+    match options.selected_values {
+        .Some(given) => if given.is_empty() { "" } else { given[given.len() - 1] }
+        .None => match options.value {
+            .Some(given) => given
+            .None => l.value.stored
+        }
+    }
+}
+
+/// The selected values: at most one in single mode.
+pub fn List.selected(l: List, options: ListOptions) -> Vec<str> {
+    if options.selection_mode is .Multiple { return (options.selected_values ?? l.selected_values.stored).to_owned() }
+    let value = l.single(options)
+    if value.is_empty() { [] } else { [value.to_owned()] }
+}
+
+/// Whether a value is selected.
+pub fn List.is_selected(l: List, value: view str, options: ListOptions) -> bool {
+    if options.selection_mode is .Single { return !value.is_empty() && l.single(options) == value }
+    listed(options.selected_values ?? l.selected_values.stored, value)
+}
+
+/// Stores the selected values. False when their owner canceled the change.
+priv fn List.set_selected(mut l: List, mut f: Frame, root: Root, move values: Vec<str>, reason: view str, by_key: bool, options: ListOptions) -> bool {
+    l.at_run = .None
+    let controlled = options.selected_values is .Some(_)
+    if options.selection_mode is .Multiple {
+        return f.set_value(root, mut l.selected_values, values, name: "selected_values", reason: reason, by_key: by_key, controlled: controlled)
+    }
+    let single = values.try_pop() ?? ""
+    if controlled {
+        let one: Vec<str> = if single.is_empty() { [] } else { [single] }
+        return f.set_value(root, mut l.selected_values, one, name: "selected_values", reason: reason, by_key: by_key, controlled: true)
+    }
+    f.set_value(root, mut l.value, single, name: "value", reason: reason, by_key: by_key, controlled: options.value is .Some(_))
+}
+
+priv fn List.take_step(mut l: List, mut f: Frame, root: Root, move step: Option<SelectionStep>, gesture: Gesture, options: ListOptions) -> bool {
+    let .Some(asked) = step else { return false }
+    if !l.set_selected(mut f, root, asked.values.clone(), asked.reason, gesture.by_key, options) { return false }
+    l.selection.accept(move asked)
+    true
+}
+
+/// Moves the highlight to a value and tells its owner. False when it canceled the change.
+priv fn move_highlight(mut l: List, mut f: Frame, root: Root, value: view str, reason: view str, by_key: bool, options: ListOptions) -> bool {
+    l.at_run = .None
+    l.reveal = true
+    f.set_value(root, mut l.highlighted, value.to_owned(), name: "highlighted", reason: reason, by_key: by_key, controlled: options.highlighted is .Some(_))
+}
+
+/// Whether the program or the user may choose a value now.
+priv fn choosable<T: ListItem>(rows: [T], value: view str, options: ListOptions) -> bool {
+    options.selects && !options.disabled && can_select(rows, value)
+}
+
+/// Moves the highlight to an enabled row, and scrolls it into view. False when it can't, or its
+/// owner canceled it.
+pub fn List.highlight<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], value: view str, options: ListOptions) -> bool {
+    if options.disabled || enabled_index(rows, value, l.known) < 0 { return false }
+    move_highlight(mut l, mut f, root, value, "imperative", false, options)
+}
+
+/// Picks a row and drops the rest of the selection.
+pub fn List.select<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], value: view str, options: ListOptions, gesture: Gesture = .{}) -> bool {
+    if !choosable(rows, value, options) { return false }
+    let _ = move_highlight(mut l, mut f, root, value, "item-press", gesture.by_key, options)
+    let step = l.selection.select_only(rows, value, gesture)
+    l.take_step(mut f, root, move step, gesture, options)
+}
+
+/// Toggles a row in multiple mode; in single mode it picks or clears it.
+pub fn List.toggle<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], value: view str, options: ListOptions, gesture: Gesture = .{}) -> bool {
+    if !choosable(rows, value, options) { return false }
+    let _ = move_highlight(mut l, mut f, root, value, "item-press", gesture.by_key, options)
+    l.toggle_value(mut f, root, rows, value, options, gesture)
+}
+
+priv fn List.toggle_value<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], value: view str, options: ListOptions, gesture: Gesture) -> bool {
+    let selected = l.selected(options)
+    let step = l.selection.toggle(rows, SelectionNow { mode: options.selection_mode, selected }, value, gesture)
+    l.take_step(mut f, root, move step, gesture, options)
+}
+
+/// Extends the range to a row. `current` is the row the keys were on before.
+priv fn List.extend<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], current: view str, value: view str, options: ListOptions, gesture: Gesture) -> bool {
+    let selected = l.selected(options)
+    let step = l.selection.extend_to(rows, SelectionNow { mode: options.selection_mode, selected, current }, value, gesture)
+    l.take_step(mut f, root, move step, gesture, options)
+}
+
+/// Picks a row as a click does: Shift extends the range to it, Ctrl toggles it, and a plain click
+/// chooses it alone.
+pub fn List.pick<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], value: view str, options: ListOptions, gesture: Gesture = .{}) -> bool {
+    if !choosable(rows, value, options) { return false }
+    let many = options.selection_mode is .Multiple
+    if many && gesture.shift {
+        let at = l.current(rows, options)
+        let current: view str = if at < 0 { "" } else { ListItem.value(rows[at.to_u64()]) }
+        let changed = l.extend(mut f, root, rows, current, value, options, gesture)
+        let _ = move_highlight(mut l, mut f, root, value, "item-press", gesture.by_key, options)
+        return changed
+    }
+    if many && (gesture.ctrl || options.multiple_click is .Toggle) { return l.toggle(mut f, root, rows, value, options, gesture) }
+    l.select(mut f, root, rows, value, options, gesture)
+}
+
+// The keys
+
+/// Whether a key is Enter on its own: what submits a form, and picks a row.
+pub fn is_enter(key: Key) -> bool {
+    key.name is .Enter && key.alone && !key.ctrl && !key.alt && !key.shift
+}
+
+/// Whether a key picks the row the keys are on: Enter, or Space unless the options leave it to
+/// the app. Ctrl+Space does too when many can be picked.
+pub fn ListOptions.picks(options: ListOptions, key: Key) -> bool {
+    if is_enter(key) { return true }
+    let space = options.space_selects && key.name is .Char && key.text == " "
+    space && key.alone && !key.alt && (!key.ctrl || options.selection_mode is .Multiple)
+}
+
+priv fn takes_all(key: Key, options: ListOptions) -> bool {
+    let plain = key.ctrl && !key.alt && !key.shift && key.name is .Char && (key.text == "a" || key.text == "A")
+    plain && options.selects && options.select_all && options.selection_mode is .Multiple
+}
+
+/// Moves the highlight with a key: the arrows, Home and End, the page keys, typed letters, and
+/// Ctrl+A. True when it took the key.
+pub fn List.moves<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], key: Key, options: ListOptions) -> bool {
+    if options.disabled { return false }
+    let gesture = gesture_of(key)
+    if takes_all(key, options) {
+        let selected = l.selected(options)
+        let step = l.selection.toggle_all(rows, SelectionNow { mode: options.selection_mode, selected }, gesture)
+        return l.take_step(mut f, root, move step, gesture, options)
+    }
+    let at = l.current(rows, options)
+    let navigation = Navigation { loops: options.loops, orientation: options.orientation }
+    let next = navigation.move_in(rows, at, key)
+    if next is .None && options.typeahead {
+        if l.typeahead.find(rows, at, key, f.clock) is .Some(found) { next = .Some(found.to_i64()) }
+    }
+    let .Some(index) = next else { return false }
+    l.move_to(mut f, root, rows, at, index, key, options)
+    true
+}
+
+priv fn List.move_to<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], at: i64, index: i64, key: Key, options: ListOptions) {
+    let gesture = gesture_of(key)
+    let value = ListItem.value(rows[index.to_u64()])
+    let many = options.selection_mode is .Multiple
+    // Ctrl+N and Ctrl+P are navigation keys, even though they arrive as characters.
+    let typing = key.name is .Char && !key.ctrl && !key.alt
+    if options.selects && many && key.shift && (options.typing_extends || !typing) {
+        let current: view str = if at < 0 { "" } else { ListItem.value(rows[at.to_u64()]) }
+        let _ = l.extend(mut f, root, rows, current, value, options, gesture)
+    }
+    let moved = move_highlight(mut l, mut f, root, value, "list-navigation", gesture.by_key, options)
+    if options.selects && moved && !many && options.activation is .Automatic {
+        let _ = l.set_selected(mut f, root, [value.to_owned()], "list-navigation", gesture.by_key, options)
+    }
+}
+
+/// Picks the row the keys are on, as Enter does: toggles it when many can be picked. False when
+/// there is none.
+pub fn List.pick_current<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], key: Key, options: ListOptions) -> bool {
+    let index = l.current(rows, options)
+    if !options.selects || options.disabled || index < 0 { return false }
+    let value = ListItem.value(rows[index.to_u64()])
+    let gesture = gesture_of(key)
+    let _ = if options.selection_mode is .Multiple { l.toggle(mut f, root, rows, value, options, gesture) } else { l.select(mut f, root, rows, value, options, gesture) }
+    true
+}
+
+/// What a key does in the list: moves the highlight, or picks the row it's on. True when it took
+/// the key. A component with something of its own to do on Enter or on a pick calls `moves`, then
+/// checks `is_enter` and `picks` itself.
+pub fn List.keys<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], key: Key, options: ListOptions) -> bool {
+    if l.moves(mut f, root, rows, key, options) { return true }
+    options.picks(key) && l.pick_current(mut f, root, rows, key, options)
+}
+
+// The view
+
+/// Settles the view for `height` rows and returns the first row in view. It keeps the row the
+/// anchor names as the rows change, and follows the highlight when it moves rather than when the
+/// wheel moved the view away from it.
+pub fn List.settle<T: ListItem>(mut l: List, rows: [T], height: i64, options: ListOptions) -> i64 {
+    let index = l.current(rows, options)
+    l.settle_on(index, rows.len().to_i64(), height, options)
+}
+
+/// Settles the view when the current row is known.
+priv fn List.settle_on(mut l: List, index: i64, total: i64, height: i64, options: ListOptions) -> i64 {
+    let visible = std.num.max(0, height)
+    let next = anchored_offset(l.offset, l.shown_total, total, visible, options.anchor)
+    if l.reveal || index != l.shown_index || visible != l.shown_rows {
+        if index >= 0 { next = scroll_into_view(next, index, visible, total) }
+        l.reveal = false
+        l.shown_index = index
+        l.shown_rows = visible
+    }
+    l.offset = next
+    l.shown_total = total
+    next
+}
+
+/// What a wheel report does in a view `height` rows tall: moves it `step` rows, or the highlight
+/// by one with `wheel_as_arrows`. False at an end, so the wheel can go on to an outer view.
+pub fn List.wheel<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], key: Key, height: i64, step: i64, options: ListOptions) -> bool {
+    if options.disabled { return false }
+    if options.wheel_as_arrows {
+        let .Some(arrow) = wheel_key(key) else { return false }
+        return l.keys(mut f, root, rows, arrow, options)
+    }
+    let ticks = wheel_steps(key)
+    if ticks == 0 || height <= 0 { return false }
+    let next = wheel_offset(l.offset, ticks, height, rows.len().to_i64(), step)
+    if next == l.offset { return false }
+    l.offset = next
+    true
+}

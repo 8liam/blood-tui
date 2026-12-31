@@ -1,0 +1,296 @@
+// Ported from vercel-labs/tui packages/tui/test/list.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A list driven without a component.
+priv struct ListRig {
+    app: TestApp<i64>
+    root: Root
+    list: List
+    rows: Vec<CollectionRow>
+}
+
+priv fn alphabet_rows() -> Vec<CollectionRow> {
+    let entries: Vec<CollectionItem> = [
+        CollectionItem { value: "a", label: "Alpha" }
+        CollectionItem { value: "b", label: "Bravo", disabled: true }
+        CollectionItem { value: "c", label: "Charlie" }
+        CollectionItem { value: "d", label: "Delta" }
+        CollectionItem { value: "e", label: "Echo" }
+    ]
+    let collection = Collection {}
+    collection.read_items(entries)
+    collection.rows().to_vec()
+}
+
+priv fn list_rig() -> ListRig {
+    let app = test_app<i64>(0, blank_view, rows: 5)
+    let root = app.loop_.frame.open_root("list", RootProps {})
+    ListRig { app, root, list: List.new(), rows: alphabet_rows() }
+}
+
+priv fn ListRig.press(mut r: ListRig, shortcut: view str, options: ListOptions) -> bool {
+    r.list.keys(mut r.app.loop_.frame, r.root, r.rows, key_of(shortcut), options)
+}
+
+priv fn ListRig.pick(mut r: ListRig, value: view str, options: ListOptions) -> bool {
+    r.list.pick(mut r.app.loop_.frame, r.root, r.rows, value, options, Gesture { by_key: true, pointer: true })
+}
+
+priv fn ListRig.wheel_down(mut r: ListRig, options: ListOptions) -> bool {
+    r.list.wheel(mut r.app.loop_.frame, r.root, r.rows, wheel_report(.ScrollDown), 2, 1, options)
+}
+
+priv fn ListRig.on(mut r: ListRig, options: ListOptions) -> str {
+    r.list.current_value(r.rows, options).to_owned()
+}
+
+test "current takes the selected value, the highlight, then the first enabled item" {
+    let r = list_rig()
+    let options = ListOptions {}
+    assert r.on(options) == "a"
+    r.list.value.stored = "c"
+    assert r.on(options) == "c"
+    r.list.highlighted.stored = "d"
+    assert r.on(options) == "d"
+    r.list.highlighted.stored = "b"
+    // A disabled highlight falls back to the selection.
+    assert r.on(options) == "c"
+    r.list.value.stored = ""
+    assert r.on(options) == "a"
+    r.app.close()
+}
+
+test "the arrows follow the orientation its owner returns after the list is created" {
+    let r = list_rig()
+    // A vertical list leaves Right to the app.
+    assert !r.press("right", ListOptions {})
+    assert r.press("right", ListOptions { orientation: .Both })
+    assert r.list.highlighted.stored == "c"
+    r.app.close()
+}
+
+test "navigation skips disabled items and loops when asked" {
+    let r = list_rig()
+    let options = ListOptions { loops: true }
+    let steps: Vec<(str, str)> = [("down", "c"), ("down", "d"), ("up", "c"), ("home", "a"), ("end", "e"), ("down", "a")]
+    for step in steps {
+        assert r.press(step.0, options)
+        assert r.list.highlighted.stored == step.1
+    }
+    r.app.close()
+}
+
+test "automatic activation selects the item the keys move to" {
+    let r = list_rig()
+    let options = ListOptions { activation: .Automatic }
+    let _ = r.press("down", options)
+    assert r.list.selected(options) == ["c"]
+    let _ = r.press("down", options)
+    assert r.list.selected(options) == ["d"]
+    r.app.close()
+}
+
+test "manual activation moves the highlight and Enter selects" {
+    let r = list_rig()
+    let options = ListOptions {}
+    let _ = r.press("down", options)
+    assert r.list.selected(options).is_empty()
+    assert r.press("enter", options)
+    assert r.list.selected(options) == ["c"]
+    r.app.close()
+}
+
+test "typeahead skips disabled labels" {
+    let r = list_rig()
+    let options = ListOptions {}
+    assert !r.press("b", options)
+    assert r.list.highlighted.stored == ""
+    assert r.press("d", options)
+    assert r.list.highlighted.stored == "d"
+    r.app.close()
+}
+
+test "multiple picks toggle, Shift extends, and Ctrl+A toggles every enabled item" {
+    let r = list_rig()
+    let options = ListOptions { selection_mode: .Multiple }
+    assert r.press("enter", options)
+    assert r.list.selected(options) == ["a"]
+    let _ = r.press("down", options)
+    let _ = r.press("space", options)
+    assert r.list.selected(options) == ["a", "c"]
+    let _ = r.press("shift+down", options)
+    assert r.list.selected(options) == ["a", "c", "d"]
+    assert r.press("ctrl+a", options)
+    assert r.list.selected(options) == ["a", "c", "d", "e"]
+    assert r.press("ctrl+a", options)
+    assert r.list.selected(options).is_empty()
+    r.app.close()
+}
+
+test "a canceled highlight does not select under automatic activation" {
+    let r = list_rig()
+    let options = ListOptions { activation: .Automatic }
+    let name = intern(mut r.app.loop_.frame, "highlighted")
+    r.app.loop_.frame.refused.push(ChangeRef { root: r.root.node, name })
+    assert r.press("down", options)
+    assert r.list.selected(options).is_empty()
+    r.app.close()
+}
+
+test "Enter and Space are handled even when the selection does not change" {
+    let r = list_rig()
+    let options = ListOptions {}
+    assert r.press("enter", options)
+    assert r.press("enter", options)
+    assert r.list.selected(options) == ["a"]
+    r.app.close()
+}
+
+test "onEnter runs only for a standalone Enter, before selection" {
+    let r = list_rig()
+    let options = ListOptions {}
+    let burst = key_of("enter")
+    burst.alone = false
+    // A component with its own Enter calls `moves`, then asks `is_enter`.
+    assert !is_enter(burst)
+    assert !r.list.keys(mut r.app.loop_.frame, r.root, r.rows, burst, options)
+    let enter = key_of("enter")
+    assert !r.list.moves(mut r.app.loop_.frame, r.root, r.rows, enter, options)
+    assert is_enter(enter)
+    assert r.on(options) == "a"
+    assert r.list.selected(options).is_empty()
+    r.app.close()
+}
+
+test "a plain click replaces a multiple selection unless toggle is asked for" {
+    let r = list_rig()
+    let options = ListOptions { selection_mode: .Multiple }
+    let _ = r.pick("c", options)
+    let _ = r.pick("d", options)
+    assert r.list.selected(options) == ["d"]
+    let other = list_rig()
+    options.multiple_click = .Toggle
+    let _ = other.pick("c", options)
+    let _ = other.pick("d", options)
+    assert other.list.selected(options) == ["c", "d"]
+    r.app.close()
+    other.app.close()
+}
+
+test "the wheel scrolls the view, or moves the highlight as arrows" {
+    let r = list_rig()
+    let options = ListOptions {}
+    let _ = r.list.settle(r.rows, 2, options)
+    assert r.wheel_down(options)
+    assert r.list.settle(r.rows, 2, options) == 1
+    let other = list_rig()
+    options.wheel_as_arrows = true
+    let _ = other.list.settle(other.rows, 2, options)
+    let _ = other.wheel_down(options)
+    assert other.list.highlighted.stored == "c"
+    r.app.close()
+    other.app.close()
+}
+
+test "Home reveals the highlighted row after the wheel scrolled it away" {
+    let r = list_rig()
+    let options = ListOptions {}
+    assert r.list.settle(r.rows, 2, options) == 0
+    let _ = r.wheel_down(options)
+    assert r.list.settle(r.rows, 2, options) == 1
+    assert r.press("home", options)
+    assert r.list.highlighted.stored == "a"
+    assert r.list.settle(r.rows, 2, options) == 0
+    r.app.close()
+}
+
+test "settle reveals the highlighted row" {
+    let r = list_rig()
+    r.list.value.stored = "e"
+    assert r.list.settle(r.rows, 2, ListOptions {}) == 3
+    r.app.close()
+}
+
+priv struct RowListState {
+    list: List
+    collection: Collection = .{}
+}
+
+/// A component of its own over the list engine: a mark, and each row's label.
+priv fn row_list_view(mut app: str, mut f: Frame) {
+    let options = ListOptions { loops: true }
+    let root = f.open_root("rows", RootProps {})
+    let state = f.take_state(root) { => RowListState { list: List.new() } }
+    let words: Vec<str> = ["alpha", "charlie", "delta", "echo"]
+    state.collection.read_items(words, .Some(f.runs))
+    let part = f.open_part(root, f.rect, name: "content", focusable: true, keys: true)
+    if part.hears is .Keys {
+        let key = f.event_key()
+        if state.list.keys(mut f, root, state.collection.rows(), key, options) { f.take_event() }
+    }
+    let rows = state.collection.rows()
+    let offset = state.list.settle(rows, part.rect.rows, options)
+    let current = state.list.current(rows, options)
+    for line in 0..part.rect.rows {
+        let index = offset + line
+        if index >= rows.len().to_i64() { break }
+        f.text(0, line, if index == current { ">" } else { " " })
+        f.text(1, line, rows[index.to_u64()].label)
+    }
+    if state.list.value.take_change() is .Some(change) { app = change.value }
+    part.close(mut f)
+    f.put_state(root, move state)
+}
+
+test "a primitive can compose createList for keys, wheel, and drawing" {
+    let app = test_app<str>("", row_list_view, columns: 20, rows: 3)
+    app.press("down")
+    app.press("enter")
+    assert app.state() == "charlie"
+    assert app.screen() == [" alpha", ">charlie", " delta"]
+    app.press("d")
+    app.press("enter")
+    assert app.state() == "delta"
+    app.close()
+}
+
+test "a plain list without a selection or typeahead only moves the highlight" {
+    let r = list_rig()
+    let options = ListOptions { selects: false, typeahead: false, activation: .Automatic }
+    assert r.press("down", options)
+    assert r.list.highlighted.stored == "c"
+    assert r.list.selected(options).is_empty()
+    assert !r.press("d", options)
+    assert r.list.highlighted.stored == "c"
+    assert !r.press("enter", options)
+    assert !r.press("space", options)
+    assert !r.list.select(mut r.app.loop_.frame, r.root, r.rows, "c", options)
+    assert !r.list.toggle(mut r.app.loop_.frame, r.root, r.rows, "c", options)
+    assert !r.pick("c", options)
+    r.app.close()
+}
+
+test "a typeahead without a selection moves the highlight only" {
+    let r = list_rig()
+    let options = ListOptions { selects: false }
+    assert r.press("d", options)
+    assert r.list.highlighted.stored == "d"
+    assert !r.press("enter", options)
+    r.app.close()
+}
+
+test "an item source reads a row by its index and sees an edit made in place" {
+    let r = list_rig()
+    let items: Vec<CollectionItem> = [CollectionItem { value: "a", label: "Alpha" }, CollectionItem { value: "b", label: "Bravo" }, CollectionItem { value: "c", label: "Charlie" }]
+    let options = ListOptions {}
+    assert hinted_index(items, "c", -1) == 2
+    items[1] = CollectionItem { value: "changed", label: "Changed" }
+    // An edit in place is read by the next key.
+    assert r.list.keys(mut r.app.loop_.frame, r.root, items, key_of("down"), options)
+    assert r.list.highlighted.stored == "changed"
+    items[2] = CollectionItem { value: "skipped", label: "Skipped", disabled: true }
+    assert r.list.keys(mut r.app.loop_.frame, r.root, items, key_of("end"), options)
+    assert r.list.highlighted.stored == "changed"
+    assert !r.list.keys(mut r.app.loop_.frame, r.root, items, key_of("s"), options)
+    r.app.close()
+}
