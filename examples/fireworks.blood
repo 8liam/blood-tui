@@ -1,0 +1,519 @@
+// Ported from vercel-labs/tui examples/fireworks.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.fireworks
+
+// Fireworks over San Francisco Bay: shells climb, burst and rain sparks under gravity, and the
+// water below the shore shows it all again, rippled. A suspension bridge is on the left; a
+// pyramid, a tall rounded tower, a column on a hill and a mast stand in the city. Everything is
+// worked out from the clock, so a run is the same every time.
+priv const SKY_TOP: u32 = 0x050a1c
+priv const SKY_LOW: u32 = 0x0f1d44
+priv const SKY_LIT: u32 = 0x9fb4ff
+priv const STAR: u32 = 0xc8d4ff
+priv const WATER: u32 = 0x060c1f
+priv const SHORE_EDGE: u32 = 0x1a2550
+priv const TOWN: u32 = 0x02040c
+priv const WINDOW: u32 = 0xd9a441
+priv const GOLD: u32 = 0xffc83a
+priv const WHITE: u32 = 0xfff6e0
+priv const RED: u32 = 0xff3324
+priv const DIM: u32 = 0x7f8fb8
+priv const MAST_RED: u32 = 0x8a2a22
+/// The bridge's orange, as it is at night.
+priv const BRIDGE: u32 = 0x9c3423
+
+/// Where the quay meets the water, as a share of the picture's height.
+priv const SHORE: f64 = 0.72
+priv const GRAVITY: f64 = 46.0
+priv const DRAG: f64 = 1.5
+priv const TURN: f64 = std.f64.PI * 2.0
+
+@derive(Copy, Eq)
+priv enum Kind {
+    /// A ball of sparks.
+    Round
+    /// The ball's edge alone.
+    Ring
+    /// It hangs and falls.
+    Willow
+}
+
+@derive(Copy)
+priv struct Shell {
+    /// When it bursts, in seconds; it's launched `CLIMB` before.
+    at: f64
+    /// Where it bursts, as shares of the width and of the sky's height from the top.
+    x: f64
+    y: f64
+    color: u32
+    /// Its second color, for the sparks' tips.
+    tip: u32
+    /// How fast its sparks leave, in pixels a second, and how many there are.
+    speed: f64
+    count: i64
+    kind: Kind
+}
+
+priv const CLIMB: f64 = 0.85
+priv const CLIMB_TRAIL: i64 = 14
+priv const LIFE: f64 = 2.3
+/// How long a burst's flash lasts, in seconds, and how far it reaches, in pixels.
+priv const FLASH: f64 = 0.22
+priv const FLASH_REACH: i64 = 5
+/// One round of the show, repeated: the first three are already up at the first frame.
+priv const ROUND: f64 = 7.2
+priv const SHOW: [Shell; 15] = [
+    Shell { at: -0.42, x: 0.3, y: 0.3, color: GOLD, tip: WHITE, speed: 62.0, count: 150, kind: .Round },
+    Shell { at: 0.02, x: 0.68, y: 0.4, color: RED, tip: GOLD, speed: 50.0, count: 110, kind: .Ring },
+    Shell { at: 0.55, x: 0.5, y: 0.2, color: WHITE, tip: GOLD, speed: 70.0, count: 170, kind: .Willow },
+    Shell { at: 1.15, x: 0.2, y: 0.42, color: RED, tip: WHITE, speed: 46.0, count: 100, kind: .Round },
+    Shell { at: 1.5, x: 0.8, y: 0.26, color: GOLD, tip: RED, speed: 60.0, count: 150, kind: .Round },
+    Shell { at: 2.15, x: 0.42, y: 0.36, color: GOLD, tip: WHITE, speed: 76.0, count: 190, kind: .Willow },
+    Shell { at: 2.6, x: 0.64, y: 0.18, color: WHITE, tip: RED, speed: 52.0, count: 120, kind: .Ring },
+    Shell { at: 3.05, x: 0.26, y: 0.22, color: RED, tip: GOLD, speed: 64.0, count: 160, kind: .Round },
+    Shell { at: 3.45, x: 0.76, y: 0.4, color: WHITE, tip: GOLD, speed: 48.0, count: 110, kind: .Round },
+    Shell { at: 3.95, x: 0.5, y: 0.28, color: GOLD, tip: RED, speed: 80.0, count: 200, kind: .Willow },
+    Shell { at: 4.6, x: 0.16, y: 0.3, color: WHITE, tip: GOLD, speed: 54.0, count: 120, kind: .Ring },
+    Shell { at: 5.0, x: 0.84, y: 0.34, color: RED, tip: WHITE, speed: 58.0, count: 140, kind: .Round },
+    Shell { at: 5.6, x: 0.36, y: 0.2, color: GOLD, tip: WHITE, speed: 66.0, count: 160, kind: .Round },
+    Shell { at: 6.2, x: 0.62, y: 0.3, color: RED, tip: GOLD, speed: 72.0, count: 180, kind: .Willow },
+    Shell { at: 6.7, x: 0.46, y: 0.42, color: WHITE, tip: RED, speed: 50.0, count: 110, kind: .Ring },
+]
+
+/// One of the city's ordinary buildings: its left edge past the bridge, its width and its height,
+/// in pixels.
+@derive(Copy)
+priv struct Building {
+    from: i64
+    across: i64
+    tall: i64
+}
+
+/// How far the city's ordinary buildings reach, in pixels.
+priv const TOWN_ACROSS: i64 = 110
+
+priv struct App {
+    picture: examples.shared.Picture
+    town: Vec<Building>
+    /// The light in the sky this frame, added to the sky's own: a number a pixel and color.
+    light: Vec<f32> = []
+    /// The time of the frame being drawn, in seconds.
+    now: f64 = 0.0
+    /// The row of the shore.
+    shore: i64 = 0
+    /// How much the whole sky is lit by the bursts in the air.
+    lit: f64 = 0.0
+    /// A building's color this frame.
+    dark: u32 = 0
+}
+
+/// A number from 0 to 1 that's always the same for the same two numbers.
+priv fn chance(a: i64, b: i64) -> f64 { examples.shared.chance(a + 1, b + 1) }
+
+priv fn new_app() -> App {
+    let town: Vec<Building> = []
+    let from: i64 = 0
+    while from < TOWN_ACROSS {
+        let index = town.len().to_i64()
+        let across = 4 + (chance(index, 3) * 7.0).to_i64()
+        let tall = 5 + (chance(index, 7).pow(2.0) * 20.0).to_i64()
+        town.push(Building { from, across, tall })
+        from += across + (if chance(index, 11) < 0.25 { 1 } else { 0 })
+    }
+    App { picture: examples.shared.Picture.new(), town }
+}
+
+priv fn glow(mut app: App, x: f64, y: f64, color: u32, amount: f64) {
+    let px = examples.shared.round(x).to_i64()
+    let py = examples.shared.round(y).to_i64()
+    if px < 0 || py < 0 || px >= app.picture.width || py >= app.picture.height { return }
+    let at = ((py * app.picture.width + px) * 3).to_u64()
+    add_light(mut app.light, at, color, 16, amount)
+    add_light(mut app.light, at + 1, color, 8, amount)
+    add_light(mut app.light, at + 2, color, 0, amount)
+}
+
+priv fn add_light(mut light: Vec<f32>, at: u64, color: u32, shift: u32, amount: f64) {
+    light[at] = (light[at].to_f64() + examples.shared.channel(color, shift) * amount).to_f32()
+}
+
+/// A spark: a bright point with a faint one each side.
+priv fn spark(mut app: App, x: f64, y: f64, color: u32, amount: f64) {
+    glow(mut app, x, y, color, amount)
+    glow(mut app, x + 1.0, y, color, amount * 0.3)
+    glow(mut app, x - 1.0, y, color, amount * 0.3)
+    glow(mut app, x, y + 1.0, color, amount * 0.3)
+    glow(mut app, x, y - 1.0, color, amount * 0.3)
+}
+
+/// How far a spark has gone after `time`, having left at speed 1 and slowed by the air.
+priv fn reach(time: f64) -> f64 { (1.0 - (-DRAG * time).exp()) / DRAG }
+
+/// Adds the light of every shell in the air: this round's and what's left of the last one's.
+priv fn launch(mut app: App) {
+    app.lit = 0.0
+    std.slice.fill(mut app.light.view_of_mut(), 0.0)
+    for turn in -1i64..=0 {
+        let base = (app.now / ROUND).floor() + turn.to_f64()
+        for index in 0..SHOW.len() {
+            let age = app.now - (base * ROUND + SHOW[index].at)
+            if age >= -CLIMB && age < 0.0 {
+                climb(mut app, SHOW[index], index.to_i64(), age)
+            } else if age >= 0.0 && age <= LIFE {
+                burst(mut app, SHOW[index], index.to_i64(), age)
+            }
+        }
+    }
+}
+
+/// A shell on its way up: a wobbling trail from the quay to where it'll burst, slowing as it gets
+/// there.
+priv fn climb(mut app: App, shell: Shell, index: i64, age: f64) {
+    let cx = shell.x * app.picture.width.to_f64()
+    let cy = shell.y * app.shore.to_f64()
+    let quay = app.shore.to_f64() - 3.0
+    let done = 1.0 + age / CLIMB
+    for step in 0..CLIMB_TRAIL {
+        let part = std.f64.max(0.0, done - step.to_f64() * 0.012)
+        let eased = 1.0 - (1.0 - part).pow(2.2)
+        let y = quay - (quay - cy) * eased
+        let x = cx + (part * 26.0 + index.to_f64()).sin() * 0.9 * (1.0 - part)
+        let color = if step == 0 { WHITE } else { GOLD }
+        spark(mut app, x, y, color, (1.0 - step.to_f64() / CLIMB_TRAIL.to_f64()) * 0.75)
+    }
+}
+
+priv fn burst(mut app: App, shell: Shell, index: i64, age: f64) {
+    let flash = std.f64.max(0.0, 1.0 - age / FLASH)
+    app.lit = std.f64.max(app.lit, flash)
+    if flash > 0.0 { draw_flash(mut app, shell, flash) }
+    let fade = if shell.kind == .Willow {
+        1.0 - (age / LIFE).pow(2.0)
+    } else {
+        std.f64.max(0.0, 1.0 - (age / (LIFE * 0.78)).pow(2.0))
+    }
+    if fade <= 0.0 { return }
+    for n in 0..shell.count { trail(mut app, shell, index, n, age, fade) }
+}
+
+/// The flash where a shell burst.
+priv fn draw_flash(mut app: App, shell: Shell, flash: f64) {
+    let cx = shell.x * app.picture.width.to_f64()
+    let cy = shell.y * app.shore.to_f64()
+    for row in -FLASH_REACH..=FLASH_REACH {
+        for column in -FLASH_REACH..=FLASH_REACH {
+            let dx = column.to_f64()
+            let dy = row.to_f64()
+            let near = std.f64.max(0.0, 1.0 - std.f64.hypot(dx, dy) / 5.5)
+            glow(mut app, cx + dx, cy + dy, WHITE, near * near * flash * 1.6)
+        }
+    }
+}
+
+/// A spark and the trail behind it: where it was a little earlier, fainter.
+priv fn trail(mut app: App, shell: Shell, index: i64, n: i64, age: f64, fade: f64) {
+    let willow = shell.kind == .Willow
+    let ring = shell.kind == .Ring
+    let cx = shell.x * app.picture.width.to_f64()
+    let cy = shell.y * app.shore.to_f64()
+    let angle = chance(n, index * 31 + 1) * std.f64.PI * 2.0
+    // A round burst is a ball of sparks seen from the side; a ring is its edge alone.
+    let out = if ring {
+        0.94 + chance(n, index + 90) * 0.08
+    } else {
+        chance(n, index * 17 + 5).sqrt() * 0.8 + 0.2
+    }
+    let speed = shell.speed * 1.3 * out * (if willow { 0.75 } else { 1.0 })
+    let vx = angle.cos() * speed
+    let vy = angle.sin() * speed * (if ring { 0.55 } else { 1.0 })
+    let twinkle = if age > 0.9 { 0.45 + 0.55 * (app.now * 19.0 + n.to_f64() * 2.4).sin().abs() } else { 1.0 }
+    let tail: i64 = if willow { 16 } else { 7 }
+    let water = app.shore.to_f64() - 1.0
+    for step in 0..tail {
+        let then = age - step.to_f64() * (if willow { 0.035 } else { 0.022 })
+        if then < 0.0 { break }
+        let x = cx + vx * reach(then)
+        let y = cy + vy * reach(then) + GRAVITY * (if willow { 1.25 } else { 0.8 }) * then * then * 0.5
+        if y >= water { continue }
+        let strength = fade * twinkle * (1.0 - step.to_f64() / tail.to_f64()).pow(1.6)
+        let color = if step == 0 && age < 1.1 { shell.tip } else { shell.color }
+        if step == 0 {
+            spark(mut app, x, y, color, strength)
+        } else {
+            glow(mut app, x, y, color, strength * 0.6)
+        }
+    }
+}
+
+/// The sky: darker at the top, and a little lit by a burst.
+priv fn draw_sky(mut app: App) {
+    for y in 0..app.shore {
+        let down = (y.to_f64() / app.shore.to_f64()).pow(1.6)
+        let sky = examples.shared.mix(examples.shared.mix(SKY_TOP, SKY_LOW, down), SKY_LIT, app.lit * 0.1)
+        for x in 0..app.picture.width {
+            // A few stars, small and steady.
+            let star = chance(x, y * 7 + 2) < 0.0035 && y.to_f64() < app.shore.to_f64() * 0.6
+            let color = if star { examples.shared.mix(sky, STAR, 0.35 + chance(x, y) * 0.4) } else { sky }
+            app.picture.put(x, y, color)
+        }
+    }
+}
+
+/// The shells' light, added over the sky.
+priv fn add_glow(mut app: App) {
+    for y in 0..app.shore {
+        for x in 0..app.picture.width {
+            let at = ((y * app.picture.width + x) * 3).to_u64()
+            let red = app.light[at].to_f64()
+            let green = app.light[at + 1].to_f64()
+            let blue = app.light[at + 2].to_f64()
+            if red + green + blue < 1.0 { continue }
+            let under = app.picture.get(x, y)
+            // Past full, a color goes toward white.
+            let over = std.f64.max(0.0, std.f64.max(red, std.f64.max(green, blue)) - 255.0) * 0.5
+            app.picture.put(x, y, examples.shared.pack(
+                std.f64.min(255.0, examples.shared.channel(under, 16) + red + over),
+                std.f64.min(255.0, examples.shared.channel(under, 8) + green + over),
+                std.f64.min(255.0, examples.shared.channel(under, 0) + blue + over),
+            ))
+        }
+    }
+}
+
+/// How high the land is at a column: a headland on the left, the city's hills on the right.
+priv fn land(x: f64, width: f64) -> f64 {
+    let headland = std.f64.max(0.0, 1.0 - x / (width * 0.085)).pow(0.7) * 17.0
+    let hill = std.f64.max(0.0, 1.0 - (x - width * 0.5).abs() / 9.0).pow(0.8) * 9.0
+    let ridge = std.f64.max(0.0, 1.0 - (x - width * 0.93).abs() / 16.0).pow(0.9) * 15.0
+    let quay = if x > width * 0.455 { 2.0 } else { 0.0 }
+    std.f64.max(std.f64.max(headland, hill), std.f64.max(ridge, quay))
+}
+
+/// The column of the picture that's a share of the way across it.
+priv fn column_at(app: App, share: f64) -> i64 {
+    examples.shared.round(app.picture.width.to_f64() * share).to_i64()
+}
+
+/// The land, black against the sky, and the city's buildings with a few lit windows.
+priv fn draw_town(mut app: App) {
+    let width = app.picture.width
+    for x in 0..width {
+        let tall = examples.shared.round(land(x.to_f64(), width.to_f64())).to_i64()
+        for y in app.shore - tall..app.shore { app.picture.put(x, y, app.dark) }
+    }
+    let city = column_at(app, 0.46)
+    for building in app.town {
+        let left = city + building.from
+        for y in app.shore - building.tall..app.shore {
+            for x in left..std.num.min(width, left + building.across) {
+                let window = (x - left) % 2 == 1 && (app.shore - y) % 3 == 2 && chance(x, y) < 0.28
+                app.picture.put(x, y, if window { WINDOW } else { app.dark })
+            }
+        }
+    }
+}
+
+/// The pyramid: a narrow triangle with two wings and a spire.
+priv fn draw_pyramid(mut app: App) {
+    let middle = column_at(app, 0.615)
+    for up in 0i64..62 {
+        let y = app.shore - 1 - up
+        let half = if up > 53 { 0 } else { examples.shared.round((1.0 - up.to_f64() / 54.0) * 8.0).to_i64() }
+        for dx in -half..=half {
+            let window = up % 4 == 2 && up < 44 && std.num.max(dx, -dx) < half && chance(dx + 40, up) < 0.4
+            app.picture.put(middle + dx, y, if window { WINDOW } else { app.dark })
+        }
+        if up >= 30 && up < 38 {
+            app.picture.put(middle - 5, y, app.dark)
+            app.picture.put(middle + 5, y, app.dark)
+        }
+    }
+}
+
+/// The tall tower: straight sides and a rounded crown, lit at the top.
+priv fn draw_tower(mut app: App) {
+    let middle = column_at(app, 0.77)
+    let crown = examples.shared.mix(app.dark, 0xbfd0ff, 0.35 + 0.15 * (app.now * 1.3).sin())
+    for up in 0i64..68 {
+        let round = std.f64.max(0.0, 1.0 - ((up - 58).to_f64() / 10.0).pow(2.0)).sqrt()
+        let half = if up < 58 { 5 } else { examples.shared.round(5.0 * round).to_i64() }
+        for dx in -half..=half {
+            let window = up % 3 == 1 && up < 56 && (dx + 5) % 2 == 1 && chance(dx + 80, up) < 0.3
+            let color = if up >= 59 && up < 66 && std.num.max(dx, -dx) < half {
+                crown
+            } else if window {
+                WINDOW
+            } else {
+                app.dark
+            }
+            app.picture.put(middle + dx, app.shore - 1 - up, color)
+        }
+    }
+}
+
+/// The column on its hill: short and fluted, floodlit.
+priv fn draw_column(mut app: App) {
+    let middle = column_at(app, 0.5)
+    let stone = examples.shared.mix(app.dark, 0xf2e2b8, 0.55)
+    for up in 0i64..11 {
+        for dx in -1i64..=1 {
+            app.picture.put(middle + dx, app.shore - 10 - up, if up > 8 && dx != 0 { app.dark } else { stone })
+        }
+    }
+}
+
+/// The mast on the far hill: three legs that pinch at the waist, red and white, with lights.
+priv fn draw_mast(mut app: App) {
+    let middle = column_at(app, 0.93)
+    let foot = app.shore - 15
+    for up in 0i64..30 {
+        let height = up.to_f64()
+        let spread = if up < 18 { 1.5 + (1.0 - height / 18.0) * 3.5 } else { 1.5 + ((height - 18.0) / 12.0) * 2.0 }
+        let paint = if up / 5 % 2 == 0 { MAST_RED } else { 0x9a9aa6 }
+        for leg in -1i64..=1 {
+            let x = examples.shared.round(middle.to_f64() + leg.to_f64() * spread).to_i64()
+            app.picture.put(x, foot - up, examples.shared.mix(paint, 0xffffff, app.lit * 0.15))
+        }
+        if up == 8 || up == 18 || up == 24 {
+            let half = examples.shared.round(spread).to_i64()
+            for dx in -half..=half { app.picture.put(middle + dx, foot - up, MAST_RED) }
+        }
+    }
+    for leg in -1i64..=1 {
+        let x = examples.shared.round(middle.to_f64() + leg.to_f64() * 3.5).to_i64()
+        app.picture.put(x, foot - 30, RED, 0.5 + 0.5 * (app.now * 3.0 + leg.to_f64() * 2.0).sin())
+    }
+}
+
+/// Where the bridge stands: its towers' columns and its end, and the rows of its deck and of the
+/// towers' tops.
+@derive(Copy)
+priv struct Span {
+    west: i64
+    east: i64
+    end: i64
+    deck: i64
+    top: i64
+}
+
+/// The bridge's main cable at a column: it sags between the towers and runs down to the deck
+/// outside them.
+priv fn Span.cable(span: Span, column: i64) -> f64 {
+    let x = column.to_f64()
+    let west = span.west.to_f64()
+    let east = span.east.to_f64()
+    let top = span.top.to_f64()
+    let deck = span.deck.to_f64()
+    if column >= span.west && column <= span.east {
+        let along = (x - west) / (east - west)
+        top + (deck - 3.0 - top) * (1.0 - (2.0 * along - 1.0).pow(2.0))
+    } else if column < span.west {
+        top + (deck - top) * ((west - x) / west).pow(1.15)
+    } else {
+        top + (deck - top) * std.f64.min(1.0, (x - east) / (span.end.to_f64() - east - 2.0)).pow(1.15)
+    }
+}
+
+/// The bridge: two towers, the deck, the main cables and their hangers.
+priv fn draw_bridge(mut app: App) {
+    let orange = examples.shared.mix(BRIDGE, 0xffb08a, app.lit * 0.25)
+    let span = Span {
+        west: column_at(app, 0.125)
+        east: column_at(app, 0.335)
+        end: column_at(app, 0.455)
+        deck: app.shore - 10
+        top: app.shore - 42
+    }
+    for x in 0..=span.end {
+        let cable = examples.shared.round(span.cable(x)).to_i64()
+        app.picture.put(x, cable, orange)
+        if x % 3 == 0 {
+            for y in cable + 1..span.deck { app.picture.put(x, y, orange, 0.38) }
+        }
+        app.picture.put(x, span.deck, orange)
+        app.picture.put(x, span.deck + 1, examples.shared.mix(orange, TOWN, 0.5))
+        // The road's lights.
+        if x % 6 == 2 { app.picture.put(x, span.deck - 1, 0xffd9a0, 0.8) }
+    }
+    draw_bridge_tower(mut app, span, span.west, orange)
+    draw_bridge_tower(mut app, span, span.east, orange)
+}
+
+priv fn draw_bridge_tower(mut app: App, span: Span, at: i64, orange: u32) {
+    for y in span.top - 2..app.shore {
+        // Two legs, joined by struts above the deck and solid below it.
+        let strut = y >= span.deck || (y - span.top) % 8 < 2
+        app.picture.put(at - 2, y, orange)
+        app.picture.put(at + 2, y, orange)
+        app.picture.put(at - 1, y, orange, if strut { 1.0 } else { 0.25 })
+        app.picture.put(at, y, orange, if strut { 1.0 } else { 0.0 })
+        app.picture.put(at + 1, y, orange, if strut { 1.0 } else { 0.25 })
+    }
+    app.picture.put(at, span.top - 3, RED, 0.5 + 0.5 * (app.now * 3.0 + at.to_f64()).sin())
+}
+
+/// The water: the sky above it turned over, pulled out sideways by ripples and dimmer.
+priv fn draw_water(mut app: App) {
+    let now = app.now
+    let last = (app.picture.width - 1).to_f64()
+    for row in app.shore..app.picture.height {
+        let y = row.to_f64()
+        let below = (row - app.shore).to_f64()
+        let depth = below / (app.picture.height - app.shore).to_f64()
+        let from = (app.shore - 1).to_f64() - below * 1.55
+        for column in 0..app.picture.width {
+            let x = column.to_f64()
+            let ripple = (y * 1.7 + now * 2.6 + (x * 0.07 + now).sin() * 2.0).sin() * (1.0 + depth * 3.5)
+            let sx = std.f64.max(0.0, std.f64.min(last, examples.shared.round(x + ripple)))
+            let above = if from >= 0.0 { app.picture.get(sx.to_i64(), examples.shared.round(from).to_i64()) } else { SKY_TOP }
+            let band = if (y * 2.9 - now * 1.3 + x * 0.05).sin() > 0.55 { 0.82 } else { 1.0 }
+            app.picture.put(column, row, examples.shared.mix(WATER, above, (0.85 - depth * 0.35) * band))
+        }
+    }
+    for x in 0..app.picture.width { app.picture.put(x, app.shore, SHORE_EDGE) }
+}
+
+/// The night's name and the count of shells so far, small in the corners.
+priv fn draw_labels(mut app: App) {
+    let fired: i64 = 0
+    for shell in SHOW { fired += ((app.now - shell.at) / ROUND).floor().to_i64() + 1 }
+    let count = "$fired"
+    let place = "san francisco"
+    let year = "new year"
+    let after = 3 + examples.shared.measure(place) + 3
+    let counted = app.picture.width - examples.shared.measure(count) - 3
+    app.picture.label(3.0, 1.0, place, WHITE, 0.9)
+    if after + examples.shared.measure(year) + 3 <= counted {
+        app.picture.label(after.to_f64(), 1.0, year, DIM, 0.9)
+    }
+    if after <= counted { let _ = app.picture.label(counted.to_f64(), 1.0, count, GOLD, 0.9) }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
+    if f.cells.muted { return }
+    if app.picture.resize(f) {
+        app.light = Vec.filled((app.picture.width * app.picture.height * 3).to_u64(), 0.0)
+    }
+    app.now = f.time / 1000.0
+    app.shore = examples.shared.round(app.picture.height.to_f64() * SHORE).to_i64()
+    launch(mut app)
+    app.dark = examples.shared.mix(TOWN, SKY_LIT, app.lit * 0.06)
+    draw_sky(mut app)
+    add_glow(mut app)
+    draw_town(mut app)
+    draw_pyramid(mut app)
+    draw_tower(mut app)
+    draw_column(mut app)
+    draw_mast(mut app)
+    draw_bridge(mut app)
+    draw_water(mut app)
+    draw_labels(mut app)
+    app.picture.present(mut f)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0)?
+        ()
+    }
+}
