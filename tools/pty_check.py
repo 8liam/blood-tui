@@ -516,6 +516,26 @@ def on_stderr(program: str) -> None:
     app.check_cooked()
 
 
+@case("an app on a descriptor of its own leaves stdin and stdout alone")
+def on_files(program: str) -> None:
+    for key, code in ((b"q", NORMAL_CODE), (b"t", TRAP_CODE)):
+        input_read, input_write = os.pipe()
+        output_read, output_write = os.pipe()
+        os.write(input_write, b"left alone")
+        app = App(program, "files", stdin=input_read, stdout=output_write).ready()
+        os.close(output_write)
+        app.check_raw()
+        app.send(b"a")
+        app.until(b"KEY char 61")
+        app.send(key)
+        check(app.finish() == code, f"exit code {app.status}")
+        check(read_all(output_read) == b"", "wrote to stdout")
+        os.close(input_write)
+        check(read_all(input_read) == b"left alone", "read stdin")
+        check(app.out.startswith(ENTER) and LEAVE in app.out, f"drew {app.out!r}")
+        app.check_cooked()
+
+
 # Upstream's cases, by their titles, on tools/harness/app.blood.
 
 FULL_OR_INLINE = (("fullscreen", [], MOUSE_ENTER, MOUSE_LEAVE), ("inline", ["inline"], INLINE_ENTER, INLINE_LEAVE))

@@ -9,10 +9,11 @@ priv const STDERR: i32 = 2
 priv const NO_ANSWER_CODE: u8 = 1
 priv const WAIT_FOREVER: i32 = -1
 
-/// Where answers are read and lines are written. Standard input is read a byte at a time, so a prompt
+/// Where answers are read and lines are written. The input is read a byte at a time, so a prompt
 /// takes its own line and leaves the rest where it is: for the next prompt, or for a program this one
 /// starts.
 priv struct Lines {
+    from: i32 = STDIN
     output: i32 = STDOUT
     /// A test's input, how much of it was read, and what was written, with no system under them.
     memory: bool = false
@@ -25,6 +26,7 @@ priv fn open_lines(streams: btui.TerminalStreams) -> Lines {
     match streams {
         .Stdout => Lines {}
         .Stderr => Lines { output: STDERR }
+        .Files { input, output } => Lines { from: input, output }
         .Memory(_) => Lines { memory: true }
     }
 }
@@ -38,11 +40,11 @@ priv fn Lines.next_byte(mut lines: Lines) -> Option<u8> needs { btui.Live } {
     }
     let byte: [u8; 1] = [0]
     loop {
-        let got = std.os.term_read_once(STDIN, mut byte)
+        let got = std.os.term_read_once(lines.from, mut byte)
         if got > 0 { return .Some(byte[0]) }
         if got == -std.os.EAGAIN.to_i64() {
             // Whoever gave this input made it non-blocking.
-            let _ = std.os.term_poll(STDIN, std.os.POLLIN, WAIT_FOREVER)
+            let _ = std.os.term_poll(lines.from, std.os.POLLIN, WAIT_FOREVER)
         } else if got != -std.os.EINTR.to_i64() {
             return .None
         }

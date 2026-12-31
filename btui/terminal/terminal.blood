@@ -69,13 +69,26 @@ pub enum TerminalStreams {
     /// No system at all: `send` types, `written` is what was drawn, and `wait` moves its own clock
     /// instead of sleeping. For tests.
     Memory(MemoryTerminal)
+    /// Two open file descriptors of the caller's, which closes them once the terminal is restored:
+    /// `/dev/tty` for an app whose stdin and stdout are both pipes.
+    Files { input: i32, output: i32 }
+}
+
+/// What it reads and what it writes, or `NO_FD` for both in memory.
+priv fn TerminalStreams.descriptors(streams: TerminalStreams) -> (i32, i32) {
+    match streams {
+        .Stdout => (STDIN, STDOUT)
+        .Stderr => (STDIN, STDERR)
+        .Files { input, output } => (input, output)
+        .Memory(_) => (NO_FD, NO_FD)
+    }
 }
 
 /// Whether keys come from a terminal, and not from a pipe or a file.
 pub fn TerminalStreams.input_is_terminal(streams: TerminalStreams) -> bool needs { std.os.Libc } {
     match streams {
         .Memory(fake) => fake.input_tty
-        _ => read_termios(STDIN) is .Some(_)
+        _ => read_termios(streams.descriptors().0) is .Some(_)
     }
 }
 
@@ -83,8 +96,7 @@ pub fn TerminalStreams.input_is_terminal(streams: TerminalStreams) -> bool needs
 pub fn TerminalStreams.is_plain(streams: TerminalStreams) -> bool needs { std.os.Libc, std.sys.Env } {
     match streams {
         .Memory(fake) => !fake.output_tty
-        .Stdout => plain_output(std.sys.Env.var("TERM"), read_termios(STDOUT) is .Some(_))
-        .Stderr => plain_output(std.sys.Env.var("TERM"), read_termios(STDERR) is .Some(_))
+        _ => plain_output(std.sys.Env.var("TERM"), read_termios(streams.descriptors().1) is .Some(_))
     }
 }
 
@@ -145,6 +157,8 @@ pub struct Terminal {
     priv clock_ns: u64
     /// What to read, or `NO_FD` once it ended.
     priv in_fd: i32
+    /// Where keys come from, kept past the end of the input for its modes.
+    priv tty_fd: i32
     priv out_fd: i32
     /// The descriptor the crash handler writes to, or `NO_FD` without one.
     priv guard_fd: i32
@@ -166,15 +180,11 @@ pub struct Terminal {
 
 /// Takes the terminal over. Call `restore` when done: `defer Terminal.restore(move terminal)`.
 pub fn Terminal.open(options: TerminalOptions = .{}) -> Terminal needs { Live } fails { TerminalError } {
-    let (memory, out_fd): (Option<MemoryTerminal>, i32) = match options.streams {
-        .Memory(found) => (.Some(found), NO_FD)
-        .Stdout => (.None, STDOUT)
-        .Stderr => (.None, STDERR)
-    }
-    if memory is .Some(fake) {
+    let (tty_fd, out_fd) = options.streams.descriptors()
+    if options.streams is .Memory(fake) {
         let plain = options.plain ?? !fake.output_tty
         let size = ScreenSize { columns: fake.columns, rows: fake.rows }
-        let terminal = new_terminal(options, plain, size, fake.input_tty, NO_FD)
+        let terminal = new_terminal(options, plain, size, fake.input_tty, tty_fd, out_fd)
         terminal.memory = true
         terminal.core.enter(0)
         terminal.core.ask_pixels()
@@ -182,8 +192,8 @@ pub fn Terminal.open(options: TerminalOptions = .{}) -> Terminal needs { Live } 
     }
     let output_tty = read_termios(out_fd) is .Some(_)
     let plain = options.plain ?? plain_output(std.sys.Env.var("TERM"), output_tty)
-    let saved = read_termios(STDIN)
-    let terminal = new_terminal(options, plain, window_size(out_fd), saved is .Some(_), out_fd)
+    let saved = read_termios(tty_fd)
+    let terminal = new_terminal(options, plain, window_size(out_fd), saved is .Some(_), tty_fd, out_fd)
     terminal.saved = saved
     try {
         terminal.start(output_tty)?
@@ -196,7 +206,7 @@ pub fn Terminal.open(options: TerminalOptions = .{}) -> Terminal needs { Live } 
     terminal
 }
 
-priv fn new_terminal(options: TerminalOptions, plain: bool, size: ScreenSize, input_tty: bool, out_fd: i32) -> Terminal {
+priv fn new_terminal(options: TerminalOptions, plain: bool, size: ScreenSize, input_tty: bool, tty_fd: i32, out_fd: i32) -> Terminal {
     let modes = TerminalModes {
         inline: options.inline
         key_events: options.key_events
@@ -210,7 +220,8 @@ priv fn new_terminal(options: TerminalOptions, plain: bool, size: ScreenSize, in
         sent: Vec.new<std.bytes.Bytes>()
         next_sent: 0
         clock_ns: 0
-        in_fd: STDIN
+        in_fd: tty_fd
+        tty_fd
         out_fd
         guard_fd: NO_FD
         signal_fd: NO_FD
@@ -254,7 +265,7 @@ priv fn Terminal.start(mut terminal: Terminal, output_tty: bool) needs { Live } 
 /// Registers what puts the terminal back on a trap, a failure and a stop signal, while it's still
 /// as the app found it.
 priv fn Terminal.guard(mut terminal: Terminal) needs { Live } fails { TerminalError } {
-    let input = if terminal.saved is .Some(_) { STDIN } else { NO_FD }
+    let input = if terminal.saved is .Some(_) { terminal.tty_fd } else { NO_FD }
     let undo = std.bytes.Bytes.new()
     let fd = if terminal.core.modes.plain {
         if input == NO_FD { return }
@@ -278,7 +289,7 @@ priv fn Terminal.guard(mut terminal: Terminal) needs { Live } fails { TerminalEr
 priv fn Terminal.take_over(mut terminal: Terminal) needs { Live } {
     terminal.core.enter(std.perf.now_ns())
     terminal.flush()
-    if terminal.saved is .Some(saved) { let _ = write_termios(STDIN, raw_termios(saved)) }
+    if terminal.saved is .Some(saved) { let _ = write_termios(terminal.tty_fd, raw_termios(saved)) }
     terminal.core.ask_pixels()
     terminal.flush()
 }
@@ -311,15 +322,15 @@ priv fn release_terminal(mut terminal: Terminal) needs { Live } {
     terminal.core.leave()
     if terminal.memory { return }
     if !terminal.closed {
-        let _ = std.os.term_exit_write_bounded(STDIN, terminal.core.input_output(), LEAVE_BUDGET_MS)
+        let _ = std.os.term_exit_write_bounded(terminal.tty_fd, terminal.core.input_output(), LEAVE_BUDGET_MS)
         let _ = std.os.term_exit_write_bounded(terminal.out_fd, terminal.core.output(), LEAVE_BUDGET_MS)
     }
     terminal.core.clear_output()
     if terminal.saved is .Some(saved) {
-        let _ = write_termios(STDIN, saved)
+        let _ = write_termios(terminal.tty_fd, saved)
         // Drops the answers to questions the app won't hear, before the shell reads them. What was
         // typed ahead of an inline app stays, for the prompt that comes next.
-        let _ = std.os.term_leave(if terminal.core.modes.inline { NO_FD } else { STDIN })
+        let _ = std.os.term_leave(if terminal.core.modes.inline { NO_FD } else { terminal.tty_fd })
     } else {
         let _ = std.os.term_leave(NO_FD)
     }
@@ -463,7 +474,7 @@ priv fn Terminal.settle(mut terminal: Terminal, mut events: TerminalEvents) need
     terminal.core.stopped()
     terminal.core.resume(window_size(terminal.out_fd), std.perf.now_ns(), mut events)
     terminal.flush()
-    if terminal.saved is .Some(saved) { let _ = write_termios(STDIN, raw_termios(saved)) }
+    if terminal.saved is .Some(saved) { let _ = write_termios(terminal.tty_fd, raw_termios(saved)) }
     terminal.core.ask_pixels()
     terminal.flush()
 }
@@ -540,8 +551,8 @@ priv fn Terminal.flush(mut terminal: Terminal) needs { Live } {
 /// Writes to the terminal stdin reads from, when stdin was opened for writing too.
 priv fn Terminal.write_input(terminal: Terminal, bytes: [u8]) -> bool needs { Live } {
     if terminal.closed { return false }
-    let flags = std.os.Libc.fcntl(STDIN, F_GETFL, 0) ?? 0
-    flags & ACCESS_MODE != 0 && std.os.term_exit_write_bounded(STDIN, bytes, LEAVE_BUDGET_MS) == 0
+    let flags = std.os.Libc.fcntl(terminal.tty_fd, F_GETFL, 0) ?? 0
+    flags & ACCESS_MODE != 0 && std.os.term_exit_write_bounded(terminal.tty_fd, bytes, LEAVE_BUDGET_MS) == 0
 }
 
 /// Writes every byte, waiting while the terminal takes none.

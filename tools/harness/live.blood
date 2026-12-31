@@ -7,6 +7,8 @@ priv const FRAME_LINES: u64 = 20000
 priv const WAKE_DELAY_MS: i64 = 50
 priv const NORMAL_CODE: u8 = 7
 priv const CLOSED_CODE: u8 = 9
+/// Stderr, which the checks leave on the terminal while stdin and stdout are pipes.
+priv const TERMINAL_FD: i32 = 2
 
 @derive(Show)
 priv struct Boom {}
@@ -99,6 +101,7 @@ pub fn main() -> u8 fails { btui.TerminalError, Boom } {
                 "events" => { options.key_events = true }
                 "quiet" => { quiet = true }
                 "stderr" => { options.streams = .Stderr }
+                "files" => { options.streams = .Files { input: TERMINAL_FD, output: TERMINAL_FD } }
                 _ => {}
             }
         }
