@@ -1,0 +1,311 @@
+// Ported from vercel-labs/tui packages/tui/src/app/theme.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The background of what's raised: a field, a button, the row a list will come back to.
+@derive(Copy, Eq, Show)
+pub enum Surface {
+    /// None in an app's theme; the app's own in an instance's changes.
+    Unset
+    /// A tint of the terminal's background once the terminal says what that is.
+    Auto
+    /// The app's own, on any terminal.
+    Own(Style)
+}
+
+/// The styles components, prompts and Markdown draw with, by what they mean. Each is a style, so a
+/// role can be a color, bold, or both. As changes to another theme, a role left alone keeps it.
+@derive(Copy, Eq, Show)
+pub struct Theme {
+    /// What asks or acts now: a prompt's mark, a spinner, a progress bar, a top heading.
+    pub primary: Style = .{}
+    /// What's done: an answered prompt, a finished spinner.
+    pub success: Style = .{}
+    /// What failed or is wrong: a canceled prompt, an answer that doesn't check out.
+    pub destructive: Style = .{}
+    /// What's secondary: placeholders, hints, scroll tracks, rules, list markers.
+    pub muted: Style = .{}
+    /// The item the keys are on, in a focused list.
+    pub highlight: Style = .{}
+    /// The item that's chosen.
+    pub selected: Style = .{}
+    /// Inline code and code blocks.
+    pub code: Style = .{}
+    /// Links.
+    pub link: Style = .{}
+    /// Headings.
+    pub heading: Style = .{}
+    /// A dialog's border.
+    pub border: Style = .{}
+    /// Text that matches a search.
+    pub found: Style = .{}
+    /// What can't be used now: a disabled control or its label.
+    pub disabled: Style = .{}
+    /// What the pointer is over.
+    pub hover: Style = .{}
+    /// What's being pressed, or is the current one of a set.
+    pub active: Style = .{}
+    /// What needs attention without having failed.
+    pub warning: Style = .{}
+    /// What's worth knowing: a hint or a count.
+    pub info: Style = .{}
+    /// The highlight for selected text and chosen rows or cells.
+    pub selection: Style = .{}
+    /// The border of the part with the focus.
+    pub focus_border: Style = .{}
+    /// The background of what's raised. `Auto`, as `default_theme` has it, needs a terminal that
+    /// says what its background is.
+    pub surface: Surface = .Unset
+}
+
+/// The theme an app draws with unless it's given one. Its colors are the terminal's own palette,
+/// so they follow the terminal's light or dark theme. Change a role with
+/// `Theme { primary: .{ fg: .Rgb(0xff5f00), bold: true }, ..btui.default_theme() }`.
+pub fn default_theme() -> Theme {
+    Theme {
+        primary: .{ fg: .Index(6), bold: true }
+        success: .{ fg: .Index(2), bold: true }
+        destructive: .{ fg: .Index(1), bold: true }
+        muted: .{ dim: true }
+        // Inverse, so the text takes the terminal's own background: readable on light and dark.
+        highlight: .{ fg: .Index(6), inverse: true }
+        selected: .{ bold: true }
+        code: .{ fg: .Index(3) }
+        link: .{ fg: .Index(4), underline: true }
+        heading: .{ bold: true }
+        border: .{}
+        found: .{ fg: .Index(0), bg: .Index(3) }
+        disabled: .{ dim: true }
+        hover: .{ underline: true }
+        active: .{ fg: .Index(6), bold: true, underline: true }
+        warning: .{ fg: .Index(3), bold: true }
+        info: .{ fg: .Index(4) }
+        selection: .{ bg: .Index(8) }
+        focus_border: .{ fg: .Index(6), bold: true }
+        surface: .Auto
+    }
+}
+
+/// The theme apps drew with before this look: an inverse highlight and a bold open tab.
+pub fn classic_theme() -> Theme {
+    Theme {
+        highlight: .{ inverse: true }
+        active: .{ bold: true }
+        surface: .Unset
+        ..default_theme()
+    }
+}
+
+/// The look before this one, as a theme and glyphs.
+pub struct Classic {
+    pub theme: Theme
+    pub glyphs: Glyphs
+}
+
+pub fn classic() -> Classic {
+    Classic { theme: classic_theme(), glyphs: classic_glyphs() }
+}
+
+const ATTRIBUTES: u8 = 63
+
+/// A style's attributes as bits: `BOLD | DIM`.
+pub fn Style.attributes(s: Style) -> u8 {
+    let bits: u8 = 0
+    if s.bold { bits |= BOLD }
+    if s.dim { bits |= DIM }
+    if s.italic { bits |= ITALIC }
+    if s.underline { bits |= UNDERLINE }
+    if s.inverse { bits |= INVERSE }
+    if s.strikethrough { bits |= STRIKETHROUGH }
+    bits
+}
+
+/// Whether nothing in the style is set.
+pub fn Style.is_unset(s: Style) -> bool {
+    s == Style {}
+}
+
+priv fn with_attributes(fg: Color, bg: Color, bits: u8, off: u8, link: u32) -> Style {
+    Style {
+        fg
+        bg
+        bold: bits & BOLD != 0
+        dim: bits & DIM != 0
+        italic: bits & ITALIC != 0
+        underline: bits & UNDERLINE != 0
+        inverse: bits & INVERSE != 0
+        strikethrough: bits & STRIKETHROUGH != 0
+        off
+        link
+    }
+}
+
+priv fn color_over(over: Color, under: Color) -> Color {
+    if over is .Unset { under } else { over }
+}
+
+/// One style over another: each of `over`'s settings takes the place of `under`'s.
+pub fn merge_styles(under: Style, over: Style) -> Style {
+    let on = over.attributes()
+    let off = over.off & (ATTRIBUTES ^ on)
+    let bits = (under.attributes() & (ATTRIBUTES ^ off)) | on
+    with_attributes(
+        color_over(over.fg, under.fg),
+        color_over(over.bg, under.bg),
+        bits,
+        (under.off | off) & (ATTRIBUTES ^ on),
+        if over.link != 0 { over.link } else { under.link },
+    )
+}
+
+/// A role under the focus highlight: the highlight's settings win, and the result is never dim
+/// unless the highlight itself is, so a dim role such as `muted` can't dim the highlight's own
+/// background and text.
+pub fn focus_style(role: Style, highlight: Style) -> Style {
+    let off = if highlight.dim { highlight.off } else { highlight.off | DIM }
+    merge_styles(role, Style { off, ..highlight })
+}
+
+/// An instance's `style` over what a part draws with. Its settings take the place of the part's,
+/// except a background the part sets itself, such as a highlight's or a selection's: that stays,
+/// so a list on a colored surface still shows where it is.
+pub fn instance_style(part: Style, instance: Style) -> Style {
+    Style { bg: color_over(part.bg, instance.bg), ..merge_styles(part, instance) }
+}
+
+/// A theme over another: each role in `over` keeps its settings from `theme` that it doesn't set.
+pub fn merge_themes(theme: Theme, over: Theme) -> Theme {
+    Theme {
+        primary: merge_styles(theme.primary, over.primary)
+        success: merge_styles(theme.success, over.success)
+        destructive: merge_styles(theme.destructive, over.destructive)
+        muted: merge_styles(theme.muted, over.muted)
+        highlight: merge_styles(theme.highlight, over.highlight)
+        selected: merge_styles(theme.selected, over.selected)
+        code: merge_styles(theme.code, over.code)
+        link: merge_styles(theme.link, over.link)
+        heading: merge_styles(theme.heading, over.heading)
+        border: merge_styles(theme.border, over.border)
+        found: merge_styles(theme.found, over.found)
+        disabled: merge_styles(theme.disabled, over.disabled)
+        hover: merge_styles(theme.hover, over.hover)
+        active: merge_styles(theme.active, over.active)
+        warning: merge_styles(theme.warning, over.warning)
+        info: merge_styles(theme.info, over.info)
+        selection: merge_styles(theme.selection, over.selection)
+        focus_border: merge_styles(theme.focus_border, over.focus_border)
+        surface: merge_surfaces(theme.surface, over.surface)
+    }
+}
+
+priv fn merge_surfaces(under: Surface, over: Surface) -> Surface {
+    match over {
+        .Unset => under
+        .Auto => .Auto
+        .Own(style) => match under {
+            .Own(below) => .Own(merge_styles(below, style))
+            _ => over
+        }
+    }
+}
+
+/// The surface a theme draws raised things on, or none: its own, or for `Auto` the tint of the
+/// terminal's background.
+pub fn surface_of(theme: Theme, tint: Option<Style>) -> Option<Style> {
+    match theme.surface {
+        .Auto => tint
+        .Own(style) => if style.bg is .Unset { .None } else { .Some(style) }
+        .Unset => .None
+    }
+}
+
+const CHANNEL_MAX: f64 = 255.0
+// How far a surface is from the background it's made from, and which backgrounds count as dark.
+const DARK_STEP: f64 = 0.08
+const LIGHT_STEP: f64 = 0.06
+const MIDDLE: f64 = 0.5
+
+priv fn channel_of(color: u32, shift: u32) -> f64 {
+    ((color >> shift) & 0xff).to_f64()
+}
+
+priv fn round_byte(value: f64) -> u32 {
+    (value + 0.5).floor().to_u64().to_u32()
+}
+
+/// The surface for a background given as `0xrrggbb`: the background a step toward white when it's
+/// dark, and toward black when it's light, so text that reads on one reads on the other.
+pub fn surface_for(background: u32) -> Style {
+    let red = channel_of(background, 16)
+    let green = channel_of(background, 8)
+    let blue = channel_of(background, 0)
+    let light = (red * 0.2126 + green * 0.7152 + blue * 0.0722) / CHANNEL_MAX
+    let toward = if light < MIDDLE { CHANNEL_MAX } else { 0.0 }
+    let amount = if light < MIDDLE { DARK_STEP } else { LIGHT_STEP }
+    let mixed = (round_byte(red + (toward - red) * amount) << 16)
+        | (round_byte(green + (toward - green) * amount) << 8)
+        | round_byte(blue + (toward - blue) * amount)
+    Style { bg: .Rgb(mixed) }
+}
+
+const REPLY_START: [u8; 6] = b"11;rgb"
+const CHANNEL_DIGITS: u64 = 4
+
+/// A channel of one to four hex digits as 0 to 255.
+priv fn reply_channel(digits: [u8]) -> Option<u32> {
+    if digits.len() < 1 || digits.len() > CHANNEL_DIGITS { return .None }
+    let value: u64 = 0
+    let most: u64 = 0
+    for byte in digits {
+        let .Some(digit) = hex_digit(byte) else { return .None }
+        value = value * 16 + digit
+        most = most * 16 + 15
+    }
+    .Some(round_byte(value.to_f64() / most.to_f64() * CHANNEL_MAX))
+}
+
+priv fn hex_digit(byte: u8) -> Option<u64> {
+    if byte >= '0' && byte <= '9' { return .Some((byte - '0').to_u64()) }
+    let lower = byte | 32
+    if lower >= 'a' && lower <= 'f' { .Some((lower - 'a').to_u64() + 10) } else { .None }
+}
+
+priv fn index_of_byte(bytes: [u8], byte: u8, from: u64) -> Option<u64> {
+    for i in from..bytes.len() {
+        if bytes[i] == byte { return .Some(i) }
+    }
+    .None
+}
+
+/// A terminal's background as `0xrrggbb`, from its answer about it, `11;rgb:1e1e/1e1e/2e2e`. None
+/// when it isn't that answer.
+pub fn background_from(reply: view str) -> Option<u32> {
+    parse_background(reply)
+}
+
+priv fn parse_background(bytes: [u8]) -> Option<u32> {
+    let start = REPLY_START.len()
+    if bytes.len() < start + 2 { return .None }
+    for i in 0..start {
+        let byte = bytes[i]
+        let lower = if byte >= 'A' && byte <= 'Z' { byte | 32 } else { byte }
+        if lower != REPLY_START[i] { return .None }
+    }
+    let at = if bytes[start] == ':' {
+        start + 1
+    } else if bytes[start] | 32 == 'a' && bytes[start + 1] == ':' {
+        start + 2
+    } else {
+        return .None
+    }
+    let .Some(first) = index_of_byte(bytes, '/', at) else { return .None }
+    let .Some(second) = index_of_byte(bytes, '/', first + 1) else { return .None }
+    // The last channel ends at the first character that isn't a hex digit, or after four.
+    let end = second + 1
+    while end < bytes.len() && end < second + 1 + CHANNEL_DIGITS && hex_digit(bytes[end]) is .Some(_) {
+        end += 1
+    }
+    let .Some(red) = reply_channel(bytes[at..first]) else { return .None }
+    let .Some(green) = reply_channel(bytes[first + 1..second]) else { return .None }
+    let .Some(blue) = reply_channel(bytes[second + 1..end]) else { return .None }
+    .Some((red << 16) | (green << 8) | blue)
+}

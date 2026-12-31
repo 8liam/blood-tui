@@ -1,0 +1,187 @@
+// Ported from vercel-labs/tui packages/tui/src/app/glyphs.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How a `Dialog` draws its border.
+@derive(Copy, Eq, Show)
+pub enum GlyphBorder {
+    Rounded
+    Single
+    Double
+    Heavy
+    Ascii
+    None
+}
+
+/// The characters components draw with, by name. An app gives its own as the `glyphs` option, and
+/// one instance changes some of them with `look: .{ glyphs: .Some(changes) }`. A glyph can be
+/// several characters, and a wide one: the parts beside it make room.
+@derive(Eq, Show)
+pub struct Glyphs {
+    /// A checked and an unchecked box, in a `CheckboxGroup`.
+    pub checked: str
+    pub unchecked: str
+    /// The chosen item and the others, in a `RadioGroup`.
+    pub radio_on: str
+    pub radio_off: str
+    /// A `Switch` that is on, and off.
+    pub switch_on: str
+    pub switch_off: str
+    /// Before a `Tree` node whose children are shown, and hidden.
+    pub expanded: str
+    pub collapsed: str
+    /// After a `Select`'s field while its list is open, and closed.
+    pub select_open: str
+    pub select_closed: str
+    /// Before the chosen item in a `Select`'s list.
+    pub selected: str
+    /// After a chosen row in a `Listbox`, at its right edge. Nothing when it's "".
+    pub check: str
+    /// A `Slider`'s track before its knob and after it, and the knob. One cell each.
+    pub slider_filled: str
+    pub slider_empty: str
+    pub slider_knob: str
+    /// A `ScrollArea`'s bar: the part in view, and the rest. One cell each.
+    pub scroll_thumb: str
+    pub scroll_track: str
+    /// Before and after a `Button`'s label and its padding.
+    pub button_start: str
+    pub button_end: str
+    /// A `Dialog`'s border.
+    pub border: GlyphBorder
+}
+
+/// Changes to a set of glyphs: only the ones given.
+@derive(Eq)
+pub struct GlyphChanges {
+    pub checked: Option<str> = .None
+    pub unchecked: Option<str> = .None
+    pub radio_on: Option<str> = .None
+    pub radio_off: Option<str> = .None
+    pub switch_on: Option<str> = .None
+    pub switch_off: Option<str> = .None
+    pub expanded: Option<str> = .None
+    pub collapsed: Option<str> = .None
+    pub select_open: Option<str> = .None
+    pub select_closed: Option<str> = .None
+    pub selected: Option<str> = .None
+    pub check: Option<str> = .None
+    pub slider_filled: Option<str> = .None
+    pub slider_empty: Option<str> = .None
+    pub slider_knob: Option<str> = .None
+    pub scroll_thumb: Option<str> = .None
+    pub scroll_track: Option<str> = .None
+    pub button_start: Option<str> = .None
+    pub button_end: Option<str> = .None
+    pub border: Option<GlyphBorder> = .None
+}
+
+/// The glyphs components draw with unless they're given others.
+pub fn default_glyphs() -> Glyphs {
+    Glyphs {
+        checked: "◼"
+        unchecked: "◻"
+        radio_on: "◉"
+        radio_off: "○"
+        switch_on: "━━●"
+        switch_off: "○──"
+        expanded: "▾"
+        collapsed: "▸"
+        select_open: "▴"
+        select_closed: "▾"
+        selected: "✓"
+        check: "✓"
+        slider_filled: "━"
+        slider_empty: "─"
+        slider_knob: "●"
+        scroll_thumb: "┃"
+        scroll_track: " "
+        button_start: "["
+        button_end: "]"
+        border: .Rounded
+    }
+}
+
+/// The glyphs components drew with before this look, or the whole look with `classic`.
+pub fn classic_glyphs() -> Glyphs {
+    Glyphs {
+        checked: "◼"
+        unchecked: "◻"
+        radio_on: "◉"
+        radio_off: "○"
+        switch_on: "[●]"
+        switch_off: "[ ]"
+        expanded: "▾"
+        collapsed: "▸"
+        select_open: "▾"
+        select_closed: "▸"
+        selected: "●"
+        check: ""
+        slider_filled: "━"
+        slider_empty: "─"
+        slider_knob: "●"
+        scroll_thumb: "┃"
+        scroll_track: "│"
+        button_start: "["
+        button_end: "]"
+        border: .Rounded
+    }
+}
+
+/// Glyphs from the characters every terminal and font has, for where the default ones don't draw.
+pub fn ascii_glyphs() -> Glyphs {
+    Glyphs {
+        checked: "[x]"
+        unchecked: "[ ]"
+        radio_on: "(*)"
+        radio_off: "( )"
+        switch_on: "[on ]"
+        switch_off: "[off]"
+        expanded: "v"
+        collapsed: ">"
+        select_open: "v"
+        select_closed: ">"
+        selected: "*"
+        check: "*"
+        slider_filled: "="
+        slider_empty: "-"
+        slider_knob: "O"
+        scroll_thumb: "#"
+        scroll_track: "|"
+        button_start: "["
+        button_end: "]"
+        border: .Ascii
+    }
+}
+
+/// Glyphs over others: each one `over` gives takes the place of `glyphs`'s.
+pub fn merge_glyphs(glyphs: Glyphs, over: GlyphChanges) -> Glyphs {
+    Glyphs {
+        checked: glyph(over.checked, glyphs.checked)
+        unchecked: glyph(over.unchecked, glyphs.unchecked)
+        radio_on: glyph(over.radio_on, glyphs.radio_on)
+        radio_off: glyph(over.radio_off, glyphs.radio_off)
+        switch_on: glyph(over.switch_on, glyphs.switch_on)
+        switch_off: glyph(over.switch_off, glyphs.switch_off)
+        expanded: glyph(over.expanded, glyphs.expanded)
+        collapsed: glyph(over.collapsed, glyphs.collapsed)
+        select_open: glyph(over.select_open, glyphs.select_open)
+        select_closed: glyph(over.select_closed, glyphs.select_closed)
+        selected: glyph(over.selected, glyphs.selected)
+        check: glyph(over.check, glyphs.check)
+        slider_filled: glyph(over.slider_filled, glyphs.slider_filled)
+        slider_empty: glyph(over.slider_empty, glyphs.slider_empty)
+        slider_knob: glyph(over.slider_knob, glyphs.slider_knob)
+        scroll_thumb: glyph(over.scroll_thumb, glyphs.scroll_thumb)
+        scroll_track: glyph(over.scroll_track, glyphs.scroll_track)
+        button_start: glyph(over.button_start, glyphs.button_start)
+        button_end: glyph(over.button_end, glyphs.button_end)
+        border: over.border ?? glyphs.border
+    }
+}
+
+priv fn glyph(given: Option<str>, fallback: str) -> str {
+    match given {
+        .Some(value) => value.clone()
+        .None => fallback.clone()
+    }
+}

@@ -1,0 +1,331 @@
+// Ported from vercel-labs/tui packages/tui/src/app/frame.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy, Eq, Show)
+pub enum Direction {
+    Rows
+    Columns
+}
+
+/// Where a rect goes inside another.
+@derive(Copy, Eq, Show)
+pub enum Align {
+    Start
+    Center
+    End
+}
+
+/// One part of a split: a number of cells, a percentage of the space, a share of what's left, and
+/// limits on the result. `cells` takes precedence over `percent`; `grow` adds a share of the space
+/// left after both.
+@derive(Copy, Eq)
+pub struct SplitSize {
+    pub cells: Option<i64> = .None
+    pub percent: f64 = 0.0
+    pub min: i64 = 0
+    pub max: Option<i64> = .None
+    pub grow: f64 = 0.0
+}
+
+/// Splits a rect into rows or columns. A positive size is that many cells, and a negative one a
+/// share of what's left: the last share takes the rounding. Parts never pass the rect's end.
+pub fn split(rect: Rect, direction: Direction, sizes: [i64], gap: i64 = 0) -> Vec<Rect> {
+    let out = Vec.with_capacity<Rect>(sizes.len())
+    split_into(rect, direction, sizes, gap) { part => out.push(part) }
+    out
+}
+
+/// Two parts of a rect, one above the other, as `split` makes them. It allocates nothing.
+pub fn rows2(rect: Rect, first: i64, second: i64, gap: i64 = 0) -> (Rect, Rect) {
+    let sizes: [i64; 2] = [first, second]
+    let parts = split4(rect, .Rows, sizes, gap)
+    (parts.0, parts.1)
+}
+
+/// Three parts of a rect, one above the other.
+pub fn rows3(rect: Rect, first: i64, second: i64, third: i64, gap: i64 = 0) -> (Rect, Rect, Rect) {
+    let sizes: [i64; 3] = [first, second, third]
+    let parts = split4(rect, .Rows, sizes, gap)
+    (parts.0, parts.1, parts.2)
+}
+
+/// Four parts of a rect, one above the other.
+pub fn rows4(rect: Rect, first: i64, second: i64, third: i64, fourth: i64, gap: i64 = 0) -> (Rect, Rect, Rect, Rect) {
+    let sizes: [i64; 4] = [first, second, third, fourth]
+    split4(rect, .Rows, sizes, gap)
+}
+
+/// Two parts of a rect, side by side, as `split` makes them. It allocates nothing.
+pub fn columns2(rect: Rect, first: i64, second: i64, gap: i64 = 0) -> (Rect, Rect) {
+    let sizes: [i64; 2] = [first, second]
+    let parts = split4(rect, .Columns, sizes, gap)
+    (parts.0, parts.1)
+}
+
+/// Three parts of a rect, side by side.
+pub fn columns3(rect: Rect, first: i64, second: i64, third: i64, gap: i64 = 0) -> (Rect, Rect, Rect) {
+    let sizes: [i64; 3] = [first, second, third]
+    let parts = split4(rect, .Columns, sizes, gap)
+    (parts.0, parts.1, parts.2)
+}
+
+/// Four parts of a rect, side by side.
+pub fn columns4(rect: Rect, first: i64, second: i64, third: i64, fourth: i64, gap: i64 = 0) -> (Rect, Rect, Rect, Rect) {
+    let sizes: [i64; 4] = [first, second, third, fourth]
+    split4(rect, .Columns, sizes, gap)
+}
+
+priv fn split4(rect: Rect, direction: Direction, sizes: [i64], gap: i64) -> (Rect, Rect, Rect, Rect) {
+    let parts: [Rect; 4] = [Rect {}; 4]
+    let at: u64 = 0
+    split_into(rect, direction, sizes, gap) { part =>
+        parts[at] = part
+        at += 1
+    }
+    (parts[0], parts[1], parts[2], parts[3])
+}
+
+priv fn piece(rect: Rect, direction: Direction, at: i64, length: i64) -> Rect {
+    match direction {
+        .Rows => Rect { x: rect.x, y: rect.y + at, columns: rect.columns, rows: length }
+        .Columns => Rect { x: rect.x + at, y: rect.y, columns: length, rows: rect.rows }
+    }
+}
+
+priv fn length_of(rect: Rect, direction: Direction) -> i64 {
+    match direction {
+        .Rows => rect.rows
+        .Columns => rect.columns
+    }
+}
+
+/// Whether every size from `start` on is a fixed count of cells.
+priv fn fixed_after(sizes: [i64], start: u64) -> bool {
+    for index in start..sizes.len() {
+        if sizes[index] < 0 { return false }
+    }
+    true
+}
+
+priv fn split_into(rect: Rect, direction: Direction, sizes: [i64], gap: i64, each: Rect -> ()) {
+    if sizes.len() == 0 { return }
+    let total = length_of(rect, direction)
+    let fixed = gap * (sizes.len().to_i64() - 1)
+    let shares: i64 = 0
+    for size in sizes {
+        if size >= 0 { fixed += size } else { shares -= size }
+    }
+    let left = std.num.max(0, total - fixed)
+    let at: i64 = 0
+    let given: i64 = 0
+    for index in 0..sizes.len() {
+        let size = sizes[index]
+        let length = size
+        if size < 0 {
+            length = left * (0 - size) / shares
+            given += length
+            if fixed_after(sizes, index + 1) { length += left - given }
+        }
+        length = std.num.max(0, std.num.min(length, total - at))
+        each(piece(rect, direction, at, length))
+        at += length + gap
+    }
+}
+
+@derive(Copy)
+priv struct SplitPart {
+    size: i64
+    weight: f64
+    percent: f64
+    min: i64
+    max: i64
+}
+
+const NO_LIMIT: i64 = std.i64.MAX
+const WHOLE: f64 = 100.0
+
+priv fn share(value: f64) -> f64 {
+    if value > 0.0 && value < std.f64.INFINITY { value } else { 0.0 }
+}
+
+priv fn resolve_size(size: SplitSize) -> SplitPart {
+    let min = std.num.max(0, size.min)
+    let max = match size.max {
+        .Some(limit) => std.num.max(min, limit)
+        .None => NO_LIMIT
+    }
+    match size.cells {
+        .Some(cells) => SplitPart { size: std.num.max(0, cells), weight: share(size.grow), percent: 0.0, min, max }
+        .None => SplitPart { size: 0, weight: share(size.grow), percent: share(size.percent), min, max }
+    }
+}
+
+priv fn floored(value: f64, most: i64) -> i64 {
+    if value >= most.to_f64() { most } else { value.floor().to_i64() }
+}
+
+priv fn growing(part: SplitPart) -> bool {
+    part.weight > 0.0 && part.size < part.max
+}
+
+/// Gives `amount` cells to the parts by `weight`, filling each to its `max`.
+priv fn grow_parts(mut parts: Vec<SplitPart>, amount: i64) {
+    let pool = amount
+    while pool > 0 {
+        let weights = 0.0
+        for part in parts {
+            if growing(part) { weights += part.weight }
+        }
+        if weights <= 0.0 { return }
+        let given: i64 = 0
+        let capped = false
+        for index in 0..parts.len() {
+            let part = parts[index]
+            if growing(part) {
+                let wanted = floored(pool.to_f64() * part.weight / weights, pool)
+                let room = part.max - part.size
+                if wanted > room { capped = true }
+                let take = std.num.max(0, std.num.min(wanted, room))
+                parts[index].size += take
+                given += take
+            }
+        }
+        pool -= given
+        // Without a limit, what the floors left over is rounding: the last share takes it, as
+        // negative sizes always did. A capped share goes back around to the others.
+        if pool > 0 && !capped {
+            let last = parts.len()
+            for index in 0..parts.len() {
+                if growing(parts[index]) { last = index }
+            }
+            if last == parts.len() { return }
+            let take = std.num.min(pool, parts[last].max - parts[last].size)
+            parts[last].size += take
+            pool -= take
+        }
+    }
+}
+
+/// The floors of full-width percentages leave cells over; the last ones take them.
+priv fn spread_percent(mut parts: Vec<SplitPart>, amount: i64) {
+    let left = amount
+    let moved = left > 0
+    while left > 0 && moved {
+        moved = false
+        let index = parts.len()
+        while index > 0 && left > 0 {
+            index -= 1
+            if parts[index].percent > 0.0 && parts[index].size < parts[index].max {
+                parts[index].size += 1
+                left -= 1
+                moved = true
+            }
+        }
+    }
+}
+
+/// Splits a rect by cells, percentages, shares and limits. Gaps are taken out first, then cells,
+/// then percentages of the space left, then `grow` shares divide the rest. Limits clamp each part,
+/// and the last parts shrink so the result never passes the rect.
+pub fn split_sizes(rect: Rect, direction: Direction, sizes: [SplitSize], gap: i64 = 0) -> Vec<Rect> {
+    let total = length_of(rect, direction)
+    let count = sizes.len().to_i64()
+    let available = std.num.max(0, total - gap * std.num.max(0, count - 1))
+    let parts = Vec.with_capacity<SplitPart>(sizes.len())
+    let percents = 0.0
+    let used: i64 = 0
+    for size in sizes {
+        let part = resolve_size(size)
+        if part.percent > 0.0 {
+            percents += part.percent
+            part.size = floored(available.to_f64() * part.percent / WHOLE, NO_LIMIT)
+        }
+        part.size = std.num.max(part.min, std.num.min(part.max, part.size))
+        used = used.saturating_add(part.size)
+        parts.push(part)
+    }
+    if used < available {
+        let grows = false
+        for part in parts {
+            if part.weight > 0.0 { grows = true }
+        }
+        if grows {
+            grow_parts(mut parts, available - used)
+        } else if percents >= WHOLE {
+            spread_percent(mut parts, available - used)
+        }
+    }
+    let excess: i64 = 0 - available
+    for part in parts { excess = excess.saturating_add(part.size) }
+    // The last parts give up what doesn't fit, but not below their minimum.
+    let index = parts.len()
+    while index > 0 && excess > 0 {
+        index -= 1
+        let take = std.num.min(parts[index].size - parts[index].min, excess)
+        parts[index].size -= take
+        excess -= take
+    }
+    let out = Vec.with_capacity<Rect>(parts.len())
+    let at: i64 = 0
+    for part in parts {
+        let start = std.num.min(at, total)
+        let length = std.num.max(0, std.num.min(part.size, total - start))
+        out.push(piece(rect, direction, start, length))
+        at = start + length + gap
+    }
+    out
+}
+
+/// How `align` places a rect: its size, the whole of the other unless set, and where it goes.
+@derive(Copy)
+pub struct AlignOptions {
+    pub width: Option<i64> = .None
+    pub height: Option<i64> = .None
+    pub horizontal: Align = .Start
+    pub vertical: Align = .Start
+}
+
+priv fn aligned(room: i64, size: i64, to: Align) -> i64 {
+    match to {
+        .Start => 0
+        .Center => (room - size) / 2
+        .End => room - size
+    }
+}
+
+/// A rect of `width` by `height` aligned inside another, clipped to it.
+pub fn align(rect: Rect, options: AlignOptions = .{}) -> Rect {
+    let width = std.num.max(0, std.num.min(options.width ?? rect.columns, rect.columns))
+    let height = std.num.max(0, std.num.min(options.height ?? rect.rows, rect.rows))
+    Rect {
+        x: rect.x + aligned(rect.columns, width, options.horizontal)
+        y: rect.y + aligned(rect.rows, height, options.vertical)
+        columns: width
+        rows: height
+    }
+}
+
+/// The rect inside another, by `vertical` rows and `horizontal` columns on each side.
+pub fn inset(rect: Rect, vertical: i64, horizontal: i64) -> Rect {
+    Rect {
+        x: rect.x + horizontal
+        y: rect.y + vertical
+        columns: std.num.max(0, rect.columns - horizontal * 2)
+        rows: std.num.max(0, rect.rows - vertical * 2)
+    }
+}
+
+/// The rect inside another, by `padding` cells on every side.
+pub fn pad(rect: Rect, padding: i64) -> Rect {
+    inset(rect, padding, padding)
+}
+
+/// A rect of `columns` by `rows` centered in another: where a dialog goes.
+pub fn center(rect: Rect, columns: i64, rows: i64) -> Rect {
+    align(rect, width: .Some(columns), height: .Some(rows), horizontal: .Center, vertical: .Center)
+}
+
+/// Whether a cell is in the rect.
+pub fn Rect.contains(rect: Rect, x: i64, y: i64) -> bool {
+    x >= rect.x && y >= rect.y && x < rect.x + rect.columns && y < rect.y + rect.rows
+}

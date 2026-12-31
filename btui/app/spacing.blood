@@ -1,0 +1,45 @@
+// Ported from vercel-labs/tui packages/tui/src/app/spacing.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The cells components leave between and around what they draw, by name. An app gives its own as
+/// the `spacing` option, and one instance changes some of them with `look: .{ spacing: .{ .. } }`.
+@derive(Copy, Eq, Show)
+pub struct Spacing {
+    /// Between a mark and its label: a checkbox, a radio mark, a switch, a tree's marker, a
+    /// select's arrow and its list's mark, and a slider's label and value.
+    pub gap: i64 = 1
+    /// Either side of a `Button`'s label, a tab's, and a `Listbox` row's.
+    pub padding: i64 = 1
+    /// What each level of a `Tree` moves its rows in.
+    pub indent: i64 = 2
+    /// Between a `Table`'s columns.
+    pub column_gap: i64 = 1
+}
+
+/// Changes to a `Spacing`: only the ones given.
+@derive(Copy, Eq)
+pub struct SpacingChanges {
+    pub gap: Option<i64> = .None
+    pub padding: Option<i64> = .None
+    pub indent: Option<i64> = .None
+    pub column_gap: Option<i64> = .None
+}
+
+/// The spacing components draw with unless they're given another.
+pub fn default_spacing() -> Spacing {
+    Spacing {}
+}
+
+/// Spacing over another: each one `over` gives takes the place of `spacing`'s, from 0 up.
+pub fn merge_spacing(spacing: Spacing, over: SpacingChanges) -> Spacing {
+    Spacing {
+        gap: spaces(over.gap, spacing.gap)
+        padding: spaces(over.padding, spacing.padding)
+        indent: spaces(over.indent, spacing.indent)
+        column_gap: spaces(over.column_gap, spacing.column_gap)
+    }
+}
+
+priv fn spaces(given: Option<i64>, fallback: i64) -> i64 {
+    std.num.max(0, given ?? fallback)
+}
