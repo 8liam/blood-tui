@@ -1,0 +1,348 @@
+// Ported from vercel-labs/tui packages/tui/test/filter.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv const LINE_WORDS: [str; 10] = ["api", "Auth", "error", "GET", "post", "timeout", "ok", "slow", "😀", "日本"]
+priv const ODD_CHARACTERS: [str; 22] = [
+    "a", "A", "b", "B", " ", "*", "_", "~", ".", "-", "/", "é", "É", "日", "本", "😀", "\t", "0", "1", "aa", "ab", "\u{301}",
+]
+
+/// Numbers that are the same every run.
+@derive(Copy)
+priv struct Rolls {
+    state: u32
+}
+
+priv fn Rolls.below(mut rolls: Rolls, limit: u64) -> u64 {
+    rolls.state = rolls.state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+    (rolls.state.to_u64() * limit) >> 32
+}
+
+/// Lines made of words, the same every run.
+priv fn lines_of(count: u64, seed: u32 = 7) -> Vec<str> {
+    let rolls = Rolls { state: seed }
+    let lines: Vec<str> = []
+    for _ in 0..count {
+        let line = ""
+        for word in 0..4 {
+            if word > 0 { line.push(" ") }
+            line.push(LINE_WORDS[rolls.below(LINE_WORDS.len())])
+        }
+        lines.push(line)
+    }
+    lines
+}
+
+priv fn odd_text(mut rolls: Rolls, count: u64) -> str {
+    let out = ""
+    for _ in 0..count {
+        out.push(ODD_CHARACTERS[rolls.below(ODD_CHARACTERS.len())])
+    }
+    out
+}
+
+/// What `find_match` answers the slow way, one start position at a time.
+priv fn scanned_match(value: view str, query: view str, from: u64 = 0) -> Option<u64> {
+    if query.is_empty() { return .None }
+    let text: [u8] = value
+    let wanted: [u8] = query
+    let exact = has_capital(wanted)
+    let at = from
+    while at + wanted.len() <= text.len() {
+        let same: u64 = 0
+        while same < wanted.len() {
+            let byte = if exact { text[at + same] } else { std.text.ascii_lower(text[at + same]) }
+            if byte != wanted[same] { break }
+            same += 1
+        }
+        if same == wanted.len() { return .Some(at) }
+        at += 1
+    }
+    .None
+}
+
+priv fn matches_of(filter: Filter) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for index in 0..filter.count() {
+        out.push(filter.at(index))
+    }
+    out
+}
+
+/// What the filter should find, the slow way.
+priv fn expected_matches(lines: [str], query: view str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for index in 0..lines.len() {
+        if query.is_empty() || scanned_match(lines[index], query) is .Some(_) { out.push(index) }
+    }
+    out
+}
+
+test "a query without a capital ignores case; one with a capital matches it" {
+    assert find_match("Request TIMEOUT", "timeout") == .Some(8)
+    assert find_match("Request TIMEOUT", "Timeout") is .None
+    assert find_match("Request Timeout", "Timeout") == .Some(8)
+    assert find_match("a b a", "a", 1) == .Some(4)
+    assert find_match("abc", "") is .None
+}
+
+/// `unit` over and over, `size` bytes of it.
+priv fn pattern_of(unit: view str, size: u64) -> str {
+    let out = ""
+    while out.len() < size {
+        out.push(unit)
+    }
+    let whole: view str = out[..size]
+    whole.to_owned()
+}
+
+test "a mismatch anywhere in a long pattern leaves no match" {
+    let query = "${"a".repeat(24)}b"
+    assert find_match("${"a".repeat(24)}xb", query) is .None
+    assert find_match("zz$query", query) == .Some(2)
+    for unit in ["a", "ab", "aab", "abc", "abac", "aabb"] {
+        for size in 24u64..=40 {
+            let pattern = pattern_of(unit, size)
+            assert find_match(pattern, pattern) == .Some(0)
+            for spot in 0..size {
+                let broken = "${pattern[..spot]}z${pattern[spot + 1..]}"
+                assert find_match("zz${broken}x", pattern) is .None
+                let swapped = "$broken${pattern[1..]}"
+                assert find_match(swapped, pattern) == scanned_match(swapped, pattern)
+            }
+        }
+    }
+}
+
+test "a resumed search finds what a scan restarted at every position finds" {
+    let rolls = Rolls { state: 13 }
+    for _ in 0..20_000 {
+        let value = odd_text(mut rolls, rolls.below(80))
+        let query = odd_text(mut rolls, 1 + rolls.below(if rolls.below(2) == 0 { 3 } else { 30 }))
+        let from = value.floor_char_boundary(rolls.below(value.len() + 1))
+        assert find_match(value, query, from) == scanned_match(value, query, from)
+    }
+    // Long prefixes that keep almost matching, so the resumed path itself is compared.
+    for unit in ["a", "ab", "*", "é", "😀"] {
+        for _ in 0..200 {
+            let value = unit.repeat(20 + rolls.below(200))
+            let query = "${unit.repeat(1 + rolls.below(40))}z"
+            assert find_match(value, query) == scanned_match(value, query)
+            let ended = "${value}z"
+            assert find_match(ended, query) == scanned_match(ended, query)
+        }
+    }
+}
+
+test "long periodic and non-periodic queries find what the plain scan finds" {
+    for query in [
+        "a".repeat(40),
+        "ab".repeat(20),
+        "${"a".repeat(39)}b",
+        "${"abcdefghij".repeat(4)}x",
+        "${"abac".repeat(10)}b",
+    ] {
+        let near = "${query[..query.len() - 1]}z"
+        for value in [query.clone(), "head $query tail", near.clone(), "$near $query tail"] {
+            for from in [0u64, 1, 2, value.len() - 2] {
+                assert find_match(value, query, from) == scanned_match(value, query, from)
+            }
+        }
+    }
+    let rolls = Rolls { state: 20_261_213 }
+    let units: [str; 6] = ["a", "ab", "abc", "abac", "*é", "😀日"]
+    for taken in 0u64..400 {
+        let unit = units[taken % 6]
+        let head = unit.repeat(26 + rolls.below(12))
+        let query = if taken % 2 == 0 { head.clone() } else { "${head}z" }
+        let middle = if taken % 3 == 0 { "${head}w" } else { query.clone() }
+        let value = "${unit.repeat(taken % 7)}$middle${unit.repeat(taken % 5)}"
+        assert find_match(value, query) == scanned_match(value, query)
+    }
+}
+
+// An offset is a whole number of bytes here, so there's no fraction, sign or missing number to keep.
+test "a fractional, missing or resumed offset keeps the start it always had" {
+    assert find_match("x*", "*", 1) == .Some(1)
+    assert find_match("x*", "*", 2) is .None
+    assert find_match("request", "que") == .Some(2)
+    assert find_match("request", "que", 3) is .None
+    assert find_match("request", "que", std.u64.MAX) is .None
+    assert find_match("AB", "AB") == .Some(0)
+    let value = "${"a".repeat(26)}b"
+    let query = "${"a".repeat(25)}b"
+    assert find_match(value, query) == .Some(1)
+    assert find_match(value, query, 1) == .Some(1)
+    assert find_match(value, query, 2) is .None
+    assert find_match("a".repeat(600), "a".repeat(257), 1) == .Some(1)
+}
+
+/// What looking for each query in turn takes from the heap.
+priv fn searches_taken(value: view str, queries: [str], times: u64) -> u64 {
+    let before = std.perf.heap_allocs()
+    let found: u64 = 0
+    for turn in 0..times {
+        if find_match(value, queries[turn % queries.len()]) is .Some(_) { found += 1 }
+    }
+    assert found <= times
+    std.perf.heap_allocs() - before
+}
+
+test "a long match allocates nothing" {
+    let query = "a".repeat(25)
+    assert find_match(query, query) == .Some(0)
+    assert find_match("x$query", query) == .Some(1)
+    assert find_match("${query}x", query) == .Some(0)
+    assert find_match("A".repeat(25), query) == .Some(0)
+    assert find_match("AB".repeat(13), "ab".repeat(13)) == .Some(0)
+    assert searches_taken(query, [query.clone()], 20_000) == 0
+}
+
+test "alternating long near misses allocate nothing" {
+    let value = "a".repeat(257)
+    let first = "${"a".repeat(256)}b"
+    let second = "${"a".repeat(256)}c"
+    assert find_match(value, first) is .None
+    assert find_match(value, second) is .None
+    assert find_match("z$first", first) == .Some(1)
+    assert find_match("z$second", second) == .Some(1)
+    assert searches_taken(value, [first, second], 8_000) == 0
+}
+
+test "a near miss of many kilobytes allocates nothing" {
+    let long = "a".repeat(8_193)
+    let near_long = "${"a".repeat(8_192)}b"
+    let longest = "a".repeat(200_000)
+    let near_longest = "${"a".repeat(199_999)}b"
+    assert find_match(long, near_long) is .None
+    assert find_match("$long$near_long", near_long) == .Some(8_193)
+    assert find_match(longest, near_longest) is .None
+    assert find_match("$longest$near_longest", near_longest) == .Some(200_000)
+    assert searches_taken(long, [near_long], 150) == 0
+}
+
+/// A line drawn with its matches highlighted, and what its second drawing took from the heap.
+priv struct MatchLine {
+    x: i64 = 0
+    value: str
+    query: str
+    options: MatchOptions = .{}
+    taken: u64 = 0
+}
+
+priv fn match_line_view(mut app: MatchLine, mut f: Frame) {
+    let _ = draw_matches(mut f, app.x, 0, app.value, app.query, app.options)
+    let before = std.perf.heap_allocs()
+    let _ = draw_matches(mut f, app.x, 0, app.value, app.query, app.options)
+    app.taken = std.perf.heap_allocs() - before
+}
+
+/// Draws a line, and marks with a `^` each cell that has the theme's style for a match.
+priv fn drawn_matches(move line: MatchLine, columns: i64) -> (str, str) {
+    let app = test_app(line, match_line_view, columns: columns, rows: 1)
+    let screen = app.screen()[0].clone()
+    assert app.state().taken == 0
+    let marks = ""
+    for x in 0..columns {
+        marks.push(if app.cell(x, 0).bg == default_theme().found.bg { "^" } else { "." })
+    }
+    app.close()
+    (screen, marks)
+}
+
+test "drawing repeated long matches allocates nothing" {
+    let query = "a".repeat(30)
+    let row = "$query $query $query"
+    let (screen, marks) = drawn_matches(MatchLine { value: row.clone(), query }, 92)
+    assert screen == row
+    let run = "^".repeat(30)
+    assert marks == "$run.$run.$run"
+}
+
+test "a long line and a long query take time in proportion to their length" {
+    let value = "a".repeat(300_000)
+    let query = "${"a".repeat(3_000)}b"
+    let started = std.perf.now_ns()
+    assert find_match(value, query) is .None
+    assert std.perf.now_ns() - started < 1_000_000_000
+}
+
+/// Updates with no time at all, a batch of lines an update, until every line is tested.
+priv fn settle_filter(mut filter: Filter, lines: [str], query: view str) {
+    let updates: u64 = 0
+    while !filter.done || updates == 0 {
+        let _ = filter.update(lines, query, 0)
+        updates += 1
+        assert updates < 1000
+    }
+    assert matches_of(filter) == expected_matches(lines, query)
+}
+
+test "a filter finds every match however its work is split, as the list grows and the query changes" {
+    let lines = lines_of(5000)
+    let filter = Filter.new()
+    settle_filter(mut filter, lines, "")
+    assert filter.count() == 5000
+    settle_filter(mut filter, lines, "e")
+    settle_filter(mut filter, lines, "er")
+    settle_filter(mut filter, lines, "error")
+    // Lines arrive while it's narrowing.
+    let _ = filter.update(lines, "error t", 0)
+    for line in lines_of(3000, 11) {
+        lines.push(line.clone())
+    }
+    for query in ["error ti", "o", "GET", "GET p", "get", "日本", ""] {
+        settle_filter(mut filter, lines, query)
+    }
+}
+
+test "a query that adds to one still being tested loses no line" {
+    let lines = lines_of(20_000)
+    let filter = Filter.new()
+    for query in ["o", "ok", "ok ", "ok p"] {
+        assert filter.update(lines, query, 0)
+        assert !filter.done
+    }
+    settle_filter(mut filter, lines, "ok po")
+}
+
+test "a list that got shorter is read again" {
+    let filter = Filter.new()
+    settle_filter(mut filter, ["one", "two", "three"], "t")
+    settle_filter(mut filter, ["ten"], "t")
+    settle_filter(mut filter, [], "t")
+}
+
+test "an update that finishes says whether the matches changed" {
+    let lines = ["one", "two", "three"].to_vec()
+    let filter = Filter.new()
+    assert filter.update(lines, "t")
+    assert matches_of(filter) == [1, 2]
+    assert !filter.update(lines, "t")
+    lines.push("ten")
+    assert filter.update(lines, "t")
+    assert matches_of(filter) == [1, 2, 3]
+}
+
+test "drawMatches styles each match's cells, after wide characters too" {
+    let (screen, marks) = drawn_matches(MatchLine { value: "日本 ab AB ab", query: "ab" }, 20)
+    assert screen == "日本 ab AB ab"
+    assert marks == ".....^^.^^.^^......."
+}
+
+test "drawMatches keeps its highlights on the text after a left clip" {
+    let clip = Rect { x: 0, y: 0, columns: 5, rows: 1 }
+    let line = MatchLine { x: -3, value: "hello", query: "ll", options: .{ clip: .Some(clip) } }
+    let (screen, marks) = drawn_matches(line, 10)
+    assert screen == "lo"
+    // The first l on screen is highlighted.
+    assert marks == "^........."
+}
+
+test "drawMatches leaves a wide match that straddles the left clip unstyled" {
+    let clip = Rect { x: 0, y: 0, columns: 5, rows: 1 }
+    let line = MatchLine { x: -1, value: "日a", query: "日", options: .{ clip: .Some(clip) } }
+    let (screen, marks) = drawn_matches(line, 10)
+    assert screen == " a"
+    // The skipped character's visible half is not highlighted.
+    assert marks == ".........."
+}

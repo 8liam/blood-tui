@@ -1,0 +1,193 @@
+// Ported from vercel-labs/tui packages/tui/src/search/filter.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Lines tested between looks at the clock.
+priv const FILTER_BATCH: u64 = 1024
+priv const NS_PER_MS: u64 = 1_000_000
+
+/// Whether `query` has an ASCII capital, which a match then compares exactly.
+priv fn has_capital(query: [u8]) -> bool {
+    for byte in query {
+        if byte >= 'A' && byte <= 'Z' { return true }
+    }
+    false
+}
+
+/// Where a query that isn't empty is first found, exactly or ignoring the case of ASCII letters.
+/// Both searches take time in proportion to the text, however often the query almost matches.
+priv fn search_from(value: view str, query: view str, from: u64, exact: bool) -> Option<u64> {
+    if from > value.len() || query.len() > value.len() - from { return .None }
+    if exact { return (try std.text.find_from(value, query, from)).ok() }
+    (try std.text.find_fold_from(value, query, from)).ok()
+}
+
+/// Where `query` is first found in `value` at or after byte `from`, or `.None`. A query without a
+/// capital letter ignores the case of ASCII letters; one with a capital matches it exactly. An
+/// empty query is found nowhere. Takes time in proportion to the text and allocates nothing.
+///
+/// ```
+/// btui.find_match("Request TIMEOUT", "timeout") // .Some(8)
+/// btui.find_match("Request TIMEOUT", "Timeout") // .None
+/// ```
+pub fn find_match(value: view str, query: view str, from: u64 = 0) -> Option<u64> {
+    if query.is_empty() { return .None }
+    search_from(value, query, from, has_capital(query))
+}
+
+/// The lines of a list that match a query, found a few milliseconds a frame so typing never waits
+/// on a long list: call `update` every frame with the list and the query, and draw the matches
+/// found so far. The list is read as one that only grows, like a log's: lines added since the last
+/// update are all that's tested, and a query that adds to the last one tests only the lines that
+/// matched it. An empty query matches every line.
+///
+/// ```
+/// let _ = app.filter.update(app.lines, app.query)
+/// for row in 0..app.filter.count() {
+///     f.text(0, row.to_i64(), app.lines[app.filter.at(row)])
+/// }
+/// ```
+pub struct Filter {
+    priv found: Vec<u32> = []
+    /// The last query's matches, tested again for a query that adds to it.
+    priv candidates: Vec<u32> = []
+    priv candidate_at: u64 = 0
+    priv query: str = ""
+    priv exact: bool = false
+    /// How many of the list's lines have been tested.
+    pub scanned: u64 = 0
+    /// Whether every line has been tested.
+    pub done: bool = true
+}
+
+/// A filter that has seen no lines, with an empty query.
+pub fn Filter.new() -> Filter {
+    Filter {}
+}
+
+/// How many lines match, so far.
+pub fn Filter.count(filter: Filter) -> u64 {
+    if filter.query.is_empty() { filter.scanned } else { filter.found.len() }
+}
+
+/// The index in the list of match number `index`, which must be less than `count`.
+pub fn Filter.at(filter: Filter, index: u64) -> u64 {
+    if filter.query.is_empty() { index } else { filter.found[index].to_u64() }
+}
+
+/// Tests lines for up to `budget_ms` milliseconds, `query` against `lines`. Returns whether the
+/// matches changed.
+pub fn Filter.update(mut filter: Filter, lines: [str], query: view str, budget_ms: u64 = 4) -> bool {
+    let before = filter.count()
+    let retargeted = filter.query != query
+    if retargeted { filter.retarget(query) }
+    if lines.len() < filter.scanned { filter.restart() }
+    if query.is_empty() {
+        filter.scanned = lines.len()
+        filter.done = true
+        return retargeted || before != lines.len()
+    }
+    let deadline = std.perf.now_ns().saturating_add(budget_ms.saturating_mul(NS_PER_MS))
+    let work: u64 = 0
+    loop {
+        let index: u64 = if filter.candidate_at < filter.candidates.len() {
+            filter.candidate_at += 1
+            filter.candidates[filter.candidate_at - 1].to_u64()
+        } else if filter.scanned < lines.len() {
+            filter.scanned += 1
+            filter.scanned - 1
+        } else {
+            break
+        }
+        if search_from(lines[index], filter.query, 0, filter.exact) is .Some(_) {
+            filter.found.push(index.to_u32())
+        }
+        work += 1
+        if work % FILTER_BATCH == 0 && std.perf.now_ns() > deadline {
+            filter.done = false
+            return true
+        }
+    }
+    filter.done = true
+    retargeted || filter.found.len() != before
+}
+
+priv fn Filter.restart(mut filter: Filter) {
+    filter.found.clear()
+    filter.candidates.clear()
+    filter.candidate_at = 0
+    filter.scanned = 0
+}
+
+priv fn Filter.retarget(mut filter: Filter, query: view str) {
+    let exact = has_capital(query)
+    let narrows = !filter.query.is_empty() && query.contains(filter.query) && exact == filter.exact
+    filter.query.clear()
+    filter.query.push(query)
+    filter.exact = exact
+    if !narrows {
+        filter.restart()
+        return
+    }
+    // What matched, and what's left of the candidates being tested, are what can match now.
+    for at in filter.candidate_at..filter.candidates.len() {
+        filter.found.push(filter.candidates[at])
+    }
+    std.mem.swap(mut filter.found, mut filter.candidates)
+    filter.found.clear()
+    filter.candidate_at = 0
+}
+
+/// Options for `draw_matches`.
+@derive(Copy)
+pub struct MatchOptions {
+    /// What the text is drawn in.
+    pub style: Style = .{}
+    /// What it's clipped to: the frame when left out.
+    pub clip: Option<Rect> = .None
+    /// What the matches are drawn in: the theme's `found` when left out.
+    pub found: Option<Style> = .None
+}
+
+/// Draws one line of text as `Frame.write` does, with each match of `query` highlighted, and gives
+/// the column after it. Matches follow `find_match`. Allocates nothing.
+///
+/// ```
+/// let _ = btui.draw_matches(mut f, 0, 0, "GET /api 200", "api")
+/// ```
+pub fn draw_matches(
+    mut f: Frame,
+    x: i64,
+    y: i64,
+    value: view str,
+    query: view str,
+    options: MatchOptions = .{},
+) -> i64 {
+    let clip = options.clip ?? f.rect
+    let after = f.write_in(clip, x, y, value, options.style)
+    if y < clip.y || y >= clip.y + clip.rows || y < 0 || y >= f.cells.rows || f.cells.muted { return after }
+    let next = find_match(value, query)
+    if next is .None { return after }
+    let id = f.styles.style(options.found ?? f.theme.found)
+    let end = std.num.min(f.cells.columns, clip.x + clip.columns)
+    let origin = std.num.max(0, std.num.max(x, clip.x))
+    let ambiguous = std.num.min(f.cells.ambiguous_width, MAX_CELL_WIDTH)
+    let row_start = y * f.cells.columns
+    let bytes: [u8] = value
+    // Walks the line as `write` lays it out, column by column, and restyles the matches' cells.
+    let column = x
+    let index: u64 = 0
+    while index < bytes.len() && column < end {
+        let .Some(start) = next else { break }
+        let cluster = scan_cluster(bytes, index, ambiguous)
+        // A cluster that starts before the clip is left out whole by `write`: it has no cells here.
+        if index >= start && column >= origin {
+            for cell in column..std.num.min(column + cluster.width, end) {
+                f.cells.styles[(row_start + cell).to_u64()] = id
+            }
+        }
+        column += cluster.width
+        index = cluster.end
+        if index >= start + query.len() { next = find_match(value, query, index) }
+    }
+    after
+}
