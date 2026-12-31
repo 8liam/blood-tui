@@ -1,0 +1,7 @@
+/// Answers tools/markdown_diff/run.mjs, which compares btui's Markdown and search with upstream's.
+Package {
+    name: "markdown_diff"
+    entry: "markdown_diff.main"
+    deps: [Dep { name: "btui" }]
+    caps: [.Fs, .Stdio, .Env, .Clock]
+}

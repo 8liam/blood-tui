@@ -1,0 +1,148 @@
+/// Reads the cases run.mjs wrote and prints one line of answers for each.
+namespace markdown_diff
+
+priv const LINE_COLUMNS: i64 = 24
+
+pub struct BadCase { line: str }
+
+priv fn push_hex(mut out: std.bytes.Bytes, text: view str) {
+    for byte in std.bytes.of_str(text) {
+        out.push_hex(byte.to_u64(), 2, .Lower)
+    }
+}
+
+/// One line of text with its matches highlighted, as `drawMatches` cases ask for.
+priv struct MatchLine {
+    x: i64 = 0
+    value: str = ""
+    query: str = ""
+    clip: btui.Rect = btui.Rect { x: 0, y: 0, columns: 0, rows: 1 }
+    after: i64 = 0
+}
+
+priv fn match_line_view(mut line: MatchLine, mut f: btui.Frame) {
+    line.after = btui.draw_matches(mut f, line.x, 0, line.value, line.query, clip: .Some(line.clip))
+}
+
+/// What every case is answered with.
+priv struct Answers {
+    out: std.bytes.Bytes
+    styles: btui.Styles
+    boxed: btui.Markdown
+    open: btui.Markdown
+    filter: btui.Filter
+    lines: Vec<str>
+    screen: btui.TestApp<MatchLine>
+}
+
+priv fn text_of(field: view str, line: str) -> str fails { BadCase } {
+    std.text.from_hex(field.to_owned()).to_str() catch { _ => fail BadCase { line: line.clone() } }
+}
+
+priv fn number_of(field: view str, line: str) -> i64 fails { BadCase } {
+    std.num.parse_i64(field.to_owned()) catch { _ => fail BadCase { line: line.clone() } }
+}
+
+/// Each row's spans: the text, and what its style is.
+priv fn push_rows(mut out: std.bytes.Bytes, styles: btui.Styles, rows: [Vec<btui.Span>]) {
+    for row in rows {
+        for span in row {
+            let id = span.style.to_u64()
+            push_hex(mut out, span.text)
+            out.push_byte(':')
+            out.push_i64(styles.foregrounds[id])
+            out.push_byte(':')
+            out.push_i64(styles.backgrounds[id])
+            out.push_byte(':')
+            out.push_u64(styles.attributes[id].to_u64())
+            out.push_byte(':')
+            push_hex(mut out, styles.link_url(styles.links[id]))
+            out.push_byte(',')
+        }
+        out.push_byte('/')
+    }
+}
+
+/// `m columns open source`: the document's rows.
+priv fn answer_markdown(mut all: Answers, parts: [str], line: str) fails { BadCase } {
+    let columns = number_of(parts[1], line)?
+    let source = text_of(parts[3], line)?
+    let rows = if parts[2] == "1" {
+        all.open.lines(mut all.styles, source, columns)
+    } else {
+        all.boxed.lines(mut all.styles, source, columns)
+    }
+    push_rows(mut all.out, all.styles, rows)
+}
+
+/// `d x left columns value query`: every match, the column after the text, and the cells' styles.
+priv fn answer_matches(mut all: Answers, parts: [str], line: str) fails { BadCase } {
+    let value = text_of(parts[4], line)?
+    let query = text_of(parts[5], line)?
+    let next = btui.find_match(value, query)
+    while next is .Some(at) {
+        all.out.push_u64(at)
+        all.out.push_byte(',')
+        next = btui.find_match(value, query, at + 1)
+    }
+    let clip = btui.Rect { x: number_of(parts[2], line)?, y: 0, columns: number_of(parts[3], line)?, rows: 1 }
+    let x = number_of(parts[1], line)?
+    all.screen.update({ state =>
+        state.x = x
+        state.value = value.clone()
+        state.query = query.clone()
+        state.clip = clip
+    })
+    let _ = all.screen.screen()
+    all.out.push_byte(' ')
+    all.out.push_i64(all.screen.state().after)
+    all.out.push_byte(' ')
+    for column in 0..LINE_COLUMNS {
+        let cell = all.screen.cell(column, 0)
+        push_hex(mut all.out, cell.text)
+        all.out.push_byte(if cell.bg == .Default { '.' } else { '^' })
+    }
+}
+
+/// `f query settle`: what the filter finds, after one batch or once it's done.
+priv fn answer_filter(mut all: Answers, parts: [str], line: str) fails { BadCase } {
+    let query = text_of(parts[1], line)?
+    let _ = all.filter.update(all.lines, query, 0)
+    if parts[2] != "1" { return }
+    while !all.filter.done {
+        let _ = all.filter.update(all.lines, query, 0)
+    }
+    for index in 0..all.filter.count() {
+        all.out.push_u64(all.filter.at(index))
+        all.out.push_byte(',')
+    }
+}
+
+priv fn answer(mut all: Answers, line: str) fails { BadCase } {
+    let parts = line.split(" ")
+    match parts[0] {
+        "m" => answer_markdown(mut all, parts, line)?
+        "d" => answer_matches(mut all, parts, line)?
+        "f" => answer_filter(mut all, parts, line)?
+        "l" => all.lines.push(text_of(parts[1], line)?)
+        _ => fail BadCase { line: line.clone() }
+    }
+    all.out.push_byte('\n')
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, BadCase } {
+    let cases = std.sys.Fs.read_text(std.os.args()[0])?
+    let all = Answers {
+        out: std.bytes.Bytes.new()
+        styles: btui.Styles.new()
+        boxed: btui.Markdown.new()
+        open: btui.Markdown.new(btui.default_theme(), tables: .Open)
+        filter: btui.Filter.new()
+        lines: []
+        screen: btui.test_app(MatchLine {}, match_line_view, columns: LINE_COLUMNS, rows: 1)
+    }
+    for line in cases.lines() {
+        answer(mut all, line)?
+    }
+    std.sys.Stdio.write_out(all.out)?
+}
