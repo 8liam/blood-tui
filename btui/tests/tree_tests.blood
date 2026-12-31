@@ -1,0 +1,327 @@
+// Ported from vercel-labs/tui packages/tui/test/tree.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv struct TreeApp {
+    items: Vec<TreeItem> = project_nodes()
+    expanded: Option<Vec<str>> = .None
+    default_expanded: Vec<str> = []
+    value: Option<str> = .None
+    highlighted: Option<str> = .None
+    default_highlighted: str = ""
+    loops: bool = true
+    /// What the tree says at the end of a run.
+    at: str = ""
+    stored: str = ""
+    hint: i64 = -1
+    expansions: Vec<str> = []
+    seen: Vec<str> = []
+    picked: Vec<str> = []
+}
+
+priv fn project_nodes() -> Vec<TreeItem> {
+    [
+        TreeItem {
+            value: "a"
+            label: "Alpha"
+            children: [
+                TreeItem { value: "a1", label: "One" },
+                TreeItem { value: "a2", label: "Two", children: [TreeItem { value: "a2x", label: "Deep" }] },
+            ]
+        },
+        TreeItem { value: "b", label: "Beta", children: [TreeItem { value: "b1", label: "Bee" }] },
+    ]
+}
+
+priv fn values_view(values: Option<Vec<str>>) -> Option<view Vec<str>> {
+    match values {
+        .Some(given) => .Some(given)
+        .None => .None
+    }
+}
+
+priv fn comma_list(values: Vec<str>) -> str {
+    let out = ""
+    for at in 0..values.len() {
+        if at > 0 { out.push(",") }
+        out.push(values[at])
+    }
+    out
+}
+
+priv fn tree_view(mut app: TreeApp, mut f: Frame) {
+    let rect = f.rect
+    let at = ""
+    let stored = ""
+    let hint: i64 = -1
+    let events = Tree.root(
+        mut f,
+        id: "tree",
+        items: app.items,
+        expanded: values_view(app.expanded),
+        default_expanded: app.default_expanded,
+        value: text_view(app.value),
+        highlighted: text_view(app.highlighted),
+        default_highlighted: app.default_highlighted,
+        loops: app.loops,
+    ) { mut f, tree =>
+        tree.content(mut f, rect)
+        at = tree.current(mut f)
+        stored = tree.value(mut f)
+        let state = f.take_state(tree.root) { => TreeState { list: List.new(), expanded: Value.new([]) } }
+        hint = state.list.known
+        f.put_state(tree.root, move state)
+    }
+    app.at = at.clone()
+    app.stored = stored.clone()
+    app.hint = hint
+    if events.expanded_changed is .Some(change) { app.expansions.push("${comma_list(change.value)} ${change.reason}") }
+    if events.highlighted is .Some(change) { app.seen.push("${change.value} ${change.reason}") }
+    if events.changed is .Some(change) { app.picked.push("${change.value} ${change.reason} ${change.source.text()}") }
+}
+
+priv fn tree_app(move app: TreeApp, columns: i64 = 20, rows: i64 = 8) -> TestApp<TreeApp> {
+    test_app(app, tree_view, columns: columns, rows: rows, mouse: .Clicks)
+}
+
+priv fn rows_shown(mut app: TestApp<TreeApp>, count: u64) -> Vec<str> {
+    let screen = app.screen()
+    screen.truncate(count)
+    screen
+}
+
+test "the keys expand, collapse and move through the visible rows" {
+    let app = tree_app(TreeApp {})
+    assert app.focused() == "tree/content"
+    assert rows_shown(mut app, 2) == ["▸ Alpha", "▸ Beta"]
+    app.press("right")
+    assert rows_shown(mut app, 4) == ["▾ Alpha", "    One", "  ▸ Two", "▸ Beta"]
+    assert app.state().expansions == ["a list-navigation"]
+    for key in ["right", "right", "down", "right"] { app.press(key) }
+    assert rows_shown(mut app, 5) == ["▾ Alpha", "    One", "  ▾ Two", "      Deep", "▸ Beta"]
+    for key in ["down", "left", "left"] { app.press(key) }
+    assert rows_shown(mut app, 4) == ["▾ Alpha", "    One", "  ▸ Two", "▸ Beta"]
+    app.press("left")
+    app.press("left")
+    assert rows_shown(mut app, 2) == ["▸ Alpha", "▸ Beta"]
+    app.close()
+}
+
+test "a controlled expanded prop wins, and its callback reports the reason" {
+    let app = tree_app(TreeApp { expanded: .Some(["a"]) })
+    assert rows_shown(mut app, 4) == ["▾ Alpha", "    One", "  ▸ Two", "▸ Beta"]
+    app.press("left")
+    assert app.state().expansions == [" list-navigation"]
+    assert rows_shown(mut app, 4) == ["▾ Alpha", "    One", "  ▸ Two", "▸ Beta"]
+    app.close()
+}
+
+test "a controlled selected value wins, and its callback reports the reason" {
+    let app = tree_app(TreeApp { default_expanded: ["a"], default_highlighted: "a1", value: .Some("a1") })
+    app.press("down")
+    app.press("enter")
+    assert app.state().picked == ["a2 item-press keyboard"]
+    assert app.state().stored == "a1"
+    assert app.cell(4, 1).bold
+    assert !app.cell(4, 2).bold
+    app.close()
+}
+
+test "typeahead and the page keys follow the visible rows" {
+    let app = tree_app(TreeApp { default_expanded: ["a"] })
+    for key in ["end", "pageup", "down"] { app.press(key) }
+    assert app.screen()[0] == "▾ Alpha"
+    app.type_text("t")
+    assert app.screen()[2] == "  ▸ Two"
+    for key in ["enter", "left", "left"] { app.press(key) }
+    app.type_text("d")
+    app.press("enter")
+    app.type_text("b")
+    app.press("enter")
+    assert app.state().picked == ["a2 item-press keyboard", "a item-press keyboard", "b item-press keyboard"]
+    app.close()
+}
+
+test "a click on the marker toggles, and a click on the row selects" {
+    let app = tree_app(TreeApp { default_expanded: ["a"] })
+    app.click(0, 0)
+    assert rows_shown(mut app, 2) == ["▸ Alpha", "▸ Beta"]
+    assert app.state().expansions == [" item-press"]
+    assert app.state().picked.is_empty()
+    app.click(0, 0)
+    assert rows_shown(mut app, 4) == ["▾ Alpha", "    One", "  ▸ Two", "▸ Beta"]
+    assert app.state().picked.is_empty()
+    app.click(2, 3)
+    assert app.state().picked == ["b item-press mouse"]
+    app.click(4, 1)
+    assert app.state().picked == ["b item-press mouse", "a1 item-press mouse"]
+    app.close()
+}
+
+test "a thousand nodes draw only the rows in view, and scroll to the selection" {
+    let many: Vec<TreeItem> = []
+    let open: Vec<str> = []
+    for root in 0..10 {
+        let children: Vec<TreeItem> = []
+        for child in 0..99 { children.push(TreeItem { value: "root${root}c$child", label: "Child$root.$child" }) }
+        many.push(TreeItem { value: "root$root", label: "Root$root", children })
+        open.push("root$root")
+    }
+    assert flatten_tree(many, open).len() == 1000
+    let app = tree_app(TreeApp { items: many, default_expanded: open }, 30, 20)
+    let first = app.screen()
+    assert first.len() == 20
+    assert first[0] == "▾ Root0"
+    assert first[19] == "    Child0.18"
+    app.press("end")
+    let last = app.screen()
+    assert last.len() == 20
+    assert last[0] == "    Child9.79"
+    assert last[19] == "    Child9.98"
+    app.press("home")
+    app.type_text("root9")
+    assert app.screen()[19] == "▾ Root9"
+    app.close()
+}
+
+test "a tree keeps its hint as rows move, and when its owner refuses the keys" {
+    let list: Vec<TreeItem> = []
+    for i in 0..1000 { list.push(TreeItem { value: "node-$i", label: "Node$i", children: [TreeItem { value: "leaf-$i", label: "Leaf$i" }] }) }
+    let app = tree_app(TreeApp { items: list, highlighted: .Some("node-999"), loops: false }, 20, 3)
+    assert app.screen() == ["▸ Node997", "▸ Node998", "▸ Node999"]
+    app.press("right")
+    assert app.state().expansions == ["node-999 list-navigation"]
+    app.update { mut state =>
+        for at in 0..999 { state.items.swap(at, 999) }
+    }
+    assert app.screen() == ["▾ Node999", "    Leaf999", "▸ Node0"]
+    assert app.state().hint == 0
+    app.press("down")
+    assert app.state().hint == 0
+    app.update { mut state => state.highlighted = .Some("node-1") }
+    app.settle()
+    assert app.state().hint == 3
+    app.close()
+}
+
+test "rows follow items, labels, children and controlled expansion changed in place" {
+    let items = [TreeItem { value: "a", label: "Alpha", children: [TreeItem { value: "a1", label: "One" }] }, TreeItem { value: "b", label: "Beta" }]
+    let app = tree_app(TreeApp { items: items.to_vec(), expanded: .Some(["a"]) })
+    assert rows_shown(mut app, 3) == ["▾ Alpha", "    One", "  Beta"]
+    app.update { mut state =>
+        state.items[0].label = "Aardvark"
+        state.items[0].children.push(TreeItem { value: "a2", label: "Two" })
+        state.items.push(TreeItem { value: "c", label: "Gamma", children: [TreeItem { value: "c1", label: "Child" }] })
+        state.expanded = .Some(["a", "c"])
+    }
+    assert rows_shown(mut app, 6) == ["▾ Aardvark", "    One", "    Two", "  Beta", "▾ Gamma", "    Child"]
+    for key in ["end", "enter", "home"] { app.press(key) }
+    app.type_text("aard")
+    app.press("enter")
+    assert app.state().picked == ["c1 item-press keyboard", "a item-press keyboard"]
+    app.close()
+}
+
+test "an agent selects and expands nodes by value" {
+    let app = tree_app(TreeApp {}, 24)
+    assert agent_step(mut app, "tree", "expand", ["a"]) == ""
+    assert agent_step(mut app, "tree", "select", ["a2"]) == ""
+    assert agent_state(mut app, "tree", "expanded") == .Some(AgentValue.List(["a"]))
+    assert agent_state(mut app, "tree", "value") == .Some(AgentValue.Text("a2"))
+    let values: Vec<str> = []
+    for item in app.loop_.frame.agents[0].description.items { values.push(item.value.clone()) }
+    assert values == ["a", "a1", "a2", "b"]
+    assert app.loop_.frame.agents[0].description.actions == ["select", "highlight", "expand", "collapse", "toggle"]
+    assert agent_step(mut app, "tree", "select", ["z"]) == "no node \"z\""
+    assert agent_step(mut app, "tree", "highlight", ["b1"]) == "no visible node \"b1\""
+    app.close()
+}
+
+test "folding a branch over the highlighted row leaves the highlight on the branch" {
+    let app = tree_app(TreeApp { default_expanded: ["a", "a2", "b"], default_highlighted: "b1" })
+    app.settle()
+    assert app.state().at == "b1"
+    // A click on Beta's marker folds it over its highlighted child.
+    app.click(0, 4)
+    assert app.state().at == "b"
+    assert app.state().seen == ["b item-press"]
+    // The keys go on from the branch, not from the top of the tree.
+    app.press("up")
+    assert app.state().at == "a2x"
+    // Folding an outer branch moves the highlight up to it, past the folded ones between.
+    app.click(0, 0)
+    assert app.state().at == "a"
+    assert last_of(app.state().seen) == "a item-press"
+    // A branch folded elsewhere leaves the highlight alone.
+    app.press("down")
+    assert app.state().at == "b"
+    app.click(0, 0)
+    app.click(0, 0)
+    assert app.state().at == "b"
+    app.close()
+}
+
+test "a tree expanded twenty thousand levels deep draws, and End reaches the last row" {
+    let depth: i64 = 20000
+    let node = TreeItem { value: "node${depth - 1}", label: "Node${depth - 1}" }
+    let open: Vec<str> = []
+    for up in 1..depth {
+        let index = depth - 1 - up
+        open.push("node$index")
+        node = TreeItem { value: "node$index", label: "Node$index", children: [node] }
+    }
+    let app = tree_app(TreeApp { items: [node], default_expanded: open })
+    assert app.screen().len() == 8
+    assert app.state().at == "node0"
+    app.press("end")
+    assert app.state().at == "node${depth - 1}"
+    app.close()
+}
+
+test "an agent selects a node in a branch with two hundred thousand children" {
+    let children: Vec<TreeItem> = []
+    for i in 0..200000 { children.push(TreeItem { value: "child$i", label: "Child$i" }) }
+    let app = tree_app(TreeApp { items: [TreeItem { value: "wide", label: "Wide", children }] }, 24)
+    assert agent_step(mut app, "tree", "select", ["child199999"]) == ""
+    assert agent_state(mut app, "tree", "value") == .Some(AgentValue.Text("child199999"))
+    app.close()
+}
+
+test "a controlled tree folded by its owner highlights the branch its row is inside" {
+    let app = tree_app(TreeApp { expanded: .Some(["a", "a2"]), highlighted: .Some("a2x") })
+    app.settle()
+    assert app.state().at == "a2x"
+    app.update { mut state => state.expanded = .Some(["a"]) }
+    app.settle()
+    assert app.state().at == "a2"
+    app.update { mut state => state.expanded = .Some([]) }
+    app.settle()
+    assert app.state().at == "a"
+    // A value the tree doesn't have falls back to the first row.
+    app.update { mut state => state.highlighted = .Some("gone") }
+    app.settle()
+    assert app.state().at == "a"
+    app.close()
+}
+
+test "the keys and typeahead skip a disabled node" {
+    let some = [TreeItem { value: "a", label: "Alpha" }, TreeItem { value: "b", label: "Bravo", disabled: true }, TreeItem { value: "c", label: "Charlie" }]
+    let app = tree_app(TreeApp { items: some.to_vec(), loops: false }, 20, 3)
+    assert app.screen() == ["  Alpha", "  Bravo", "  Charlie"]
+    app.press("down")
+    app.press("b")
+    assert app.state().seen == ["c list-navigation"]
+    app.press("enter")
+    assert app.state().picked == ["c item-press keyboard"]
+    app.close()
+}
+
+test "the keys stop at a disabled node below the fold" {
+    let rows: Vec<TreeItem> = []
+    for name in ["Alpha", "Bravo", "Charlie", "Delta"] { rows.push(TreeItem { value: name.clone() }) }
+    rows.push(TreeItem { value: "Echo", disabled: true })
+    let app = tree_app(TreeApp { items: rows, loops: false }, 20, 3)
+    for _ in 0..4 { app.press("down") }
+    assert app.state().at == "Delta"
+    assert app.screen() == ["  Bravo", "  Charlie", "  Delta"]
+    app.close()
+}

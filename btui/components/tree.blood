@@ -1,0 +1,488 @@
+// Ported from vercel-labs/tui packages/tui/src/components/tree.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy)
+pub struct TreeProps {
+    pub id: view str = ""
+    pub label: view str = ""
+    /// The root nodes. Children are drawn under a node while it's expanded.
+    pub items: [TreeItem] = []
+    /// The expanded nodes' values, controlled.
+    pub expanded: Option<view Vec<str>> = .None
+    pub default_expanded: [str] = []
+    /// The selected node's value, controlled.
+    pub value: Option<view str> = .None
+    pub default_value: view str = ""
+    /// The node the keys are on, controlled.
+    pub highlighted: Option<view str> = .None
+    pub default_highlighted: view str = ""
+    /// Whether moving past either end goes around.
+    pub loops: bool = true
+    /// Whether typed letters move to a node that starts with them. False leaves them to the app.
+    pub typeahead: bool = true
+    /// Whether Space selects the highlighted node. False leaves it to the app.
+    pub space_selects: bool = true
+    /// Turns the wheel into the arrow keys for this tree, moving the highlight.
+    pub wheel_as_arrows: bool = false
+    /// What the view keeps in place as its rows change: the first row, or its distance from the
+    /// last row.
+    pub anchor: ScrollAnchor = .Top
+    /// Whether it leaves keys and clicks alone.
+    pub disabled: bool = false
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// What happened to a tree in this run of the view, in the order the fields are in.
+pub struct TreeEvents {
+    /// Nodes were expanded or collapsed. Reasons: `list-navigation`, `item-press` or `imperative`.
+    pub expanded_changed: Option<Change<Vec<str>>> = .None
+    /// The keys moved to a node. Reasons: `list-navigation`, `item-press` or `imperative`.
+    pub highlighted: Option<Change<str>> = .None
+    /// A node was selected. Reasons: `item-press` or `imperative`.
+    pub changed: Option<Change<str>> = .None
+}
+
+/// A tree to pick one node from. The keys move in the visible rows; Right expands a node or moves
+/// to its first child, Left collapses it or moves to its parent; Enter or Space selects. The wheel
+/// scrolls the view and leaves the highlight.
+@derive(Copy)
+pub struct Tree {
+    pub root: Root
+    pub props: TreeProps
+}
+
+priv struct TreeState {
+    list: List
+    expanded: Value<Vec<str>>
+    /// The visible rows, read once in each run of the view and again when a branch opens or folds.
+    visible: TreeRows = .{}
+    read_run: Option<u64> = .None
+    /// The branch the highlight is folded in, or "".
+    branch: str = ""
+    /// The last run of the view that drew an item as a part of its own.
+    items_run: u64 = 0
+}
+
+/// Draws a tree in `rect`, a visible node a row.
+///
+/// ```
+/// let files = btui.tree(mut f, rect, id: "files", items: app.files, default_expanded: ["src"])
+/// if files.changed is .Some(change) { app.file = change.value.clone() }
+/// ```
+pub fn tree(mut f: Frame, rect: Rect, props: TreeProps) -> TreeEvents {
+    Tree.root(mut f, props) { mut f, tree => tree.content(mut f, rect) }
+}
+
+/// Starts a tree whose parts `body` draws.
+pub fn Tree.root(mut f: Frame, props: TreeProps, body: (mut Frame, Tree) -> ()) -> TreeEvents {
+    let root = f.open_root(
+        "tree",
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            auto_focus: props.auto_focus
+            tab_index: props.tab_index
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+    )
+    let tree = Tree { root, props }
+    if f.describes(root) { tree.describe(mut f) }
+    if f.call_for(root) is .Some(call) { tree.act(mut f, call) }
+    body(mut f, tree)
+    let state = tree.take(mut f)
+    let expanded_changed = state.expanded.take_change()
+    let highlighted = state.list.highlighted.take_change()
+    let changed = state.list.value.take_change()
+    f.put_state(root, move state)
+    TreeEvents { expanded_changed, highlighted, changed }
+}
+
+priv fn Tree.describe(tree: Tree, mut f: Frame) {
+    let current = tree.current(mut f)
+    let state = tree.take(mut f)
+    let value: view str = tree.props.value ?? state.list.value.stored
+    let entry = AgentDescription {
+        state: [
+            state_text("value", value),
+            state_text("highlighted", current),
+            AgentState { name: "expanded", value: .List(state.expanded.get(tree.props.expanded).to_owned()) },
+        ]
+        actions: ["select", "highlight", "expand", "collapse", "toggle"]
+    }
+    for row in state.visible.rows { entry.items.push(AgentItem { value: row.value.clone(), label: row.label.clone() }) }
+    f.put_state(tree.root, move state)
+    f.describe(tree.root, "tree", tree.props.label, entry)
+}
+
+priv fn Tree.act(tree: Tree, mut f: Frame, call: AgentCall) {
+    let action = call.action
+    let value = call.args.get_cloned(0) ?? ""
+    if action == "highlight" {
+        let state = tree.take(mut f)
+        let visible = hinted_index(state.visible.rows, value, -1) >= 0
+        f.put_state(tree.root, move state)
+        if visible { let _ = tree.highlight(mut f, value) }
+        f.answer_call(if visible { "" } else { "no visible node \"$value\"" })
+        return
+    }
+    if action != "select" && action != "expand" && action != "collapse" && action != "toggle" { return }
+    if !tree_has(tree.props.items, value) {
+        f.answer_call("no node \"$value\"")
+        return
+    }
+    let _ = if action == "select" {
+        tree.select(mut f, value)
+    } else if action == "expand" {
+        tree.expand(mut f, value)
+    } else if action == "collapse" {
+        tree.collapse(mut f, value)
+    } else {
+        tree.toggle(mut f, value)
+    }
+    f.answer_call("")
+}
+
+priv fn Tree.take(tree: Tree, mut f: Frame) -> TreeState {
+    let props = tree.props
+    let state = f.take_state(tree.root) { =>
+        let at: view str = if props.default_highlighted.is_empty() { props.default_value } else { props.default_highlighted }
+        TreeState { list: List.new(at, props.default_value), expanded: Value.new(props.default_expanded.to_vec()) }
+    }
+    if !(state.read_run is .Some(run) && run == f.runs) {
+        tree.read(mut state)
+        state.read_run = .Some(f.runs)
+    }
+    state
+}
+
+/// Reads the visible rows again.
+priv fn Tree.read(tree: Tree, mut state: TreeState) {
+    state.visible.read(tree.props.items, state.expanded.get(tree.props.expanded))
+    state.list.at_run = .None
+}
+
+priv fn Tree.options(tree: Tree) -> ListOptions {
+    let props = tree.props
+    ListOptions {
+        highlighted: props.highlighted
+        value: props.value
+        loops: props.loops
+        resting: .First
+        typeahead: props.typeahead
+        space_selects: props.space_selects
+        anchor: props.anchor
+        wheel_as_arrows: props.wheel_as_arrows
+        disabled: props.disabled
+    }
+}
+
+/// Finds the branch the highlight is folded in, if it is: folding a branch over it leaves it there.
+priv fn Tree.find_branch(tree: Tree, mut state: TreeState) {
+    let wanted: view str = tree.props.highlighted ?? state.list.highlighted.stored
+    let visible = wanted.is_empty() || hinted_index(state.visible.rows, wanted, state.list.known) >= 0
+    let branch: view str = if visible { "" } else { folded_in(tree.props.items, wanted, state.visible.open) ?? "" }
+    keep_text(mut state.branch, branch)
+}
+
+/// The index of the row the keys are on, or -1.
+priv fn Tree.locate(tree: Tree, mut f: Frame, mut state: TreeState) -> i64 {
+    if state.list.at_run is .Some(run) && run == f.runs { return state.list.at }
+    tree.find_branch(mut state)
+    let options = ListOptions { stands_in: if state.branch.is_empty() { .None } else { .Some(state.branch) }, ..tree.options() }
+    current_in_run(mut state.list, f.runs, state.visible.rows, options)
+}
+
+/// The visible rows, in drawing order, for a body that draws rows of its own.
+pub fn Tree.rows(tree: Tree, mut f: Frame) -> Vec<TreeRow> {
+    let state = tree.take(mut f)
+    let rows = state.visible.rows.clone()
+    f.put_state(tree.root, move state)
+    rows
+}
+
+/// The node the keys are on: the highlighted one, the branch it's folded in, or the first row.
+pub fn Tree.current(tree: Tree, mut f: Frame) -> str {
+    let state = tree.take(mut f)
+    let at = tree.locate(mut f, mut state)
+    let value = if at < 0 { "" } else { state.visible.rows[at.to_u64()].value.clone() }
+    f.put_state(tree.root, move state)
+    value
+}
+
+/// The selected node's value, or "".
+pub fn Tree.value(tree: Tree, mut f: Frame) -> str {
+    let state = tree.take(mut f)
+    let value: view str = tree.props.value ?? state.list.value.stored
+    let held = value.to_owned()
+    f.put_state(tree.root, move state)
+    held
+}
+
+/// Whether a node is expanded.
+pub fn Tree.is_expanded(tree: Tree, mut f: Frame, value: view str) -> bool {
+    let state = tree.take(mut f)
+    let open = holds(state.visible.open, value)
+    f.put_state(tree.root, move state)
+    open
+}
+
+/// Settles the view for `height` rows and gives the first row in view, for a body that draws rows
+/// of its own.
+pub fn Tree.settle(tree: Tree, mut f: Frame, height: i64) -> i64 {
+    let state = tree.take(mut f)
+    let at = tree.locate(mut f, mut state)
+    let first = settle_list(mut state.list, at, state.visible.rows.len().to_i64(), height, tree.options())
+    f.put_state(tree.root, move state)
+    first
+}
+
+/// Selects a node, visible or not. False when the change was canceled.
+pub fn Tree.select(tree: Tree, mut f: Frame, value: view str) -> bool {
+    let state = tree.take(mut f)
+    let changed = tree.choose(mut f, mut state, value, false)
+    f.put_state(tree.root, move state)
+    changed
+}
+
+/// Moves the highlight to a node, and scrolls it into view. False when the change was canceled.
+pub fn Tree.highlight(tree: Tree, mut f: Frame, value: view str) -> bool {
+    let state = tree.take(mut f)
+    let moved = move_highlight(mut state.list, mut f, tree.root, value, "imperative", false, tree.options())
+    f.put_state(tree.root, move state)
+    moved
+}
+
+/// Expands a node. False when it was already expanded, or the change was canceled.
+pub fn Tree.expand(tree: Tree, mut f: Frame, value: view str) -> bool {
+    let state = tree.take(mut f)
+    let changed = tree.set_open(mut f, mut state, value, true, "imperative", false)
+    f.put_state(tree.root, move state)
+    changed
+}
+
+/// Collapses a node. False when it was already collapsed, or the change was canceled.
+pub fn Tree.collapse(tree: Tree, mut f: Frame, value: view str) -> bool {
+    let state = tree.take(mut f)
+    let changed = tree.set_open(mut f, mut state, value, false, "imperative", false)
+    f.put_state(tree.root, move state)
+    changed
+}
+
+/// Expands a collapsed node, and collapses an expanded one.
+pub fn Tree.toggle(tree: Tree, mut f: Frame, value: view str) -> bool {
+    let state = tree.take(mut f)
+    let open = !holds(state.visible.open, value)
+    let changed = tree.set_open(mut f, mut state, value, open, "imperative", false)
+    f.put_state(tree.root, move state)
+    changed
+}
+
+/// What a key does in the tree, as `content` does with it. True when it did something.
+pub fn Tree.navigate(tree: Tree, mut f: Frame, key: Key) -> bool {
+    let state = tree.take(mut f)
+    let took = tree.hear(mut f, mut state, key)
+    f.put_state(tree.root, move state)
+    took
+}
+
+priv fn Tree.choose(tree: Tree, mut f: Frame, mut state: TreeState, value: view str, by_key: bool) -> bool {
+    let _ = move_highlight(mut state.list, mut f, tree.root, value, "item-press", by_key, tree.options())
+    let cause = Cause { name: "value", reason: if by_key { "item-press" } else { "imperative" }, by_key, controlled: tree.props.value is .Some(_) }
+    f.set_value(tree.root, mut state.list.value, value.to_owned(), cause)
+}
+
+priv fn Tree.set_open(tree: Tree, mut f: Frame, mut state: TreeState, value: view str, open: bool, reason: view str, by_key: bool) -> bool {
+    if holds(state.visible.open, value) == open { return false }
+    let next: Vec<str> = state.expanded.get(tree.props.expanded).to_owned()
+    if open { next.push(value.to_owned()) } else { next.retain { held => held != value } }
+    let cause = Cause { name: "expanded", reason, by_key, controlled: tree.props.expanded is .Some(_) }
+    let changed = f.set_value(tree.root, mut state.expanded, move next, cause)
+    tree.read(mut state)
+    if !open {
+        // Folding a branch over the highlighted row leaves the highlight on the branch.
+        let wanted: view str = tree.props.highlighted ?? state.list.highlighted.stored
+        if !wanted.is_empty() && hinted_index(state.visible.rows, wanted, state.list.known) < 0 {
+            tree.find_branch(mut state)
+            let branch = state.branch.clone()
+            if branch.is_empty() && !state.visible.rows.is_empty() { branch = state.visible.rows[0].value.clone() }
+            let _ = move_highlight(mut state.list, mut f, tree.root, branch, reason, by_key, tree.options())
+        }
+    }
+    changed
+}
+
+priv fn Tree.hear(tree: Tree, mut f: Frame, mut state: TreeState, key: Key) -> bool {
+    if tree.props.disabled { return false }
+    if tree.branch_key(mut f, mut state, key) { return true }
+    let at = tree.locate(mut f, mut state)
+    let options = ListOptions { stands_in: if state.branch.is_empty() { .None } else { .Some(state.branch) }, ..tree.options() }
+    if state.list.moves(mut f, tree.root, state.visible.rows, key, ListOptions { selects: false, ..options }) { return true }
+    if at < 0 || !options.picks(key) { return false }
+    let value = state.visible.rows[at.to_u64()].value.clone()
+    let _ = tree.choose(mut f, mut state, value, true)
+    true
+}
+
+/// Right expands a node or moves to its first child; Left collapses it or moves to its parent.
+priv fn Tree.branch_key(tree: Tree, mut f: Frame, mut state: TreeState, key: Key) -> bool {
+    let right = key.name is .Right
+    if !right && !(key.name is .Left) || key.ctrl || key.alt { return false }
+    let at = tree.locate(mut f, mut state)
+    if at < 0 { return false }
+    let index = at.to_u64()
+    let rows: [TreeRow] = state.visible.rows
+    let branch = rows[index].has_children
+    let open = rows[index].expanded
+    if branch && open != right {
+        let value = rows[index].value.clone()
+        let _ = tree.set_open(mut f, mut state, value, right, "list-navigation", true)
+        return true
+    }
+    let to = if !right {
+        rows[index].parent.clone()
+    } else if branch && index + 1 < rows.len() && rows[index + 1].parent == rows[index].value {
+        rows[index + 1].value.clone()
+    } else {
+        ""
+    }
+    if to.is_empty() { return false }
+    let _ = move_highlight(mut state.list, mut f, tree.root, to, "list-navigation", true, tree.options())
+    true
+}
+
+/// What a click does on a row drawn from column `x`: on the marker it folds or unfolds the node,
+/// and elsewhere it selects it.
+priv fn Tree.press(tree: Tree, mut f: Frame, value: view str, x: i64) {
+    let state = tree.take(mut f)
+    let index = hinted_index(state.visible.rows, value, -1)
+    if index >= 0 {
+        let at = index.to_u64()
+        let start = x + state.visible.rows[at].depth * f.spacing_of(tree.root).indent
+        let open = state.visible.rows[at].expanded
+        let across = std.num.max(1, marker_width(f, tree.root, open))
+        let on_marker = f.event_mouse() is .Some(mouse) && mouse.x >= start && mouse.x < start + across
+        let _ = if state.visible.rows[at].has_children && on_marker {
+            tree.set_open(mut f, mut state, value, !open, "item-press", true)
+        } else {
+            tree.choose(mut f, mut state, value, true)
+        }
+    }
+    f.put_state(tree.root, move state)
+}
+
+/// The part that takes keys, clicks and the wheel, drawn as the visible rows.
+pub fn Tree.content(tree: Tree, mut f: Frame, rect: Rect) {
+    tree.content_with(mut f, rect) { mut f, part =>
+        let state = tree.take(mut f)
+        let current = tree.locate(mut f, mut state)
+        let total = state.visible.rows.len().to_i64()
+        let offset = settle_list(mut state.list, current, total, part.rect.rows, tree.options())
+        let chosen: view str = tree.props.value ?? state.list.value.stored
+        for index in offset..std.num.max(offset, std.num.min(offset + part.rect.rows, total)) {
+            // The rows are drawn here, without a part each: a click finds its row by position.
+            let at = index.to_u64()
+            let look = ListRow { selected: state.visible.rows[at].value == chosen, current: index == current }
+            let style = part_style(tree.root, list_row_style(mut f, tree.root, look))
+            draw_tree_row(mut f, tree.root, Rect { y: part.rect.y + index - offset, rows: 1, ..part.rect }, state.visible.rows[at], style)
+        }
+        f.put_state(tree.root, move state)
+    }
+}
+
+/// The part that takes keys, clicks and the wheel, drawn by `body`.
+pub fn Tree.content_with(tree: Tree, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let part = f.open_part(tree.root, rect, name: "content", focusable: true, keys: true, mouse: true, wheel: true)
+    let took = match part.hears {
+        .Keys => {
+            let key = f.event_key()
+            tree.navigate(mut f, key)
+        }
+        .Wheel => {
+            let key = f.event_key()
+            tree.turn(mut f, key, rect.rows)
+        }
+        _ => false
+    }
+    if took { f.take_event() }
+    body(mut f, part)
+    // A body that draws no items keeps the click on a row by its position.
+    let state = tree.take(mut f)
+    let pressed = ""
+    if state.items_run != f.runs && choice_pressed(f, part, state.visible.rows.len(), state.list.offset) is .Some(index) {
+        pressed = state.visible.rows[index].value.clone()
+    }
+    f.put_state(tree.root, move state)
+    if !pressed.is_empty() && !tree.props.disabled {
+        tree.press(mut f, pressed, rect.x)
+        f.take_event()
+    }
+    part.close(mut f)
+}
+
+priv fn Tree.turn(tree: Tree, mut f: Frame, key: Key, height: i64) -> bool {
+    if tree.props.wheel_as_arrows {
+        let .Some(arrow) = wheel_key(key) else { return false }
+        return tree.navigate(mut f, arrow)
+    }
+    let state = tree.take(mut f)
+    let step = f.wheel_rows
+    let took = state.list.wheel(mut f, tree.root, state.visible.rows, key, height, step, tree.options())
+    f.put_state(tree.root, move state)
+    took
+}
+
+/// One visible row: a click on its marker folds or unfolds it, and elsewhere selects it.
+pub fn Tree.item(tree: Tree, mut f: Frame, rect: Rect, row: TreeRow) {
+    tree.item_with(mut f, rect, row) { mut f, part =>
+        draw_tree_row(mut f, tree.root, Rect { rows: 1, ..part.rect }, row, part.style)
+    }
+}
+
+/// One visible row, drawn by `body`.
+pub fn Tree.item_with(tree: Tree, mut f: Frame, rect: Rect, row: TreeRow, body: (mut Frame, Part) -> ()) {
+    let state = tree.take(mut f)
+    state.items_run = f.runs
+    let at = tree.locate(mut f, mut state)
+    let chosen: view str = tree.props.value ?? state.list.value.stored
+    let look = ListRow { selected: row.value == chosen, current: at >= 0 && state.visible.rows[at.to_u64()].value == row.value }
+    f.put_state(tree.root, move state)
+    let style = list_row_style(mut f, tree.root, look)
+    let part = f.open_part(tree.root, rect, name: "item", press: !tree.props.disabled, style: style)
+    if part.hears is .Press {
+        tree.press(mut f, row.value, rect.x)
+        f.take_event()
+    }
+    body(mut f, part)
+    part.close(mut f)
+}
+
+priv fn marker_width(f: Frame, root: Root, expanded: bool) -> i64 {
+    if expanded { glyph_width(f, root, { glyphs => glyphs.expanded }) } else { glyph_width(f, root, { glyphs => glyphs.collapsed }) }
+}
+
+/// Draws a node: its marker or the room for one, indented by its depth, and its label cut to the
+/// row.
+priv fn draw_tree_row(mut f: Frame, root: Root, rect: Rect, row: TreeRow, style: Style) {
+    let spacing = f.spacing_of(root)
+    let start = rect.x + row.depth * spacing.indent
+    let marker = if row.has_children { marker_width(f, root, row.expanded) } else { std.num.max(marker_width(f, root, true), marker_width(f, root, false)) }
+    f.paint(rect, style)
+    if row.has_children {
+        let _ = if row.expanded {
+            write_glyph(mut f, root, rect, start, rect.y, { glyphs => glyphs.expanded }, style)
+        } else {
+            write_glyph(mut f, root, rect, start, rect.y, { glyphs => glyphs.collapsed }, style)
+        }
+    }
+    let x = start + marker + spacing.gap
+    let _ = f.cut_in(rect, x, rect.y, row.label, std.num.max(0, rect.x + rect.columns - x), style)
+}
