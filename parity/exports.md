@@ -23,21 +23,21 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: Styles | done | `btui.Styles` |  |
 | btui: Border | done | `btui.Border` |  |
 | btui: drawBox | done | `btui.draw_box` |  |
-| btui: Canvas | missing |  |  |
-| btui: CanvasMode | missing |  |  |
+| btui: Canvas | done | `btui.Canvas` |  |
+| btui: CanvasMode | done | `btui.CanvasMode` |  |
 | btui: createCanvas | missing |  |  |
-| btui: drawCanvas | missing |  |  |
-| btui: Chart | missing |  |  |
-| btui: ChartOptions | missing |  |  |
-| btui: ChartSeries | missing |  |  |
+| btui: drawCanvas | done | `btui.draw_canvas` |  |
+| btui: Chart | done | `btui.Chart` |  |
+| btui: ChartOptions | done | `btui.ChartOptions` |  |
+| btui: ChartSeries | done | `btui.ChartSeries` |  |
 | btui: createChart | missing |  |  |
 | btui: createImage | missing |  |  |
-| btui: drawImage | missing |  |  |
-| btui: freeImage | missing |  |  |
-| btui: Image | missing |  |  |
-| btui: updateImage | missing |  |  |
-| btui: drawShader | missing |  |  |
-| btui: rgb | missing |  |  |
+| btui: drawImage | done | `btui.draw_image` |  |
+| btui: freeImage | done | `btui.free_image` |  |
+| btui: Image | done | `btui.Image` |  |
+| btui: updateImage | done | `btui.update_image` |  |
+| btui: drawShader | done | `btui.draw_shader` |  |
+| btui: rgb | done | `btui.rgb` |  |
 | btui: Shade | missing |  |  |
 | btui: createFilter | missing |  |  |
 | btui: drawMatches | missing |  |  |
@@ -46,36 +46,36 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: createSpring | missing |  |  |
 | btui: createTransition | missing |  |  |
 | btui: Easing | missing |  |  |
-| btui: easeIn | missing |  |  |
-| btui: easeInOut | missing |  |  |
-| btui: easeOut | missing |  |  |
+| btui: easeIn | done | `btui.ease_in` |  |
+| btui: easeInOut | done | `btui.ease_in_out` |  |
+| btui: easeOut | done | `btui.ease_out` |  |
 | btui: linear | missing |  |  |
-| btui: Spring | missing |  |  |
-| btui: SpringOptions | missing |  |  |
-| btui: Transition | missing |  |  |
-| btui: TransitionOptions | missing |  |  |
-| btui: Camera | missing |  |  |
+| btui: Spring | done | `btui.Spring` |  |
+| btui: SpringOptions | done | `btui.SpringOptions` |  |
+| btui: Transition | done | `btui.Transition` |  |
+| btui: TransitionOptions | done | `btui.TransitionOptions` |  |
+| btui: Camera | done | `btui.Camera` |  |
 | btui: createCamera | missing |  |  |
 | btui: createFixedStep | missing |  |  |
 | btui: createSprite | missing |  |  |
 | btui: createTilemap | missing |  |  |
-| btui: drawSprite | missing |  |  |
-| btui: drawTilemap | missing |  |  |
-| btui: FixedStep | missing |  |  |
-| btui: FixedStepOptions | missing |  |  |
+| btui: drawSprite | done | `btui.draw_sprite` |  |
+| btui: drawTilemap | done | `btui.draw_tilemap` |  |
+| btui: FixedStep | done | `btui.FixedStep` |  |
+| btui: FixedStepOptions | done | `btui.FixedStepOptions` |  |
 | btui: Hit | missing |  |  |
-| btui: lerp | missing |  |  |
-| btui: moveBody | missing |  |  |
-| btui: overlaps | missing |  |  |
-| btui: Paint | missing |  |  |
-| btui: Sprite | missing |  |  |
-| btui: Tile | missing |  |  |
-| btui: Tilemap | missing |  |  |
-| btui: touches | missing |  |  |
-| btui: drawMeter | missing |  |  |
-| btui: MeterOptions | missing |  |  |
-| btui: drawSparkline | missing |  |  |
-| btui: SparklineOptions | missing |  |  |
+| btui: lerp | done | `btui.lerp` |  |
+| btui: moveBody | done | `btui.move_body` |  |
+| btui: overlaps | done | `btui.overlaps` |  |
+| btui: Paint | done | `btui.Paint` |  |
+| btui: Sprite | done | `btui.Sprite` |  |
+| btui: Tile | done | `btui.Tile` |  |
+| btui: Tilemap | done | `btui.Tilemap` |  |
+| btui: touches | done | `btui.touches` |  |
+| btui: drawMeter | done | `btui.draw_meter` |  |
+| btui: MeterOptions | done | `btui.MeterOptions` |  |
+| btui: drawSparkline | done | `btui.draw_sparkline` |  |
+| btui: SparklineOptions | done | `btui.SparklineOptions` |  |
 | btui: createKeyReader | missing |  |  |
 | btui: Key | done | `btui.Key` |  |
 | btui: KeyEvent | done | `btui.KeyEvent` |  |

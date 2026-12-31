@@ -76,10 +76,10 @@ Written by `tools/parity.py`. Don't edit it.
 | cells: overwriting half of a wide character clears the other half | done | `btui/tests/cells_tests.blood` |  |
 | cells: control characters are drawn as symbols, never sent | done | `btui/tests/cells_tests.blood` |  |
 | cells: emoji clusters live in one cell pair | done | `btui/tests/cells_tests.blood` |  |
-| cells: a box draws its border and title, and gives the inside | missing |  |  |
-| cells: a box draws each border style | missing |  |  |
-| cells: a box title is cut to fit the top edge and never covers a corner | missing |  |  |
-| cells: a box too small for a border draws nothing and has an empty inside | missing |  |  |
+| cells: a box draws its border and title, and gives the inside | done | `btui/tests/cells_tests.blood` |  |
+| cells: a box draws each border style | done | `btui/tests/cells_tests.blood` |  |
+| cells: a box title is cut to fit the top edge and never covers a corner | done | `btui/tests/cells_tests.blood` |  |
+| cells: a box too small for a border draws nothing and has an empty inside | done | `btui/tests/cells_tests.blood` |  |
 | cells: a joined BMP pictograph takes two cells | done | `btui/tests/cells_tests.blood` |  |
 | cells: links are counted in the table, and a link drawn twice is one style | done | `btui/tests/cells_tests.blood` |  |
 | cells: a flood of aliases of one link is bounded without taking a style id back | done | `btui/tests/cells_tests.blood` |  |
@@ -334,19 +334,19 @@ Written by `tools/parity.py`. Don't edit it.
 | drag: a release from another button leaves a left drag active until left is released | missing |  |  |
 | drag: a drag starts again on the same frame after it releases | missing |  |  |
 | drag: a primitive can wire createDrag into a part's mouse handler | missing |  |  |
-| draw: a blocks canvas packs two pixels into each cell, and leaves empty cells as they were | missing |  |  |
-| draw: a solid canvas cell stays visible when colors are off | missing |  |  |
-| draw: a braille canvas packs 2 by 4 dots into each cell | missing |  |  |
-| draw: lines, rects and circles stay on the canvas whatever they're given | missing |  |  |
-| draw: a canvas keeps its pixels' memory while its size stays | missing |  |  |
-| draw: a meter fills in eighths of a cell, and clamps what it's given | missing |  |  |
-| draw: a sparkline shows the newest values at the right, rising through its rows | missing |  |  |
+| draw: a blocks canvas packs two pixels into each cell, and leaves empty cells as they were | done | `btui/tests/draw_tests.blood` |  |
+| draw: a solid canvas cell stays visible when colors are off | done | `btui/tests/draw_tests.blood` |  |
+| draw: a braille canvas packs 2 by 4 dots into each cell | done | `btui/tests/draw_tests.blood` |  |
+| draw: lines, rects and circles stay on the canvas whatever they're given | done | `btui/tests/draw_tests.blood` |  |
+| draw: a canvas keeps its pixels' memory while its size stays | done | `btui/tests/draw_tests.blood` |  |
+| draw: a meter fills in eighths of a cell, and clamps what it's given | done | `btui/tests/draw_tests.blood` |  |
+| draw: a sparkline shows the newest values at the right, rising through its rows | done | `btui/tests/draw_tests.blood` |  |
 | draw: setCell writes one cell and mends the wide character it breaks | done | `btui/tests/draw_tests.blood` |  |
 | draw: a color pair is one style however often it's asked for | done | `btui/tests/draw_tests.blood` |  |
-| draw: an app at fps draws a frame each time its clock moves, with its time and delta | missing |  |  |
-| draw: a chart draws each series as a line, with the axis labeled by the top and bottom | missing |  |  |
-| draw: a chart with nothing to show, or one value, still draws its axis | missing |  |  |
-| draw: text skips what starts left of its clip instead of shifting it in | missing |  |  |
+| draw: an app at fps draws a frame each time its clock moves, with its time and delta | done | `btui/tests/draw_tests.blood` |  |
+| draw: a chart draws each series as a line, with the axis labeled by the top and bottom | done | `btui/tests/draw_tests.blood` |  |
+| draw: a chart with nothing to show, or one value, still draws its axis | done | `btui/tests/draw_tests.blood` |  |
+| draw: text skips what starts left of its clip instead of shifting it in | done | `btui/tests/draw_tests.blood` |  |
 | ember: every drone starts where it fits | missing |  |  |
 | ember: no drone is in rock, or flies on the spot for a second, in two minutes of the demo | missing |  |  |
 | ember: a bolt fired beside a wall one tile thick stops at it | missing |  |  |
@@ -428,23 +428,23 @@ Written by `tools/parity.py`. Don't edit it.
 | fuzzy: an empty query matches with no positions; a missing character does not match | missing |  |  |
 | fuzzy: a match is a case-insensitive subsequence, at the indexes it takes | missing |  |  |
 | fuzzy: word starts and consecutive characters score higher | missing |  |  |
-| game: a sprite draws its art at a rounded cell, and a space shows what's under it | missing |  |  |
-| game: a sprite is clipped to its rect, and leaves out characters that aren't one cell wide | missing |  |  |
-| game: a tilemap draws what the camera sees, and the camera stays inside the map | missing |  |  |
-| game: a tilemap finds, reads and changes its tiles, and is solid outside | missing |  |  |
-| game: boxes overlap only when they share some area | missing |  |  |
-| game: a body stops flush against walls, and says which side it hit | missing |  |  |
-| game: a fast body doesn't pass through a thin wall | missing |  |  |
-| game: a body whose move or box isn't a number stays put, and a huge move stops at the edge | missing |  |  |
-| game: a box with no cell under it, or one the map can't hold, moves as far as it likes | missing |  |  |
-| game: a box the map can't hold is read only where the map is | missing |  |  |
-| game: a fixed step ticks at its rate whatever the frames, and keeps an app without fps drawing | missing |  |  |
-| game: lerp is between its ends | missing |  |  |
-| game: a fixed step falls back to 60 a second and 250 ms when its options can't be used | missing |  |  |
-| game: a fixed step runs 1000 ticks at most, however long a pause it catches up | missing |  |  |
-| game: a fixed step keeps its clock when a frame's time isn't a number | missing |  |  |
-| game: a tilemap stops a far-off view at the map's last column and row | missing |  |  |
-| game: a tilemap draws only what its screen holds, and nothing through a view that isn't a size | missing |  |  |
+| game: a sprite draws its art at a rounded cell, and a space shows what's under it | done | `btui/tests/game_tests.blood` |  |
+| game: a sprite is clipped to its rect, and leaves out characters that aren't one cell wide | done | `btui/tests/game_tests.blood` |  |
+| game: a tilemap draws what the camera sees, and the camera stays inside the map | done | `btui/tests/game_tests.blood` |  |
+| game: a tilemap finds, reads and changes its tiles, and is solid outside | done | `btui/tests/game_tests.blood` |  |
+| game: boxes overlap only when they share some area | done | `btui/tests/game_tests.blood` |  |
+| game: a body stops flush against walls, and says which side it hit | done | `btui/tests/game_tests.blood` |  |
+| game: a fast body doesn't pass through a thin wall | done | `btui/tests/game_tests.blood` |  |
+| game: a body whose move or box isn't a number stays put, and a huge move stops at the edge | done | `btui/tests/game_tests.blood` |  |
+| game: a box with no cell under it, or one the map can't hold, moves as far as it likes | done | `btui/tests/game_tests.blood` |  |
+| game: a box the map can't hold is read only where the map is | done | `btui/tests/game_tests.blood` |  |
+| game: a fixed step ticks at its rate whatever the frames, and keeps an app without fps drawing | done | `btui/tests/game_tests.blood` |  |
+| game: lerp is between its ends | done | `btui/tests/game_tests.blood` |  |
+| game: a fixed step falls back to 60 a second and 250 ms when its options can't be used | done | `btui/tests/game_tests.blood` |  |
+| game: a fixed step runs 1000 ticks at most, however long a pause it catches up | done | `btui/tests/game_tests.blood` |  |
+| game: a fixed step keeps its clock when a frame's time isn't a number | done | `btui/tests/game_tests.blood` |  |
+| game: a tilemap stops a far-off view at the map's last column and row | done | `btui/tests/game_tests.blood` |  |
+| game: a tilemap draws only what its screen holds, and nothing through a view that isn't a size | done | `btui/tests/game_tests.blood` |  |
 | glyphs: components draw the default glyphs when they're given none | missing |  |  |
 | glyphs: an app's glyphs take the place of the default ones in every component | missing |  |  |
 | glyphs: an instance's glyphs go over the app's, and only the ones it gives | missing |  |  |
@@ -464,18 +464,18 @@ Written by `tools/parity.py`. Don't edit it.
 | held: a held key lasts a moment after each press until the terminal says it lets keys go | missing |  |  |
 | held: releases, modifiers and the focus never reach components or the app's keys | missing |  |  |
 | held: an app copies to the clipboard through the terminal, in base64 of its UTF-8 | missing |  |  |
-| image: without the graphics protocol, an image is drawn in half blocks, fit and centered | missing |  |  |
-| image: with the graphics protocol, an image is sent once and placed again only at a new size | missing |  |  |
-| image: an updated image is sent again under its id, and a freed one is deleted | missing |  |  |
-| image: an image updated and freed before it's drawn again is still deleted in the terminal | missing |  |  |
-| image: an updated image is fitted again in half blocks, and freeing one sends nothing there | missing |  |  |
-| image: a large image is sent in pieces of 4096, and an empty one draws nothing | missing |  |  |
-| image: the graphics protocol's replies never become keys | missing |  |  |
-| image: images use the graphics protocol in kitty, Ghostty and Rex, and not inside tmux or another terminal | missing |  |  |
-| image: inside tmux, images go through when the terminal outside draws them and tmux passes them on | missing |  |  |
-| image: tmux is asked through the socket in the environment, and a tmux that can't answer says nothing | missing |  |  |
-| image: inside tmux, each kitty escape is wrapped in a passthrough DCS that doubles its escapes | missing |  |  |
-| image: an image's bytes are its pixels in base64, padded, whatever their count | missing |  |  |
+| image: without the graphics protocol, an image is drawn in half blocks, fit and centered | done | `btui/tests/image_tests.blood` |  |
+| image: with the graphics protocol, an image is sent once and placed again only at a new size | done | `btui/tests/image_tests.blood` |  |
+| image: an updated image is sent again under its id, and a freed one is deleted | done | `btui/tests/image_tests.blood` |  |
+| image: an image updated and freed before it's drawn again is still deleted in the terminal | done | `btui/tests/image_tests.blood` |  |
+| image: an updated image is fitted again in half blocks, and freeing one sends nothing there | done | `btui/tests/image_tests.blood` |  |
+| image: a large image is sent in pieces of 4096, and an empty one draws nothing | done | `btui/tests/image_tests.blood` |  |
+| image: the graphics protocol's replies never become keys | done | `btui/tests/image_tests.blood` |  |
+| image: images use the graphics protocol in kitty, Ghostty and Rex, and not inside tmux or another terminal | done | `btui/tests/image_tests.blood` |  |
+| image: inside tmux, images go through when the terminal outside draws them and tmux passes them on | done | `btui/tests/image_tests.blood` |  |
+| image: tmux is asked through the socket in the environment, and a tmux that can't answer says nothing | done | `btui/tests/image_tests.blood` |  |
+| image: inside tmux, each kitty escape is wrapped in a passthrough DCS that doubles its escapes | done | `btui/tests/image_tests.blood` |  |
+| image: an image's bytes are its pixels in base64, padded, whatever their count | done | `btui/tests/image_tests.blood` |  |
 | image: an image's data and placement go out in one update with the frame's cells | missing |  |  |
 | inline-print: the inline renderer prints a block above the frame, inside the frame's update | missing |  |  |
 | inline-print: a full-screen renderer has no scrollback to print into | missing |  |  |
@@ -669,10 +669,10 @@ Written by `tools/parity.py`. Don't edit it.
 | markdown: deeply nested quotes and lists lay their words out instead of overflowing | missing |  |  |
 | markdown: a source is laid out once for each width | missing |  |  |
 | markdown: a following scroll area keeps the end in view until it's scrolled up | missing |  |  |
-| motion: easings start at 0 and end at 1 | missing |  |  |
-| motion: a spring moves an app without fps until it rests, and then stops drawing | missing |  |  |
-| motion: a spring keeps its speed when its target changes, and a bouncy one overshoots | missing |  |  |
-| motion: a transition takes its duration on its curve, and starts again from where it is | missing |  |  |
+| motion: easings start at 0 and end at 1 | done | `btui/tests/motion_tests.blood` |  |
+| motion: a spring moves an app without fps until it rests, and then stops drawing | done | `btui/tests/motion_tests.blood` |  |
+| motion: a spring keeps its speed when its target changes, and a bouncy one overshoots | done | `btui/tests/motion_tests.blood` |  |
+| motion: a transition takes its duration on its curve, and starts again from where it is | done | `btui/tests/motion_tests.blood` |  |
 | mouse: the mouse arrives as keys: buttons, drags, moves, the wheel and modifiers | missing |  |  |
 | mouse: a click focuses the part under it and presses the item; the wheel scrolls the view | missing |  |  |
 | mouse: clicks check, open and pick in checkbox groups, tabs and tables, and place the cursor | missing |  |  |
@@ -832,7 +832,7 @@ Written by `tools/parity.py`. Don't edit it.
 | renderer: characters of several code points are drawn as text, and redrawn when they change | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: inline, a narrower terminal's rewrapped lines are counted to find where the frame starts | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: a link opens where its style starts and ends where it stops, and at the frame's end | done | `btui/tests/renderer_tests.blood` |  |
-| renderer: control codes in cells, sprites, and tilemaps never reach the terminal | missing |  |  |
+| renderer: control codes in cells, sprites, and tilemaps never reach the terminal | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: a cursor off the screen is clamped, never written as a broken move | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: a lone surrogate is one replacement character wide, so what follows stays put | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: a change at each end of a row leaves out the unchanged middle | done | `btui/tests/renderer_tests.blood` |  |
@@ -841,7 +841,7 @@ Written by `tools/parity.py`. Don't edit it.
 | renderer: a cluster index with nothing behind it draws one replacement character | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: a hole in the cluster list draws U+FFFD on the full, diff, and plain paths | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: randomized frames leave the screen the cells describe, at every color depth | done | `btui/tests/renderer_tests.blood` |  |
-| renderer: a style table that fills leaves the caches of styles asking again | missing |  |  |
+| renderer: a style table that fills leaves the caches of styles asking again | done | `btui/tests/renderer_tests.blood` |  |
 | renderer: a style table that fills starts over, and the next frame is drawn whole | done | `btui/tests/renderer_tests.blood` |  |
 | resize: the east edge grows and shrinks with the arrows and Shift | missing |  |  |
 | resize: Alt with a key is left to the app, as the lists and grids leave it | missing |  |  |
@@ -907,11 +907,11 @@ Written by `tools/parity.py`. Don't edit it.
 | selection: selection stays while the focus moves to another part and back | missing |  |  |
 | selection: a Shift range keeps the values a controlled owner set from outside | missing |  |  |
 | selection: an agent reads selectedValues and toggles rows | missing |  |  |
-| shader: rgb makes a color from channels of 0 to 1, clamped | missing |  |  |
-| shader: a packed style keeps its colors in its id, and adds no style | missing |  |  |
-| shader: the renderer writes a packed style's colors, and after another only the one that changed | missing |  |  |
-| shader: a shader colors two pixels a cell, in the rect, with the frame's time in seconds | missing |  |  |
-| shader: a shader's colors are dithered: a shade between two levels is drawn as a mix of both | missing |  |  |
+| shader: rgb makes a color from channels of 0 to 1, clamped | done | `btui/tests/shader_tests.blood` |  |
+| shader: a packed style keeps its colors in its id, and adds no style | done | `btui/tests/shader_tests.blood` |  |
+| shader: the renderer writes a packed style's colors, and after another only the one that changed | done | `btui/tests/shader_tests.blood` |  |
+| shader: a shader colors two pixels a cell, in the rect, with the frame's time in seconds | done | `btui/tests/shader_tests.blood` |  |
+| shader: a shader's colors are dithered: a shade between two levels is drawn as a mix of both | done | `btui/tests/shader_tests.blood` |  |
 | signals: SIGHUP puts the fullscreen terminal back and exits 129 | missing |  |  |
 | signals: SIGHUP puts the inline terminal back and exits 129 | missing |  |  |
 | signals: SIGINT puts the fullscreen terminal back and exits 130 | missing |  |  |

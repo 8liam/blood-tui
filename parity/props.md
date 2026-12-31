@@ -20,27 +20,27 @@ Written by `tools/parity.py`. Don't edit it.
 | StyleInput.inverse | missing |  |  |
 | StyleInput.strikethrough | missing |  |  |
 | StyleInput.link | missing |  |  |
-| ChartOptions.series | missing |  |  |
-| ChartOptions.min | missing |  |  |
-| ChartOptions.max | missing |  |  |
-| ChartOptions.format | missing |  |  |
-| ChartSeries.values | missing |  |  |
-| ChartSeries.style | missing |  |  |
-| SpringOptions.stiffness | missing |  |  |
-| SpringOptions.damping | missing |  |  |
-| SpringOptions.mass | missing |  |  |
-| SpringOptions.precision | missing |  |  |
-| TransitionOptions.duration | missing |  |  |
-| TransitionOptions.easing | missing |  |  |
-| FixedStepOptions.rate | missing |  |  |
-| FixedStepOptions.most | missing |  |  |
-| Paint.char | missing |  |  |
-| Tile.solid | missing |  |  |
-| MeterOptions.style | missing |  |  |
-| MeterOptions.track | missing |  |  |
-| SparklineOptions.min | missing |  |  |
-| SparklineOptions.max | missing |  |  |
-| SparklineOptions.style | missing |  |  |
+| ChartOptions.series | done | `btui.ChartOptions.series` |  |
+| ChartOptions.min | done | `btui.ChartOptions.min` |  |
+| ChartOptions.max | done | `btui.ChartOptions.max` |  |
+| ChartOptions.format | done | `btui.ChartOptions.format` |  |
+| ChartSeries.values | done | `btui.ChartSeries.values` |  |
+| ChartSeries.style | done | `btui.ChartSeries.style` |  |
+| SpringOptions.stiffness | done | `btui.SpringOptions.stiffness` |  |
+| SpringOptions.damping | done | `btui.SpringOptions.damping` |  |
+| SpringOptions.mass | done | `btui.SpringOptions.mass` |  |
+| SpringOptions.precision | done | `btui.SpringOptions.precision` |  |
+| TransitionOptions.duration | done | `btui.TransitionOptions.duration` |  |
+| TransitionOptions.easing | done | `btui.TransitionOptions.easing` |  |
+| FixedStepOptions.rate | done | `btui.FixedStepOptions.rate` |  |
+| FixedStepOptions.most | done | `btui.FixedStepOptions.most` |  |
+| Paint.char | done | `btui.Paint.char` |  |
+| Tile.solid | done | `btui.Tile.solid` |  |
+| MeterOptions.style | done | `btui.MeterOptions.style` |  |
+| MeterOptions.track | done | `btui.MeterOptions.track` |  |
+| SparklineOptions.min | done | `btui.SparklineOptions.min` |  |
+| SparklineOptions.max | done | `btui.SparklineOptions.max` |  |
+| SparklineOptions.style | done | `btui.SparklineOptions.style` |  |
 | Key.name | done | `btui.Key.name` |  |
 | Key.text | done | `btui.Key.text` |  |
 | Key.base | done | `btui.Key.base` |  |
