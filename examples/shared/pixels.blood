@@ -1,0 +1,233 @@
+// Ported from vercel-labs/tui examples/shared/pixels.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.shared
+
+/// The most a picture is across and down when the frame is near square.
+priv const MOST_ACROSS: i64 = 188
+priv const MOST: i64 = 180
+/// How much shorter one side of a near-square frame can be than the other.
+priv const NEAR_SQUARE: f64 = 0.7
+
+/// The character a glyph's width and coverage count from.
+priv const ZERO: u8 = 48
+priv const FULL_DEPTH: f64 = 9.0
+
+/// The rate an example asks for at most, and how long the app measures before the readout says it.
+priv const MOST_FPS: f64 = 60.0
+priv const MEASURED_AFTER: f64 = 1000.0
+/// What the readout is written in over a light picture and over a dark one.
+priv const ON_LIGHT: u32 = 0x2a2f36
+priv const ON_DARK: u32 = 0xc4ccd6
+priv const LIGHT: f64 = 140.0
+
+/// A picture in pixels, two to a cell down, that an example paints each frame and hands to
+/// `btui.draw_shader`: its size, and each pixel's color as `0xrrggbb`.
+pub struct Picture {
+    pub width: i64 = 0
+    pub height: i64 = 0
+    /// Where it sits in the frame, in cells.
+    pub left: i64 = 0
+    pub top: i64 = 0
+    priv colors: Vec<u32> = []
+}
+
+/// A picture with no size yet: the first `resize` gives it the frame's.
+pub fn Picture.new() -> Picture { Picture {} }
+
+/// Ends the app on Q or Ctrl+C, as each of these examples does.
+pub fn quit_on(mut f: btui.Frame, key: btui.Key) {
+    let interrupted = btui.matches_shortcut(key, "ctrl+c")
+    if !interrupted && !btui.matches_shortcut(key, "q") { return }
+    f.exit(0)
+    // Left alone, Ctrl+C ends an app with the code of an interrupt.
+    if interrupted { f.take_event() }
+}
+
+/// Half of a count of cells, rounded down.
+priv fn half_down(cells: i64) -> i64 { cells >> 1 }
+
+/// Sizes the picture to the frame; true when the size changed. A near-square frame bigger than the
+/// picture was drawn for has it at that size in the middle; a wide or tall one, as a split's pane
+/// is, has it all.
+pub fn Picture.resize(mut p: Picture, f: btui.Frame) -> bool {
+    let across = f.rect.columns
+    let down = f.rect.rows * 2
+    if down.to_f64() >= across.to_f64() * NEAR_SQUARE && across.to_f64() >= down.to_f64() * NEAR_SQUARE {
+        across = std.num.min(across, MOST_ACROSS)
+        down = std.num.min(down, MOST)
+    }
+    p.left = half_down(f.rect.columns - across)
+    p.top = half_down(f.rect.rows - down / 2)
+    if p.width == across && p.height == down { return false }
+    p.width = across
+    p.height = down
+    p.colors = Vec.filled((across * down).to_u64(), 0)
+    true
+}
+
+pub fn Picture.clear(mut p: Picture, color: u32) {
+    std.slice.fill(mut p.colors.view_of_mut(), color)
+}
+
+/// The whole number nearest to `value`; one halfway between two goes up, as `Math.round` does.
+pub fn round(value: f64) -> f64 {
+    let low = value.floor()
+    if value - low >= 0.5 { low + 1.0 } else { low }
+}
+
+/// `value` kept between 0 and 1.
+pub fn unit(value: f64) -> f64 {
+    std.f64.maximum(0.0, std.f64.minimum(1.0, value))
+}
+
+/// One of a color's channels, by the bits it's shifted up: 16 for red, 8 for green, 0 for blue.
+pub fn channel(color: u32, shift: u32) -> f64 {
+    ((color >> shift) & 255).to_f64()
+}
+
+/// A color from its channels, each 0 to 255, their fractions cut off.
+pub fn pack(red: f64, green: f64, blue: f64) -> u32 {
+    (red.to_u32() << 16) | (green.to_u32() << 8) | blue.to_u32()
+}
+
+priv fn mix_channel(under: u32, color: u32, cover: f64, shift: u32) -> f64 {
+    let from = channel(under, shift)
+    round(from + (channel(color, shift) - from) * cover)
+}
+
+/// One color mixed toward another: `cover` 0 keeps `under`, 1 gives `color`.
+pub fn mix(under: u32, color: u32, cover: f64) -> u32 {
+    pack(mix_channel(under, color, cover, 16), mix_channel(under, color, cover, 8), mix_channel(under, color, cover, 0))
+}
+
+/// A number from 0 to 1 that's always the same for the same two whole numbers.
+pub fn chance(a: i64, b: i64) -> f64 {
+    let value = low_bits(a).wrapping_mul(374_761_393).wrapping_add(low_bits(b).wrapping_mul(668_265_263))
+    value = (value ^ (value >> 13)).wrapping_mul(1_274_126_177)
+    (value ^ (value >> 16)).to_f64() / 4_294_967_296.0
+}
+
+priv fn low_bits(value: i64) -> u32 { (value & 0xffff_ffff).to_u32() }
+
+/// Paints a pixel, mixed over what's there by `cover`.
+pub fn Picture.put(mut p: Picture, x: i64, y: i64, color: u32, cover: f64 = 1.0) {
+    if x < 0 || y < 0 || x >= p.width || y >= p.height || cover <= 0.0 { return }
+    let at = (y * p.width + x).to_u64()
+    p.colors[at] = if cover >= 1.0 { color } else { mix(p.colors[at], color, cover) }
+}
+
+/// Paints the pixel a point is in, as `put` does. A point less than one pixel past the left or the
+/// top edge counts as on it.
+pub fn Picture.plot(mut p: Picture, x: f64, y: f64, color: u32, cover: f64 = 1.0) {
+    p.put(x.to_i64(), y.to_i64(), color, cover)
+}
+
+/// The color at a pixel. One past a side reads on into the next row, and one outside the picture's
+/// memory is black.
+pub fn Picture.get(p: Picture, x: i64, y: i64) -> u32 {
+    let at = y * p.width + x
+    if at < 0 || at >= p.colors.len().to_i64() { 0 } else { p.colors[at.to_u64()] }
+}
+
+/// Fills a box, its corner and size cut to whole pixels.
+pub fn Picture.box(mut p: Picture, x: f64, y: f64, across: f64, down: f64, color: u32, cover: f64 = 1.0) {
+    let left = std.num.max(0, x.to_i64())
+    let right = std.num.min(p.width, (x + across).to_i64())
+    for py in std.num.max(0, y.to_i64())..std.num.min(p.height, (y + down).to_i64()) {
+        for px in left..right { p.put(px, py, color, cover) }
+    }
+}
+
+/// A filled circle with a soft edge, its middle anywhere between pixels.
+pub fn Picture.disc(mut p: Picture, cx: f64, cy: f64, radius: f64, color: u32, cover: f64 = 1.0) {
+    // A pixel outside the picture is never painted, so only those inside are looked at.
+    let left = std.num.max(0, (cx - radius - 1.0).floor().to_i64())
+    let right = std.num.min(p.width - 1, (cx + radius + 1.0).ceil().to_i64())
+    let bottom = std.num.min(p.height - 1, (cy + radius + 1.0).ceil().to_i64())
+    for py in std.num.max(0, (cy - radius - 1.0).floor().to_i64())..=bottom {
+        for px in left..=right {
+            let distance = std.f64.hypot(px.to_f64() + 0.5 - cx, py.to_f64() + 0.5 - cy)
+            let inside = unit(radius + 0.5 - distance)
+            if inside > 0.0 { p.put(px, py, color, inside * cover) }
+        }
+    }
+}
+
+/// One character of a glyph's data, or that of a glyph with no pixels for a character the font
+/// hasn't got.
+priv fn glyph_byte(char: u8, at: u64) -> u8 {
+    let index = char.to_u64()
+    if index < FONT_FIRST || index - FONT_FIRST >= FONT.len() { return ZERO }
+    FONT[index - FONT_FIRST].byte(at)
+}
+
+/// How many pixels wide a character's glyph is.
+pub fn glyph_width(char: u8) -> i64 { (glyph_byte(char, 0) - ZERO).to_i64() }
+
+/// How wide a label is, in pixels.
+pub fn measure(value: view str) -> i64 {
+    let total: i64 = 0
+    for at in 0..value.len() { total += glyph_width(value.byte(at)) }
+    total
+}
+
+/// How much of a character's pixel is inked, 0 to 1; `column` and `row` are within its glyph.
+pub fn glyph_ink(char: u8, column: i64, row: i64) -> f64 {
+    (glyph_byte(char, (1 + row * glyph_width(char) + column).to_u64()) - ZERO).to_f64() / FULL_DEPTH
+}
+
+/// Writes a label in pixels from `x`, `y`; returns where it ended.
+pub fn Picture.label(mut p: Picture, x: f64, y: f64, value: view str, color: u32, cover: f64 = 1.0) -> f64 {
+    let left = round(x).to_i64()
+    let top = round(y).to_i64()
+    for at in 0..value.len() {
+        let char = value.byte(at)
+        p.ink_glyph(left, top, char, color, cover)
+        left += glyph_width(char)
+    }
+    left.to_f64()
+}
+
+priv fn Picture.ink_glyph(mut p: Picture, left: i64, top: i64, char: u8, color: u32, cover: f64) {
+    for row in 0..FONT_HEIGHT {
+        for column in 0..glyph_width(char) {
+            p.put(left + column, top + row, color, glyph_ink(char, column, row) * cover)
+        }
+    }
+}
+
+/// How light the picture is under a glyph, 0 to 255.
+priv fn Picture.light_under(p: Picture, left: i64, top: i64, across: i64) -> f64 {
+    let light: f64 = 0.0
+    for row in 0..FONT_HEIGHT {
+        for column in 0..across {
+            let under = p.get(left + column, top + row)
+            light += channel(under, 16) * 0.3 + channel(under, 8) * 0.6 + channel(under, 0) * 0.1
+        }
+    }
+    light / std.num.max(1, FONT_HEIGHT * across).to_f64()
+}
+
+/// The frame rate, small in the bottom right corner of every picture: what the app measured over
+/// the last second, which says nothing in the first, and the rate it asked for at most. Each
+/// character is light or dark by what's under it, so it reads with nothing drawn behind it.
+priv fn Picture.readout(mut p: Picture, f: btui.Frame) {
+    if f.time < MEASURED_AFTER { return }
+    let value = "${std.f64.min(MOST_FPS, f.fps).to_i64()} fps"
+    let left = p.width - measure(value) - 3
+    let top = p.height - FONT_HEIGHT - 2
+    for at in 0..value.len() {
+        let char = value.byte(at)
+        // One color a character, by the light under the whole of it.
+        let bright = p.light_under(left, top, glyph_width(char)) > LIGHT
+        let color = if bright { ON_LIGHT } else { ON_DARK }
+        p.ink_glyph(left, top, char, color, if bright { 0.75 } else { 0.6 })
+        left += glyph_width(char)
+    }
+}
+
+/// Hands the picture to the terminal.
+pub fn Picture.present(mut p: Picture, mut f: btui.Frame) {
+    p.readout(f)
+    let rect = btui.Rect { x: f.rect.x + p.left, y: f.rect.y + p.top, columns: p.width, rows: p.height / 2 }
+    btui.draw_shader(mut f, rect) { x, y, _ => p.get(x.to_i64(), y.to_i64()) }
+}
