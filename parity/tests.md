@@ -1,0 +1,1186 @@
+# Test cases
+
+Written by `tools/parity.py`. Don't edit it.
+
+| Upstream | Status | Here | Why |
+|---|---|---|---|
+| agent-listen: a long agent name keeps its socket under the path limit and its client finds it | missing |  |  |
+| agent-listen: a name that fits keeps its own directory | missing |  |  |
+| agent-listen: a socket that can't be made is reported instead of crashing the app | missing |  |  |
+| agent-listen: a peer that closes without answering ends the ask instead of hanging it | missing |  |  |
+| agent-listen: a socket that answers nothing is skipped for the one that answers | missing |  |  |
+| agent-listen: a socket removed between listing and asking is skipped, not thrown out of the ask | missing |  |  |
+| agent-listen: an act a peer takes without answering is not run again on the next instance | missing |  |  |
+| agent-listen: an act still reaches the running app when the newest socket has nobody behind it | missing |  |  |
+| agent-listen: a client that hangs up before the answer doesn't take the listener down | missing |  |  |
+| agent: a snapshot lists the components with their state, items and actions | missing |  |  |
+| agent: a secret component's values read redacted | missing |  |  |
+| agent: a snapshot masks secret text and blanks hidden text, while the screen keeps it | missing |  |  |
+| agent: a snapshot rounds a secret part's fractional rect out to whole cells | missing |  |  |
+| agent: a snapshot covers the row a negative fractional origin draws | missing |  |  |
+| agent: a private cell beside a wide character masks or blanks the whole character | missing |  |  |
+| agent: act runs steps through actions and keys, and its changes report the agent | missing |  |  |
+| agent: a step that can't run says why, and the steps after it don't run | missing |  |  |
+| agent: allow can refuse a step before it runs | missing |  |  |
+| agent: an agent opens and closes a dialog like a person does | missing |  |  |
+| agent: the tools are snapshot and act | missing |  |  |
+| agent: a component ref that matches another component's part id never delegates to it | missing |  |  |
+| agent: an agent rejects a name that matches two components | missing |  |  |
+| agent: type checks the receiving component before each character | missing |  |  |
+| agent: press checks the receiving component before each shortcut | missing |  |  |
+| agent: a hidden component that takes the keys is denied unless the policy allows it | missing |  |  |
+| agent: a focus step refuses when its onFocus redirects to a denied component | missing |  |  |
+| agent: a step with no ref checks the receiver before each key | missing |  |  |
+| agent: a focus step refuses an app.focus redirect to a visible component | missing |  |  |
+| agent: a focus step refuses an app.focus redirect to a hidden component | missing |  |  |
+| agent: a focus step follows a two-hop redirect and refuses the denied end | missing |  |  |
+| agent: a focus step refuses a draw-time frame.focus redirect (visible) | missing |  |  |
+| agent: a focus step refuses a draw-time frame.focus redirect (hidden) | missing |  |  |
+| agent: a focus step refuses a draw-time app.focus redirect (visible) | missing |  |  |
+| agent: a focus step refuses a draw-time app.focus redirect (hidden) | missing |  |  |
+| agent: a focus step follows exactly eight redirect callbacks | missing |  |  |
+| agent: a ref'd type step refuses auto-advance via frame.focus (visible) | missing |  |  |
+| agent: a ref'd type step refuses auto-advance via frame.focus (hidden) | missing |  |  |
+| agent: a ref'd type step refuses auto-advance via app.focus (visible) | missing |  |  |
+| agent: a ref'd type step refuses auto-advance via app.focus (hidden) | missing |  |  |
+| agent: a no-ref type step refuses auto-advance via frame.focus (visible) | missing |  |  |
+| agent: a no-ref type step refuses auto-advance via frame.focus (hidden) | missing |  |  |
+| agent: a no-ref type step refuses auto-advance via app.focus (visible) | missing |  |  |
+| agent: a no-ref type step refuses auto-advance via app.focus (hidden) | missing |  |  |
+| agent: restoring a pre-focused part does not fire its onFocus again | missing |  |  |
+| agent: Tab pressed by an agent does not fire the denied component's onFocus (visible) | missing |  |  |
+| agent: Tab pressed by an agent does not fire the denied component's onFocus (hidden) | missing |  |  |
+| agent: a refused dialog open does not fire the denied child's onFocus (visible) | missing |  |  |
+| agent: a refused dialog open does not fire the denied child's onFocus (hidden) | missing |  |  |
+| agent: an allowed action runs when an unrelated denied component keeps focus | missing |  |  |
+| agent: eight allowed focus moves in one press step do not exhaust a redirect chain | missing |  |  |
+| agent: a throwing focus callback leaves the focus gate open | missing |  |  |
+| agent: moving focus off a denied component does not deliver its onBlur | missing |  |  |
+| agent: a throwing callback after a redirect restores the pre-step focus | missing |  |  |
+| agent: focus callbacks keep the reason a Tab caused | missing |  |  |
+| agent: dialog restoration keeps the restore reason | missing |  |  |
+| agent: act redacts a secret change when its component hides in the change | missing |  |  |
+| agent: act still reports a visible component's change in plain text | missing |  |  |
+| anchor: anchoredOffset keeps the end's distance and clamps | missing |  |  |
+| anchor: anchor end keeps the visible rows when content grows above them | missing |  |  |
+| anchor: anchor top keeps the absolute first row | missing |  |  |
+| anchor: returning to the end with anchor end follows new rows | missing |  |  |
+| anchor: a shrink below the viewport clamps and reports follow | missing |  |  |
+| anchor: a resize keeps the anchored row | missing |  |  |
+| anchor: the anchor keeps a list, table and tree view across content changes | missing |  |  |
+| anchor: a controlled anchor end view follows only the offset its owner passes | missing |  |  |
+| anchor: a canceled follow leaves a controlled anchor end view where it is | missing |  |  |
+| anchor: a shrink under a fixed controlled offset clamps the rendered row | missing |  |  |
+| anchor: a canceled follow after a shrink still renders a valid row | missing |  |  |
+| cells: writes clip to the edge, and a wide character never splits | done | `btui/tests/cells_tests.blood` |  |
+| cells: overwriting half of a wide character clears the other half | done | `btui/tests/cells_tests.blood` |  |
+| cells: control characters are drawn as symbols, never sent | done | `btui/tests/cells_tests.blood` |  |
+| cells: emoji clusters live in one cell pair | done | `btui/tests/cells_tests.blood` |  |
+| cells: a box draws its border and title, and gives the inside | missing |  |  |
+| cells: a box draws each border style | missing |  |  |
+| cells: a box title is cut to fit the top edge and never covers a corner | missing |  |  |
+| cells: a box too small for a border draws nothing and has an empty inside | missing |  |  |
+| cells: a joined BMP pictograph takes two cells | done | `btui/tests/cells_tests.blood` |  |
+| cells: links are counted in the table, and a link drawn twice is one style | done | `btui/tests/cells_tests.blood` |  |
+| cells: a flood of aliases of one link is bounded without taking a style id back | done | `btui/tests/cells_tests.blood` |  |
+| cells: characters stay whole through writes, fills and clips | done | `btui/tests/cells_tests.blood` |  |
+| cells: a size a screen can't have leaves it empty, and a fractional one rounds down | done | `btui/tests/cells_tests.blood` |  |
+| cells: a cell is set to a code point, or to the replacement character for what isn't one | done | `btui/tests/cells_tests.blood` |  |
+| cells: a lone surrogate is drawn as the replacement character, in a cell or a cluster | done | `btui/tests/cells_tests.blood` |  |
+| cells: a fill mends the wide characters it cuts at either edge | done | `btui/tests/cells_tests.blood` |  |
+| cells: a dither threshold, a color and a link are held to what they can be | done | `btui/tests/cells_tests.blood` |  |
+| checkbox-group: Space checks and unchecks; the values keep the items' order; Enter submits | missing |  |  |
+| checkbox-group: Ctrl+A checks every item, and again unchecks them all | missing |  |  |
+| checkbox-group: a click checks or unchecks that item and leaves the other checks as they are | missing |  |  |
+| checkbox-group: Enter submits a checkbox group that has no items | missing |  |  |
+| checkbox-group: Shift, Ctrl or Alt with Enter is the app's, not a submit | missing |  |  |
+| checkbox-group: a typeahead keystroke reads each checkbox item a few times, not once per candidate | missing |  |  |
+| checkbox-group: an in-place edit in the middle of a long checkbox group reaches the next arrow | missing |  |  |
+| checkbox-group: a multiselect prompt waits for one when it's required, and leaves the labels | missing |  |  |
+| checkbox-group: a disabled checkbox group's api takes no toggle, submit or navigation | missing |  |  |
+| checkbox-group: an agent cannot toggle or submit a disabled checkbox group | missing |  |  |
+| checkbox-group: an agent checks items and submits | missing |  |  |
+| cjk-line-breaks: wrap breaks a run of Chinese text beside its characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
+| cjk-line-breaks: markdown breaks a paragraph beside Chinese characters | missing |  |  |
+| cjk-line-breaks: a textarea wraps its rows beside Chinese characters | missing |  |  |
+| cjk-line-breaks: closing punctuation does not start a row and an opening bracket does not end one | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
+| cjk-line-breaks: Latin and Korean words stay whole | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
+| cjk-line-breaks: halfwidth kana small forms, voiced marks and prolonged marks do not start a row | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
+| cjk-line-breaks: no-break spaces and word joiners keep their text together | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
+| cjk-line-breaks: ASCII closing punctuation does not start a row beside Chinese text | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
+| cli-commands: build maps to scriptc build with release defaults | missing |  |  |
+| cli-commands: build names a project entry without its control characters | missing |  |  |
+| cli-commands: build keeps control characters out of the compiler's output | missing |  |  |
+| cli-commands: build --json keeps a compiler value's control characters as escapes | missing |  |  |
+| cli-commands: build on a terminal keeps a filename's escape sequences out of the output | missing |  |  |
+| cli-commands: build passes dev, speed, size, strip, defines, and json | missing |  |  |
+| cli-commands: build refuses two optimization modes | missing |  |  |
+| cli-commands: build adds .exe to an explicit output for a Windows target | missing |  |  |
+| cli-commands: build refuses --static for a non-Linux target | missing |  |  |
+| cli-commands: build finds src/index.ts when no entry is given | missing |  |  |
+| cli-commands: build explains a missing entry, and builds a project with no module type | missing |  |  |
+| cli-commands: a package.json that declares CommonJS names the one line that fixes it | missing |  |  |
+| cli-commands: run and check do not require a module type | missing |  |  |
+| cli-commands: check reports fully static coverage for tui, including unreached Select helpers | missing |  |  |
+| cli-commands: check maps to scriptc coverage | missing |  |  |
+| cli-commands: check keeps control characters out of the compiler's output | missing |  |  |
+| cli-commands: check --json keeps a compiler value's control characters as escapes | missing |  |  |
+| cli-commands: check propagates a failing coverage result | missing |  |  |
+| cli-commands: check runs the package's tsc entry, not a .bin shim | missing |  |  |
+| cli-commands: typecheckCommand never returns a shell command | missing |  |  |
+| cli-commands: init does not write through a temporary entry swapped during placement | missing |  |  |
+| cli-commands: init keeps writing inside the target when its path is replaced | missing |  |  |
+| cli-commands: init writes into a real shared directory | missing |  |  |
+| cli-commands: init refuses an existing file inside a real shared directory | missing |  |  |
+| cli-commands: init refuses an example whose shared directory leaves the project | missing |  |  |
+| cli-commands: init never writes app.ts through a link that appears before the rename | missing |  |  |
+| cli-commands: init refuses a shared link that appears before the rename | missing |  |  |
+| cli-commands: run ignores a project output symlink planted during the build | missing |  |  |
+| cli-commands: run builds a dev executable and forwards program arguments | missing |  |  |
+| cli-commands: run names the built program without its control characters | missing |  |  |
+| cli-commands: run keeps control characters out of the compiler's output | missing |  |  |
+| cli-commands: run stops before running when the build fails | missing |  |  |
+| cli-commands: doctor --json reports the compiler, toolchain, and project | missing |  |  |
+| cli-commands: doctor prints a project name without its control characters | missing |  |  |
+| cli-commands: doctor --json escapes the control characters JSON leaves raw | missing |  |  |
+| cli-commands: doctor keeps control characters out of an unknown option | missing |  |  |
+| cli-commands: doctor keeps control characters out of TERM and COLORTERM | missing |  |  |
+| cli-commands: the output writer drops escape sequences and keeps lines | missing |  |  |
+| cli-commands: doctor fails when the compiler override is missing | missing |  |  |
+| cli-commands: doctor reports a linker that SCRIPTC_LINKER names but cannot find | missing |  |  |
+| cli-commands: doctor never runs a tool planted in the project directory | missing |  |  |
+| cli-commands: doctor rejects a compiler that cannot run | missing |  |  |
+| cli-commands: zig reports its version with the version command | missing |  |  |
+| cli-commands: an unmaterialized scriptc prints the one command that fixes it, for the manager in use | missing |  |  |
+| cli-commands: a scriptc installed with only its launcher is started through the launcher | missing |  |  |
+| cli-commands: dev and test say when they arrive | missing |  |  |
+| cli-commands: a misspelled command gets a suggestion | missing |  |  |
+| cli-commands: examples lists the examples, and a name runs one | missing |  |  |
+| cli-commands: init, check, build, and run work end to end | missing |  |  |
+| cli-toolchain: the package manager comes from the process, then a lockfile, then the manifest | missing |  |  |
+| cli-toolchain: hints give each package manager its own command | missing |  |  |
+| cli-toolchain: the native package name follows the host | missing |  |  |
+| cli-toolchain: registry URLs and published hashes | missing |  |  |
+| cli-toolchain: a tarball unpacks with its modes and long names | missing |  |  |
+| cli-toolchain: a tarball that leaves its package behind is refused | missing |  |  |
+| cli-toolchain: an entry name Windows would read as a parent directory is refused | missing |  |  |
+| cli-toolchain: a link in a tarball is refused, so no entry is written through one | missing |  |  |
+| cli-toolchain: a chain of links in a tarball is refused at its first link | missing |  |  |
+| cli-toolchain: a link that points outside the package is refused as a link | missing |  |  |
+| cli-toolchain: a link already at the destination is not written through | missing |  |  |
+| cli-toolchain: a package name that carries a path of its own is refused | missing |  |  |
+| cli-toolchain: a version that is not exact is refused before it becomes a directory | missing |  |  |
+| cli-toolchain: a missing platform package is downloaded once, then reused | missing |  |  |
+| cli-toolchain: runScriptc downloads the toolchain a package manager skipped, then runs it | missing |  |  |
+| cli-toolchain: a scriptc with no launcher is reported instead of downloaded | missing |  |  |
+| cli-toolchain: a failed download says what could not be fetched | missing |  |  |
+| cli-toolchain: a dependency that fails while another is pending leaves no staging directory | missing |  |  |
+| cli-toolchain: the mac host has its own native package | missing |  |  |
+| cli: init writes app.ts and package.json | missing |  |  |
+| cli: the parent's restore gives a stopped app's cursor shape back | missing |  |  |
+| cli: init refuses to overwrite an existing file | missing |  |  |
+| cli: --help lists the commands | missing |  |  |
+| cli: a command has its own help | missing |  |  |
+| cli: --version prints the package version | missing |  |  |
+| cli: init --example copies an example | missing |  |  |
+| cli: init --example refuses an unknown name | missing |  |  |
+| cli: tui <example> runs one directly | missing |  |  |
+| cli: an unknown example name fails | missing |  |  |
+| cli: npx tui without a terminal prints the examples | missing |  |  |
+| cli: the launcher lists examples and picks one | missing |  |  |
+| cli: the launcher quits with q | missing |  |  |
+| cli: the launcher runs a chosen example and returns to the list | missing |  |  |
+| cli: the generated app runs on Node.js | missing |  |  |
+| cli: the generated app builds with npx scriptc build | missing |  |  |
+| collection: a collection reads items, groups, and separators as rows | missing |  |  |
+| collection: a collection skips a disabled first item and reports none when all are disabled | missing |  |  |
+| collection: a collection reads in-place changes when the generation changes | missing |  |  |
+| collection: a collection shrinks when its entries do | missing |  |  |
+| collection: a collection reuses its rows and values between reads | missing |  |  |
+| collection: a label falls back to the value | missing |  |  |
+| collection: a collection keeps its indexes right when items reorder | missing |  |  |
+| collection: a plain collection reads the caller's items where they are | missing |  |  |
+| collection: a plain items option is read where it is and follows the generation | missing |  |  |
+| collection: a large plain items option is read lazily and keeps its reads across frames | missing |  |  |
+| collection: a collection follows its entries from plain to grouped and back | missing |  |  |
+| collection: a collection keeps its values and rows between reads | missing |  |  |
+| collection: a fixed-size collection refreshed with fresh values keeps its indexes bounded | missing |  |  |
+| components: a listbox moves its highlight with the arrows and picks with Enter | missing |  |  |
+| components: a listbox scrolls to keep the highlight in view | missing |  |  |
+| components: letters typed one after another find an item as one query | missing |  |  |
+| components: a listbox follows its typeahead prop as it changes | missing |  |  |
+| components: typeahead finds an item by its label, and one letter again moves on | missing |  |  |
+| components: a controlled listbox keeps its value until the owner changes it | missing |  |  |
+| components: a listbox reads items changed in place on the next frame | missing |  |  |
+| components: a listbox reads a middle value changed in place on the next arrow | missing |  |  |
+| components: a listbox keeps its hint as items move, and when its owner refuses the keys | missing |  |  |
+| components: a listbox reads loop from the current props | missing |  |  |
+| components: a change can be canceled | missing |  |  |
+| components: an input's api clears its text | missing |  |  |
+| components: an input's maxLength keeps whole characters, as a textarea does | missing |  |  |
+| components: a listbox wraps by default, and automatic activation picks as it moves | missing |  |  |
+| components: canceling a highlight under automatic activation leaves the selection and highlight | missing |  |  |
+| components: an input edits like a shell and takes a paste whole | missing |  |  |
+| components: an input scrolls sideways to keep the cursor in view, wide characters included | missing |  |  |
+| components: a scrolled input starts at a character, so its cursor meets its text | missing |  |  |
+| components: a click on a scrolled input puts the cursor before the character clicked | missing |  |  |
+| components: a scrolled input keeps the cursor on a character through a long run of wide text | missing |  |  |
+| components: a placeholder shows while an input is empty | missing |  |  |
+| components: Tab moves the focus between parts, and Shift+Tab back | missing |  |  |
+| components: an open dialog keeps the keys and the focus, and Escape closes it | missing |  |  |
+| components: a scroll area scrolls by row, by page and to either end, with a bar | missing |  |  |
+| components: a scroll area that sticks to the end reports Home's row | missing |  |  |
+| components: state lasts while a component is drawn, and resets after it isn't | missing |  |  |
+| components: text editing moves by word and deletes by word | missing |  |  |
+| components: a word move lands where a walk back over the clusters lands, at every cursor | missing |  |  |
+| components: a word move over a long token lands at its start | missing |  |  |
+| components: typeahead matches labels whatever the case of the keys | missing |  |  |
+| components: typeahead skips items that cannot be chosen | missing |  |  |
+| components: typeahead cycles through values with repeated letters | missing |  |  |
+| components: typeahead finds an index and skips the items it cannot choose | missing |  |  |
+| components: typeahead reports a multi-letter query within its timeout | missing |  |  |
+| components: typeahead starts over after a pause | missing |  |  |
+| components: a scroll area scrolls to either end and says where it is | missing |  |  |
+| components: a controlled input keeps every key of a burst, its owner's value in between | missing |  |  |
+| compose: ten wheel reports in one read draw once and land where one at a time lands | missing |  |  |
+| compose: a burst of arrows in one read draws once and lands where one at a time lands | missing |  |  |
+| compose: every movement key in one read keeps its order | missing |  |  |
+| compose: a key that types draws before the next, so a controlled input keeps both | missing |  |  |
+| compose: a controlled movement value reaches its new props before the next key | missing |  |  |
+| compose: movement is drawn before a key that acts in the same read | missing |  |  |
+| compose: an arrow the app handles draws before the next arrow in the read | missing |  |  |
+| compose: a wheel report the app handles draws before the next one in the read | missing |  |  |
+| compose: a wheel after keyboard movement starts from the view the keys scrolled to | missing |  |  |
+| compose: async redraws and timers still draw after a batch | missing |  |  |
+| controls: a button presses with Enter, Space and a click, and only while it has the focus | missing |  |  |
+| controls: a button's api presses its activation | missing |  |  |
+| controls: a disabled button is skipped by Tab, draws muted, and takes no keys or clicks | missing |  |  |
+| controls: a radio group moves with the arrows and chooses as it moves | missing |  |  |
+| controls: a radio group reads loop from the current props | missing |  |  |
+| controls: in-place radio item changes reach navigation after a redraw | missing |  |  |
+| controls: an in-place edit in the middle of a long radio group reaches the next arrow | missing |  |  |
+| controls: a typeahead keystroke reads each radio item a few times, not once per candidate | missing |  |  |
+| controls: a controlled radio group reports a change but keeps the owner's value | missing |  |  |
+| controls: a radio group clicks a row, and a disabled one is skipped | missing |  |  |
+| controls: an agent chooses a radio item and reads its state | missing |  |  |
+| controls: a switch toggles with Space, Enter and a click, and stays controlled when told | missing |  |  |
+| controls: a canceled switch key bubbles to the app | missing |  |  |
+| controls: a disabled switch draws muted and ignores keys | missing |  |  |
+| controls: an agent toggles and sets a switch | missing |  |  |
+| controls: a slider steps, jumps to either end, and clamps | missing |  |  |
+| controls: a slider sets its value from a click on the track, and a controlled one stays | missing |  |  |
+| controls: a slider with a positive min starts at min | missing |  |  |
+| controls: a slider reaches max when the range is not divisible by step | missing |  |  |
+| controls: a disabled slider draws muted and takes no keys | missing |  |  |
+| controls: an agent sets a slider by value and by steps | missing |  |  |
+| controls: a select opens below its field, moves, chooses and closes | missing |  |  |
+| controls: Escape closes a select without choosing, and a click chooses a row | missing |  |  |
+| controls: an open select reads a middle value changed in place on the next arrow | missing |  |  |
+| controls: an open select reads each item's value once a frame | missing |  |  |
+| controls: an open select finds the first of repeated values, as it draws and moves | missing |  |  |
+| controls: an open select reads a value removed in place before the next key | missing |  |  |
+| controls: an open select reads loop from the current props | missing |  |  |
+| controls: a controlled select reports opening and choosing while the owner decides | missing |  |  |
+| controls: a disabled select is skipped and does not open | missing |  |  |
+| controls: a select scrolls its list to keep the highlight in view | missing |  |  |
+| controls: an agent opens and chooses in a select | missing |  |  |
+| custom-body-pointer: a text-only Slider body still takes a drag | missing |  |  |
+| custom-body-pointer: a text-only Select body still chooses a row by position | missing |  |  |
+| custom-body-pointer: a text-only Listbox body still picks a row by position | missing |  |  |
+| custom-body-pointer: a text-only CheckboxGroup body still toggles a row by position | missing |  |  |
+| custom-body-pointer: a text-only RadioGroup body still chooses a row by position | missing |  |  |
+| custom-body-pointer: a text-only Tabs body still opens a tab by its column | missing |  |  |
+| custom-body-pointer: a text-only Table body still picks a row by position | missing |  |  |
+| custom-body-pointer: a text-only Tree body still selects a row and toggles a branch | missing |  |  |
+| custom-body-pointer: a body that draws its own items keeps the precise hit areas | missing |  |  |
+| custom-body-pointer: a text-only Table body ignores clicks on its header, even when scrolled | missing |  |  |
+| custom-body-pointer: an Item-drawing Table body also ignores clicks on its header | missing |  |  |
+| deadlines: a held lone Esc is delivered as Escape when its deadline passes | missing |  |  |
+| deadlines: a held ESC [ never eats the next read's text | missing |  |  |
+| deadlines: an unfinished prefix is discarded at its deadline, and input after it is normal | missing |  |  |
+| deadlines: the deadlines are configurable for tests | missing |  |  |
+| deadlines: a split mouse report arrives as one wheel key through the app | missing |  |  |
+| dialog-keys: a dialog sees every key before its parts, and leaves unhandled keys to them | missing |  |  |
+| dialog-keys: Escape closes a dialog its keys left alone, and not one they handled | missing |  |  |
+| dialog-keys: Tab still moves the focus inside the dialog when its keys leave Tab alone | missing |  |  |
+| dialog-keys: an agent presses a key into an open dialog the same way, and its actions still run | missing |  |  |
+| dialog-keys: only the topmost open dialog's keys see a key | missing |  |  |
+| dialog-keys: an agent's policy gates a dialog's own keys as well as its parts | missing |  |  |
+| dialog-keys: an agent's policy keeps a denied dialog open on Escape | missing |  |  |
+| dialog-keys: a keys handler can't forward a key onto a part the step doesn't allow | missing |  |  |
+| dialog-keys: only the topmost layer hears Escape | missing |  |  |
+| dialog-keys: an agent's policy keeps a denied layer's Escape from running | missing |  |  |
+| dialog-keys: a nested layer can't run a denied ancestor's keys for an agent | missing |  |  |
+| dialog-keys: nested dialogs keep each dialog's own policy | missing |  |  |
+| dismiss: Escape closes an open layer and leaves other keys alone | missing |  |  |
+| dismiss: a layer that refuses dismissal hears the attempt | missing |  |  |
+| dismiss: register adds the open layer, with its keys-first handler and outside press | missing |  |  |
+| dismiss: a closed layer registers nothing | missing |  |  |
+| dismiss: an outside press reports a refusal only when it was asked to stay open | missing |  |  |
+| dismiss: an app routes Escape and outside presses to the top layer | missing |  |  |
+| drag: a press starts a drag and a release ends it | missing |  |  |
+| drag: a threshold delays the start and the moves until it is passed | missing |  |  |
+| drag: a refused start ends the drag canceled | missing |  |  |
+| drag: Escape cancels through pointer capture, and cancel ends an active drag | missing |  |  |
+| drag: a second capture cancels the one it replaces, once | missing |  |  |
+| drag: a cancel that captures again keeps that capture and stops the chain | missing |  |  |
+| drag: a capture ends on its button's release and the frame takes the next one | missing |  |  |
+| drag: a second drag cancels the first, which can start again after the second ends | missing |  |  |
+| drag: a refused start leaves the capture it took during onStart alone | missing |  |  |
+| drag: a press that loses the pointer to a capture started by the cancel gives way | missing |  |  |
+| drag: a drag released by the frame does not release its successor | missing |  |  |
+| drag: a drag restarted from its own onCancel or onStart keeps the capture it starts | missing |  |  |
+| drag: a non-left press, a wheel, or a second press is not a drag | missing |  |  |
+| drag: a release from another button leaves a left drag active until left is released | missing |  |  |
+| drag: a drag starts again on the same frame after it releases | missing |  |  |
+| drag: a primitive can wire createDrag into a part's mouse handler | missing |  |  |
+| draw: a blocks canvas packs two pixels into each cell, and leaves empty cells as they were | missing |  |  |
+| draw: a solid canvas cell stays visible when colors are off | missing |  |  |
+| draw: a braille canvas packs 2 by 4 dots into each cell | missing |  |  |
+| draw: lines, rects and circles stay on the canvas whatever they're given | missing |  |  |
+| draw: a canvas keeps its pixels' memory while its size stays | missing |  |  |
+| draw: a meter fills in eighths of a cell, and clamps what it's given | missing |  |  |
+| draw: a sparkline shows the newest values at the right, rising through its rows | missing |  |  |
+| draw: setCell writes one cell and mends the wide character it breaks | done | `btui/tests/draw_tests.blood` |  |
+| draw: a color pair is one style however often it's asked for | done | `btui/tests/draw_tests.blood` |  |
+| draw: an app at fps draws a frame each time its clock moves, with its time and delta | missing |  |  |
+| draw: a chart draws each series as a line, with the axis labeled by the top and bottom | missing |  |  |
+| draw: a chart with nothing to show, or one value, still draws its axis | missing |  |  |
+| draw: text skips what starts left of its clip instead of shifting it in | missing |  |  |
+| ember: every drone starts where it fits | missing |  |  |
+| ember: no drone is in rock, or flies on the spot for a second, in two minutes of the demo | missing |  |  |
+| ember: a bolt fired beside a wall one tile thick stops at it | missing |  |  |
+| filter: a query without a capital ignores case; one with a capital matches it | missing |  |  |
+| filter: a mismatch anywhere in a long pattern leaves no match | missing |  |  |
+| filter: a resumed search finds what a scan restarted at every position finds | missing |  |  |
+| filter: long periodic and non-periodic queries find what the plain scan finds | missing |  |  |
+| filter: a fractional, missing or resumed offset keeps the start it always had | missing |  |  |
+| filter: a long match allocates nothing | missing |  |  |
+| filter: alternating long near misses allocate nothing | missing |  |  |
+| filter: a near miss of many kilobytes allocates nothing | missing |  |  |
+| filter: drawing repeated long matches allocates nothing | missing |  |  |
+| filter: a long line and a long query take time in proportion to their length | missing |  |  |
+| filter: a filter finds every match however its work is split, as the list grows and the query changes | missing |  |  |
+| filter: an update that finishes says whether the matches changed | missing |  |  |
+| filter: drawMatches styles each match's cells, after wide characters too | missing |  |  |
+| filter: a table of many rows moves by key without searching them all | missing |  |  |
+| filter: drawMatches keeps its highlights on the text after a left clip | missing |  |  |
+| filter: drawMatches leaves a wide match that straddles the left clip unstyled | missing |  |  |
+| focus-trap: a focus trap defaults to a modal trap that restores focus | missing |  |  |
+| focus-trap: a focus trap reads its targets and rules each time | missing |  |  |
+| focus-trap: a config object reads its options again on every access | missing |  |  |
+| focus-trap: a trap moves focus to its target on open and back on close | missing |  |  |
+| focus: an app focuses a root by id, reads the focused part, and hears each change once | missing |  |  |
+| focus: Tab and Shift+Tab follow tabIndex, then draw order, and skip disabled parts | missing |  |  |
+| focus: a negative tabIndex stays out of Tab order but focus still reaches it | missing |  |  |
+| focus: a dialog saves the focus behind it and restores it when it closes | missing |  |  |
+| focus: closing a dialog whose saved part is gone focuses the first eligible part | missing |  |  |
+| focus: nested dialogs restore the focus in order | missing |  |  |
+| focus: a part that accepts Tab gets it; Tab still moves the focus everywhere else | missing |  |  |
+| focus: autoFocus takes the focus, and callbacks do not fire on every frame | missing |  |  |
+| focus: opening and closing a dialog redraws the part that gains and loses the focus | missing |  |  |
+| focus: disabling the last eligible part clears the focus and calls onBlur | missing |  |  |
+| focus: a click reports the click reason to both focus callbacks | missing |  |  |
+| focus: a layer's initialFocus takes the focus when it opens, and finalFocus when it closes | missing |  |  |
+| focus: a non-modal layer leaves the keys behind it working and hears a press outside it | missing |  |  |
+| focus: a non-modal layer that moves the focus gives it back when it closes | missing |  |  |
+| focusable: a scroll area that isn't focusable scrolls with the wheel and takes no focus or keys | missing |  |  |
+| focusable: a listbox that isn't focusable scrolls its view with the wheel and leaves the highlight | missing |  |  |
+| focusable: disabled stops the wheel; not focusable does not | missing |  |  |
+| focusable: a negative tabIndex still reaches the focus; focusable false never does | missing |  |  |
+| focusable: a disabled focusable part blocks clicks and wheel on its items | missing |  |  |
+| focusable: a non-focusable scrollable still scrolls itself when the wheel is arrows | missing |  |  |
+| focusable: a wheel as arrows goes to the non-focusable view under the pointer, not the one around it | missing |  |  |
+| focusable: a wheel as arrows navigates a non-focusable listbox inside a scroll area | missing |  |  |
+| focusable: a canceled wheel-as-arrows change is reported once | missing |  |  |
+| form: a form submits only when its required field is valid, and focuses the error | missing |  |  |
+| form: disabled and readonly fields are skipped by Tab, and their values still render | missing |  |  |
+| form: the first invalid field takes the focus, and a field's error clears once it is valid | missing |  |  |
+| form: a custom validator's message shows until the value passes | missing |  |  |
+| form: controlled values follow the owner, and onValuesChange sees field order | missing |  |  |
+| form: maxLength stops an input and a textarea at their limit | missing |  |  |
+| form: maxLength rejects an insertion that would push existing text out | missing |  |  |
+| form: maxLength truncates only the inserted text when there is room | missing |  |  |
+| form: maxLength cuts a set field value at a whole character, rounded down | missing |  |  |
+| form: a secret form redacts its fields, and a hidden form hides them | missing |  |  |
+| form: a field's own agent setting is at least as strict as the form's | missing |  |  |
+| form: a secret field's values never reach act results or form changes | missing |  |  |
+| form: a hidden field emits no changes | missing |  |  |
+| form: a hidden field leaves no trace in an agent snapshot | missing |  |  |
+| form: a field's message stays inside Form.Content's rect | missing |  |  |
+| form: an input's error is drawn in the destructive style, and its message replaces the description | missing |  |  |
+| form: a disabled field is drawn muted and takes no edits | missing |  |  |
+| form: a disabled form takes no focus, edits, or submits | missing |  |  |
+| form: an agent reads a form's values and can submit it | missing |  |  |
+| form: a form with focusable: false takes no focus, typing or submissions | missing |  |  |
+| frame: percent, min and max keep a sidebar in range while the content fills the rest | missing |  |  |
+| frame: percentages and cells never exceed the rect and rounding sums exactly | missing |  |  |
+| frame: gaps are taken out before the parts are measured | missing |  |  |
+| frame: a rect too small for its sizes gives zero-size parts, never negative ones | missing |  |  |
+| frame: parts keep their minimum when their sizes exceed the rect | missing |  |  |
+| frame: the numeric forms keep their old results | missing |  |  |
+| frame: every small numeric split matches the old last-share results | missing |  |  |
+| frame: grow parts share the rest and respect their limits | missing |  |  |
+| frame: nested splits stay inside their parent and fill it | missing |  |  |
+| frame: align places a rect at the start, center or end and clips it to its parent | missing |  |  |
+| frame: align on an odd gap keeps every cell inside the parent | missing |  |  |
+| frame: center clips, floors and clamps sizes the way align does | missing |  |  |
+| fuzzy: an empty query matches with no positions; a missing character does not match | missing |  |  |
+| fuzzy: a match is a case-insensitive subsequence, at the indexes it takes | missing |  |  |
+| fuzzy: word starts and consecutive characters score higher | missing |  |  |
+| game: a sprite draws its art at a rounded cell, and a space shows what's under it | missing |  |  |
+| game: a sprite is clipped to its rect, and leaves out characters that aren't one cell wide | missing |  |  |
+| game: a tilemap draws what the camera sees, and the camera stays inside the map | missing |  |  |
+| game: a tilemap finds, reads and changes its tiles, and is solid outside | missing |  |  |
+| game: boxes overlap only when they share some area | missing |  |  |
+| game: a body stops flush against walls, and says which side it hit | missing |  |  |
+| game: a fast body doesn't pass through a thin wall | missing |  |  |
+| game: a body whose move or box isn't a number stays put, and a huge move stops at the edge | missing |  |  |
+| game: a box with no cell under it, or one the map can't hold, moves as far as it likes | missing |  |  |
+| game: a box the map can't hold is read only where the map is | missing |  |  |
+| game: a fixed step ticks at its rate whatever the frames, and keeps an app without fps drawing | missing |  |  |
+| game: lerp is between its ends | missing |  |  |
+| game: a fixed step falls back to 60 a second and 250 ms when its options can't be used | missing |  |  |
+| game: a fixed step runs 1000 ticks at most, however long a pause it catches up | missing |  |  |
+| game: a fixed step keeps its clock when a frame's time isn't a number | missing |  |  |
+| game: a tilemap stops a far-off view at the map's last column and row | missing |  |  |
+| game: a tilemap draws only what its screen holds, and nothing through a view that isn't a size | missing |  |  |
+| glyphs: components draw the default glyphs when they're given none | missing |  |  |
+| glyphs: an app's glyphs take the place of the default ones in every component | missing |  |  |
+| glyphs: an instance's glyphs go over the app's, and only the ones it gives | missing |  |  |
+| glyphs: a wide glyph moves what's beside it and keeps its click | missing |  |  |
+| glyphs: a select's list marks the chosen item with the selected glyph | missing |  |  |
+| glyphs: mergeGlyphs keeps the base when it's given nothing | missing |  |  |
+| glyphs: the classic look draws as components did before the new defaults | missing |  |  |
+| glyphs: a chosen listbox row ends with a check, and the highlight is the accent | missing |  |  |
+| grid-navigation: the arrows move one cell and stop at the edges | missing |  |  |
+| grid-navigation: columns and rows wrap only when asked, and a wrap stays in its row or enters the next | missing |  |  |
+| grid-navigation: disabled cells are skipped in the direction of travel | missing |  |  |
+| grid-navigation: the page keys move by pages and clamp at the ends | missing |  |  |
+| grid-navigation: Home and End move to a row's ends, and Ctrl with them to the grid's corners | missing |  |  |
+| grid-navigation: Ctrl+Home and Ctrl+End skip a fully disabled edge row | missing |  |  |
+| grid-navigation: page keys skip a disabled page row and prefer the direction | missing |  |  |
+| grid-navigation: an empty or fully disabled grid reports no move | missing |  |  |
+| held: a held key lasts a moment after each press until the terminal says it lets keys go | missing |  |  |
+| held: releases, modifiers and the focus never reach components or the app's keys | missing |  |  |
+| held: an app copies to the clipboard through the terminal, in base64 of its UTF-8 | missing |  |  |
+| image: without the graphics protocol, an image is drawn in half blocks, fit and centered | missing |  |  |
+| image: with the graphics protocol, an image is sent once and placed again only at a new size | missing |  |  |
+| image: an updated image is sent again under its id, and a freed one is deleted | missing |  |  |
+| image: an image updated and freed before it's drawn again is still deleted in the terminal | missing |  |  |
+| image: an updated image is fitted again in half blocks, and freeing one sends nothing there | missing |  |  |
+| image: a large image is sent in pieces of 4096, and an empty one draws nothing | missing |  |  |
+| image: the graphics protocol's replies never become keys | missing |  |  |
+| image: images use the graphics protocol in kitty, Ghostty and Rex, and not inside tmux or another terminal | missing |  |  |
+| image: inside tmux, images go through when the terminal outside draws them and tmux passes them on | missing |  |  |
+| image: tmux is asked through the socket in the environment, and a tmux that can't answer says nothing | missing |  |  |
+| image: inside tmux, each kitty escape is wrapped in a passthrough DCS that doubles its escapes | missing |  |  |
+| image: an image's bytes are its pixels in base64, padded, whatever their count | missing |  |  |
+| image: an image's data and placement go out in one update with the frame's cells | missing |  |  |
+| inline-print: the inline renderer prints a block above the frame, inside the frame's update | missing |  |  |
+| inline-print: a full-screen renderer has no scrollback to print into | missing |  |  |
+| inline-print: an inline app prints above its frame and draws below it | missing |  |  |
+| inline-print: an inline app's rows change while it runs | missing |  |  |
+| inline-print: a full-screen app has no scrollback and takes the screen's rows | missing |  |  |
+| inline-print: a printed component draws on the app's surface, as the frame does | missing |  |  |
+| inline-print: printing a component over and over does not keep its frames | missing |  |  |
+| inline-print: the test app keeps what it printed as its scrollback | missing |  |  |
+| input-history: Up walks back through the entries and Down walks forward to the draft | missing |  |  |
+| input-history: it only takes a plain Up or Down | missing |  |  |
+| input-history: it leaves the key to a multiline field that is not at the edge | missing |  |  |
+| input-history: an empty history and a refused write take nothing | missing |  |  |
+| input-history: reset forgets the position and keeps a new draft | missing |  |  |
+| input-history: an input walks its history with Up and Down, and keeps the draft after the newest | missing |  |  |
+| input-history: a textarea takes Up for its own rows and recalls only at the first one | missing |  |  |
+| input-history: a range selected in the field keeps Up and Down, and Enter starts the walk over | missing |  |  |
+| input-history: submitting through the api starts the next walk at the newest entry | missing |  |  |
+| input-history: a recalled entry is cut to the field's maxLength | missing |  |  |
+| input-history: a recall reports the key that asked for it | missing |  |  |
+| keymap: a focused scope wins over a global binding, and a false when falls through | missing |  |  |
+| keymap: every key in a binding runs its action, and scopes nest innermost first | missing |  |  |
+| keymap: a disabled scope is skipped, by option and while the app runs | missing |  |  |
+| keymap: help lists active bindings with descriptions, in declaration order | missing |  |  |
+| keymap: drawHelp draws one muted line and never splits a wide character | missing |  |  |
+| keymap: drawHelp puts a separator between hints and follows the rect | missing |  |  |
+| keymap: a binding matches every key it lists, with its modifiers and chords | missing |  |  |
+| keymap: matching agrees with matchesShortcut on modifiers, case and edges | missing |  |  |
+| keymap: case folds the way toLowerCase does, past ASCII | missing |  |  |
+| keymap: an ASCII key match lowercases nothing | missing |  |  |
+| keymap: when runs with its binding as this, and a false falls through | missing |  |  |
+| keymap: bindings edited or added after creation take effect | missing |  |  |
+| keys: keys, modifiers and sequences | done | `btui/tests/keys_tests.blood` |  |
+| keys: Ctrl+H keeps its own key beside Backspace | done | `btui/tests/keys_tests.blood` |  |
+| keys: a newline says which byte it came from | done | `btui/tests/keys_tests.blood` |  |
+| keys: a held ESC O that times out is Alt+Shift+O | done | `btui/tests/keys_tests.blood` |  |
+| keys: an escaped Enter keeps its alt modifier | done | `btui/tests/keys_tests.blood` |  |
+| keys: a lone Esc is held for its deadline, then comes as Escape | done | `btui/tests/keys_tests.blood` |  |
+| keys: a zero escape delay delivers a lone Esc with its read | done | `btui/tests/keys_tests.blood` |  |
+| keys: a zero sequence delay releases an unfinished sequence with its read | done | `btui/tests/keys_tests.blood` |  |
+| keys: a partial CSI waits longer than a lone Esc and is discarded, not typed | done | `btui/tests/keys_tests.blood` |  |
+| keys: a held Esc joins the rest of a sequence in the next read | done | `btui/tests/keys_tests.blood` |  |
+| keys: a split CSI with modifiers joins into one key | done | `btui/tests/keys_tests.blood` |  |
+| keys: a held ESC [ does not eat the next read's text | done | `btui/tests/keys_tests.blood` |  |
+| keys: an abandoned CSI prefix types a non-BMP character whole | done | `btui/tests/keys_tests.blood` |  |
+| keys: an unknown CSI with parameters discards a non-BMP character whole | done | `btui/tests/keys_tests.blood` |  |
+| keys: a trailing Esc keeps another key in its read from being alone | done | `btui/tests/keys_tests.blood` |  |
+| keys: a split SGR mouse report is one event wherever it's split | done | `btui/tests/keys_tests.blood` |  |
+| keys: a split bracketed paste stays one paste, start marker and all | done | `btui/tests/keys_tests.blood` |  |
+| keys: an unfinished OSC prefix is discarded at its deadline | done | `btui/tests/keys_tests.blood` |  |
+| keys: a paste is one key, across reads, and never acts | done | `btui/tests/keys_tests.blood` |  |
+| keys: a paste's end marker is recognized across reads, wherever it is split | done | `btui/tests/keys_tests.blood` |  |
+| keys: only a key alone in its read is a keystroke of its own | done | `btui/tests/keys_tests.blood` |  |
+| keys: a reply is kept whole across reads and never typed | done | `btui/tests/keys_tests.blood` |  |
+| keys: an oversize OSC reply is discarded whole, not typed | done | `btui/tests/keys_tests.blood` |  |
+| keys: an oversize reply holds its control bytes back | done | `btui/tests/keys_tests.blood` |  |
+| keys: an oversize APC reply is discarded up to its ST | done | `btui/tests/keys_tests.blood` |  |
+| keys: an oversize reply finds its ST split across reads | done | `btui/tests/keys_tests.blood` |  |
+| keys: an oversize reply with no terminator still gets a flush deadline | done | `btui/tests/keys_tests.blood` |  |
+| keys: a flush ends an oversize reply's discard | done | `btui/tests/keys_tests.blood` |  |
+| keys: a zero sequence delay ends an oversize reply's discard with the read | done | `btui/tests/keys_tests.blood` |  |
+| keys: the kitty keyboard protocol's keys: Shift+Enter, Escape, Ctrl and Alt, and never Cmd as text | done | `btui/tests/keys_tests.blood` |  |
+| keys: with every key's events: presses, repeats and releases, each key by its base | done | `btui/tests/keys_tests.blood` |  |
+| keys: with every key's events: modifiers, the keypad, the focus, and what's never text | done | `btui/tests/keys_tests.blood` |  |
+| keys: kitty's lock modifiers leave Enter the Enter key | done | `btui/tests/keys_tests.blood` |  |
+| keys: a kitty key's code point has to be one a character can have | done | `btui/tests/keys_tests.blood` |  |
+| keys: the space bar matches the shortcut space, with its modifiers | done | `btui/tests/keys_tests.blood` |  |
+| keys: an escaped Escape and an escaped arrow keep their alt modifier | done | `btui/tests/keys_tests.blood` |  |
+| keys: a stray Esc before a paste or a reply is a plain Escape | done | `btui/tests/keys_tests.blood` |  |
+| keys: input without a doubled Esc reads as before | done | `btui/tests/keys_tests.blood` |  |
+| keys: an Alt+Escape before an ordinary key keeps both keys | done | `btui/tests/keys_tests.blood` |  |
+| keys: a burst ending in Alt+Escape marks neither key standalone | done | `btui/tests/keys_tests.blood` |  |
+| keys: a modify-other-keys sequence with no character is skipped | done | `btui/tests/keys_tests.blood` |  |
+| launcher: the examples are listed group by group, in name order within each | missing |  |  |
+| launcher: the launcher shows groups, a detail pane, and where the selection is | missing |  |  |
+| launcher: arrows, Page Down, Home and End move the selection | missing |  |  |
+| launcher: the list scrolls to keep the selection and its group's name on the screen | missing |  |  |
+| launcher: typing filters the list, and matches letters that aren't next to each other | missing |  |  |
+| launcher: a filter puts a title's match before a match in a description | missing |  |  |
+| launcher: a filter with no match says so, and Escape clears it before it quits | missing |  |  |
+| launcher: q quits only while the filter is empty | missing |  |  |
+| launcher: Ctrl+C quits with a filter typed | missing |  |  |
+| launcher: a narrow terminal gets one column with no detail pane | missing |  |  |
+| launcher: a short terminal drops the wordmark, then the filter line and the footer | missing |  |  |
+| launcher: the launcher draws at every size without leaving the screen | missing |  |  |
+| launcher: the selection's mark and fill move with it at once | missing |  |  |
+| launcher: the wordmark is Geist Pixel's letters where there are rows for them | missing |  |  |
+| launcher: the wordmark's light crosses it once, then the launcher draws only on a change | missing |  |  |
+| launcher: the colors are Geist's for a dark or a light background, once the terminal says which | missing |  |  |
+| launcher: the wheel scrolls the list and leaves the selection where it is | missing |  |  |
+| launcher: a click selects a row, and a second click soon after runs it | missing |  |  |
+| launcher: a click selects the row the wheel scrolled to | missing |  |  |
+| launcher: the launcher fits each size, and a resize while it runs | missing |  |  |
+| launcher: the launcher comes back where it was left | missing |  |  |
+| launcher: a fuzzy match takes letters in order and scores close ones higher | missing |  |  |
+| launcher: an example's header rows come from the manifest | missing |  |  |
+| launcher: a screen counts as painted once something shows on it | missing |  |  |
+| launcher: a screen keeps what a renderer writes to a terminal | missing |  |  |
+| launcher: a screen takes both halves of a wide character it writes over | missing |  |  |
+| launcher: a screen erases the styles of both halves of a wide character | missing |  |  |
+| launcher: a wide character on a one-column screen keeps the cluster below it | missing |  |  |
+| launcher: a screen moves, erases, wraps and scrolls as a terminal does | missing |  |  |
+| launcher: the preview pane shows the selected example running | missing |  |  |
+| list-keys: a listbox leaves typed letters and Space to the app | missing |  |  |
+| list-keys: a listbox can leave only Space to the app | missing |  |  |
+| list-keys: a table leaves typed letters and Space to the app | missing |  |  |
+| list-keys: a tree leaves typed letters and Space to the app | missing |  |  |
+| list-keys: a select leaves typed letters and Space to the app, closed and open | missing |  |  |
+| list-keys: a checkbox group leaves typed letters and Space to the app | missing |  |  |
+| list-keys: a radio group leaves typed letters and Space to the app | missing |  |  |
+| list-keys: typeahead and Space are the list's unless set false | missing |  |  |
+| list-navigation: a vertical list moves with Up and Down, Home and End, and the page keys | missing |  |  |
+| list-navigation: a horizontal list moves with Left and Right | missing |  |  |
+| list-navigation: a both-way list moves with every arrow | missing |  |  |
+| list-navigation: a list skips disabled items in the direction it moves | missing |  |  |
+| list-navigation: Home and End land on enabled items, and an all-disabled list does not move | missing |  |  |
+| list-navigation: a looping list wraps past its ends to enabled items | missing |  |  |
+| list-navigation: a page key skips disabled items after its jump | missing |  |  |
+| list-navigation: a page key stops at the last enabled item before disabled ones | missing |  |  |
+| list-navigation: loop, page, and orientation functions are read per key | missing |  |  |
+| list-navigation: move reads values and skips disabled ones | missing |  |  |
+| list-navigation: the index hint is read first, and a stale one still finds the value | missing |  |  |
+| list-navigation: an Alt-modified key does not move | missing |  |  |
+| list: current takes the selected value, the highlight, then the first enabled item | missing |  |  |
+| list: the arrows follow the orientation its owner returns after the list is created | missing |  |  |
+| list: navigation skips disabled items and loops when asked | missing |  |  |
+| list: automatic activation selects the item the keys move to | missing |  |  |
+| list: manual activation moves the highlight and Enter selects | missing |  |  |
+| list: typeahead skips disabled labels | missing |  |  |
+| list: multiple picks toggle, Shift extends, and Ctrl+A toggles every enabled item | missing |  |  |
+| list: a canceled highlight does not select under automatic activation | missing |  |  |
+| list: Enter and Space are handled even when the selection does not change | missing |  |  |
+| list: onEnter runs only for a standalone Enter, before selection | missing |  |  |
+| list: a plain click replaces a multiple selection unless toggle is asked for | missing |  |  |
+| list: the wheel scrolls the view, or moves the highlight as arrows | missing |  |  |
+| list: Home reveals the highlighted row after the wheel scrolled it away | missing |  |  |
+| list: settle reveals the highlighted row | missing |  |  |
+| list: a primitive can compose createList for keys, wheel, and drawing | missing |  |  |
+| list: a plain list without a selection or typeahead only moves the highlight | missing |  |  |
+| list: a typeahead without a selection moves the highlight only | missing |  |  |
+| list: an item source reads a row by its index and sees an edit made in place | missing |  |  |
+| markdown-html: an HTML block shows its text without the tags | missing |  |  |
+| markdown-html: inline HTML drops its tags and keeps the text around it | missing |  |  |
+| markdown-html: a <br> starts a new line | missing |  |  |
+| markdown-html: an HTML block that holds no text takes no rows | missing |  |  |
+| markdown-html: a complete tag on its own line does not interrupt a paragraph | missing |  |  |
+| markdown-html: quoted angle brackets stay inside the tag and literal comparisons stay visible | missing |  |  |
+| markdown-html: an HTML block keeps its Markdown characters literally | missing |  |  |
+| markdown-html: adversarial tags and huge HTML blocks parse in linear time | missing |  |  |
+| markdown-html: an unpaired tag is a literal comparison | missing |  |  |
+| markdown-html: an autolink keeps an apostrophe in its URL | missing |  |  |
+| markdown-html: whitespace around an attribute's equals still starts an HTML block | missing |  |  |
+| markdown-html: a long run of < is scanned once in a paragraph and an HTML block | missing |  |  |
+| markdown-html: unmatched quotes and tag prefixes are scanned once in paragraphs and blocks | missing |  |  |
+| markdown-html: an unmatched quote only blocks its own fragment | missing |  |  |
+| markdown-html: quoted-only closes, unterminated comments and later tags stay linear at 2k to 64k | missing |  |  |
+| markdown-tables: a table is boxed by default, with a rule between body rows and wrapped cells | missing |  |  |
+| markdown-tables: the open table style keeps the header rule and no border | missing |  |  |
+| markdown-tables: a boxed table still breaks inside a word wider than its column | missing |  |  |
+| markdown-tables: a narrow boxed table keeps wide characters aligned | missing |  |  |
+| markdown-tables: a table with 200k columns fits its width in linear time | missing |  |  |
+| markdown: paragraphs wrap and join their lines; blocks are a row apart | missing |  |  |
+| markdown: inline code, strong, emphasis, strikethrough, links, and escapes | missing |  |  |
+| markdown: a style table that fills doesn't rebind a cached render's links | missing |  |  |
+| markdown: a render that fills the table itself lays out every span in the table it leaves | missing |  |  |
+| markdown: aliases flooding one link keep every autolink its own target | missing |  |  |
+| markdown: a link address keeps balanced parentheses and an angle address loses its brackets | missing |  |  |
+| markdown: a link title in quotes or parentheses is dropped, not part of the address | missing |  |  |
+| markdown: a run of brackets looks for its label once | missing |  |  |
+| markdown: brackets that find no close are text, and a link after them still draws | missing |  |  |
+| markdown: an unmatched bracket still ends the address at the first close, as before | missing |  |  |
+| markdown: a link or image with no text shows its address | missing |  |  |
+| markdown: an image links its alt text to the address | missing |  |  |
+| markdown: angled addresses fall back when text or a stray `>` follows | missing |  |  |
+| markdown: parentheses inside an angle address are part of it | missing |  |  |
+| markdown: many short angle links without a close are scanned once | missing |  |  |
+| markdown: hostile link openers are scanned once | missing |  |  |
+| markdown: emphasis closes at the markers it always did | missing |  |  |
+| markdown: an opener that cannot close does not rescan the text after it | missing |  |  |
+| markdown: hostile nesting lays its words out instead of overflowing the stack | missing |  |  |
+| markdown: unclosed code fences are searched once | missing |  |  |
+| markdown: link and image openers are searched once | missing |  |  |
+| markdown: an address that finds no close is read once, however many openers share it | missing |  |  |
+| markdown: a quoted title after heavy whitespace is found without rescanning it | missing |  |  |
+| markdown: a title that never closes is searched once across the text | missing |  |  |
+| markdown: a whitespace-heavy table divider is tested once | missing |  |  |
+| markdown: a long paragraph is joined once | missing |  |  |
+| markdown: lists nest and hang their lines; tasks show their state; quotes have a bar | missing |  |  |
+| markdown: code blocks keep their spaces and break anywhere; tables fit their width | missing |  |  |
+| markdown: a table too large for a spread lays out without a RangeError | missing |  |  |
+| markdown: deeply nested quotes and lists lay their words out instead of overflowing | missing |  |  |
+| markdown: a source is laid out once for each width | missing |  |  |
+| markdown: a following scroll area keeps the end in view until it's scrolled up | missing |  |  |
+| motion: easings start at 0 and end at 1 | missing |  |  |
+| motion: a spring moves an app without fps until it rests, and then stops drawing | missing |  |  |
+| motion: a spring keeps its speed when its target changes, and a bouncy one overshoots | missing |  |  |
+| motion: a transition takes its duration on its curve, and starts again from where it is | missing |  |  |
+| mouse: the mouse arrives as keys: buttons, drags, moves, the wheel and modifiers | missing |  |  |
+| mouse: a click focuses the part under it and presses the item; the wheel scrolls the view | missing |  |  |
+| mouse: clicks check, open and pick in checkbox groups, tabs and tables, and place the cursor | missing |  |  |
+| mouse: while a dialog is open, the mouse reaches only what's inside it | missing |  |  |
+| mouse: a captured drag keeps reporting outside the part, and ends on release | missing |  |  |
+| mouse: Escape cancels a capture before the open dialog or the app sees it | missing |  |  |
+| mouse: a capture that doesn't take a report falls back to the app's keys | missing |  |  |
+| mouse: an agent step can't blur-cancel a capture it doesn't allow | missing |  |  |
+| mouse: an agent step can't escape-cancel a capture it doesn't allow | missing |  |  |
+| mouse: an agent's blur shortcut can't cancel a denied component's capture | missing |  |  |
+| mouse: an agent's Escape can't cancel a denied part nested in an allowed component | missing |  |  |
+| mouse: losing the terminal's focus cancels a capture | missing |  |  |
+| mouse: without cancelOnEscape, Escape reaches the app and the drag continues | missing |  |  |
+| mouse: a capture leaves wheel reports and other presses on their parts | missing |  |  |
+| mouse: a press on a second part cancels the capture the first holds | missing |  |  |
+| mouse: a slider follows a drag past its own rect until the release | missing |  |  |
+| mouse: a slider disabled partway through a drag stops following the pointer | missing |  |  |
+| multiline-editing: wrapTextRows breaks at spaces and keeps every index on a row | missing |  |  |
+| multiline-editing: a run of spaces wraps, so no row draws past the room | missing |  |  |
+| multiline-editing: textRowOf and textIndexAt map between cursors and rows | missing |  |  |
+| multiline-editing: Up and Down stay on the wrapped row they target | missing |  |  |
+| multiline-editing: multiline editing moves across rows with a sticky goal column | missing |  |  |
+| multiline-editing: the arrows and Backspace and Delete cross a line break | missing |  |  |
+| multiline-editing: Enter and a paste keep their line breaks | missing |  |  |
+| multiline-editing: atEdge says whether history may leave the field | missing |  |  |
+| native-startup: native startup builds a drag and a resize | missing |  |  |
+| no-break-space: markdown keeps a no-break space inside its word | missing |  |  |
+| no-break-space: markdown still breaks at the next real space | missing |  |  |
+| no-break-space: wrap keeps a no-break space in its word | done | `btui/tests/no_break_space_tests.blood` |  |
+| no-break-space: wrap keeps a trailing no-break space | done | `btui/tests/no_break_space_tests.blood` |  |
+| no-break-space: wrap drops the ASCII spaces at the end of a line | done | `btui/tests/no_break_space_tests.blood` |  |
+| no-break-space: textarea keeps a no-break space in its word | missing |  |  |
+| no-break-space: textarea breaks at a tab | missing |  |  |
+| parts: a checkbox group's items take clicks where a body puts them | missing |  |  |
+| parts: a radio group's items take clicks where a body puts them | missing |  |  |
+| parts: tabs take clicks where a body puts them | missing |  |  |
+| parts: a table's rows take clicks where a body puts them | missing |  |  |
+| parts: a table row draws its cells when a body gives it none of its own | missing |  |  |
+| parts: a select's items take clicks where a body puts them | missing |  |  |
+| parts: a disabled select's items draw with the disabled role | missing |  |  |
+| parts: a slider's track takes clicks and drags where a body puts it | missing |  |  |
+| parts: a body's track gets the style the slider would draw its knob in | missing |  |  |
+| parts: a slider and a tab list in a rect with no rows draw nothing and take no clicks | missing |  |  |
+| parts: a disabled component's items take no clicks | missing |  |  |
+| parts: a disabled item takes no clicks or press, and the component can skip it | missing |  |  |
+| parts: unnamed components of one kind probe their id once each per frame | missing |  |  |
+| parts: an explicit suffix keeps its place among unnamed components | missing |  |  |
+| parts: CommitDetails names a settled change, with no way to cancel it | missing |  |  |
+| plain: plainOutput asks for plain output off a terminal and on a dumb one | missing |  |  |
+| plain: plain output follows the stream the app draws on, not stdout | missing |  |  |
+| plain: a stream that is a terminal still gets escapes off a non-tty stdout | missing |  |  |
+| plain: a prompt's plain lines go to the stream it's given | missing |  |  |
+| plain: a plain frame is its rows as text, without escapes, styles or trailing space | missing |  |  |
+| plain: a plain frame builds each of its rows once | missing |  |  |
+| plain: a plain frame draws a smaller one after a larger one as its own rows | missing |  |  |
+| plain: a fullscreen app off a terminal writes its last frame, as text | missing |  |  |
+| plain: a fullscreen app redirected to a file writes its last frame there | missing |  |  |
+| plain: an inline app off a terminal writes a line for each update | missing |  |  |
+| plain: a dumb terminal gets plain output even on a pty | missing |  |  |
+| plain: a dumb terminal draws plain frames while reading keys raw | missing |  |  |
+| plain: a multiline paste into text from a tty can't answer the next confirm | missing |  |  |
+| plain: a pasted y can't approve a confirm when output is plain | missing |  |  |
+| plain: a typed y still approves a confirm when output is plain | missing |  |  |
+| plain: a terminal on a pty still gets the alternate screen and escapes | missing |  |  |
+| plain: piped answers reach text, select, multiselect and confirm | missing |  |  |
+| plain: a piped multiselect answer takes whole labels that have spaces | missing |  |  |
+| plain: a piped answer may take a default, and text checks it before taking it | missing |  |  |
+| plain: an answer with control codes is drawn as pictures, never sent as commands | missing |  |  |
+| plain: C1 controls in piped text and answers are drawn as pictures on a tty output | missing |  |  |
+| plain: a dumb terminal sanitizes a spinner's ending text on a tty output | missing |  |  |
+| plain: an answered prompt lets the process exit while stdin stays open | missing |  |  |
+| plain: a select takes numeric labels and values before the index | missing |  |  |
+| plain: a closed stdin is a clear error, not a canceled prompt | missing |  |  |
+| plain: a select answer that names nothing is asked again | missing |  |  |
+| popup: a popup opens, closes, and toggles its controllable state | missing |  |  |
+| popup: placing uses the popup's preferred side and bounds | missing |  |  |
+| popup: a closed popup registers no layer | missing |  |  |
+| popup: a registered popup carries dismissal and focus settings | missing |  |  |
+| popup: a non-modal popup leaves the background keys and clicks working | missing |  |  |
+| popup: keysFirst sees every key before the popup's parts and Escape | missing |  |  |
+| popup: changing modal() after the slot is created updates the layer | missing |  |  |
+| popup: changing initialFocus() before opening uses the new target | missing |  |  |
+| popup: changing finalFocus() before closing uses the new target | missing |  |  |
+| popup: changing restoreFocus() before closing follows it | missing |  |  |
+| popup: changing dismissible() before Escape follows it | missing |  |  |
+| popup: changing closeOnOutsidePress() follows it | missing |  |  |
+| popup: Escape and an outside press close an app's popup and restore focus | missing |  |  |
+| position: a popup opens below its anchor, lined up at the start | missing |  |  |
+| position: center and end align along the anchor's edge | missing |  |  |
+| position: it flips to the top when the bottom has no room | missing |  |  |
+| position: the side offset is the gap from the anchor | missing |  |  |
+| position: it shifts along the edge to stay inside the bounds | missing |  |  |
+| position: it keeps padding from the bounds | missing |  |  |
+| position: a popup larger than the room shrinks to fit and says so | missing |  |  |
+| position: shrink false keeps the requested size | missing |  |  |
+| position: flip false keeps the preferred side | missing |  |  |
+| position: an anchor inside the padding does not let a large popup cross the far padding | missing |  |  |
+| position: shrink and shift off keep the requested side and gap when the popup is oversized | missing |  |  |
+| position: a point anchor has no size of its own | missing |  |  |
+| press: Enter, Space, and a left click press a control | missing |  |  |
+| press: modified presses, other keys, and other mouse actions do not press | missing |  |  |
+| press: space can be left to the app | missing |  |  |
+| press: a press the control did not take lets the key bubble | missing |  |  |
+| press: a disabled control presses nothing | missing |  |  |
+| press: a primitive can wire createPress into its keys, mouse, and api | missing |  |  |
+| prompt: a text prompt takes a line, checks it, and leaves the answer | missing |  |  |
+| prompt: Enter on an empty text prompt takes its default; Escape cancels | missing |  |  |
+| prompt: a select prompt shows its items, moves, and picks | missing |  |  |
+| prompt: a burst of keys with Enter doesn't answer a confirm; a lone Enter does | missing |  |  |
+| prompt: a confirm prompt takes y, n, or Enter, and never a y inside a paste | missing |  |  |
+| prompt: a prompt given `input` reads its keys from it, and stops listening once answered | missing |  |  |
+| prompt: a prompt given an `input` that isn't a terminal reads lines from it, not from stdin | missing |  |  |
+| range: snapping keeps the step's decimals and reaches both ends | missing |  |  |
+| range: the arrows step, Shift steps large, Alt small, and the page keys use the large step | missing |  |  |
+| range: a modified key that is not a step is left alone | missing |  |  |
+| range: values are clamped and sorted, and the nearest thumb is found | missing |  |  |
+| range: thumbs stacked on one value take the direction of travel | missing |  |  |
+| range: three thumbs stacked on one value split the same way | missing |  |  |
+| range: a fractional step and a fractional origin stay on the same grid | missing |  |  |
+| range: a negative fractional origin keeps its precision | missing |  |  |
+| range: the maximum is reachable when it is off the step grid | missing |  |  |
+| range: an endpoint-only interval still offers the off-grid maximum | missing |  |  |
+| range: a neighbor limit that falls between grid points still keeps the gap | missing |  |  |
+| range: a neighbor just past a grid point stops on the next grid point in both directions | missing |  |  |
+| range: a gap next to an off-grid neighbor stops on the grid in both directions | missing |  |  |
+| range: a gap on fractional thirds holds without drifting a step | missing |  |  |
+| range: a gap on fractional sevenths holds without drifting a step | missing |  |  |
+| range: a vertical range puts the maximum at the top in both directions | missing |  |  |
+| range: a thumb clamps between its neighbors and their minimum gap | missing |  |  |
+| range: cell coordinates map both ways on a horizontal and a vertical track | missing |  |  |
+| range: commit fires once for a run of changes, and not when the value came back | missing |  |  |
+| range: a disabled range takes no keys or thumb changes | missing |  |  |
+| range: the pure cell helpers agree with the range's methods | missing |  |  |
+| range: a vertical pure cell reads the maximum at the top | missing |  |  |
+| range: a step that is not finite or above zero falls back to one | missing |  |  |
+| range: a bound that is not finite falls back and keeps the range in order | missing |  |  |
+| range: a thumb that is not a number lands on a finite end | missing |  |  |
+| range: a span as wide as a double keeps its middle and its ends | missing |  |  |
+| range: a step as wide as the span snaps on the grid, not on the overflow | missing |  |  |
+| range: a step too small to divide the span keeps the value itself | missing |  |  |
+| range: a gap keeps its size at every scale and next to an off-grid end | missing |  |  |
+| range: a grid point past the double range falls back to the finite endpoint | missing |  |  |
+| range: a gap narrower than the rounding precision still holds | missing |  |  |
+| range: a gap that lands on a grid point does not move a thumb on its own | missing |  |  |
+| range: an extreme range keeps every thumb finite, sorted and inside the bounds | missing |  |  |
+| range: a key moves a value on its step grid, and leaves Ctrl and Alt alone | missing |  |  |
+| renderer: the first frame draws everything; the next only what changed | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: the cursor's shape is written when it changes, and given back on leave | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: the shape's bytes are intact after the frame that follows them | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a hidden cursor keeps its shape for when it shows again | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a renderer that never set a shape writes none on leave | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: styles are written where they change, in the depth the terminal has | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a changed wide character is drawn whole, and the cursor goes where asked | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a cell after a wide one or a cluster is placed with a move, not after it | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: inline, a frame that ends on a wide cell counts the lines it wrapped | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: inline, a frame moves only relative to where it starts, and leaves its lines when it ends | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: characters of several code points are drawn as text, and redrawn when they change | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: inline, a narrower terminal's rewrapped lines are counted to find where the frame starts | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a link opens where its style starts and ends where it stops, and at the frame's end | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: control codes in cells, sprites, and tilemaps never reach the terminal | missing |  |  |
+| renderer: a cursor off the screen is clamped, never written as a broken move | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a lone surrogate is one replacement character wide, so what follows stays put | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a change at each end of a row leaves out the unchanged middle | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a cluster that moved in the cells' list but reads the same is not drawn again | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a cell with nothing drawable in it draws one replacement character | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a cluster index with nothing behind it draws one replacement character | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a hole in the cluster list draws U+FFFD on the full, diff, and plain paths | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: randomized frames leave the screen the cells describe, at every color depth | done | `btui/tests/renderer_tests.blood` |  |
+| renderer: a style table that fills leaves the caches of styles asking again | missing |  |  |
+| renderer: a style table that fills starts over, and the next frame is drawn whole | done | `btui/tests/renderer_tests.blood` |  |
+| resize: the east edge grows and shrinks with the arrows and Shift | missing |  |  |
+| resize: Alt with a key is left to the app, as the lists and grids leave it | missing |  |  |
+| resize: Ctrl with a key is left to the app, so a pane keeps Ctrl+Left and Ctrl+End | missing |  |  |
+| resize: Home and End go to the minimum and maximum, and other axes are left alone | missing |  |  |
+| resize: the west and north edges keep their opposite edge in place | missing |  |  |
+| resize: dividers resize their one axis | missing |  |  |
+| resize: a drag resizes, commits on release, and clamps to the min and max | missing |  |  |
+| resize: Home and End reach the limits on west and north edges | missing |  |  |
+| resize: an omitted bounds uses the frame rectangle | missing |  |  |
+| resize: a change that onChange cancels is not kept as the draft | missing |  |  |
+| resize: a canceled drag restores the rect without a commit | missing |  |  |
+| resize: bounds keep a growing edge inside the frame | missing |  |  |
+| scroll: a view settles its offset and clamps it to the content | missing |  |  |
+| scroll: stickToEnd follows new rows while the view is at the end | missing |  |  |
+| scroll: scrolling away from the end reports the row stickToEnd drew | missing |  |  |
+| scroll: scrollToStart takes the row stickToEnd drew when its owner accepts it | missing |  |  |
+| scroll: a vetoed scrollToStart leaves the row stickToEnd drew in view | missing |  |  |
+| scroll: scrollToStart follows the row its owner answers with | missing |  |  |
+| scroll: reveal and scrollToIndex show an item | missing |  |  |
+| scroll: the keys scroll by a row, a page, and to the ends | missing |  |  |
+| scroll: the wheel scrolls by its step and bubbles at an end | missing |  |  |
+| scroll: the wheel as arrows moves one row and its own step wins | missing |  |  |
+| scroll: the thumb is the share of the content in view | missing |  |  |
+| scroll: a controlled offset follows its owner and waits for it | missing |  |  |
+| scroll: an end anchor keeps the distance to the end as rows arrive | missing |  |  |
+| select-items: a select moves past a hole in its items, and chooses the item after it | missing |  |  |
+| select-items: Home and End stop on an item, not on a hole at either end | missing |  |  |
+| select-items: the keys read a hole before the current item without throwing | missing |  |  |
+| select-items: a select whose first entry is a hole opens on the first item it holds | missing |  |  |
+| select-items: a hole with nothing chosen draws no chosen mark | missing |  |  |
+| select-items: an entry that holds no item is a hole, as the mouse handler reads it | missing |  |  |
+| select-items: drawing an open select reads the items a few times, not once per row | missing |  |  |
+| selection: Ctrl+A picks every item in a multiple listbox, and again clears them | missing |  |  |
+| selection: createSelection keeps the values outside a range and shrinks the range | missing |  |  |
+| selection: createSelection skips values it cannot select | missing |  |  |
+| selection: createSelection keeps a selected value outside a range that it cannot select | missing |  |  |
+| selection: createSelection draws a repeated value once for each time the values hold it | missing |  |  |
+| selection: createSelection shrinks a range whose owner echoes it in another order | missing |  |  |
+| selection: createSelection treats an owner's new values as external to a range | missing |  |  |
+| selection: createSelection keeps its base when an owner ignores or refuses a write | missing |  |  |
+| selection: createSelection keeps the base when an owner echoes an earlier range proposal | missing |  |  |
+| selection: createSelection consumes pending range proposals oldest first | missing |  |  |
+| selection: createSelection keeps pending proposals while the owner echoes the confirmed selection | missing |  |  |
+| selection: createSelection keeps pending proposals from the first async range extend | missing |  |  |
+| selection: createSelection treats an owner's edit of the values it was handed as external | missing |  |  |
+| selection: createSelection notices in-place additions made to selected inside set | missing |  |  |
+| selection: createSelection draws a long range in its own order with one read | missing |  |  |
+| selection: createSelection selects and toggles every selectable value | missing |  |  |
+| selection: createSelection selects all only in multiple mode | missing |  |  |
+| selection: the first Shift range keeps a default selection outside it | missing |  |  |
+| selection: a multiple listbox toggles with Space and Ctrl+Space | missing |  |  |
+| selection: a multiple listbox extends a range with Shift and shrinks it back | missing |  |  |
+| selection: a multiple table toggles with Space and extends with Shift | missing |  |  |
+| selection: a multiple table toggles with Ctrl+click, extends with Shift+click, and replaces with a click | missing |  |  |
+| selection: a multiple listbox extends with Shift+click and toggles with Ctrl+click | missing |  |  |
+| selection: a multiple listbox starts from defaultSelectedValues and follows a controlled selection | missing |  |  |
+| selection: an uncontrolled selection starts from defaultSelectedValues and a change can be canceled | missing |  |  |
+| selection: a controlled selectedValues picks one value in single mode | missing |  |  |
+| selection: automatic activation reports a controlled selectedValues in single mode | missing |  |  |
+| selection: single mode keeps one value and ignores the new modifiers | missing |  |  |
+| selection: a disabled list and table take no keys or clicks, and Tab skips them | missing |  |  |
+| selection: selection stays while the focus moves to another part and back | missing |  |  |
+| selection: a Shift range keeps the values a controlled owner set from outside | missing |  |  |
+| selection: an agent reads selectedValues and toggles rows | missing |  |  |
+| shader: rgb makes a color from channels of 0 to 1, clamped | missing |  |  |
+| shader: a packed style keeps its colors in its id, and adds no style | missing |  |  |
+| shader: the renderer writes a packed style's colors, and after another only the one that changed | missing |  |  |
+| shader: a shader colors two pixels a cell, in the rect, with the frame's time in seconds | missing |  |  |
+| shader: a shader's colors are dithered: a shade between two levels is drawn as a mix of both | missing |  |  |
+| signals: SIGHUP puts the fullscreen terminal back and exits 129 | missing |  |  |
+| signals: SIGHUP puts the inline terminal back and exits 129 | missing |  |  |
+| signals: SIGINT puts the fullscreen terminal back and exits 130 | missing |  |  |
+| signals: SIGINT puts the inline terminal back and exits 130 | missing |  |  |
+| signals: SIGQUIT puts the fullscreen terminal back and exits 131 | missing |  |  |
+| signals: SIGQUIT puts the inline terminal back and exits 131 | missing |  |  |
+| signals: SIGTERM puts the fullscreen terminal back and exits 143 | missing |  |  |
+| signals: SIGTERM puts the inline terminal back and exits 143 | missing |  |  |
+| signals: a sync cleanup runs on SIGHUP after the fullscreen terminal is back | missing |  |  |
+| signals: an async cleanup runs on SIGHUP after the fullscreen terminal is back | missing |  |  |
+| signals: a sync cleanup runs on SIGHUP after the inline terminal is back | missing |  |  |
+| signals: an async cleanup runs on SIGHUP after the inline terminal is back | missing |  |  |
+| signals: a sync cleanup runs on SIGTERM after the fullscreen terminal is back | missing |  |  |
+| signals: an async cleanup runs on SIGTERM after the fullscreen terminal is back | missing |  |  |
+| signals: a sync cleanup runs on SIGTERM after the inline terminal is back | missing |  |  |
+| signals: an async cleanup runs on SIGTERM after the inline terminal is back | missing |  |  |
+| signals: an async cleanup stops a running loop before the terminal is restored | missing |  |  |
+| signals: a cleanup still runs on a signal after a suspend and resume | missing |  |  |
+| signals: a cleanup that throws still exits with the signal's code, after the terminal is back | missing |  |  |
+| signals: keyboard Ctrl+C puts the fullscreen terminal back and exits 130 | missing |  |  |
+| signals: an uncaught exception puts the fullscreen terminal back and exits 1 | missing |  |  |
+| signals: process.exit puts the fullscreen terminal back and keeps its code | missing |  |  |
+| signals: keyboard Ctrl+C puts the inline terminal back and exits 130 | missing |  |  |
+| signals: an uncaught exception puts the inline terminal back and exits 1 | missing |  |  |
+| signals: process.exit puts the inline terminal back and keeps its code | missing |  |  |
+| signals: Ctrl+Z suspends a fullscreen app and SIGCONT takes the terminal again | missing |  |  |
+| signals: SIGTSTP suspends a fullscreen app and SIGCONT takes the terminal again | missing |  |  |
+| signals: Ctrl+Z suspends a inline app and SIGCONT takes the terminal again | missing |  |  |
+| signals: SIGTSTP suspends a inline app and SIGCONT takes the terminal again | missing |  |  |
+| signals: Ctrl+Z draws the fullscreen app again when the process can't be stopped | missing |  |  |
+| signals: Ctrl+Z draws the inline app again when the process can't be stopped | missing |  |  |
+| signals: one key is handled once after three suspend/resume cycles in an fullscreen app | missing |  |  |
+| signals: one key is handled once after three suspend/resume cycles in an inline app | missing |  |  |
+| signals: a custom stream without off handles one key once after three cycles in an fullscreen app | missing |  |  |
+| signals: a custom stream without off handles one key once after three cycles in an inline app | missing |  |  |
+| signals: a resize while suspended is replayed when the fullscreen app resumes | missing |  |  |
+| signals: a resize while suspended is replayed when the inline app resumes | missing |  |  |
+| slider-fit: a slider cuts its value to the room its label leaves | missing |  |  |
+| slider-fit: a slider value wider than its rect shows its own digits, not the tail | missing |  |  |
+| slider-fit: a slider whose value exactly fills the room keeps the gap | missing |  |  |
+| slider-fit: a slider fits a wide value by its columns, not its length | missing |  |  |
+| slider-fit: a slider hiding its value gives the whole rect to the track | missing |  |  |
+| spacing: components keep their spacing when they're given none | missing |  |  |
+| spacing: an app's spacing moves every component's parts | missing |  |  |
+| spacing: an instance's spacing goes over the app's, and no spacing at all draws tight | missing |  |  |
+| spacing: a click lands on the tab and the tree marker the spacing moved | missing |  |  |
+| spacing: a slider draws its value as the app formats it, or not at all | missing |  |  |
+| spacing: a slider with its value hidden takes a click on its last cell | missing |  |  |
+| spacing: a scroll area without its bar gives the body every column | missing |  |  |
+| spacing: a dialog with no border gives its body the whole rect | missing |  |  |
+| spacing: mergeSpacing keeps whole cells from 0 up | missing |  |  |
+| surface: a terminal that says nothing about its background gets no surfaces | missing |  |  |
+| surface: a known background raises fields, buttons and the row a list will come back to | missing |  |  |
+| surface: the surface is a step toward black on a light background | missing |  |  |
+| surface: the terminal's answer sets the background, and still reaches the app's keys | missing |  |  |
+| surface: the answer draws the view once when something rests on a surface | missing |  |  |
+| surface: the answer paints the same cells as a frame drawn with the background known | missing |  |  |
+| surface: the answer paints a table's and a tree's resting rows too | missing |  |  |
+| surface: components that draw no surface cost the answer nothing | missing |  |  |
+| surface: the answer paints a dialog as if the background were known | missing |  |  |
+| surface: a custom item body gets the resting row's surface | missing |  |  |
+| surface: the answer keeps what was drawn over a surface part | missing |  |  |
+| surface: a raised part's custom body survives the answer | missing |  |  |
+| surface: a later background report repaints surfaces that appeared since | missing |  |  |
+| surface: an answer changes nothing on a view with nothing on a surface | missing |  |  |
+| surface: a surface that appears before the answer is painted when it comes | missing |  |  |
+| surface: a custom view that asks for the surface is drawn when the answer comes | missing |  |  |
+| surface: an app turns surfaces off, or keeps its own | missing |  |  |
+| surface: an instance with a background of its own keeps it | missing |  |  |
+| surface: one component takes a surface of its own, or asks for the terminal's in a theme without one | missing |  |  |
+| surface: fewer than every color gets no surface | missing |  |  |
+| surface: an app asks the terminal for its background once, after its first frame | missing |  |  |
+| surface: a view with nothing on a surface asks for nothing | missing |  |  |
+| surface: a view that asks for the surface asks for the background | missing |  |  |
+| surface: a surface that appears later asks then | missing |  |  |
+| surface: an app doesn't ask when it couldn't use the answer | missing |  |  |
+| table: a table lays its columns out in its width, scrolls, and picks a row | missing |  |  |
+| table: an agent picks a row by its value | missing |  |  |
+| table: a table fits its cells at the frame's ambiguous character width | missing |  |  |
+| table: typeahead reads each row's label once, so a miss on a large table stays quick | missing |  |  |
+| table: Shift with a typed letter moves the highlight without extending the selection | missing |  |  |
+| table: rows added or removed in place are reached by the keys | missing |  |  |
+| table: Shift with Ctrl+N extends the selection, because it is still a navigation key | missing |  |  |
+| table: typeahead matches a row's first cell, and its value when it has none | missing |  |  |
+| table: typeahead tells duplicate row values apart by their first cell | missing |  |  |
+| table: a table finds the highlight again after its rows move in place | missing |  |  |
+| table: a table's selection reads rows changed in place | missing |  |  |
+| table: a large table moves from its last row without walking it | missing |  |  |
+| table: a large table's typeahead reads only the labels it searches | missing |  |  |
+| tabs: tabs open with Left, Right, Home and End, and the view draws the open one | missing |  |  |
+| tabs: Page Up and Page Down are left to the app | missing |  |  |
+| tabs: in-place item changes reach keyboard navigation after a redraw | missing |  |  |
+| tabs: an in-place edit in the middle of a long tab row reaches the next arrow | missing |  |  |
+| tabs: a tab row keeps its hint as tabs move, and when its owner refuses the keys | missing |  |  |
+| tabs: tabs wrap by default | missing |  |  |
+| tabs: a click past the tabs that fit does not open an undrawn tab | missing |  |  |
+| tabs: an agent opens a tab | missing |  |  |
+| terminal: an app draws on the stream it's given, such as stderr | missing |  |  |
+| terminal: a lone Esc reaches the app when its deadline passes | missing |  |  |
+| terminal: a read that completes the sequence cancels the lone Esc deadline | missing |  |  |
+| terminal: an app's cursor shape goes back when it stops | missing |  |  |
+| terminal: a terminal focus report reaches the app's onFocusChange | missing |  |  |
+| terminal: an escapeDelay of zero delivers a lone Esc without a timer | missing |  |  |
+| terminal: keyDelays reaches the reader runApp makes | missing |  |  |
+| terminal: done settles when the app stops, so cleanup runs after the terminal is back | missing |  |  |
+| terminal: an app that awaits done handles an unhandled Ctrl+C | missing |  |  |
+| terminal: giving back a stream with the mouse and key events puts every mode back | missing |  |  |
+| terminal: the mouse follows motion by default, or reports clicks and the wheel only | missing |  |  |
+| terminal: the mouse off keeps alternate scroll on, and gives it back | missing |  |  |
+| terminal: a mouse app asks for focus reports, so a blur ends a capture | missing |  |  |
+| terminal: focus reports follow the mouse and key events | missing |  |  |
+| terminal: focus reports follow a mouse capture changed while the app runs | missing |  |  |
+| terminal: either capture mode turns alternate scroll off, and gives it back | missing |  |  |
+| terminal: alternate scroll is given back on suspend and taken again on resume | missing |  |  |
+| terminal: a clicks-only mouse is given back on suspend and taken again on resume | missing |  |  |
+| terminal: mouse capture can change while the app runs, and suspend keeps the change | missing |  |  |
+| terminal: a view can switch mouse capture while the app runs | missing |  |  |
+| terminal: a read's keys arrive together when the terminal gives them, and one at a time otherwise | missing |  |  |
+| terminal: a suspended app puts the stream back, and takes it again on resume | missing |  |  |
+| terminal: the terminal's pixel-size answers reach the frame and never the keys | missing |  |  |
+| terminal: a terminal that doesn't answer leaves the pixel size unknown | missing |  |  |
+| terminal: a suspend whose stop is ignored takes the terminal back | missing |  |  |
+| terminal: a SIGCONT after a restore does not take the terminal back | missing |  |  |
+| terminal: a restore during an ignored suspend does not restart the app | missing |  |  |
+| test-app: a test app clicks what it finds on the screen, and turns the wheel | missing |  |  |
+| test-app: a test app with mouse motion off still clicks and scrolls | missing |  |  |
+| test-app: a view can turn the mouse off for its parts | missing |  |  |
+| test-app: press sends Space as a terminal does, with its modifiers | missing |  |  |
+| test-app: find counts wide characters as the two cells they take | missing |  |  |
+| test-app: a test app's cells say how they're drawn | missing |  |  |
+| test-app: a test app reports a cell's pixel size, follows a resize, and falls back to unknown | missing |  |  |
+| test-app: a view that fills the style table is drawn again from the table that's left | missing |  |  |
+| text-marks: a mark draws its own color over the field's and keeps what its style leaves out | missing |  |  |
+| text-marks: a mark over a style of its own, such as a truecolor one, keeps that style | missing |  |  |
+| text-marks: a mark covers whole characters, and one that starts inside a character starts after it | missing |  |  |
+| text-marks: a wrapped textarea carries each mark across its rows, and scrolling moves it | missing |  |  |
+| text-marks: the selection draws over a mark and keeps its own style | missing |  |  |
+| text-marks: a later mark draws over an earlier one, and no mark draws outside its field | missing |  |  |
+| text-marks: a mark scrolled out of an input draws nothing, and a partly seen one draws its columns | missing |  |  |
+| text-marks: marks that make no sense draw nothing and never break the field | missing |  |  |
+| text-marks: a field without marks, one with none, and a disabled one draw the same | missing |  |  |
+| text-marks: marks rebuilt each frame with the same ranges keep their styles, and changed ones do not | missing |  |  |
+| text-marks: a style changed in place draws again, without a new marks array | missing |  |  |
+| text-marks: a field at a fractional cell draws its marks on the row it was drawn on | missing |  |  |
+| text-marks: a character the writer left out at the left edge keeps its style | missing |  |  |
+| text-marks: marks past the text add no styles, however many there are | missing |  |  |
+| text-marks: a mark whose range is not a number draws nothing | missing |  |  |
+| text-marks: a field of no height paints nothing over what is behind it | missing |  |  |
+| text-marks: a field whose height truncates to its own row still draws its marks | missing |  |  |
+| text-selection: selection is opt-in per field and never intercepts Ctrl+C | missing |  |  |
+| text-selection: a canceled deletion keeps the range, a limited paste keeps the suffix | missing |  |  |
+| text-selection: wrapped selection keeps only real newlines across a resize | missing |  |  |
+| text-selection: drag focuses a scrolled textarea and Shift-click extends across the wrap | missing |  |  |
+| text-selection: a reverse drag in a scrolled pane excludes the scrollbar | missing |  |  |
+| text-selection: read-only form fields allow user copy but block edits and agent clipboard writes | missing |  |  |
+| text-selection: release without a drag leaves the cursor ready for word selection | missing |  |  |
+| text-selection: release after horizontal scrolling doesn't replace another character | missing |  |  |
+| text-selection: textarea drag reaches a wrap boundary but stops on the last row dragged to | missing |  |  |
+| text-selection: a drag uses visible graphemes and ends on blur or disable | missing |  |  |
+| text-selection: external and ignored changes keep the cursor between graphemes | missing |  |  |
+| text-selection: a paste replaces only whole clusters and keeps the range if none fit | missing |  |  |
+| text-selection: newline markers paint empty rows and never spill onto unselected characters at a clip edge | missing |  |  |
+| text-selection: a pane never highlights a clipped character, space, or offscreen newline | missing |  |  |
+| text-selection: shift+click on an unfocused part and foreign-button releases do not create or move selections | missing |  |  |
+| text-selection: pane selection scrolls with the keyboard and tracks edits between endpoints | missing |  |  |
+| text-selection: removing a blank line clears the range that ended on it | missing |  |  |
+| text-selection: a custom viewport never selects the lines its body replaced | missing |  |  |
+| text-selection: Escape cancels a live press but reaches the app after the target disappears | missing |  |  |
+| text-selection: wrapping and vertical selection use the terminal's ambiguous character width | missing |  |  |
+| text-suggestion: an input draws a suggestion dimmed after the caret, and Tab takes it | missing |  |  |
+| text-suggestion: Right at the end takes a suggestion; Right elsewhere just moves | missing |  |  |
+| text-suggestion: Tab moves the focus when the caret is not at the end | missing |  |  |
+| text-suggestion: a selection hides a suggestion, and Right collapses it before taking it | missing |  |  |
+| text-suggestion: read-only and disabled fields neither draw nor take a suggestion | missing |  |  |
+| text-suggestion: a suggestion shows and takes only the room maxLength leaves | missing |  |  |
+| text-suggestion: a suggestion takes the placeholder's place while it is drawn | missing |  |  |
+| text-suggestion: a textarea draws a suggestion from the caret and wraps it at the edge | missing |  |  |
+| text-suggestion: a textarea draws its suggestion on the caret's row | missing |  |  |
+| text-suggestion: only a suggestion's first line draws, and a wide character starts the next row | missing |  |  |
+| text-suggestion: Tab takes a suggestion after the caret reaches the end in the same read | missing |  |  |
+| text-suggestion: Tab moves the focus when maxLength leaves no room for the suggestion | missing |  |  |
+| text-suggestion: a canceled suggestion leaves the text and the caret | missing |  |  |
+| text-suggestion: a textarea ghost starts past a full row instead of over its characters | missing |  |  |
+| text-suggestion: Tab and Shift+Tab reach the focus when a suggestion cannot be taken | missing |  |  |
+| text-suggestion: an input previews and takes a suggestion the way it takes a paste | missing |  |  |
+| text-suggestion: a suggestion is not cut inside a character at maxLength | missing |  |  |
+| text-suggestion: an input draws its ghost on its first row only | missing |  |  |
+| text-suggestion: a glyph wider than a textarea row does not hide the rest of the suggestion | missing |  |  |
+| text: widths follow Unicode: narrow, wide, zero, and ambiguous at one unless asked | done | `btui/tests/text_tests.blood` |  |
+| text: emoji sequences are one cluster | done | `btui/tests/text_tests.blood` |  |
+| text: wrap breaks at spaces, inside words only when it must, and always moves on | done | `btui/tests/text_tests.blood` |  |
+| text: truncate cuts to the width and says so | done | `btui/tests/text_tests.blood` |  |
+| text: characters past ASCII keep what follows them: marks, selectors, joiners and skin tones | done | `btui/tests/text_tests.blood` |  |
+| text: a joined BMP pictograph is two columns wide | done | `btui/tests/text_tests.blood` |  |
+| text: truncate has nothing to show without a count of columns, and keeps what fits | done | `btui/tests/text_tests.blood` |  |
+| text: clusterBoundary matches a full scan and stays linear | done | `btui/tests/text_tests.blood` |  |
+| textarea: text wraps after the last space that fits, and a long word anywhere | missing |  |  |
+| textarea: Enter submits; Shift+Enter, Alt+Enter and Ctrl+J start a line; a paste keeps its lines | missing |  |  |
+| textarea: a line's edits stay on it, and the arrows and Backspace cross line breaks | missing |  |  |
+| textarea: typing at the start of text that begins with a line break goes before it | missing |  |  |
+| textarea: Up and Down keep their column across rows, and leave the first and last row to the app | missing |  |  |
+| textarea: it scrolls to keep the cursor in view, and an agent can set and submit it | missing |  |  |
+| textarea: Ctrl+J starts a line as the kitty keyboard protocol sends it too | missing |  |  |
+| textarea: mod+enter waits for Ctrl+Enter to submit, and clear empties the text | missing |  |  |
+| textarea: an empty focused textarea draws at a width of -1, 0 and 1 | missing |  |  |
+| textarea: maxLength keeps a textarea to whole characters | missing |  |  |
+| textarea: maxLength keeps the whole characters a paste leaves room for | missing |  |  |
+| textarea: maxLength counts an insertion that joins the text as one character | missing |  |  |
+| textarea: maxLength cuts a set textarea value at a whole character | missing |  |  |
+| theme: components and prompts draw with the app's theme | missing |  |  |
+| theme: Markdown draws with the theme it's given | missing |  |  |
+| theme: a merged style takes each setting from the style over it | missing |  |  |
+| theme: a style is the same id however it's asked for, and a malformed color is the default | done | `btui/tests/theme_tests.blood` |  |
+| theme: a theme prop overrides roles for one instance, and the keys keep their roles | missing |  |  |
+| theme: a style prop draws an instance's content over its theme roles | missing |  |  |
+| theme: tabs and checkboxes draw their instance's style over their roles | missing |  |  |
+| theme: on a raised surface, a list's highlight keeps its own background | missing |  |  |
+| theme: a custom surface's foreground and text attributes reach raised controls | missing |  |  |
+| theme: an unfocused list's selected row keeps its own colors on a surface | missing |  |  |
+| theme: buttons, radios, switches, selects and sliders draw their instance style | missing |  |  |
+| theme: a controlled value and an uncontrolled one keep their instance's style by mouse and key | missing |  |  |
+| theme: a custom primitive takes the instance's roles and style | missing |  |  |
+| theme: an agent acts on a component with its own theme | missing |  |  |
+| theme: the default theme has a style for each state, and a theme merges by role | missing |  |  |
+| theme: a disabled component draws with the disabled role | missing |  |  |
+| theme: every cell of a disabled slider, and a disabled field's placeholder, is the disabled role | missing |  |  |
+| theme: a dialog's border and a scroll bar are drawn on the instance's style | missing |  |  |
+| theme: a select with nothing chosen draws its placeholder muted | missing |  |  |
+| tree-collection: a collection reads the visible rows and values | missing |  |  |
+| tree-collection: every node is found, including inside a folded branch | missing |  |  |
+| tree-collection: a value inside a folded branch points at its nearest visible ancestor | missing |  |  |
+| tree-collection: branch values cover the whole tree, a parent's children, and a subtree | missing |  |  |
+| tree-collection: a cycle does not repeat a branch or loop | missing |  |  |
+| tree-collection: flattenTree keeps the old shape and adds disabled | missing |  |  |
+| tree-collection: the rows are cached until the items, expansion, or generation change | missing |  |  |
+| tree-collection: treeFromPaths nests paths, folds empty folders, and puts folders first | missing |  |  |
+| tree-collection: a chain twenty thousand levels deep flattens, and its indexes read | missing |  |  |
+| tree-collection: treeFromPaths builds a path ten thousand levels deep | missing |  |  |
+| tree-collection: subtree branches read a branch with two hundred thousand children | missing |  |  |
+| tree-collection: a label getter that throws leaves nothing behind for the next walk | missing |  |  |
+| tree-collection: a children getter that walks another tree leaves the outer rows alone | missing |  |  |
+| tree-collection: a node that contains itself is drawn once | missing |  |  |
+| tree-collection: a test app can draw the rows the collection reads | missing |  |  |
+| tree: the keys expand, collapse and move through the visible rows | missing |  |  |
+| tree: a controlled expanded prop wins, and its callback reports the reason | missing |  |  |
+| tree: a controlled selected value wins, and its callback reports the reason | missing |  |  |
+| tree: typeahead and the page keys follow the visible rows | missing |  |  |
+| tree: a click on the marker toggles, and a click on the row selects | missing |  |  |
+| tree: a thousand nodes draw only the rows in view, and scroll to the selection | missing |  |  |
+| tree: a tree keeps its hint as rows move, and when its owner refuses the keys | missing |  |  |
+| tree: rows follow items, labels, children and controlled expansion changed in place | missing |  |  |
+| tree: an agent selects and expands nodes by value | missing |  |  |
+| tree: folding a branch over the highlighted row leaves the highlight on the branch | missing |  |  |
+| tree: a tree expanded twenty thousand levels deep draws, and End reaches the last row | missing |  |  |
+| tree: an agent selects a node in a branch with two hundred thousand children | missing |  |  |
+| tree: a controlled tree folded by its owner highlights the branch its row is inside | missing |  |  |
+| tree: the keys and typeahead skip a disabled node | missing |  |  |
+| tree: the keys stop at a disabled node below the fold | missing |  |  |
+| wheel: the wheel scrolls a listbox's view and leaves the highlight alone | missing |  |  |
+| wheel: the wheel scrolls a table and a tree without picking anything | missing |  |  |
+| wheel: a wheel report scrolls the app's rows, and a scroll area's own count wins | missing |  |  |
+| wheel: the wheel bubbles to the scrollable part around it at an end | missing |  |  |
+| wheel: a controlled scroll area takes the wheel and its keys, not the parts around it | missing |  |  |
+| wheel: a component that opts in takes the wheel as arrow keys | missing |  |  |
+| wheel: the app can give every part the arrow keys back | missing |  |  |
+| wheel: the wheel neither focuses nor presses the part under it | missing |  |  |
+| wheel: Home scrolls the highlight back into view after the wheel, even when it didn't move | missing |  |  |
+| width: a code point is narrow, wide or zero columns | done | `btui/tests/width_tests.blood` |  |
+| width: ambiguous code points take the width asked for, one by default | done | `btui/tests/width_tests.blood` |  |
+| width: pictographic and regional indicator checks | done | `btui/tests/width_tests.blood` |  |
+| width: the width tables say which Unicode version they were built from | done | `btui/tests/width_tests.blood` |  |
+| width: every astral code point gets its width and flag from the tables | done | `btui/tests/width_tests.blood` |  |

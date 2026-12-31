@@ -1,0 +1,324 @@
+# Exports
+
+Written by `tools/parity.py`. Don't edit it.
+
+| Upstream | Status | Here | Why |
+|---|---|---|---|
+| btui: Cells | done | `btui.Cells` |  |
+| btui: clear | missing |  |  |
+| btui: createCells | missing |  |  |
+| btui: fill | missing |  |  |
+| btui: Rect | done | `btui.Rect` |  |
+| btui: rowText | missing |  |  |
+| btui: setCell | missing |  |  |
+| btui: setCluster | missing |  |  |
+| btui: write | missing |  |  |
+| btui: ColorDepth | done | `btui.ColorDepth` |  |
+| btui: colorDepthOf | done | `btui.color_depth_of` |  |
+| btui: createRenderer | missing |  |  |
+| btui: RendererOptions | done | `btui.RendererOptions` |  |
+| btui: Color | done | `btui.Color` |  |
+| btui: createStyles | missing |  |  |
+| btui: StyleInput | missing |  |  |
+| btui: Styles | done | `btui.Styles` |  |
+| btui: Border | done | `btui.Border` |  |
+| btui: drawBox | done | `btui.draw_box` |  |
+| btui: Canvas | missing |  |  |
+| btui: CanvasMode | missing |  |  |
+| btui: createCanvas | missing |  |  |
+| btui: drawCanvas | missing |  |  |
+| btui: Chart | missing |  |  |
+| btui: ChartOptions | missing |  |  |
+| btui: ChartSeries | missing |  |  |
+| btui: createChart | missing |  |  |
+| btui: createImage | missing |  |  |
+| btui: drawImage | missing |  |  |
+| btui: freeImage | missing |  |  |
+| btui: Image | missing |  |  |
+| btui: updateImage | missing |  |  |
+| btui: drawShader | missing |  |  |
+| btui: rgb | missing |  |  |
+| btui: Shade | missing |  |  |
+| btui: createFilter | missing |  |  |
+| btui: drawMatches | missing |  |  |
+| btui: Filter | missing |  |  |
+| btui: findMatch | missing |  |  |
+| btui: createSpring | missing |  |  |
+| btui: createTransition | missing |  |  |
+| btui: Easing | missing |  |  |
+| btui: easeIn | missing |  |  |
+| btui: easeInOut | missing |  |  |
+| btui: easeOut | missing |  |  |
+| btui: linear | missing |  |  |
+| btui: Spring | missing |  |  |
+| btui: SpringOptions | missing |  |  |
+| btui: Transition | missing |  |  |
+| btui: TransitionOptions | missing |  |  |
+| btui: Camera | missing |  |  |
+| btui: createCamera | missing |  |  |
+| btui: createFixedStep | missing |  |  |
+| btui: createSprite | missing |  |  |
+| btui: createTilemap | missing |  |  |
+| btui: drawSprite | missing |  |  |
+| btui: drawTilemap | missing |  |  |
+| btui: FixedStep | missing |  |  |
+| btui: FixedStepOptions | missing |  |  |
+| btui: Hit | missing |  |  |
+| btui: lerp | missing |  |  |
+| btui: moveBody | missing |  |  |
+| btui: overlaps | missing |  |  |
+| btui: Paint | missing |  |  |
+| btui: Sprite | missing |  |  |
+| btui: Tile | missing |  |  |
+| btui: Tilemap | missing |  |  |
+| btui: touches | missing |  |  |
+| btui: drawMeter | missing |  |  |
+| btui: MeterOptions | missing |  |  |
+| btui: drawSparkline | missing |  |  |
+| btui: SparklineOptions | missing |  |  |
+| btui: createKeyReader | missing |  |  |
+| btui: Key | done | `btui.Key` |  |
+| btui: KeyEvent | done | `btui.KeyEvent` |  |
+| btui: KeyName | done | `btui.KeyName` |  |
+| btui: KeyReader | done | `btui.KeyReader` |  |
+| btui: KeyReaderOptions | done | `btui.KeyReaderOptions` |  |
+| btui: matchesShortcut | done | `btui.matches_shortcut` |  |
+| btui: Mouse | done | `btui.Mouse` |  |
+| btui: MouseAction | done | `btui.MouseAction` |  |
+| btui: MouseButton | done | `btui.MouseButton` |  |
+| btui: createKeymap | missing |  |  |
+| btui: drawHelp | missing |  |  |
+| btui: DrawHelpOptions | missing |  |  |
+| btui: KeyBinding | missing |  |  |
+| btui: KeyHelpEntry | missing |  |  |
+| btui: Keymap | missing |  |  |
+| btui: KeymapOptions | missing |  |  |
+| btui: bindTerminal | missing |  |  |
+| btui: MouseOptions | missing |  |  |
+| btui: PixelSize | done | `btui.PixelSize` |  |
+| btui: SignalName | done | `btui.SignalName` |  |
+| btui: Terminal | done | `btui.Terminal` |  |
+| btui: TerminalInput | missing |  |  |
+| btui: TerminalOptions | done | `btui.TerminalOptions` |  |
+| btui: TerminalOutput | missing |  |  |
+| btui: clusterAt | done | `btui.cluster_at` |  |
+| btui: clusterEnd | missing |  |  |
+| btui: clusterWidth | missing |  |  |
+| btui: truncate | done | `btui.truncate` |  |
+| btui: widthOf | done | `btui.width_of` |  |
+| btui: wrap | done | `btui.wrap` |  |
+| btui: codePointWidth | done | `btui.code_point_width` |  |
+| btui: isPictographic | done | `btui.is_pictographic` |  |
+| btui: unicodeVersion | missing |  |  |
+| btui: align | done | `btui.align` |  |
+| btui: Align | done | `btui.Align` |  |
+| btui: center | done | `btui.center` |  |
+| btui: Cursor | done | `btui.Cursor` |  |
+| btui: CursorShape | done | `btui.CursorShape` |  |
+| btui: FocusDetails | done | `btui.FocusDetails` |  |
+| btui: Frame | done | `btui.Frame` |  |
+| btui: PointerCaptureOptions | missing |  |  |
+| btui: inset | done | `btui.inset` |  |
+| btui: paint | missing |  |  |
+| btui: split | done | `btui.split` |  |
+| btui: SplitSize | done | `btui.SplitSize` |  |
+| btui: SplitSizeOptions | missing |  |  |
+| btui: text | missing |  |  |
+| btui: AppAgent | missing |  |  |
+| btui: AppOptions | done | `btui.AppOptions` |  |
+| btui: createTestApp | missing |  |  |
+| btui: runApp | missing |  |  |
+| btui: TestCell | done | `btui.TestCell` |  |
+| btui: classicTheme | done | `btui.classic_theme` |  |
+| btui: defaultTheme | done | `btui.default_theme` |  |
+| btui: mergeStyles | done | `btui.merge_styles` |  |
+| btui: mergeThemes | done | `btui.merge_themes` |  |
+| btui: surfaceFor | done | `btui.surface_for` |  |
+| btui: surfaceOf | done | `btui.surface_of` |  |
+| btui: Theme | done | `btui.Theme` |  |
+| btui: asciiGlyphs | done | `btui.ascii_glyphs` |  |
+| btui: classicGlyphs | done | `btui.classic_glyphs` |  |
+| btui: defaultGlyphs | done | `btui.default_glyphs` |  |
+| btui: Glyphs | done | `btui.Glyphs` |  |
+| btui: mergeGlyphs | done | `btui.merge_glyphs` |  |
+| btui: classic | done | `btui.classic` |  |
+| btui: defaultSpacing | done | `btui.default_spacing` |  |
+| btui: mergeSpacing | done | `btui.merge_spacing` |  |
+| btui: Spacing | done | `btui.Spacing` |  |
+| btui: ChangeDetails | missing |  |  |
+| btui: ChangeSource | done | `btui.ChangeSource` |  |
+| btui: CommitDetails | missing |  |  |
+| btui: Controllable | missing |  |  |
+| btui: controllable | missing |  |  |
+| btui: definePrimitive | missing |  |  |
+| btui: LayerOptions | done | `btui.LayerOptions` |  |
+| btui: Part | done | `btui.Part` |  |
+| btui: PartFunction | missing |  |  |
+| btui: PartOptions | done | `btui.PartOptions` |  |
+| btui: PartProps | missing |  |  |
+| btui: PrimitiveContext | missing |  |  |
+| btui: RootFunction | missing |  |  |
+| btui: RootProps | done | `btui.RootProps` |  |
+| btui: capturePointer | missing |  |  |
+| btui: installPointerCapture | missing |  |  |
+| btui: releasePointer | missing |  |  |
+| btui: createCollection | missing |  |  |
+| btui: CollectionEntry | missing |  |  |
+| btui: CollectionGroup | missing |  |  |
+| btui: CollectionItem | missing |  |  |
+| btui: CollectionRow | missing |  |  |
+| btui: CollectionSeparator | missing |  |  |
+| btui: createDismiss | missing |  |  |
+| btui: DismissAttempt | missing |  |  |
+| btui: DismissOptions | missing |  |  |
+| btui: DismissReason | missing |  |  |
+| btui: createDrag | missing |  |  |
+| btui: DragOptions | missing |  |  |
+| btui: DragSample | missing |  |  |
+| btui: createFocusTrap | missing |  |  |
+| btui: FocusTrapConfig | missing |  |  |
+| btui: FocusTrapLayerOptions | missing |  |  |
+| btui: FocusTrapOptions | missing |  |  |
+| btui: createGridNavigation | missing |  |  |
+| btui: GridCell | missing |  |  |
+| btui: GridNavigationOptions | missing |  |  |
+| btui: createInputHistory | missing |  |  |
+| btui: InputHistoryOptions | missing |  |  |
+| btui: createList | missing |  |  |
+| btui: createListSource | missing |  |  |
+| btui: createListViewState | missing |  |  |
+| btui: listCurrent | missing |  |  |
+| btui: listHighlight | missing |  |  |
+| btui: listKeys | missing |  |  |
+| btui: listResolved | missing |  |  |
+| btui: listSettle | missing |  |  |
+| btui: listWheel | missing |  |  |
+| btui: ListBehaviorOptions | missing |  |  |
+| btui: ListEntry | missing |  |  |
+| btui: ListKeyHooks | missing |  |  |
+| btui: ListSource | missing |  |  |
+| btui: ListViewState | missing |  |  |
+| btui: createListNavigation | missing |  |  |
+| btui: ListNavigationOptions | missing |  |  |
+| btui: NavigationOrientation | missing |  |  |
+| btui: createPopup | missing |  |  |
+| btui: PopupOptions | missing |  |  |
+| btui: positionRect | missing |  |  |
+| btui: PositionOptions | missing |  |  |
+| btui: PositionedRect | missing |  |  |
+| btui: Side | missing |  |  |
+| btui: createPress | missing |  |  |
+| btui: PressOptions | missing |  |  |
+| btui: cellOfValue | missing |  |  |
+| btui: createRange | missing |  |  |
+| btui: fractionOfValue | missing |  |  |
+| btui: rangeKey | missing |  |  |
+| btui: snapToStep | missing |  |  |
+| btui: stepValue | missing |  |  |
+| btui: valueAtCellValue | missing |  |  |
+| btui: RangeOptions | missing |  |  |
+| btui: RangeOrientation | missing |  |  |
+| btui: createResize | missing |  |  |
+| btui: ResizeEdge | missing |  |  |
+| btui: ResizeOptions | missing |  |  |
+| btui: anchoredOffset | missing |  |  |
+| btui: createScroll | missing |  |  |
+| btui: ScrollAnchor | missing |  |  |
+| btui: ScrollOptions | missing |  |  |
+| btui: ScrollThumb | missing |  |  |
+| btui: scrollByKey | missing |  |  |
+| btui: scrollIntoView | missing |  |  |
+| btui: wheelOffset | missing |  |  |
+| btui: createSelection | missing |  |  |
+| btui: Selection | missing |  |  |
+| btui: SelectionMode | missing |  |  |
+| btui: SelectionOptions | missing |  |  |
+| btui: createMultilineEditing | missing |  |  |
+| btui: createTextEditing | missing |  |  |
+| btui: MultilineEditingState | missing |  |  |
+| btui: textIndexAt | missing |  |  |
+| btui: textRowOf | missing |  |  |
+| btui: TextEditReason | missing |  |  |
+| btui: TextEditingState | missing |  |  |
+| btui: TextRow | missing |  |  |
+| btui: wrapTextRows | missing |  |  |
+| btui: createTypeahead | missing |  |  |
+| btui: createTypeaheadState | missing |  |  |
+| btui: Typeahead | missing |  |  |
+| btui: TypeaheadOptions | missing |  |  |
+| btui: TypeaheadState | missing |  |  |
+| btui: createTreeCollection | missing |  |  |
+| btui: treeFromPaths | missing |  |  |
+| btui: TreeCollectionOptions | missing |  |  |
+| btui: Dialog | done | `btui.Dialog` |  |
+| btui: DialogProps | done | `btui.DialogProps` |  |
+| btui: Form | missing |  |  |
+| btui: FormField | missing |  |  |
+| btui: FormProps | missing |  |  |
+| btui: Input | missing |  |  |
+| btui: InputProps | missing |  |  |
+| btui: Listbox | missing |  |  |
+| btui: ListboxItem | missing |  |  |
+| btui: ListboxProps | missing |  |  |
+| btui: ScrollArea | missing |  |  |
+| btui: ScrollAreaProps | missing |  |  |
+| btui: Textarea | missing |  |  |
+| btui: TextareaProps | missing |  |  |
+| btui: TextMark | missing |  |  |
+| btui: createMarkdown | missing |  |  |
+| btui: drawLines | missing |  |  |
+| btui: Line | missing |  |  |
+| btui: MarkdownOptions | missing |  |  |
+| btui: MarkdownTableOptions | missing |  |  |
+| btui: Span | missing |  |  |
+| btui: CheckboxGroup | missing |  |  |
+| btui: CheckboxGroupProps | missing |  |  |
+| btui: Tabs | missing |  |  |
+| btui: TabsProps | missing |  |  |
+| btui: Table | missing |  |  |
+| btui: TableColumn | missing |  |  |
+| btui: TableProps | missing |  |  |
+| btui: TableRow | missing |  |  |
+| btui: flattenTree | missing |  |  |
+| btui: Tree | missing |  |  |
+| btui: TreeItem | missing |  |  |
+| btui: TreeProps | missing |  |  |
+| btui: TreeRow | missing |  |  |
+| btui: Button | done | `btui.Button` |  |
+| btui: ButtonProps | done | `btui.ButtonProps` |  |
+| btui: RadioGroup | missing |  |  |
+| btui: RadioGroupProps | missing |  |  |
+| btui: Select | missing |  |  |
+| btui: SelectProps | missing |  |  |
+| btui: Slider | missing |  |  |
+| btui: SliderProps | missing |  |  |
+| btui: Switch | missing |  |  |
+| btui: SwitchProps | missing |  |  |
+| btui.agent: AgentAction | done | `btui.agent.AgentAction` |  |
+| btui.agent: AgentApp | missing |  |  |
+| btui.agent: AgentChange | done | `btui.agent.AgentChange` |  |
+| btui.agent: AgentComponent | missing |  |  |
+| btui.agent: AgentResult | missing |  |  |
+| btui.agent: AgentSnapshot | missing |  |  |
+| btui.agent: AgentStep | missing |  |  |
+| btui.agent: agentTools | missing |  |  |
+| btui.agent: createAgent | missing |  |  |
+| btui.agent: agentServer | missing |  |  |
+| btui.agent: AgentServerOptions | missing |  |  |
+| btui.prompt: confirm | missing |  |  |
+| btui.prompt: ConfirmOptions | missing |  |  |
+| btui.prompt: confirmPrompt | missing |  |  |
+| btui.prompt: multiselect | missing |  |  |
+| btui.prompt: MultiselectOptions | missing |  |  |
+| btui.prompt: multiselectPrompt | missing |  |  |
+| btui.prompt: progress | missing |  |  |
+| btui.prompt: ProgressOptions | missing |  |  |
+| btui.prompt: PromptOptions | missing |  |  |
+| btui.prompt: select | missing |  |  |
+| btui.prompt: SelectOptions | missing |  |  |
+| btui.prompt: selectPrompt | missing |  |  |
+| btui.prompt: spinner | missing |  |  |
+| btui.prompt: SpinnerOptions | missing |  |  |
+| btui.prompt: text | missing |  |  |
+| btui.prompt: TextOptions | missing |  |  |
+| btui.prompt: textPrompt | missing |  |  |

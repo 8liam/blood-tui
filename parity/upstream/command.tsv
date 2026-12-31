@@ -1,0 +1,10 @@
+tui
+tui <example>
+tui examples [name]
+tui init [directory]
+tui build [entry]
+tui run [entry]
+tui check [entry]
+tui doctor
+tui --help
+tui --version

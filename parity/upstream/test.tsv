@@ -1,0 +1,1180 @@
+agent-listen	a long agent name keeps its socket under the path limit and its client finds it
+agent-listen	a name that fits keeps its own directory
+agent-listen	a socket that can't be made is reported instead of crashing the app
+agent-listen	a peer that closes without answering ends the ask instead of hanging it
+agent-listen	a socket that answers nothing is skipped for the one that answers
+agent-listen	a socket removed between listing and asking is skipped, not thrown out of the ask
+agent-listen	an act a peer takes without answering is not run again on the next instance
+agent-listen	an act still reaches the running app when the newest socket has nobody behind it
+agent-listen	a client that hangs up before the answer doesn't take the listener down
+agent	a snapshot lists the components with their state, items and actions
+agent	a secret component's values read redacted
+agent	a snapshot masks secret text and blanks hidden text, while the screen keeps it
+agent	a snapshot rounds a secret part's fractional rect out to whole cells
+agent	a snapshot covers the row a negative fractional origin draws
+agent	a private cell beside a wide character masks or blanks the whole character
+agent	act runs steps through actions and keys, and its changes report the agent
+agent	a step that can't run says why, and the steps after it don't run
+agent	allow can refuse a step before it runs
+agent	an agent opens and closes a dialog like a person does
+agent	the tools are snapshot and act
+agent	a component ref that matches another component's part id never delegates to it
+agent	an agent rejects a name that matches two components
+agent	type checks the receiving component before each character
+agent	press checks the receiving component before each shortcut
+agent	a hidden component that takes the keys is denied unless the policy allows it
+agent	a focus step refuses when its onFocus redirects to a denied component
+agent	a step with no ref checks the receiver before each key
+agent	a focus step refuses an app.focus redirect to a visible component
+agent	a focus step refuses an app.focus redirect to a hidden component
+agent	a focus step follows a two-hop redirect and refuses the denied end
+agent	a focus step refuses a draw-time frame.focus redirect (visible)
+agent	a focus step refuses a draw-time frame.focus redirect (hidden)
+agent	a focus step refuses a draw-time app.focus redirect (visible)
+agent	a focus step refuses a draw-time app.focus redirect (hidden)
+agent	a focus step follows exactly eight redirect callbacks
+agent	a ref'd type step refuses auto-advance via frame.focus (visible)
+agent	a ref'd type step refuses auto-advance via frame.focus (hidden)
+agent	a ref'd type step refuses auto-advance via app.focus (visible)
+agent	a ref'd type step refuses auto-advance via app.focus (hidden)
+agent	a no-ref type step refuses auto-advance via frame.focus (visible)
+agent	a no-ref type step refuses auto-advance via frame.focus (hidden)
+agent	a no-ref type step refuses auto-advance via app.focus (visible)
+agent	a no-ref type step refuses auto-advance via app.focus (hidden)
+agent	restoring a pre-focused part does not fire its onFocus again
+agent	Tab pressed by an agent does not fire the denied component's onFocus (visible)
+agent	Tab pressed by an agent does not fire the denied component's onFocus (hidden)
+agent	a refused dialog open does not fire the denied child's onFocus (visible)
+agent	a refused dialog open does not fire the denied child's onFocus (hidden)
+agent	an allowed action runs when an unrelated denied component keeps focus
+agent	eight allowed focus moves in one press step do not exhaust a redirect chain
+agent	a throwing focus callback leaves the focus gate open
+agent	moving focus off a denied component does not deliver its onBlur
+agent	a throwing callback after a redirect restores the pre-step focus
+agent	focus callbacks keep the reason a Tab caused
+agent	dialog restoration keeps the restore reason
+agent	act redacts a secret change when its component hides in the change
+agent	act still reports a visible component's change in plain text
+anchor	anchoredOffset keeps the end's distance and clamps
+anchor	anchor end keeps the visible rows when content grows above them
+anchor	anchor top keeps the absolute first row
+anchor	returning to the end with anchor end follows new rows
+anchor	a shrink below the viewport clamps and reports follow
+anchor	a resize keeps the anchored row
+anchor	the anchor keeps a list, table and tree view across content changes
+anchor	a controlled anchor end view follows only the offset its owner passes
+anchor	a canceled follow leaves a controlled anchor end view where it is
+anchor	a shrink under a fixed controlled offset clamps the rendered row
+anchor	a canceled follow after a shrink still renders a valid row
+cells	writes clip to the edge, and a wide character never splits
+cells	overwriting half of a wide character clears the other half
+cells	control characters are drawn as symbols, never sent
+cells	emoji clusters live in one cell pair
+cells	a box draws its border and title, and gives the inside
+cells	a box draws each border style
+cells	a box title is cut to fit the top edge and never covers a corner
+cells	a box too small for a border draws nothing and has an empty inside
+cells	a joined BMP pictograph takes two cells
+cells	links are counted in the table, and a link drawn twice is one style
+cells	a flood of aliases of one link is bounded without taking a style id back
+cells	characters stay whole through writes, fills and clips
+cells	a size a screen can't have leaves it empty, and a fractional one rounds down
+cells	a cell is set to a code point, or to the replacement character for what isn't one
+cells	a lone surrogate is drawn as the replacement character, in a cell or a cluster
+cells	a fill mends the wide characters it cuts at either edge
+cells	a dither threshold, a color and a link are held to what they can be
+checkbox-group	Space checks and unchecks; the values keep the items' order; Enter submits
+checkbox-group	Ctrl+A checks every item, and again unchecks them all
+checkbox-group	a click checks or unchecks that item and leaves the other checks as they are
+checkbox-group	Enter submits a checkbox group that has no items
+checkbox-group	Shift, Ctrl or Alt with Enter is the app's, not a submit
+checkbox-group	a typeahead keystroke reads each checkbox item a few times, not once per candidate
+checkbox-group	an in-place edit in the middle of a long checkbox group reaches the next arrow
+checkbox-group	a multiselect prompt waits for one when it's required, and leaves the labels
+checkbox-group	a disabled checkbox group's api takes no toggle, submit or navigation
+checkbox-group	an agent cannot toggle or submit a disabled checkbox group
+checkbox-group	an agent checks items and submits
+cjk-line-breaks	wrap breaks a run of Chinese text beside its characters
+cjk-line-breaks	markdown breaks a paragraph beside Chinese characters
+cjk-line-breaks	a textarea wraps its rows beside Chinese characters
+cjk-line-breaks	closing punctuation does not start a row and an opening bracket does not end one
+cjk-line-breaks	Latin and Korean words stay whole
+cjk-line-breaks	halfwidth kana small forms, voiced marks and prolonged marks do not start a row
+cjk-line-breaks	no-break spaces and word joiners keep their text together
+cjk-line-breaks	ASCII closing punctuation does not start a row beside Chinese text
+cli-commands	build maps to scriptc build with release defaults
+cli-commands	build names a project entry without its control characters
+cli-commands	build keeps control characters out of the compiler's output
+cli-commands	build --json keeps a compiler value's control characters as escapes
+cli-commands	build on a terminal keeps a filename's escape sequences out of the output
+cli-commands	build passes dev, speed, size, strip, defines, and json
+cli-commands	build refuses two optimization modes
+cli-commands	build adds .exe to an explicit output for a Windows target
+cli-commands	build refuses --static for a non-Linux target
+cli-commands	build finds src/index.ts when no entry is given
+cli-commands	build explains a missing entry, and builds a project with no module type
+cli-commands	a package.json that declares CommonJS names the one line that fixes it
+cli-commands	run and check do not require a module type
+cli-commands	check reports fully static coverage for tui, including unreached Select helpers
+cli-commands	check maps to scriptc coverage
+cli-commands	check keeps control characters out of the compiler's output
+cli-commands	check --json keeps a compiler value's control characters as escapes
+cli-commands	check propagates a failing coverage result
+cli-commands	check runs the package's tsc entry, not a .bin shim
+cli-commands	typecheckCommand never returns a shell command
+cli-commands	init does not write through a temporary entry swapped during placement
+cli-commands	init keeps writing inside the target when its path is replaced
+cli-commands	init writes into a real shared directory
+cli-commands	init refuses an existing file inside a real shared directory
+cli-commands	init refuses an example whose shared directory leaves the project
+cli-commands	init never writes app.ts through a link that appears before the rename
+cli-commands	init refuses a shared link that appears before the rename
+cli-commands	run ignores a project output symlink planted during the build
+cli-commands	run builds a dev executable and forwards program arguments
+cli-commands	run names the built program without its control characters
+cli-commands	run keeps control characters out of the compiler's output
+cli-commands	run stops before running when the build fails
+cli-commands	doctor --json reports the compiler, toolchain, and project
+cli-commands	doctor prints a project name without its control characters
+cli-commands	doctor --json escapes the control characters JSON leaves raw
+cli-commands	doctor keeps control characters out of an unknown option
+cli-commands	doctor keeps control characters out of TERM and COLORTERM
+cli-commands	the output writer drops escape sequences and keeps lines
+cli-commands	doctor fails when the compiler override is missing
+cli-commands	doctor reports a linker that SCRIPTC_LINKER names but cannot find
+cli-commands	doctor never runs a tool planted in the project directory
+cli-commands	doctor rejects a compiler that cannot run
+cli-commands	zig reports its version with the version command
+cli-commands	an unmaterialized scriptc prints the one command that fixes it, for the manager in use
+cli-commands	a scriptc installed with only its launcher is started through the launcher
+cli-commands	dev and test say when they arrive
+cli-commands	a misspelled command gets a suggestion
+cli-commands	examples lists the examples, and a name runs one
+cli-commands	init, check, build, and run work end to end
+cli-toolchain	the package manager comes from the process, then a lockfile, then the manifest
+cli-toolchain	hints give each package manager its own command
+cli-toolchain	the native package name follows the host
+cli-toolchain	registry URLs and published hashes
+cli-toolchain	a tarball unpacks with its modes and long names
+cli-toolchain	a tarball that leaves its package behind is refused
+cli-toolchain	an entry name Windows would read as a parent directory is refused
+cli-toolchain	a link in a tarball is refused, so no entry is written through one
+cli-toolchain	a chain of links in a tarball is refused at its first link
+cli-toolchain	a link that points outside the package is refused as a link
+cli-toolchain	a link already at the destination is not written through
+cli-toolchain	a package name that carries a path of its own is refused
+cli-toolchain	a version that is not exact is refused before it becomes a directory
+cli-toolchain	a missing platform package is downloaded once, then reused
+cli-toolchain	runScriptc downloads the toolchain a package manager skipped, then runs it
+cli-toolchain	a scriptc with no launcher is reported instead of downloaded
+cli-toolchain	a failed download says what could not be fetched
+cli-toolchain	a dependency that fails while another is pending leaves no staging directory
+cli-toolchain	the mac host has its own native package
+cli	init writes app.ts and package.json
+cli	the parent's restore gives a stopped app's cursor shape back
+cli	init refuses to overwrite an existing file
+cli	--help lists the commands
+cli	a command has its own help
+cli	--version prints the package version
+cli	init --example copies an example
+cli	init --example refuses an unknown name
+cli	tui <example> runs one directly
+cli	an unknown example name fails
+cli	npx tui without a terminal prints the examples
+cli	the launcher lists examples and picks one
+cli	the launcher quits with q
+cli	the launcher runs a chosen example and returns to the list
+cli	the generated app runs on Node.js
+cli	the generated app builds with npx scriptc build
+collection	a collection reads items, groups, and separators as rows
+collection	a collection skips a disabled first item and reports none when all are disabled
+collection	a collection reads in-place changes when the generation changes
+collection	a collection shrinks when its entries do
+collection	a collection reuses its rows and values between reads
+collection	a label falls back to the value
+collection	a collection keeps its indexes right when items reorder
+collection	a plain collection reads the caller's items where they are
+collection	a plain items option is read where it is and follows the generation
+collection	a large plain items option is read lazily and keeps its reads across frames
+collection	a collection follows its entries from plain to grouped and back
+collection	a collection keeps its values and rows between reads
+collection	a fixed-size collection refreshed with fresh values keeps its indexes bounded
+components	a listbox moves its highlight with the arrows and picks with Enter
+components	a listbox scrolls to keep the highlight in view
+components	letters typed one after another find an item as one query
+components	a listbox follows its typeahead prop as it changes
+components	typeahead finds an item by its label, and one letter again moves on
+components	a controlled listbox keeps its value until the owner changes it
+components	a listbox reads items changed in place on the next frame
+components	a listbox reads a middle value changed in place on the next arrow
+components	a listbox keeps its hint as items move, and when its owner refuses the keys
+components	a listbox reads loop from the current props
+components	a change can be canceled
+components	an input's api clears its text
+components	an input's maxLength keeps whole characters, as a textarea does
+components	a listbox wraps by default, and automatic activation picks as it moves
+components	canceling a highlight under automatic activation leaves the selection and highlight
+components	an input edits like a shell and takes a paste whole
+components	an input scrolls sideways to keep the cursor in view, wide characters included
+components	a scrolled input starts at a character, so its cursor meets its text
+components	a click on a scrolled input puts the cursor before the character clicked
+components	a scrolled input keeps the cursor on a character through a long run of wide text
+components	a placeholder shows while an input is empty
+components	Tab moves the focus between parts, and Shift+Tab back
+components	an open dialog keeps the keys and the focus, and Escape closes it
+components	a scroll area scrolls by row, by page and to either end, with a bar
+components	a scroll area that sticks to the end reports Home's row
+components	state lasts while a component is drawn, and resets after it isn't
+components	text editing moves by word and deletes by word
+components	a word move lands where a walk back over the clusters lands, at every cursor
+components	a word move over a long token lands at its start
+components	typeahead matches labels whatever the case of the keys
+components	typeahead skips items that cannot be chosen
+components	typeahead cycles through values with repeated letters
+components	typeahead finds an index and skips the items it cannot choose
+components	typeahead reports a multi-letter query within its timeout
+components	typeahead starts over after a pause
+components	a scroll area scrolls to either end and says where it is
+components	a controlled input keeps every key of a burst, its owner's value in between
+compose	ten wheel reports in one read draw once and land where one at a time lands
+compose	a burst of arrows in one read draws once and lands where one at a time lands
+compose	every movement key in one read keeps its order
+compose	a key that types draws before the next, so a controlled input keeps both
+compose	a controlled movement value reaches its new props before the next key
+compose	movement is drawn before a key that acts in the same read
+compose	an arrow the app handles draws before the next arrow in the read
+compose	a wheel report the app handles draws before the next one in the read
+compose	a wheel after keyboard movement starts from the view the keys scrolled to
+compose	async redraws and timers still draw after a batch
+controls	a button presses with Enter, Space and a click, and only while it has the focus
+controls	a button's api presses its activation
+controls	a disabled button is skipped by Tab, draws muted, and takes no keys or clicks
+controls	a radio group moves with the arrows and chooses as it moves
+controls	a radio group reads loop from the current props
+controls	in-place radio item changes reach navigation after a redraw
+controls	an in-place edit in the middle of a long radio group reaches the next arrow
+controls	a typeahead keystroke reads each radio item a few times, not once per candidate
+controls	a controlled radio group reports a change but keeps the owner's value
+controls	a radio group clicks a row, and a disabled one is skipped
+controls	an agent chooses a radio item and reads its state
+controls	a switch toggles with Space, Enter and a click, and stays controlled when told
+controls	a canceled switch key bubbles to the app
+controls	a disabled switch draws muted and ignores keys
+controls	an agent toggles and sets a switch
+controls	a slider steps, jumps to either end, and clamps
+controls	a slider sets its value from a click on the track, and a controlled one stays
+controls	a slider with a positive min starts at min
+controls	a slider reaches max when the range is not divisible by step
+controls	a disabled slider draws muted and takes no keys
+controls	an agent sets a slider by value and by steps
+controls	a select opens below its field, moves, chooses and closes
+controls	Escape closes a select without choosing, and a click chooses a row
+controls	an open select reads a middle value changed in place on the next arrow
+controls	an open select reads each item's value once a frame
+controls	an open select finds the first of repeated values, as it draws and moves
+controls	an open select reads a value removed in place before the next key
+controls	an open select reads loop from the current props
+controls	a controlled select reports opening and choosing while the owner decides
+controls	a disabled select is skipped and does not open
+controls	a select scrolls its list to keep the highlight in view
+controls	an agent opens and chooses in a select
+custom-body-pointer	a text-only Slider body still takes a drag
+custom-body-pointer	a text-only Select body still chooses a row by position
+custom-body-pointer	a text-only Listbox body still picks a row by position
+custom-body-pointer	a text-only CheckboxGroup body still toggles a row by position
+custom-body-pointer	a text-only RadioGroup body still chooses a row by position
+custom-body-pointer	a text-only Tabs body still opens a tab by its column
+custom-body-pointer	a text-only Table body still picks a row by position
+custom-body-pointer	a text-only Tree body still selects a row and toggles a branch
+custom-body-pointer	a body that draws its own items keeps the precise hit areas
+custom-body-pointer	a text-only Table body ignores clicks on its header, even when scrolled
+custom-body-pointer	an Item-drawing Table body also ignores clicks on its header
+deadlines	a held lone Esc is delivered as Escape when its deadline passes
+deadlines	a held ESC [ never eats the next read's text
+deadlines	an unfinished prefix is discarded at its deadline, and input after it is normal
+deadlines	the deadlines are configurable for tests
+deadlines	a split mouse report arrives as one wheel key through the app
+dialog-keys	a dialog sees every key before its parts, and leaves unhandled keys to them
+dialog-keys	Escape closes a dialog its keys left alone, and not one they handled
+dialog-keys	Tab still moves the focus inside the dialog when its keys leave Tab alone
+dialog-keys	an agent presses a key into an open dialog the same way, and its actions still run
+dialog-keys	only the topmost open dialog's keys see a key
+dialog-keys	an agent's policy gates a dialog's own keys as well as its parts
+dialog-keys	an agent's policy keeps a denied dialog open on Escape
+dialog-keys	a keys handler can't forward a key onto a part the step doesn't allow
+dialog-keys	only the topmost layer hears Escape
+dialog-keys	an agent's policy keeps a denied layer's Escape from running
+dialog-keys	a nested layer can't run a denied ancestor's keys for an agent
+dialog-keys	nested dialogs keep each dialog's own policy
+dismiss	Escape closes an open layer and leaves other keys alone
+dismiss	a layer that refuses dismissal hears the attempt
+dismiss	register adds the open layer, with its keys-first handler and outside press
+dismiss	a closed layer registers nothing
+dismiss	an outside press reports a refusal only when it was asked to stay open
+dismiss	an app routes Escape and outside presses to the top layer
+drag	a press starts a drag and a release ends it
+drag	a threshold delays the start and the moves until it is passed
+drag	a refused start ends the drag canceled
+drag	Escape cancels through pointer capture, and cancel ends an active drag
+drag	a second capture cancels the one it replaces, once
+drag	a cancel that captures again keeps that capture and stops the chain
+drag	a capture ends on its button's release and the frame takes the next one
+drag	a second drag cancels the first, which can start again after the second ends
+drag	a refused start leaves the capture it took during onStart alone
+drag	a press that loses the pointer to a capture started by the cancel gives way
+drag	a drag released by the frame does not release its successor
+drag	a drag restarted from its own onCancel or onStart keeps the capture it starts
+drag	a non-left press, a wheel, or a second press is not a drag
+drag	a release from another button leaves a left drag active until left is released
+drag	a drag starts again on the same frame after it releases
+drag	a primitive can wire createDrag into a part's mouse handler
+draw	a blocks canvas packs two pixels into each cell, and leaves empty cells as they were
+draw	a solid canvas cell stays visible when colors are off
+draw	a braille canvas packs 2 by 4 dots into each cell
+draw	lines, rects and circles stay on the canvas whatever they're given
+draw	a canvas keeps its pixels' memory while its size stays
+draw	a meter fills in eighths of a cell, and clamps what it's given
+draw	a sparkline shows the newest values at the right, rising through its rows
+draw	setCell writes one cell and mends the wide character it breaks
+draw	a color pair is one style however often it's asked for
+draw	an app at fps draws a frame each time its clock moves, with its time and delta
+draw	a chart draws each series as a line, with the axis labeled by the top and bottom
+draw	a chart with nothing to show, or one value, still draws its axis
+draw	text skips what starts left of its clip instead of shifting it in
+ember	every drone starts where it fits
+ember	no drone is in rock, or flies on the spot for a second, in two minutes of the demo
+ember	a bolt fired beside a wall one tile thick stops at it
+filter	a query without a capital ignores case; one with a capital matches it
+filter	a mismatch anywhere in a long pattern leaves no match
+filter	a resumed search finds what a scan restarted at every position finds
+filter	long periodic and non-periodic queries find what the plain scan finds
+filter	a fractional, missing or resumed offset keeps the start it always had
+filter	a long match allocates nothing
+filter	alternating long near misses allocate nothing
+filter	a near miss of many kilobytes allocates nothing
+filter	drawing repeated long matches allocates nothing
+filter	a long line and a long query take time in proportion to their length
+filter	a filter finds every match however its work is split, as the list grows and the query changes
+filter	an update that finishes says whether the matches changed
+filter	drawMatches styles each match's cells, after wide characters too
+filter	a table of many rows moves by key without searching them all
+filter	drawMatches keeps its highlights on the text after a left clip
+filter	drawMatches leaves a wide match that straddles the left clip unstyled
+focus-trap	a focus trap defaults to a modal trap that restores focus
+focus-trap	a focus trap reads its targets and rules each time
+focus-trap	a config object reads its options again on every access
+focus-trap	a trap moves focus to its target on open and back on close
+focus	an app focuses a root by id, reads the focused part, and hears each change once
+focus	Tab and Shift+Tab follow tabIndex, then draw order, and skip disabled parts
+focus	a negative tabIndex stays out of Tab order but focus still reaches it
+focus	a dialog saves the focus behind it and restores it when it closes
+focus	closing a dialog whose saved part is gone focuses the first eligible part
+focus	nested dialogs restore the focus in order
+focus	a part that accepts Tab gets it; Tab still moves the focus everywhere else
+focus	autoFocus takes the focus, and callbacks do not fire on every frame
+focus	opening and closing a dialog redraws the part that gains and loses the focus
+focus	disabling the last eligible part clears the focus and calls onBlur
+focus	a click reports the click reason to both focus callbacks
+focus	a layer's initialFocus takes the focus when it opens, and finalFocus when it closes
+focus	a non-modal layer leaves the keys behind it working and hears a press outside it
+focus	a non-modal layer that moves the focus gives it back when it closes
+focusable	a scroll area that isn't focusable scrolls with the wheel and takes no focus or keys
+focusable	a listbox that isn't focusable scrolls its view with the wheel and leaves the highlight
+focusable	disabled stops the wheel; not focusable does not
+focusable	a negative tabIndex still reaches the focus; focusable false never does
+focusable	a disabled focusable part blocks clicks and wheel on its items
+focusable	a non-focusable scrollable still scrolls itself when the wheel is arrows
+focusable	a wheel as arrows goes to the non-focusable view under the pointer, not the one around it
+focusable	a wheel as arrows navigates a non-focusable listbox inside a scroll area
+focusable	a canceled wheel-as-arrows change is reported once
+form	a form submits only when its required field is valid, and focuses the error
+form	disabled and readonly fields are skipped by Tab, and their values still render
+form	the first invalid field takes the focus, and a field's error clears once it is valid
+form	a custom validator's message shows until the value passes
+form	controlled values follow the owner, and onValuesChange sees field order
+form	maxLength stops an input and a textarea at their limit
+form	maxLength rejects an insertion that would push existing text out
+form	maxLength truncates only the inserted text when there is room
+form	maxLength cuts a set field value at a whole character, rounded down
+form	a secret form redacts its fields, and a hidden form hides them
+form	a field's own agent setting is at least as strict as the form's
+form	a secret field's values never reach act results or form changes
+form	a hidden field emits no changes
+form	a hidden field leaves no trace in an agent snapshot
+form	a field's message stays inside Form.Content's rect
+form	an input's error is drawn in the destructive style, and its message replaces the description
+form	a disabled field is drawn muted and takes no edits
+form	a disabled form takes no focus, edits, or submits
+form	an agent reads a form's values and can submit it
+form	a form with focusable: false takes no focus, typing or submissions
+frame	percent, min and max keep a sidebar in range while the content fills the rest
+frame	percentages and cells never exceed the rect and rounding sums exactly
+frame	gaps are taken out before the parts are measured
+frame	a rect too small for its sizes gives zero-size parts, never negative ones
+frame	parts keep their minimum when their sizes exceed the rect
+frame	the numeric forms keep their old results
+frame	every small numeric split matches the old last-share results
+frame	grow parts share the rest and respect their limits
+frame	nested splits stay inside their parent and fill it
+frame	align places a rect at the start, center or end and clips it to its parent
+frame	align on an odd gap keeps every cell inside the parent
+frame	center clips, floors and clamps sizes the way align does
+fuzzy	an empty query matches with no positions; a missing character does not match
+fuzzy	a match is a case-insensitive subsequence, at the indexes it takes
+fuzzy	word starts and consecutive characters score higher
+game	a sprite draws its art at a rounded cell, and a space shows what's under it
+game	a sprite is clipped to its rect, and leaves out characters that aren't one cell wide
+game	a tilemap draws what the camera sees, and the camera stays inside the map
+game	a tilemap finds, reads and changes its tiles, and is solid outside
+game	boxes overlap only when they share some area
+game	a body stops flush against walls, and says which side it hit
+game	a fast body doesn't pass through a thin wall
+game	a body whose move or box isn't a number stays put, and a huge move stops at the edge
+game	a box with no cell under it, or one the map can't hold, moves as far as it likes
+game	a box the map can't hold is read only where the map is
+game	a fixed step ticks at its rate whatever the frames, and keeps an app without fps drawing
+game	lerp is between its ends
+game	a fixed step falls back to 60 a second and 250 ms when its options can't be used
+game	a fixed step runs 1000 ticks at most, however long a pause it catches up
+game	a fixed step keeps its clock when a frame's time isn't a number
+game	a tilemap stops a far-off view at the map's last column and row
+game	a tilemap draws only what its screen holds, and nothing through a view that isn't a size
+glyphs	components draw the default glyphs when they're given none
+glyphs	an app's glyphs take the place of the default ones in every component
+glyphs	an instance's glyphs go over the app's, and only the ones it gives
+glyphs	a wide glyph moves what's beside it and keeps its click
+glyphs	a select's list marks the chosen item with the selected glyph
+glyphs	mergeGlyphs keeps the base when it's given nothing
+glyphs	the classic look draws as components did before the new defaults
+glyphs	a chosen listbox row ends with a check, and the highlight is the accent
+grid-navigation	the arrows move one cell and stop at the edges
+grid-navigation	columns and rows wrap only when asked, and a wrap stays in its row or enters the next
+grid-navigation	disabled cells are skipped in the direction of travel
+grid-navigation	the page keys move by pages and clamp at the ends
+grid-navigation	Home and End move to a row's ends, and Ctrl with them to the grid's corners
+grid-navigation	Ctrl+Home and Ctrl+End skip a fully disabled edge row
+grid-navigation	page keys skip a disabled page row and prefer the direction
+grid-navigation	an empty or fully disabled grid reports no move
+held	a held key lasts a moment after each press until the terminal says it lets keys go
+held	releases, modifiers and the focus never reach components or the app's keys
+held	an app copies to the clipboard through the terminal, in base64 of its UTF-8
+image	without the graphics protocol, an image is drawn in half blocks, fit and centered
+image	with the graphics protocol, an image is sent once and placed again only at a new size
+image	an updated image is sent again under its id, and a freed one is deleted
+image	an image updated and freed before it's drawn again is still deleted in the terminal
+image	an updated image is fitted again in half blocks, and freeing one sends nothing there
+image	a large image is sent in pieces of 4096, and an empty one draws nothing
+image	the graphics protocol's replies never become keys
+image	images use the graphics protocol in kitty, Ghostty and Rex, and not inside tmux or another terminal
+image	inside tmux, images go through when the terminal outside draws them and tmux passes them on
+image	tmux is asked through the socket in the environment, and a tmux that can't answer says nothing
+image	inside tmux, each kitty escape is wrapped in a passthrough DCS that doubles its escapes
+image	an image's bytes are its pixels in base64, padded, whatever their count
+image	an image's data and placement go out in one update with the frame's cells
+inline-print	the inline renderer prints a block above the frame, inside the frame's update
+inline-print	a full-screen renderer has no scrollback to print into
+inline-print	an inline app prints above its frame and draws below it
+inline-print	an inline app's rows change while it runs
+inline-print	a full-screen app has no scrollback and takes the screen's rows
+inline-print	a printed component draws on the app's surface, as the frame does
+inline-print	printing a component over and over does not keep its frames
+inline-print	the test app keeps what it printed as its scrollback
+input-history	Up walks back through the entries and Down walks forward to the draft
+input-history	it only takes a plain Up or Down
+input-history	it leaves the key to a multiline field that is not at the edge
+input-history	an empty history and a refused write take nothing
+input-history	reset forgets the position and keeps a new draft
+input-history	an input walks its history with Up and Down, and keeps the draft after the newest
+input-history	a textarea takes Up for its own rows and recalls only at the first one
+input-history	a range selected in the field keeps Up and Down, and Enter starts the walk over
+input-history	submitting through the api starts the next walk at the newest entry
+input-history	a recalled entry is cut to the field's maxLength
+input-history	a recall reports the key that asked for it
+keymap	a focused scope wins over a global binding, and a false when falls through
+keymap	every key in a binding runs its action, and scopes nest innermost first
+keymap	a disabled scope is skipped, by option and while the app runs
+keymap	help lists active bindings with descriptions, in declaration order
+keymap	drawHelp draws one muted line and never splits a wide character
+keymap	drawHelp puts a separator between hints and follows the rect
+keymap	a binding matches every key it lists, with its modifiers and chords
+keymap	matching agrees with matchesShortcut on modifiers, case and edges
+keymap	case folds the way toLowerCase does, past ASCII
+keymap	an ASCII key match lowercases nothing
+keymap	when runs with its binding as this, and a false falls through
+keymap	bindings edited or added after creation take effect
+keys	keys, modifiers and sequences
+keys	Ctrl+H keeps its own key beside Backspace
+keys	a newline says which byte it came from
+keys	a held ESC O that times out is Alt+Shift+O
+keys	an escaped Enter keeps its alt modifier
+keys	a lone Esc is held for its deadline, then comes as Escape
+keys	a zero escape delay delivers a lone Esc with its read
+keys	a zero sequence delay releases an unfinished sequence with its read
+keys	a partial CSI waits longer than a lone Esc and is discarded, not typed
+keys	a held Esc joins the rest of a sequence in the next read
+keys	a split CSI with modifiers joins into one key
+keys	a held ESC [ does not eat the next read's text
+keys	an abandoned CSI prefix types a non-BMP character whole
+keys	an unknown CSI with parameters discards a non-BMP character whole
+keys	a trailing Esc keeps another key in its read from being alone
+keys	a split SGR mouse report is one event wherever it's split
+keys	a split bracketed paste stays one paste, start marker and all
+keys	an unfinished OSC prefix is discarded at its deadline
+keys	a paste is one key, across reads, and never acts
+keys	a paste's end marker is recognized across reads, wherever it is split
+keys	only a key alone in its read is a keystroke of its own
+keys	a reply is kept whole across reads and never typed
+keys	an oversize OSC reply is discarded whole, not typed
+keys	an oversize reply holds its control bytes back
+keys	an oversize APC reply is discarded up to its ST
+keys	an oversize reply finds its ST split across reads
+keys	an oversize reply with no terminator still gets a flush deadline
+keys	a flush ends an oversize reply's discard
+keys	a zero sequence delay ends an oversize reply's discard with the read
+keys	the kitty keyboard protocol's keys: Shift+Enter, Escape, Ctrl and Alt, and never Cmd as text
+keys	with every key's events: presses, repeats and releases, each key by its base
+keys	with every key's events: modifiers, the keypad, the focus, and what's never text
+keys	kitty's lock modifiers leave Enter the Enter key
+keys	a kitty key's code point has to be one a character can have
+keys	the space bar matches the shortcut space, with its modifiers
+keys	an escaped Escape and an escaped arrow keep their alt modifier
+keys	a stray Esc before a paste or a reply is a plain Escape
+keys	input without a doubled Esc reads as before
+keys	an Alt+Escape before an ordinary key keeps both keys
+keys	a burst ending in Alt+Escape marks neither key standalone
+keys	a modify-other-keys sequence with no character is skipped
+launcher	the examples are listed group by group, in name order within each
+launcher	the launcher shows groups, a detail pane, and where the selection is
+launcher	arrows, Page Down, Home and End move the selection
+launcher	the list scrolls to keep the selection and its group's name on the screen
+launcher	typing filters the list, and matches letters that aren't next to each other
+launcher	a filter puts a title's match before a match in a description
+launcher	a filter with no match says so, and Escape clears it before it quits
+launcher	q quits only while the filter is empty
+launcher	Ctrl+C quits with a filter typed
+launcher	a narrow terminal gets one column with no detail pane
+launcher	a short terminal drops the wordmark, then the filter line and the footer
+launcher	the launcher draws at every size without leaving the screen
+launcher	the selection's mark and fill move with it at once
+launcher	the wordmark is Geist Pixel's letters where there are rows for them
+launcher	the wordmark's light crosses it once, then the launcher draws only on a change
+launcher	the colors are Geist's for a dark or a light background, once the terminal says which
+launcher	the wheel scrolls the list and leaves the selection where it is
+launcher	a click selects a row, and a second click soon after runs it
+launcher	a click selects the row the wheel scrolled to
+launcher	the launcher fits each size, and a resize while it runs
+launcher	the launcher comes back where it was left
+launcher	a fuzzy match takes letters in order and scores close ones higher
+launcher	an example's header rows come from the manifest
+launcher	a screen counts as painted once something shows on it
+launcher	a screen keeps what a renderer writes to a terminal
+launcher	a screen takes both halves of a wide character it writes over
+launcher	a screen erases the styles of both halves of a wide character
+launcher	a wide character on a one-column screen keeps the cluster below it
+launcher	a screen moves, erases, wraps and scrolls as a terminal does
+launcher	the preview pane shows the selected example running
+list-keys	a listbox leaves typed letters and Space to the app
+list-keys	a listbox can leave only Space to the app
+list-keys	a table leaves typed letters and Space to the app
+list-keys	a tree leaves typed letters and Space to the app
+list-keys	a select leaves typed letters and Space to the app, closed and open
+list-keys	a checkbox group leaves typed letters and Space to the app
+list-keys	a radio group leaves typed letters and Space to the app
+list-keys	typeahead and Space are the list's unless set false
+list-navigation	a vertical list moves with Up and Down, Home and End, and the page keys
+list-navigation	a horizontal list moves with Left and Right
+list-navigation	a both-way list moves with every arrow
+list-navigation	a list skips disabled items in the direction it moves
+list-navigation	Home and End land on enabled items, and an all-disabled list does not move
+list-navigation	a looping list wraps past its ends to enabled items
+list-navigation	a page key skips disabled items after its jump
+list-navigation	a page key stops at the last enabled item before disabled ones
+list-navigation	loop, page, and orientation functions are read per key
+list-navigation	move reads values and skips disabled ones
+list-navigation	the index hint is read first, and a stale one still finds the value
+list-navigation	an Alt-modified key does not move
+list	current takes the selected value, the highlight, then the first enabled item
+list	the arrows follow the orientation its owner returns after the list is created
+list	navigation skips disabled items and loops when asked
+list	automatic activation selects the item the keys move to
+list	manual activation moves the highlight and Enter selects
+list	typeahead skips disabled labels
+list	multiple picks toggle, Shift extends, and Ctrl+A toggles every enabled item
+list	a canceled highlight does not select under automatic activation
+list	Enter and Space are handled even when the selection does not change
+list	onEnter runs only for a standalone Enter, before selection
+list	a plain click replaces a multiple selection unless toggle is asked for
+list	the wheel scrolls the view, or moves the highlight as arrows
+list	Home reveals the highlighted row after the wheel scrolled it away
+list	settle reveals the highlighted row
+list	a primitive can compose createList for keys, wheel, and drawing
+list	a plain list without a selection or typeahead only moves the highlight
+list	a typeahead without a selection moves the highlight only
+list	an item source reads a row by its index and sees an edit made in place
+markdown-html	an HTML block shows its text without the tags
+markdown-html	inline HTML drops its tags and keeps the text around it
+markdown-html	a <br> starts a new line
+markdown-html	an HTML block that holds no text takes no rows
+markdown-html	a complete tag on its own line does not interrupt a paragraph
+markdown-html	quoted angle brackets stay inside the tag and literal comparisons stay visible
+markdown-html	an HTML block keeps its Markdown characters literally
+markdown-html	adversarial tags and huge HTML blocks parse in linear time
+markdown-html	an unpaired tag is a literal comparison
+markdown-html	an autolink keeps an apostrophe in its URL
+markdown-html	whitespace around an attribute's equals still starts an HTML block
+markdown-html	a long run of < is scanned once in a paragraph and an HTML block
+markdown-html	unmatched quotes and tag prefixes are scanned once in paragraphs and blocks
+markdown-html	an unmatched quote only blocks its own fragment
+markdown-html	quoted-only closes, unterminated comments and later tags stay linear at 2k to 64k
+markdown-tables	a table is boxed by default, with a rule between body rows and wrapped cells
+markdown-tables	the open table style keeps the header rule and no border
+markdown-tables	a boxed table still breaks inside a word wider than its column
+markdown-tables	a narrow boxed table keeps wide characters aligned
+markdown-tables	a table with 200k columns fits its width in linear time
+markdown	paragraphs wrap and join their lines; blocks are a row apart
+markdown	inline code, strong, emphasis, strikethrough, links, and escapes
+markdown	a style table that fills doesn't rebind a cached render's links
+markdown	a render that fills the table itself lays out every span in the table it leaves
+markdown	aliases flooding one link keep every autolink its own target
+markdown	a link address keeps balanced parentheses and an angle address loses its brackets
+markdown	a link title in quotes or parentheses is dropped, not part of the address
+markdown	a run of brackets looks for its label once
+markdown	brackets that find no close are text, and a link after them still draws
+markdown	an unmatched bracket still ends the address at the first close, as before
+markdown	a link or image with no text shows its address
+markdown	an image links its alt text to the address
+markdown	angled addresses fall back when text or a stray `>` follows
+markdown	parentheses inside an angle address are part of it
+markdown	many short angle links without a close are scanned once
+markdown	hostile link openers are scanned once
+markdown	emphasis closes at the markers it always did
+markdown	an opener that cannot close does not rescan the text after it
+markdown	hostile nesting lays its words out instead of overflowing the stack
+markdown	unclosed code fences are searched once
+markdown	link and image openers are searched once
+markdown	an address that finds no close is read once, however many openers share it
+markdown	a quoted title after heavy whitespace is found without rescanning it
+markdown	a title that never closes is searched once across the text
+markdown	a whitespace-heavy table divider is tested once
+markdown	a long paragraph is joined once
+markdown	lists nest and hang their lines; tasks show their state; quotes have a bar
+markdown	code blocks keep their spaces and break anywhere; tables fit their width
+markdown	a table too large for a spread lays out without a RangeError
+markdown	deeply nested quotes and lists lay their words out instead of overflowing
+markdown	a source is laid out once for each width
+markdown	a following scroll area keeps the end in view until it's scrolled up
+motion	easings start at 0 and end at 1
+motion	a spring moves an app without fps until it rests, and then stops drawing
+motion	a spring keeps its speed when its target changes, and a bouncy one overshoots
+motion	a transition takes its duration on its curve, and starts again from where it is
+mouse	the mouse arrives as keys: buttons, drags, moves, the wheel and modifiers
+mouse	a click focuses the part under it and presses the item; the wheel scrolls the view
+mouse	clicks check, open and pick in checkbox groups, tabs and tables, and place the cursor
+mouse	while a dialog is open, the mouse reaches only what's inside it
+mouse	a captured drag keeps reporting outside the part, and ends on release
+mouse	Escape cancels a capture before the open dialog or the app sees it
+mouse	a capture that doesn't take a report falls back to the app's keys
+mouse	an agent step can't blur-cancel a capture it doesn't allow
+mouse	an agent step can't escape-cancel a capture it doesn't allow
+mouse	an agent's blur shortcut can't cancel a denied component's capture
+mouse	an agent's Escape can't cancel a denied part nested in an allowed component
+mouse	losing the terminal's focus cancels a capture
+mouse	without cancelOnEscape, Escape reaches the app and the drag continues
+mouse	a capture leaves wheel reports and other presses on their parts
+mouse	a press on a second part cancels the capture the first holds
+mouse	a slider follows a drag past its own rect until the release
+mouse	a slider disabled partway through a drag stops following the pointer
+multiline-editing	wrapTextRows breaks at spaces and keeps every index on a row
+multiline-editing	a run of spaces wraps, so no row draws past the room
+multiline-editing	textRowOf and textIndexAt map between cursors and rows
+multiline-editing	Up and Down stay on the wrapped row they target
+multiline-editing	multiline editing moves across rows with a sticky goal column
+multiline-editing	the arrows and Backspace and Delete cross a line break
+multiline-editing	Enter and a paste keep their line breaks
+multiline-editing	atEdge says whether history may leave the field
+native-startup	native startup builds a drag and a resize
+no-break-space	markdown keeps a no-break space inside its word
+no-break-space	markdown still breaks at the next real space
+no-break-space	wrap keeps a no-break space in its word
+no-break-space	wrap keeps a trailing no-break space
+no-break-space	wrap drops the ASCII spaces at the end of a line
+no-break-space	textarea keeps a no-break space in its word
+no-break-space	textarea breaks at a tab
+parts	a checkbox group's items take clicks where a body puts them
+parts	a radio group's items take clicks where a body puts them
+parts	tabs take clicks where a body puts them
+parts	a table's rows take clicks where a body puts them
+parts	a table row draws its cells when a body gives it none of its own
+parts	a select's items take clicks where a body puts them
+parts	a disabled select's items draw with the disabled role
+parts	a slider's track takes clicks and drags where a body puts it
+parts	a body's track gets the style the slider would draw its knob in
+parts	a slider and a tab list in a rect with no rows draw nothing and take no clicks
+parts	a disabled component's items take no clicks
+parts	a disabled item takes no clicks or press, and the component can skip it
+parts	unnamed components of one kind probe their id once each per frame
+parts	an explicit suffix keeps its place among unnamed components
+parts	CommitDetails names a settled change, with no way to cancel it
+plain	plainOutput asks for plain output off a terminal and on a dumb one
+plain	plain output follows the stream the app draws on, not stdout
+plain	a stream that is a terminal still gets escapes off a non-tty stdout
+plain	a prompt's plain lines go to the stream it's given
+plain	a plain frame is its rows as text, without escapes, styles or trailing space
+plain	a plain frame builds each of its rows once
+plain	a plain frame draws a smaller one after a larger one as its own rows
+plain	a fullscreen app off a terminal writes its last frame, as text
+plain	a fullscreen app redirected to a file writes its last frame there
+plain	an inline app off a terminal writes a line for each update
+plain	a dumb terminal gets plain output even on a pty
+plain	a dumb terminal draws plain frames while reading keys raw
+plain	a multiline paste into text from a tty can't answer the next confirm
+plain	a pasted y can't approve a confirm when output is plain
+plain	a typed y still approves a confirm when output is plain
+plain	a terminal on a pty still gets the alternate screen and escapes
+plain	piped answers reach text, select, multiselect and confirm
+plain	a piped multiselect answer takes whole labels that have spaces
+plain	a piped answer may take a default, and text checks it before taking it
+plain	an answer with control codes is drawn as pictures, never sent as commands
+plain	C1 controls in piped text and answers are drawn as pictures on a tty output
+plain	a dumb terminal sanitizes a spinner's ending text on a tty output
+plain	an answered prompt lets the process exit while stdin stays open
+plain	a select takes numeric labels and values before the index
+plain	a closed stdin is a clear error, not a canceled prompt
+plain	a select answer that names nothing is asked again
+popup	a popup opens, closes, and toggles its controllable state
+popup	placing uses the popup's preferred side and bounds
+popup	a closed popup registers no layer
+popup	a registered popup carries dismissal and focus settings
+popup	a non-modal popup leaves the background keys and clicks working
+popup	keysFirst sees every key before the popup's parts and Escape
+popup	changing modal() after the slot is created updates the layer
+popup	changing initialFocus() before opening uses the new target
+popup	changing finalFocus() before closing uses the new target
+popup	changing restoreFocus() before closing follows it
+popup	changing dismissible() before Escape follows it
+popup	changing closeOnOutsidePress() follows it
+popup	Escape and an outside press close an app's popup and restore focus
+position	a popup opens below its anchor, lined up at the start
+position	center and end align along the anchor's edge
+position	it flips to the top when the bottom has no room
+position	the side offset is the gap from the anchor
+position	it shifts along the edge to stay inside the bounds
+position	it keeps padding from the bounds
+position	a popup larger than the room shrinks to fit and says so
+position	shrink false keeps the requested size
+position	flip false keeps the preferred side
+position	an anchor inside the padding does not let a large popup cross the far padding
+position	shrink and shift off keep the requested side and gap when the popup is oversized
+position	a point anchor has no size of its own
+press	Enter, Space, and a left click press a control
+press	modified presses, other keys, and other mouse actions do not press
+press	space can be left to the app
+press	a press the control did not take lets the key bubble
+press	a disabled control presses nothing
+press	a primitive can wire createPress into its keys, mouse, and api
+prompt	a text prompt takes a line, checks it, and leaves the answer
+prompt	Enter on an empty text prompt takes its default; Escape cancels
+prompt	a select prompt shows its items, moves, and picks
+prompt	a burst of keys with Enter doesn't answer a confirm; a lone Enter does
+prompt	a confirm prompt takes y, n, or Enter, and never a y inside a paste
+prompt	a prompt given `input` reads its keys from it, and stops listening once answered
+prompt	a prompt given an `input` that isn't a terminal reads lines from it, not from stdin
+range	snapping keeps the step's decimals and reaches both ends
+range	the arrows step, Shift steps large, Alt small, and the page keys use the large step
+range	a modified key that is not a step is left alone
+range	values are clamped and sorted, and the nearest thumb is found
+range	thumbs stacked on one value take the direction of travel
+range	three thumbs stacked on one value split the same way
+range	a fractional step and a fractional origin stay on the same grid
+range	a negative fractional origin keeps its precision
+range	the maximum is reachable when it is off the step grid
+range	an endpoint-only interval still offers the off-grid maximum
+range	a neighbor limit that falls between grid points still keeps the gap
+range	a neighbor just past a grid point stops on the next grid point in both directions
+range	a gap next to an off-grid neighbor stops on the grid in both directions
+range	a gap on fractional thirds holds without drifting a step
+range	a gap on fractional sevenths holds without drifting a step
+range	a vertical range puts the maximum at the top in both directions
+range	a thumb clamps between its neighbors and their minimum gap
+range	cell coordinates map both ways on a horizontal and a vertical track
+range	commit fires once for a run of changes, and not when the value came back
+range	a disabled range takes no keys or thumb changes
+range	the pure cell helpers agree with the range's methods
+range	a vertical pure cell reads the maximum at the top
+range	a step that is not finite or above zero falls back to one
+range	a bound that is not finite falls back and keeps the range in order
+range	a thumb that is not a number lands on a finite end
+range	a span as wide as a double keeps its middle and its ends
+range	a step as wide as the span snaps on the grid, not on the overflow
+range	a step too small to divide the span keeps the value itself
+range	a gap keeps its size at every scale and next to an off-grid end
+range	a grid point past the double range falls back to the finite endpoint
+range	a gap narrower than the rounding precision still holds
+range	a gap that lands on a grid point does not move a thumb on its own
+range	an extreme range keeps every thumb finite, sorted and inside the bounds
+range	a key moves a value on its step grid, and leaves Ctrl and Alt alone
+renderer	the first frame draws everything; the next only what changed
+renderer	the cursor's shape is written when it changes, and given back on leave
+renderer	the shape's bytes are intact after the frame that follows them
+renderer	a hidden cursor keeps its shape for when it shows again
+renderer	a renderer that never set a shape writes none on leave
+renderer	styles are written where they change, in the depth the terminal has
+renderer	a changed wide character is drawn whole, and the cursor goes where asked
+renderer	a cell after a wide one or a cluster is placed with a move, not after it
+renderer	inline, a frame that ends on a wide cell counts the lines it wrapped
+renderer	inline, a frame moves only relative to where it starts, and leaves its lines when it ends
+renderer	characters of several code points are drawn as text, and redrawn when they change
+renderer	inline, a narrower terminal's rewrapped lines are counted to find where the frame starts
+renderer	a link opens where its style starts and ends where it stops, and at the frame's end
+renderer	control codes in cells, sprites, and tilemaps never reach the terminal
+renderer	a cursor off the screen is clamped, never written as a broken move
+renderer	a lone surrogate is one replacement character wide, so what follows stays put
+renderer	a change at each end of a row leaves out the unchanged middle
+renderer	a cluster that moved in the cells' list but reads the same is not drawn again
+renderer	a cell with nothing drawable in it draws one replacement character
+renderer	a cluster index with nothing behind it draws one replacement character
+renderer	a hole in the cluster list draws U+FFFD on the full, diff, and plain paths
+renderer	randomized frames leave the screen the cells describe, at every color depth
+renderer	a style table that fills leaves the caches of styles asking again
+renderer	a style table that fills starts over, and the next frame is drawn whole
+resize	the east edge grows and shrinks with the arrows and Shift
+resize	Alt with a key is left to the app, as the lists and grids leave it
+resize	Ctrl with a key is left to the app, so a pane keeps Ctrl+Left and Ctrl+End
+resize	Home and End go to the minimum and maximum, and other axes are left alone
+resize	the west and north edges keep their opposite edge in place
+resize	dividers resize their one axis
+resize	a drag resizes, commits on release, and clamps to the min and max
+resize	Home and End reach the limits on west and north edges
+resize	an omitted bounds uses the frame rectangle
+resize	a change that onChange cancels is not kept as the draft
+resize	a canceled drag restores the rect without a commit
+resize	bounds keep a growing edge inside the frame
+scroll	a view settles its offset and clamps it to the content
+scroll	stickToEnd follows new rows while the view is at the end
+scroll	scrolling away from the end reports the row stickToEnd drew
+scroll	scrollToStart takes the row stickToEnd drew when its owner accepts it
+scroll	a vetoed scrollToStart leaves the row stickToEnd drew in view
+scroll	scrollToStart follows the row its owner answers with
+scroll	reveal and scrollToIndex show an item
+scroll	the keys scroll by a row, a page, and to the ends
+scroll	the wheel scrolls by its step and bubbles at an end
+scroll	the wheel as arrows moves one row and its own step wins
+scroll	the thumb is the share of the content in view
+scroll	a controlled offset follows its owner and waits for it
+scroll	an end anchor keeps the distance to the end as rows arrive
+select-items	a select moves past a hole in its items, and chooses the item after it
+select-items	Home and End stop on an item, not on a hole at either end
+select-items	the keys read a hole before the current item without throwing
+select-items	a select whose first entry is a hole opens on the first item it holds
+select-items	a hole with nothing chosen draws no chosen mark
+select-items	an entry that holds no item is a hole, as the mouse handler reads it
+select-items	drawing an open select reads the items a few times, not once per row
+selection	Ctrl+A picks every item in a multiple listbox, and again clears them
+selection	createSelection keeps the values outside a range and shrinks the range
+selection	createSelection skips values it cannot select
+selection	createSelection keeps a selected value outside a range that it cannot select
+selection	createSelection draws a repeated value once for each time the values hold it
+selection	createSelection shrinks a range whose owner echoes it in another order
+selection	createSelection treats an owner's new values as external to a range
+selection	createSelection keeps its base when an owner ignores or refuses a write
+selection	createSelection keeps the base when an owner echoes an earlier range proposal
+selection	createSelection consumes pending range proposals oldest first
+selection	createSelection keeps pending proposals while the owner echoes the confirmed selection
+selection	createSelection keeps pending proposals from the first async range extend
+selection	createSelection treats an owner's edit of the values it was handed as external
+selection	createSelection notices in-place additions made to selected inside set
+selection	createSelection draws a long range in its own order with one read
+selection	createSelection selects and toggles every selectable value
+selection	createSelection selects all only in multiple mode
+selection	the first Shift range keeps a default selection outside it
+selection	a multiple listbox toggles with Space and Ctrl+Space
+selection	a multiple listbox extends a range with Shift and shrinks it back
+selection	a multiple table toggles with Space and extends with Shift
+selection	a multiple table toggles with Ctrl+click, extends with Shift+click, and replaces with a click
+selection	a multiple listbox extends with Shift+click and toggles with Ctrl+click
+selection	a multiple listbox starts from defaultSelectedValues and follows a controlled selection
+selection	an uncontrolled selection starts from defaultSelectedValues and a change can be canceled
+selection	a controlled selectedValues picks one value in single mode
+selection	automatic activation reports a controlled selectedValues in single mode
+selection	single mode keeps one value and ignores the new modifiers
+selection	a disabled list and table take no keys or clicks, and Tab skips them
+selection	selection stays while the focus moves to another part and back
+selection	a Shift range keeps the values a controlled owner set from outside
+selection	an agent reads selectedValues and toggles rows
+shader	rgb makes a color from channels of 0 to 1, clamped
+shader	a packed style keeps its colors in its id, and adds no style
+shader	the renderer writes a packed style's colors, and after another only the one that changed
+shader	a shader colors two pixels a cell, in the rect, with the frame's time in seconds
+shader	a shader's colors are dithered: a shade between two levels is drawn as a mix of both
+signals	SIGHUP puts the fullscreen terminal back and exits 129
+signals	SIGHUP puts the inline terminal back and exits 129
+signals	SIGINT puts the fullscreen terminal back and exits 130
+signals	SIGINT puts the inline terminal back and exits 130
+signals	SIGQUIT puts the fullscreen terminal back and exits 131
+signals	SIGQUIT puts the inline terminal back and exits 131
+signals	SIGTERM puts the fullscreen terminal back and exits 143
+signals	SIGTERM puts the inline terminal back and exits 143
+signals	a sync cleanup runs on SIGHUP after the fullscreen terminal is back
+signals	an async cleanup runs on SIGHUP after the fullscreen terminal is back
+signals	a sync cleanup runs on SIGHUP after the inline terminal is back
+signals	an async cleanup runs on SIGHUP after the inline terminal is back
+signals	a sync cleanup runs on SIGTERM after the fullscreen terminal is back
+signals	an async cleanup runs on SIGTERM after the fullscreen terminal is back
+signals	a sync cleanup runs on SIGTERM after the inline terminal is back
+signals	an async cleanup runs on SIGTERM after the inline terminal is back
+signals	an async cleanup stops a running loop before the terminal is restored
+signals	a cleanup still runs on a signal after a suspend and resume
+signals	a cleanup that throws still exits with the signal's code, after the terminal is back
+signals	keyboard Ctrl+C puts the fullscreen terminal back and exits 130
+signals	an uncaught exception puts the fullscreen terminal back and exits 1
+signals	process.exit puts the fullscreen terminal back and keeps its code
+signals	keyboard Ctrl+C puts the inline terminal back and exits 130
+signals	an uncaught exception puts the inline terminal back and exits 1
+signals	process.exit puts the inline terminal back and keeps its code
+signals	Ctrl+Z suspends a fullscreen app and SIGCONT takes the terminal again
+signals	SIGTSTP suspends a fullscreen app and SIGCONT takes the terminal again
+signals	Ctrl+Z suspends a inline app and SIGCONT takes the terminal again
+signals	SIGTSTP suspends a inline app and SIGCONT takes the terminal again
+signals	Ctrl+Z draws the fullscreen app again when the process can't be stopped
+signals	Ctrl+Z draws the inline app again when the process can't be stopped
+signals	one key is handled once after three suspend/resume cycles in an fullscreen app
+signals	one key is handled once after three suspend/resume cycles in an inline app
+signals	a custom stream without off handles one key once after three cycles in an fullscreen app
+signals	a custom stream without off handles one key once after three cycles in an inline app
+signals	a resize while suspended is replayed when the fullscreen app resumes
+signals	a resize while suspended is replayed when the inline app resumes
+slider-fit	a slider cuts its value to the room its label leaves
+slider-fit	a slider value wider than its rect shows its own digits, not the tail
+slider-fit	a slider whose value exactly fills the room keeps the gap
+slider-fit	a slider fits a wide value by its columns, not its length
+slider-fit	a slider hiding its value gives the whole rect to the track
+spacing	components keep their spacing when they're given none
+spacing	an app's spacing moves every component's parts
+spacing	an instance's spacing goes over the app's, and no spacing at all draws tight
+spacing	a click lands on the tab and the tree marker the spacing moved
+spacing	a slider draws its value as the app formats it, or not at all
+spacing	a slider with its value hidden takes a click on its last cell
+spacing	a scroll area without its bar gives the body every column
+spacing	a dialog with no border gives its body the whole rect
+spacing	mergeSpacing keeps whole cells from 0 up
+surface	a terminal that says nothing about its background gets no surfaces
+surface	a known background raises fields, buttons and the row a list will come back to
+surface	the surface is a step toward black on a light background
+surface	the terminal's answer sets the background, and still reaches the app's keys
+surface	the answer draws the view once when something rests on a surface
+surface	the answer paints the same cells as a frame drawn with the background known
+surface	the answer paints a table's and a tree's resting rows too
+surface	components that draw no surface cost the answer nothing
+surface	the answer paints a dialog as if the background were known
+surface	a custom item body gets the resting row's surface
+surface	the answer keeps what was drawn over a surface part
+surface	a raised part's custom body survives the answer
+surface	a later background report repaints surfaces that appeared since
+surface	an answer changes nothing on a view with nothing on a surface
+surface	a surface that appears before the answer is painted when it comes
+surface	a custom view that asks for the surface is drawn when the answer comes
+surface	an app turns surfaces off, or keeps its own
+surface	an instance with a background of its own keeps it
+surface	one component takes a surface of its own, or asks for the terminal's in a theme without one
+surface	fewer than every color gets no surface
+surface	an app asks the terminal for its background once, after its first frame
+surface	a view with nothing on a surface asks for nothing
+surface	a view that asks for the surface asks for the background
+surface	a surface that appears later asks then
+surface	an app doesn't ask when it couldn't use the answer
+table	a table lays its columns out in its width, scrolls, and picks a row
+table	an agent picks a row by its value
+table	a table fits its cells at the frame's ambiguous character width
+table	typeahead reads each row's label once, so a miss on a large table stays quick
+table	Shift with a typed letter moves the highlight without extending the selection
+table	rows added or removed in place are reached by the keys
+table	Shift with Ctrl+N extends the selection, because it is still a navigation key
+table	typeahead matches a row's first cell, and its value when it has none
+table	typeahead tells duplicate row values apart by their first cell
+table	a table finds the highlight again after its rows move in place
+table	a table's selection reads rows changed in place
+table	a large table moves from its last row without walking it
+table	a large table's typeahead reads only the labels it searches
+tabs	tabs open with Left, Right, Home and End, and the view draws the open one
+tabs	Page Up and Page Down are left to the app
+tabs	in-place item changes reach keyboard navigation after a redraw
+tabs	an in-place edit in the middle of a long tab row reaches the next arrow
+tabs	a tab row keeps its hint as tabs move, and when its owner refuses the keys
+tabs	tabs wrap by default
+tabs	a click past the tabs that fit does not open an undrawn tab
+tabs	an agent opens a tab
+terminal	an app draws on the stream it's given, such as stderr
+terminal	a lone Esc reaches the app when its deadline passes
+terminal	a read that completes the sequence cancels the lone Esc deadline
+terminal	an app's cursor shape goes back when it stops
+terminal	a terminal focus report reaches the app's onFocusChange
+terminal	an escapeDelay of zero delivers a lone Esc without a timer
+terminal	keyDelays reaches the reader runApp makes
+terminal	done settles when the app stops, so cleanup runs after the terminal is back
+terminal	an app that awaits done handles an unhandled Ctrl+C
+terminal	giving back a stream with the mouse and key events puts every mode back
+terminal	the mouse follows motion by default, or reports clicks and the wheel only
+terminal	the mouse off keeps alternate scroll on, and gives it back
+terminal	a mouse app asks for focus reports, so a blur ends a capture
+terminal	focus reports follow the mouse and key events
+terminal	focus reports follow a mouse capture changed while the app runs
+terminal	either capture mode turns alternate scroll off, and gives it back
+terminal	alternate scroll is given back on suspend and taken again on resume
+terminal	a clicks-only mouse is given back on suspend and taken again on resume
+terminal	mouse capture can change while the app runs, and suspend keeps the change
+terminal	a view can switch mouse capture while the app runs
+terminal	a read's keys arrive together when the terminal gives them, and one at a time otherwise
+terminal	a suspended app puts the stream back, and takes it again on resume
+terminal	the terminal's pixel-size answers reach the frame and never the keys
+terminal	a terminal that doesn't answer leaves the pixel size unknown
+terminal	a suspend whose stop is ignored takes the terminal back
+terminal	a SIGCONT after a restore does not take the terminal back
+terminal	a restore during an ignored suspend does not restart the app
+test-app	a test app clicks what it finds on the screen, and turns the wheel
+test-app	a test app with mouse motion off still clicks and scrolls
+test-app	a view can turn the mouse off for its parts
+test-app	press sends Space as a terminal does, with its modifiers
+test-app	find counts wide characters as the two cells they take
+test-app	a test app's cells say how they're drawn
+test-app	a test app reports a cell's pixel size, follows a resize, and falls back to unknown
+test-app	a view that fills the style table is drawn again from the table that's left
+text-marks	a mark draws its own color over the field's and keeps what its style leaves out
+text-marks	a mark over a style of its own, such as a truecolor one, keeps that style
+text-marks	a mark covers whole characters, and one that starts inside a character starts after it
+text-marks	a wrapped textarea carries each mark across its rows, and scrolling moves it
+text-marks	the selection draws over a mark and keeps its own style
+text-marks	a later mark draws over an earlier one, and no mark draws outside its field
+text-marks	a mark scrolled out of an input draws nothing, and a partly seen one draws its columns
+text-marks	marks that make no sense draw nothing and never break the field
+text-marks	a field without marks, one with none, and a disabled one draw the same
+text-marks	marks rebuilt each frame with the same ranges keep their styles, and changed ones do not
+text-marks	a style changed in place draws again, without a new marks array
+text-marks	a field at a fractional cell draws its marks on the row it was drawn on
+text-marks	a character the writer left out at the left edge keeps its style
+text-marks	marks past the text add no styles, however many there are
+text-marks	a mark whose range is not a number draws nothing
+text-marks	a field of no height paints nothing over what is behind it
+text-marks	a field whose height truncates to its own row still draws its marks
+text-selection	selection is opt-in per field and never intercepts Ctrl+C
+text-selection	a canceled deletion keeps the range, a limited paste keeps the suffix
+text-selection	wrapped selection keeps only real newlines across a resize
+text-selection	drag focuses a scrolled textarea and Shift-click extends across the wrap
+text-selection	a reverse drag in a scrolled pane excludes the scrollbar
+text-selection	read-only form fields allow user copy but block edits and agent clipboard writes
+text-selection	release without a drag leaves the cursor ready for word selection
+text-selection	release after horizontal scrolling doesn't replace another character
+text-selection	textarea drag reaches a wrap boundary but stops on the last row dragged to
+text-selection	a drag uses visible graphemes and ends on blur or disable
+text-selection	external and ignored changes keep the cursor between graphemes
+text-selection	a paste replaces only whole clusters and keeps the range if none fit
+text-selection	newline markers paint empty rows and never spill onto unselected characters at a clip edge
+text-selection	a pane never highlights a clipped character, space, or offscreen newline
+text-selection	shift+click on an unfocused part and foreign-button releases do not create or move selections
+text-selection	pane selection scrolls with the keyboard and tracks edits between endpoints
+text-selection	removing a blank line clears the range that ended on it
+text-selection	a custom viewport never selects the lines its body replaced
+text-selection	Escape cancels a live press but reaches the app after the target disappears
+text-selection	wrapping and vertical selection use the terminal's ambiguous character width
+text-suggestion	an input draws a suggestion dimmed after the caret, and Tab takes it
+text-suggestion	Right at the end takes a suggestion; Right elsewhere just moves
+text-suggestion	Tab moves the focus when the caret is not at the end
+text-suggestion	a selection hides a suggestion, and Right collapses it before taking it
+text-suggestion	read-only and disabled fields neither draw nor take a suggestion
+text-suggestion	a suggestion shows and takes only the room maxLength leaves
+text-suggestion	a suggestion takes the placeholder's place while it is drawn
+text-suggestion	a textarea draws a suggestion from the caret and wraps it at the edge
+text-suggestion	a textarea draws its suggestion on the caret's row
+text-suggestion	only a suggestion's first line draws, and a wide character starts the next row
+text-suggestion	Tab takes a suggestion after the caret reaches the end in the same read
+text-suggestion	Tab moves the focus when maxLength leaves no room for the suggestion
+text-suggestion	a canceled suggestion leaves the text and the caret
+text-suggestion	a textarea ghost starts past a full row instead of over its characters
+text-suggestion	Tab and Shift+Tab reach the focus when a suggestion cannot be taken
+text-suggestion	an input previews and takes a suggestion the way it takes a paste
+text-suggestion	a suggestion is not cut inside a character at maxLength
+text-suggestion	an input draws its ghost on its first row only
+text-suggestion	a glyph wider than a textarea row does not hide the rest of the suggestion
+text	widths follow Unicode: narrow, wide, zero, and ambiguous at one unless asked
+text	emoji sequences are one cluster
+text	wrap breaks at spaces, inside words only when it must, and always moves on
+text	truncate cuts to the width and says so
+text	characters past ASCII keep what follows them: marks, selectors, joiners and skin tones
+text	a joined BMP pictograph is two columns wide
+text	truncate has nothing to show without a count of columns, and keeps what fits
+text	clusterBoundary matches a full scan and stays linear
+textarea	text wraps after the last space that fits, and a long word anywhere
+textarea	Enter submits; Shift+Enter, Alt+Enter and Ctrl+J start a line; a paste keeps its lines
+textarea	a line's edits stay on it, and the arrows and Backspace cross line breaks
+textarea	typing at the start of text that begins with a line break goes before it
+textarea	Up and Down keep their column across rows, and leave the first and last row to the app
+textarea	it scrolls to keep the cursor in view, and an agent can set and submit it
+textarea	Ctrl+J starts a line as the kitty keyboard protocol sends it too
+textarea	mod+enter waits for Ctrl+Enter to submit, and clear empties the text
+textarea	an empty focused textarea draws at a width of -1, 0 and 1
+textarea	maxLength keeps a textarea to whole characters
+textarea	maxLength keeps the whole characters a paste leaves room for
+textarea	maxLength counts an insertion that joins the text as one character
+textarea	maxLength cuts a set textarea value at a whole character
+theme	components and prompts draw with the app's theme
+theme	Markdown draws with the theme it's given
+theme	a merged style takes each setting from the style over it
+theme	a style is the same id however it's asked for, and a malformed color is the default
+theme	a theme prop overrides roles for one instance, and the keys keep their roles
+theme	a style prop draws an instance's content over its theme roles
+theme	tabs and checkboxes draw their instance's style over their roles
+theme	on a raised surface, a list's highlight keeps its own background
+theme	a custom surface's foreground and text attributes reach raised controls
+theme	an unfocused list's selected row keeps its own colors on a surface
+theme	buttons, radios, switches, selects and sliders draw their instance style
+theme	a controlled value and an uncontrolled one keep their instance's style by mouse and key
+theme	a custom primitive takes the instance's roles and style
+theme	an agent acts on a component with its own theme
+theme	the default theme has a style for each state, and a theme merges by role
+theme	a disabled component draws with the disabled role
+theme	every cell of a disabled slider, and a disabled field's placeholder, is the disabled role
+theme	a dialog's border and a scroll bar are drawn on the instance's style
+theme	a select with nothing chosen draws its placeholder muted
+tree-collection	a collection reads the visible rows and values
+tree-collection	every node is found, including inside a folded branch
+tree-collection	a value inside a folded branch points at its nearest visible ancestor
+tree-collection	branch values cover the whole tree, a parent's children, and a subtree
+tree-collection	a cycle does not repeat a branch or loop
+tree-collection	flattenTree keeps the old shape and adds disabled
+tree-collection	the rows are cached until the items, expansion, or generation change
+tree-collection	treeFromPaths nests paths, folds empty folders, and puts folders first
+tree-collection	a chain twenty thousand levels deep flattens, and its indexes read
+tree-collection	treeFromPaths builds a path ten thousand levels deep
+tree-collection	subtree branches read a branch with two hundred thousand children
+tree-collection	a label getter that throws leaves nothing behind for the next walk
+tree-collection	a children getter that walks another tree leaves the outer rows alone
+tree-collection	a node that contains itself is drawn once
+tree-collection	a test app can draw the rows the collection reads
+tree	the keys expand, collapse and move through the visible rows
+tree	a controlled expanded prop wins, and its callback reports the reason
+tree	a controlled selected value wins, and its callback reports the reason
+tree	typeahead and the page keys follow the visible rows
+tree	a click on the marker toggles, and a click on the row selects
+tree	a thousand nodes draw only the rows in view, and scroll to the selection
+tree	a tree keeps its hint as rows move, and when its owner refuses the keys
+tree	rows follow items, labels, children and controlled expansion changed in place
+tree	an agent selects and expands nodes by value
+tree	folding a branch over the highlighted row leaves the highlight on the branch
+tree	a tree expanded twenty thousand levels deep draws, and End reaches the last row
+tree	an agent selects a node in a branch with two hundred thousand children
+tree	a controlled tree folded by its owner highlights the branch its row is inside
+tree	the keys and typeahead skip a disabled node
+tree	the keys stop at a disabled node below the fold
+wheel	the wheel scrolls a listbox's view and leaves the highlight alone
+wheel	the wheel scrolls a table and a tree without picking anything
+wheel	a wheel report scrolls the app's rows, and a scroll area's own count wins
+wheel	the wheel bubbles to the scrollable part around it at an end
+wheel	a controlled scroll area takes the wheel and its keys, not the parts around it
+wheel	a component that opts in takes the wheel as arrow keys
+wheel	the app can give every part the arrow keys back
+wheel	the wheel neither focuses nor presses the part under it
+wheel	Home scrolls the highlight back into view after the wheel, even when it didn't move
+width	a code point is narrow, wide or zero columns
+width	ambiguous code points take the width asked for, one by default
+width	pictographic and regional indicator checks
+width	the width tables say which Unicode version they were built from
+width	every astral code point gets its width and flag from the tables

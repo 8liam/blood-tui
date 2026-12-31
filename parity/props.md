@@ -1,0 +1,759 @@
+# Options and props
+
+Written by `tools/parity.py`. Don't edit it.
+
+| Upstream | Status | Here | Why |
+|---|---|---|---|
+| Rect.x | done | `btui.Rect.x` |  |
+| Rect.y | done | `btui.Rect.y` |  |
+| Rect.columns | done | `btui.Rect.columns` |  |
+| Rect.rows | done | `btui.Rect.rows` |  |
+| RendererOptions.colors | done | `btui.RendererOptions.colors` |  |
+| RendererOptions.inline | done | `btui.RendererOptions.inline` |  |
+| RendererOptions.plain | done | `btui.RendererOptions.plain` |  |
+| StyleInput.fg | missing |  |  |
+| StyleInput.bg | missing |  |  |
+| StyleInput.bold | missing |  |  |
+| StyleInput.dim | missing |  |  |
+| StyleInput.italic | missing |  |  |
+| StyleInput.underline | missing |  |  |
+| StyleInput.inverse | missing |  |  |
+| StyleInput.strikethrough | missing |  |  |
+| StyleInput.link | missing |  |  |
+| ChartOptions.series | missing |  |  |
+| ChartOptions.min | missing |  |  |
+| ChartOptions.max | missing |  |  |
+| ChartOptions.format | missing |  |  |
+| ChartSeries.values | missing |  |  |
+| ChartSeries.style | missing |  |  |
+| SpringOptions.stiffness | missing |  |  |
+| SpringOptions.damping | missing |  |  |
+| SpringOptions.mass | missing |  |  |
+| SpringOptions.precision | missing |  |  |
+| TransitionOptions.duration | missing |  |  |
+| TransitionOptions.easing | missing |  |  |
+| FixedStepOptions.rate | missing |  |  |
+| FixedStepOptions.most | missing |  |  |
+| Paint.char | missing |  |  |
+| Tile.solid | missing |  |  |
+| MeterOptions.style | missing |  |  |
+| MeterOptions.track | missing |  |  |
+| SparklineOptions.min | missing |  |  |
+| SparklineOptions.max | missing |  |  |
+| SparklineOptions.style | missing |  |  |
+| Key.name | done | `btui.Key.name` |  |
+| Key.text | done | `btui.Key.text` |  |
+| Key.base | done | `btui.Key.base` |  |
+| Key.event | done | `btui.Key.event` |  |
+| Key.ctrl | done | `btui.Key.ctrl` |  |
+| Key.alt | done | `btui.Key.alt` |  |
+| Key.shift | done | `btui.Key.shift` |  |
+| Key.newline | done | `btui.Key.newline` |  |
+| Key.mouse | done | `btui.Key.mouse` |  |
+| Key.alone | done | `btui.Key.alone` |  |
+| KeyReaderOptions.escapeDelay | missing |  |  |
+| KeyReaderOptions.sequenceDelay | missing |  |  |
+| Mouse.action | done | `btui.Mouse.action` |  |
+| Mouse.button | done | `btui.Mouse.button` |  |
+| Mouse.x | done | `btui.Mouse.x` |  |
+| Mouse.y | done | `btui.Mouse.y` |  |
+| DrawHelpOptions.separator | missing |  |  |
+| DrawHelpOptions.style | missing |  |  |
+| DrawHelpOptions.empty | missing |  |  |
+| KeyBinding.keys | missing |  |  |
+| KeyBinding.action | missing |  |  |
+| KeyBinding.description | missing |  |  |
+| KeyBinding.when | missing |  |  |
+| KeyBinding.scope | missing |  |  |
+| KeyHelpEntry.action | missing |  |  |
+| KeyHelpEntry.keys | missing |  |  |
+| KeyHelpEntry.description | missing |  |  |
+| KeyHelpEntry.scope | missing |  |  |
+| Keymap.handle | missing |  |  |
+| Keymap.help | missing |  |  |
+| Keymap.setScopeEnabled | missing |  |  |
+| Keymap.isScopeEnabled | missing |  |  |
+| KeymapOptions.bindings | missing |  |  |
+| KeymapOptions.disabledScopes | missing |  |  |
+| MouseOptions.motion | missing |  |  |
+| PixelSize.width | done | `btui.PixelSize.width` |  |
+| PixelSize.height | done | `btui.PixelSize.height` |  |
+| TerminalInput.isTTY | missing |  |  |
+| TerminalInput.setRawMode | missing |  |  |
+| TerminalInput.on | missing |  |  |
+| TerminalInput.off | missing |  |  |
+| TerminalInput.removeListener | missing |  |  |
+| TerminalInput.write | missing |  |  |
+| TerminalInput.resume | missing |  |  |
+| TerminalInput.pause | missing |  |  |
+| TerminalOptions.onKey | missing |  |  |
+| TerminalOptions.onKeys | missing |  |  |
+| TerminalOptions.input | missing |  |  |
+| TerminalOptions.output | missing |  |  |
+| TerminalOptions.onResize | missing |  |  |
+| TerminalOptions.onPixels | missing |  |  |
+| TerminalOptions.onResume | missing |  |  |
+| TerminalOptions.inline | done | `btui.TerminalOptions.inline` |  |
+| TerminalOptions.onRestore | missing |  |  |
+| TerminalOptions.keyEvents | done | `btui.TerminalOptions.key_events` |  |
+| TerminalOptions.keyDelays | done | `btui.TerminalOptions.key_delays` |  |
+| TerminalOptions.onSignalStart | missing |  |  |
+| TerminalOptions.onSignal | missing |  |  |
+| TerminalOptions.mouse | done | `btui.TerminalOptions.mouse` |  |
+| TerminalOptions.plain | done | `btui.TerminalOptions.plain` |  |
+| TerminalOutput.isTTY | missing |  |  |
+| TerminalOutput.columns | missing |  |  |
+| TerminalOutput.rows | missing |  |  |
+| TerminalOutput.write | missing |  |  |
+| TerminalOutput.on | missing |  |  |
+| TerminalOutput.off | missing |  |  |
+| TerminalOutput.removeListener | missing |  |  |
+| Cursor.x | done | `btui.Cursor.x` |  |
+| Cursor.y | done | `btui.Cursor.y` |  |
+| Cursor.shape | done | `btui.Cursor.shape` |  |
+| Cursor.blink | done | `btui.Cursor.blink` |  |
+| FocusDetails.id | done | `btui.FocusDetails.id` |  |
+| FocusDetails.part | done | `btui.FocusDetails.part` |  |
+| FocusDetails.reason | done | `btui.FocusDetails.reason` |  |
+| Frame.cells | done | `btui.Frame.cells` |  |
+| Frame.styles | done | `btui.Frame.styles` |  |
+| Frame.theme | done | `btui.Frame.theme` |  |
+| Frame.background | done | `btui.Frame.background` |  |
+| Frame.tint | done | `btui.Frame.tint` |  |
+| Frame.surfaces | missing |  |  |
+| Frame.surfaceUsed | missing |  |  |
+| Frame.glyphs | done | `btui.Frame.glyphs` |  |
+| Frame.spacing | done | `btui.Frame.spacing` |  |
+| Frame.rect | done | `btui.Frame.rect` |  |
+| Frame.cellSize | done | `btui.Frame.cell_size` |  |
+| Frame.pixelSize | done | `btui.Frame.pixel_size` |  |
+| Frame.cursor | done | `btui.Frame.cursor` |  |
+| Frame.time | done | `btui.Frame.time` |  |
+| Frame.delta | done | `btui.Frame.delta` |  |
+| Frame.fps | done | `btui.Frame.fps` |  |
+| Frame.held | missing |  |  |
+| Frame.copy | missing |  |  |
+| Frame.animate | done | `btui.Frame.animate` |  |
+| Frame.capturePointer | done | `btui.Frame.capture_pointer` |  |
+| Frame.releasePointer | done | `btui.Frame.release_pointer` |  |
+| Frame.captureKey | missing |  |  |
+| Frame.dragBounds | done | `btui.Frame.drag_bounds` |  |
+| Frame.captureEnd | missing |  |  |
+| Frame.captureId | missing |  |  |
+| Frame.pointerRoot | missing |  |  |
+| Frame.animating | missing |  |  |
+| Frame.pointer | missing |  |  |
+| Frame.graphics | done | `btui.Frame.graphics` |  |
+| Frame.graphicsOut | done | `btui.Frame.graphics_out` |  |
+| Frame.mouse | done | `btui.Frame.mouse` |  |
+| Frame.wheelRows | done | `btui.Frame.wheel_rows` |  |
+| Frame.regions | missing |  |  |
+| Frame.owner | missing |  |  |
+| Frame.blocked | missing |  |  |
+| Frame.keysHandler | missing |  |  |
+| Frame.keysHandlerOwner | missing |  |  |
+| Frame.focusables | missing |  |  |
+| Frame.focused | missing |  |  |
+| Frame.serial | missing |  |  |
+| Frame.once | missing |  |  |
+| Frame.generation | done | `btui.Frame.generation` |  |
+| Frame.seen | missing |  |  |
+| Frame.suffixes | missing |  |  |
+| Frame.trapDepth | missing |  |  |
+| Frame.trapIds | missing |  |  |
+| Frame.agents | missing |  |  |
+| Frame.privateParts | missing |  |  |
+| Frame.layers | missing |  |  |
+| Frame.keysFirstAllowed | missing |  |  |
+| Frame.redraw | done | `btui.Frame.redraw` |  |
+| Frame.focus | done | `btui.Frame.focus` |  |
+| Frame.focusComponent | missing |  |  |
+| Frame.beginFocusTransaction | missing |  |  |
+| Frame.endFocusTransaction | missing |  |  |
+| Frame.focusHooks | missing |  |  |
+| Frame.focusTransaction | missing |  |  |
+| PointerCaptureOptions.onCancel | missing |  |  |
+| PointerCaptureOptions.cancelOnEscape | missing |  |  |
+| PointerCaptureOptions.button | missing |  |  |
+| SplitSizeOptions.cells | missing |  |  |
+| SplitSizeOptions.percent | missing |  |  |
+| SplitSizeOptions.min | missing |  |  |
+| SplitSizeOptions.max | missing |  |  |
+| SplitSizeOptions.grow | missing |  |  |
+| AppAgent.serve | missing |  |  |
+| AppAgent.listen | missing |  |  |
+| AppOptions.view | missing |  |  |
+| AppOptions.keys | missing |  |  |
+| AppOptions.output | missing |  |  |
+| AppOptions.input | missing |  |  |
+| AppOptions.colors | done | `btui.AppOptions.colors` |  |
+| AppOptions.theme | done | `btui.AppOptions.theme` |  |
+| AppOptions.glyphs | done | `btui.AppOptions.glyphs` |  |
+| AppOptions.spacing | done | `btui.AppOptions.spacing` |  |
+| AppOptions.rows | done | `btui.AppOptions.rows` |  |
+| AppOptions.fps | done | `btui.AppOptions.fps` |  |
+| AppOptions.heldKeys | done | `btui.AppOptions.held_keys` |  |
+| AppOptions.graphicsPassthrough | done | `btui.AppOptions.graphics_passthrough` |  |
+| AppOptions.onFocusChange | missing |  |  |
+| AppOptions.keyDelays | done | `btui.AppOptions.key_delays` |  |
+| AppOptions.mouse | done | `btui.AppOptions.mouse` |  |
+| AppOptions.wheelRows | done | `btui.AppOptions.wheel_rows` |  |
+| AppOptions.surfaces | done | `btui.AppOptions.surfaces` |  |
+| AppOptions.wheelAsArrows | done | `btui.AppOptions.wheel_as_arrows` |  |
+| AppOptions.agent | missing |  |  |
+| AppOptions.onSignal | missing |  |  |
+| TestCell.text | done | `btui.TestCell.text` |  |
+| TestCell.fg | done | `btui.TestCell.fg` |  |
+| TestCell.bg | done | `btui.TestCell.bg` |  |
+| TestCell.bold | done | `btui.TestCell.bold` |  |
+| TestCell.dim | done | `btui.TestCell.dim` |  |
+| TestCell.italic | done | `btui.TestCell.italic` |  |
+| TestCell.underline | done | `btui.TestCell.underline` |  |
+| TestCell.inverse | done | `btui.TestCell.inverse` |  |
+| TestCell.strikethrough | done | `btui.TestCell.strikethrough` |  |
+| TestCell.link | done | `btui.TestCell.link` |  |
+| Theme.primary | done | `btui.Theme.primary` |  |
+| Theme.success | done | `btui.Theme.success` |  |
+| Theme.destructive | done | `btui.Theme.destructive` |  |
+| Theme.muted | done | `btui.Theme.muted` |  |
+| Theme.highlight | done | `btui.Theme.highlight` |  |
+| Theme.selected | done | `btui.Theme.selected` |  |
+| Theme.code | done | `btui.Theme.code` |  |
+| Theme.link | done | `btui.Theme.link` |  |
+| Theme.heading | done | `btui.Theme.heading` |  |
+| Theme.border | done | `btui.Theme.border` |  |
+| Theme.match | missing |  |  |
+| Theme.disabled | done | `btui.Theme.disabled` |  |
+| Theme.hover | done | `btui.Theme.hover` |  |
+| Theme.active | done | `btui.Theme.active` |  |
+| Theme.warning | done | `btui.Theme.warning` |  |
+| Theme.info | done | `btui.Theme.info` |  |
+| Theme.selection | done | `btui.Theme.selection` |  |
+| Theme.focusBorder | done | `btui.Theme.focus_border` |  |
+| Theme.surface | done | `btui.Theme.surface` |  |
+| Glyphs.checked | done | `btui.Glyphs.checked` |  |
+| Glyphs.unchecked | done | `btui.Glyphs.unchecked` |  |
+| Glyphs.radioOn | done | `btui.Glyphs.radio_on` |  |
+| Glyphs.radioOff | done | `btui.Glyphs.radio_off` |  |
+| Glyphs.switchOn | done | `btui.Glyphs.switch_on` |  |
+| Glyphs.switchOff | done | `btui.Glyphs.switch_off` |  |
+| Glyphs.expanded | done | `btui.Glyphs.expanded` |  |
+| Glyphs.collapsed | done | `btui.Glyphs.collapsed` |  |
+| Glyphs.selectOpen | done | `btui.Glyphs.select_open` |  |
+| Glyphs.selectClosed | done | `btui.Glyphs.select_closed` |  |
+| Glyphs.selected | done | `btui.Glyphs.selected` |  |
+| Glyphs.check | done | `btui.Glyphs.check` |  |
+| Glyphs.sliderFilled | done | `btui.Glyphs.slider_filled` |  |
+| Glyphs.sliderEmpty | done | `btui.Glyphs.slider_empty` |  |
+| Glyphs.sliderKnob | done | `btui.Glyphs.slider_knob` |  |
+| Glyphs.scrollThumb | done | `btui.Glyphs.scroll_thumb` |  |
+| Glyphs.scrollTrack | done | `btui.Glyphs.scroll_track` |  |
+| Glyphs.buttonStart | done | `btui.Glyphs.button_start` |  |
+| Glyphs.buttonEnd | done | `btui.Glyphs.button_end` |  |
+| Glyphs.border | done | `btui.Glyphs.border` |  |
+| Spacing.gap | done | `btui.Spacing.gap` |  |
+| Spacing.padding | done | `btui.Spacing.padding` |  |
+| Spacing.indent | done | `btui.Spacing.indent` |  |
+| Spacing.columnGap | done | `btui.Spacing.column_gap` |  |
+| ChangeDetails.reason | missing |  |  |
+| ChangeDetails.source | missing |  |  |
+| ChangeDetails.key | missing |  |  |
+| ChangeDetails.cancel | missing |  |  |
+| ChangeDetails.canceled | missing |  |  |
+| CommitDetails.reason | missing |  |  |
+| CommitDetails.source | missing |  |  |
+| CommitDetails.key | missing |  |  |
+| Controllable.get | missing |  |  |
+| Controllable.set | missing |  |  |
+| Controllable.canceled | missing |  |  |
+| LayerOptions.modal | done | `btui.LayerOptions.modal` |  |
+| LayerOptions.modalRule | missing |  |  |
+| LayerOptions.initialFocus | done | `btui.LayerOptions.initial_focus` |  |
+| LayerOptions.initialFocusRule | missing |  |  |
+| LayerOptions.finalFocus | done | `btui.LayerOptions.final_focus` |  |
+| LayerOptions.finalFocusRule | missing |  |  |
+| LayerOptions.restoreFocus | done | `btui.LayerOptions.restore_focus` |  |
+| LayerOptions.restoreFocusRule | missing |  |  |
+| LayerOptions.contains | missing |  |  |
+| LayerOptions.escape | done | `btui.LayerOptions.escape` |  |
+| LayerOptions.outsidePress | done | `btui.LayerOptions.outside_press` |  |
+| LayerOptions.keysFirst | done | `btui.LayerOptions.keys_first` |  |
+| Part.frame | missing |  |  |
+| Part.rect | done | `btui.Part.rect` |  |
+| Part.state | missing |  |  |
+| Part.api | missing |  |  |
+| Part.props | missing |  |  |
+| Part.theme | missing |  |  |
+| Part.glyphs | missing |  |  |
+| Part.spacing | missing |  |  |
+| Part.style | done | `btui.Part.style` |  |
+| Part.raised | missing |  |  |
+| Part.focused | done | `btui.Part.focused` |  |
+| Part.focusWithin | missing |  |  |
+| Part.value | missing |  |  |
+| Part.label | missing |  |  |
+| Part.core | missing |  |  |
+| Part.trapped | missing |  |  |
+| Part.drew | missing |  |  |
+| PartOptions.focusable | done | `btui.PartOptions.focusable` |  |
+| PartOptions.keys | done | `btui.PartOptions.keys` |  |
+| PartOptions.keysFirst | missing |  |  |
+| PartOptions.style | done | `btui.PartOptions.style` |  |
+| PartOptions.present | missing |  |  |
+| PartOptions.press | done | `btui.PartOptions.press` |  |
+| PartOptions.mouse | done | `btui.PartOptions.mouse` |  |
+| PartOptions.wheel | done | `btui.PartOptions.wheel` |  |
+| PartOptions.trap | missing |  |  |
+| PartOptions.fill | done | `btui.PartOptions.fill` |  |
+| PartOptions.decorate | missing |  |  |
+| PartOptions.draw | missing |  |  |
+| PartOptions.disabled | done | `btui.PartOptions.disabled` |  |
+| PartOptions.acceptsTab | done | `btui.PartOptions.accepts_tab` |  |
+| PartProps.value | missing |  |  |
+| PartProps.label | missing |  |  |
+| PartProps.disabled | missing |  |  |
+| PrimitiveContext.id | missing |  |  |
+| PrimitiveContext.props | missing |  |  |
+| PrimitiveContext.generation | missing |  |  |
+| PrimitiveContext.theme | missing |  |  |
+| PrimitiveContext.items | missing |  |  |
+| PrimitiveContext.labelOf | missing |  |  |
+| PrimitiveContext.isDisabled | missing |  |  |
+| PrimitiveContext.press | missing |  |  |
+| PrimitiveContext.redraw | missing |  |  |
+| RootProps.id | done | `btui.RootProps.id` |  |
+| RootProps.label | done | `btui.RootProps.label` |  |
+| RootProps.agent | done | `btui.RootProps.agent` |  |
+| RootProps.theme | missing |  |  |
+| RootProps.glyphs | missing |  |  |
+| RootProps.spacing | missing |  |  |
+| RootProps.style | done | `btui.RootProps.style` |  |
+| RootProps.autoFocus | done | `btui.RootProps.auto_focus` |  |
+| RootProps.tabIndex | done | `btui.RootProps.tab_index` |  |
+| RootProps.focusable | done | `btui.RootProps.focusable` |  |
+| RootProps.disabled | done | `btui.RootProps.disabled` |  |
+| RootProps.onFocus | missing |  |  |
+| RootProps.onBlur | missing |  |  |
+| CollectionGroup.type | missing |  |  |
+| CollectionGroup.label | missing |  |  |
+| CollectionGroup.items | missing |  |  |
+| CollectionItem.value | missing |  |  |
+| CollectionItem.label | missing |  |  |
+| CollectionItem.disabled | missing |  |  |
+| CollectionItem.keywords | missing |  |  |
+| CollectionRow.kind | missing |  |  |
+| CollectionRow.value | missing |  |  |
+| CollectionRow.label | missing |  |  |
+| CollectionRow.disabled | missing |  |  |
+| CollectionRow.itemIndex | missing |  |  |
+| CollectionRow.item | missing |  |  |
+| CollectionSeparator.type | missing |  |  |
+| DismissAttempt.reason | missing |  |  |
+| DismissAttempt.key | missing |  |  |
+| DismissOptions.open | missing |  |  |
+| DismissOptions.close | missing |  |  |
+| DismissOptions.dismissible | missing |  |  |
+| DismissOptions.closeOnOutsidePress | missing |  |  |
+| DismissOptions.onDismissAttempt | missing |  |  |
+| DismissOptions.keysFirst | missing |  |  |
+| DragOptions.threshold | missing |  |  |
+| DragOptions.cancelOnEscape | missing |  |  |
+| DragOptions.button | missing |  |  |
+| DragOptions.onStart | missing |  |  |
+| DragOptions.onMove | missing |  |  |
+| DragOptions.onEnd | missing |  |  |
+| DragSample.x | missing |  |  |
+| DragSample.y | missing |  |  |
+| DragSample.startX | missing |  |  |
+| DragSample.startY | missing |  |  |
+| DragSample.dx | missing |  |  |
+| DragSample.dy | missing |  |  |
+| DragSample.stepX | missing |  |  |
+| DragSample.stepY | missing |  |  |
+| DragSample.key | missing |  |  |
+| FocusTrapConfig.modal | missing |  |  |
+| FocusTrapConfig.initialFocus | missing |  |  |
+| FocusTrapConfig.finalFocus | missing |  |  |
+| FocusTrapConfig.restoreFocus | missing |  |  |
+| FocusTrapOptions.initialFocus | missing |  |  |
+| FocusTrapOptions.finalFocus | missing |  |  |
+| FocusTrapOptions.restoreFocus | missing |  |  |
+| FocusTrapOptions.modal | missing |  |  |
+| GridCell.row | missing |  |  |
+| GridCell.column | missing |  |  |
+| GridNavigationOptions.rows | missing |  |  |
+| GridNavigationOptions.columns | missing |  |  |
+| GridNavigationOptions.loopRows | missing |  |  |
+| GridNavigationOptions.loopColumns | missing |  |  |
+| GridNavigationOptions.wrapRow | missing |  |  |
+| GridNavigationOptions.page | missing |  |  |
+| GridNavigationOptions.isDisabled | missing |  |  |
+| InputHistoryOptions.entries | missing |  |  |
+| InputHistoryOptions.read | missing |  |  |
+| InputHistoryOptions.write | missing |  |  |
+| InputHistoryOptions.atEdge | missing |  |  |
+| ListBehaviorOptions.source | missing |  |  |
+| ListBehaviorOptions.highlighted | missing |  |  |
+| ListBehaviorOptions.selected | missing |  |  |
+| ListBehaviorOptions.hasSelected | missing |  |  |
+| ListBehaviorOptions.setSelected | missing |  |  |
+| ListBehaviorOptions.selectionMode | missing |  |  |
+| ListBehaviorOptions.activation | missing |  |  |
+| ListBehaviorOptions.orientation | missing |  |  |
+| ListBehaviorOptions.loop | missing |  |  |
+| ListBehaviorOptions.current | missing |  |  |
+| ListBehaviorOptions.generation | missing |  |  |
+| ListBehaviorOptions.selection | missing |  |  |
+| ListBehaviorOptions.typeahead | missing |  |  |
+| ListBehaviorOptions.typeaheadEnabled | missing |  |  |
+| ListBehaviorOptions.spaceSelects | missing |  |  |
+| ListBehaviorOptions.selectAll | missing |  |  |
+| ListBehaviorOptions.disabled | missing |  |  |
+| ListBehaviorOptions.anchor | missing |  |  |
+| ListBehaviorOptions.wheelAsArrows | missing |  |  |
+| ListBehaviorOptions.onItemPress | missing |  |  |
+| ListBehaviorOptions.onEnter | missing |  |  |
+| ListBehaviorOptions.onKey | missing |  |  |
+| ListBehaviorOptions.multipleClick | missing |  |  |
+| ListEntry.value | missing |  |  |
+| ListEntry.label | missing |  |  |
+| ListEntry.disabled | missing |  |  |
+| ListKeyHooks.disabled | missing |  |  |
+| ListKeyHooks.onKey | missing |  |  |
+| ListKeyHooks.onEnter | missing |  |  |
+| ListKeyHooks.onPick | missing |  |  |
+| ListKeyHooks.onMove | missing |  |  |
+| ListSource.rowCount | missing |  |  |
+| ListSource.values | missing |  |  |
+| ListSource.has | missing |  |  |
+| ListSource.isDisabled | missing |  |  |
+| ListSource.valueAt | missing |  |  |
+| ListSource.labelAt | missing |  |  |
+| ListSource.rowDisabled | missing |  |  |
+| ListSource.labelOf | missing |  |  |
+| ListSource.rowIndexOf | missing |  |  |
+| ListSource.resolve | missing |  |  |
+| ListViewState.offset | missing |  |  |
+| ListViewState.shownTotal | missing |  |  |
+| ListViewState.shownRows | missing |  |  |
+| ListViewState.shownIndex | missing |  |  |
+| ListViewState.reveal | missing |  |  |
+| ListNavigationOptions.loop | missing |  |  |
+| ListNavigationOptions.page | missing |  |  |
+| ListNavigationOptions.orientation | missing |  |  |
+| PopupOptions.open | missing |  |  |
+| PopupOptions.modal | missing |  |  |
+| PopupOptions.dismissible | missing |  |  |
+| PopupOptions.closeOnOutsidePress | missing |  |  |
+| PopupOptions.onDismissAttempt | missing |  |  |
+| PopupOptions.keysFirst | missing |  |  |
+| PopupOptions.initialFocus | missing |  |  |
+| PopupOptions.finalFocus | missing |  |  |
+| PopupOptions.restoreFocus | missing |  |  |
+| PopupOptions.placement | missing |  |  |
+| PositionOptions.side | missing |  |  |
+| PositionOptions.align | missing |  |  |
+| PositionOptions.sideOffset | missing |  |  |
+| PositionOptions.alignOffset | missing |  |  |
+| PositionOptions.padding | missing |  |  |
+| PositionOptions.flip | missing |  |  |
+| PositionOptions.shift | missing |  |  |
+| PositionOptions.shrink | missing |  |  |
+| PositionedRect.rect | missing |  |  |
+| PositionedRect.side | missing |  |  |
+| PositionedRect.align | missing |  |  |
+| PositionedRect.clipped | missing |  |  |
+| PressOptions.disabled | missing |  |  |
+| PressOptions.onPress | missing |  |  |
+| PressOptions.space | missing |  |  |
+| RangeOptions.min | missing |  |  |
+| RangeOptions.max | missing |  |  |
+| RangeOptions.step | missing |  |  |
+| RangeOptions.largeStep | missing |  |  |
+| RangeOptions.smallStep | missing |  |  |
+| RangeOptions.minStepsBetween | missing |  |  |
+| RangeOptions.orientation | missing |  |  |
+| RangeOptions.disabled | missing |  |  |
+| RangeOptions.values | missing |  |  |
+| RangeOptions.set | missing |  |  |
+| RangeOptions.onCommit | missing |  |  |
+| ResizeOptions.rect | missing |  |  |
+| ResizeOptions.edge | missing |  |  |
+| ResizeOptions.bounds | missing |  |  |
+| ResizeOptions.min | missing |  |  |
+| ResizeOptions.max | missing |  |  |
+| ResizeOptions.step | missing |  |  |
+| ResizeOptions.largeStep | missing |  |  |
+| ResizeOptions.cancelOnEscape | missing |  |  |
+| ResizeOptions.onChange | missing |  |  |
+| ResizeOptions.onCommit | missing |  |  |
+| ScrollOptions.total | missing |  |  |
+| ScrollOptions.offset | missing |  |  |
+| ScrollOptions.anchor | missing |  |  |
+| ScrollOptions.stickToEnd | missing |  |  |
+| ScrollOptions.wheelRows | missing |  |  |
+| ScrollOptions.wheelAsArrows | missing |  |  |
+| ScrollThumb.top | missing |  |  |
+| ScrollThumb.height | missing |  |  |
+| Selection.selected | missing |  |  |
+| Selection.has | missing |  |  |
+| Selection.selectOnly | missing |  |  |
+| Selection.toggle | missing |  |  |
+| Selection.extendTo | missing |  |  |
+| Selection.pick | missing |  |  |
+| Selection.selectAll | missing |  |  |
+| Selection.toggleAll | missing |  |  |
+| Selection.clear | missing |  |  |
+| SelectionOptions.mode | missing |  |  |
+| SelectionOptions.values | missing |  |  |
+| SelectionOptions.selected | missing |  |  |
+| SelectionOptions.has | missing |  |  |
+| SelectionOptions.set | missing |  |  |
+| SelectionOptions.current | missing |  |  |
+| SelectionOptions.selectable | missing |  |  |
+| MultilineEditingState.goal | missing |  |  |
+| TextEditingState.value | missing |  |  |
+| TextEditingState.cursor | missing |  |  |
+| TextEditingState.anchor | missing |  |  |
+| TextRow.start | missing |  |  |
+| TextRow.end | missing |  |  |
+| Typeahead.find | missing |  |  |
+| Typeahead.findIndex | missing |  |  |
+| Typeahead.isTyping | missing |  |  |
+| Typeahead.reset | missing |  |  |
+| TypeaheadOptions.timeout | missing |  |  |
+| TypeaheadOptions.now | missing |  |  |
+| TypeaheadState.timeout | missing |  |  |
+| TypeaheadState.now | missing |  |  |
+| TypeaheadState.query | missing |  |  |
+| TypeaheadState.last | missing |  |  |
+| TreeCollectionOptions.items | missing |  |  |
+| TreeCollectionOptions.expanded | missing |  |  |
+| TreeCollectionOptions.generation | missing |  |  |
+| DialogProps.open | done | `btui.DialogProps.open` |  |
+| DialogProps.defaultOpen | done | `btui.DialogProps.default_open` |  |
+| DialogProps.onOpenChange | missing |  |  |
+| DialogProps.title | done | `btui.DialogProps.title` |  |
+| DialogProps.keys | done | `btui.DialogProps.keys` |  |
+| DialogProps.dismissible | done | `btui.DialogProps.dismissible` |  |
+| FormField.name | missing |  |  |
+| FormField.label | missing |  |  |
+| FormField.type | missing |  |  |
+| FormField.defaultValue | missing |  |  |
+| FormField.placeholder | missing |  |  |
+| FormField.description | missing |  |  |
+| FormField.required | missing |  |  |
+| FormField.readOnly | missing |  |  |
+| FormField.selectable | missing |  |  |
+| FormField.disabled | missing |  |  |
+| FormField.maxLength | missing |  |  |
+| FormField.rows | missing |  |  |
+| FormField.agent | missing |  |  |
+| FormField.validate | missing |  |  |
+| FormProps.disabled | missing |  |  |
+| FormProps.fields | missing |  |  |
+| FormProps.values | missing |  |  |
+| FormProps.defaultValues | missing |  |  |
+| FormProps.onValuesChange | missing |  |  |
+| FormProps.onSubmit | missing |  |  |
+| FormProps.onCancel | missing |  |  |
+| InputProps.value | missing |  |  |
+| InputProps.defaultValue | missing |  |  |
+| InputProps.onValueChange | missing |  |  |
+| InputProps.placeholder | missing |  |  |
+| InputProps.onSubmit | missing |  |  |
+| InputProps.disabled | missing |  |  |
+| InputProps.readOnly | missing |  |  |
+| InputProps.selectable | missing |  |  |
+| InputProps.error | missing |  |  |
+| InputProps.description | missing |  |  |
+| InputProps.required | missing |  |  |
+| InputProps.maxLength | missing |  |  |
+| InputProps.marks | missing |  |  |
+| InputProps.suggestion | missing |  |  |
+| InputProps.history | missing |  |  |
+| InputProps.onKey | missing |  |  |
+| ListboxItem.value | missing |  |  |
+| ListboxItem.label | missing |  |  |
+| ListboxProps.items | missing |  |  |
+| ListboxProps.value | missing |  |  |
+| ListboxProps.defaultValue | missing |  |  |
+| ListboxProps.onValueChange | missing |  |  |
+| ListboxProps.highlighted | missing |  |  |
+| ListboxProps.defaultHighlighted | missing |  |  |
+| ListboxProps.onHighlight | missing |  |  |
+| ListboxProps.loop | missing |  |  |
+| ListboxProps.activation | missing |  |  |
+| ListboxProps.selectionMode | missing |  |  |
+| ListboxProps.selectedValues | missing |  |  |
+| ListboxProps.defaultSelectedValues | missing |  |  |
+| ListboxProps.onSelectedValuesChange | missing |  |  |
+| ListboxProps.wheelAsArrows | missing |  |  |
+| ListboxProps.anchor | missing |  |  |
+| ScrollAreaProps.lines | missing |  |  |
+| ScrollAreaProps.selectable | missing |  |  |
+| ScrollAreaProps.total | missing |  |  |
+| ScrollAreaProps.scrollbar | missing |  |  |
+| ScrollAreaProps.offset | missing |  |  |
+| ScrollAreaProps.defaultOffset | missing |  |  |
+| ScrollAreaProps.onOffsetChange | missing |  |  |
+| ScrollAreaProps.anchor | missing |  |  |
+| ScrollAreaProps.stickToEnd | missing |  |  |
+| ScrollAreaProps.wheelRows | missing |  |  |
+| ScrollAreaProps.wheelAsArrows | missing |  |  |
+| TextareaProps.onSubmit | missing |  |  |
+| TextareaProps.submitShortcut | missing |  |  |
+| TextMark.start | missing |  |  |
+| TextMark.end | missing |  |  |
+| TextMark.style | missing |  |  |
+| MarkdownOptions.tables | missing |  |  |
+| MarkdownTableOptions.border | missing |  |  |
+| Span.text | missing |  |  |
+| Span.style | missing |  |  |
+| CheckboxGroupProps.items | missing |  |  |
+| CheckboxGroupProps.value | missing |  |  |
+| CheckboxGroupProps.defaultValue | missing |  |  |
+| CheckboxGroupProps.onValueChange | missing |  |  |
+| CheckboxGroupProps.highlighted | missing |  |  |
+| CheckboxGroupProps.defaultHighlighted | missing |  |  |
+| CheckboxGroupProps.onHighlight | missing |  |  |
+| CheckboxGroupProps.loop | missing |  |  |
+| CheckboxGroupProps.onSubmit | missing |  |  |
+| TabsProps.items | missing |  |  |
+| TabsProps.value | missing |  |  |
+| TabsProps.defaultValue | missing |  |  |
+| TabsProps.onValueChange | missing |  |  |
+| TabsProps.loop | missing |  |  |
+| TableColumn.label | missing |  |  |
+| TableColumn.width | missing |  |  |
+| TableColumn.align | missing |  |  |
+| TableProps.columns | missing |  |  |
+| TableProps.rows | missing |  |  |
+| TableProps.value | missing |  |  |
+| TableProps.defaultValue | missing |  |  |
+| TableProps.onValueChange | missing |  |  |
+| TableProps.highlighted | missing |  |  |
+| TableProps.defaultHighlighted | missing |  |  |
+| TableProps.onHighlight | missing |  |  |
+| TableProps.loop | missing |  |  |
+| TableProps.selectionMode | missing |  |  |
+| TableProps.selectedValues | missing |  |  |
+| TableProps.defaultSelectedValues | missing |  |  |
+| TableProps.onSelectedValuesChange | missing |  |  |
+| TableProps.wheelAsArrows | missing |  |  |
+| TableProps.anchor | missing |  |  |
+| TableRow.value | missing |  |  |
+| TableRow.cells | missing |  |  |
+| TreeItem.value | missing |  |  |
+| TreeItem.label | missing |  |  |
+| TreeItem.children | missing |  |  |
+| TreeItem.disabled | missing |  |  |
+| TreeProps.items | missing |  |  |
+| TreeProps.expanded | missing |  |  |
+| TreeProps.defaultExpanded | missing |  |  |
+| TreeProps.onExpandedChange | missing |  |  |
+| TreeProps.value | missing |  |  |
+| TreeProps.defaultValue | missing |  |  |
+| TreeProps.onValueChange | missing |  |  |
+| TreeProps.highlighted | missing |  |  |
+| TreeProps.defaultHighlighted | missing |  |  |
+| TreeProps.onHighlight | missing |  |  |
+| TreeProps.loop | missing |  |  |
+| TreeProps.wheelAsArrows | missing |  |  |
+| TreeProps.anchor | missing |  |  |
+| TreeRow.value | missing |  |  |
+| TreeRow.label | missing |  |  |
+| TreeRow.depth | missing |  |  |
+| TreeRow.parent | missing |  |  |
+| TreeRow.hasChildren | missing |  |  |
+| TreeRow.expanded | missing |  |  |
+| TreeRow.disabled | missing |  |  |
+| ButtonProps.disabled | done | `btui.ButtonProps.disabled` |  |
+| ButtonProps.onPress | missing |  |  |
+| RadioGroupProps.items | missing |  |  |
+| RadioGroupProps.value | missing |  |  |
+| RadioGroupProps.defaultValue | missing |  |  |
+| RadioGroupProps.onValueChange | missing |  |  |
+| RadioGroupProps.highlighted | missing |  |  |
+| RadioGroupProps.defaultHighlighted | missing |  |  |
+| RadioGroupProps.onHighlight | missing |  |  |
+| RadioGroupProps.loop | missing |  |  |
+| RadioGroupProps.disabled | missing |  |  |
+| SelectProps.items | missing |  |  |
+| SelectProps.value | missing |  |  |
+| SelectProps.defaultValue | missing |  |  |
+| SelectProps.onValueChange | missing |  |  |
+| SelectProps.open | missing |  |  |
+| SelectProps.defaultOpen | missing |  |  |
+| SelectProps.onOpenChange | missing |  |  |
+| SelectProps.highlighted | missing |  |  |
+| SelectProps.defaultHighlighted | missing |  |  |
+| SelectProps.onHighlight | missing |  |  |
+| SelectProps.placeholder | missing |  |  |
+| SelectProps.loop | missing |  |  |
+| SelectProps.disabled | missing |  |  |
+| SliderProps.value | missing |  |  |
+| SliderProps.defaultValue | missing |  |  |
+| SliderProps.onValueChange | missing |  |  |
+| SliderProps.min | missing |  |  |
+| SliderProps.max | missing |  |  |
+| SliderProps.step | missing |  |  |
+| SliderProps.format | missing |  |  |
+| SliderProps.showValue | missing |  |  |
+| SliderProps.disabled | missing |  |  |
+| SwitchProps.checked | missing |  |  |
+| SwitchProps.defaultChecked | missing |  |  |
+| SwitchProps.onCheckedChange | missing |  |  |
+| SwitchProps.disabled | missing |  |  |
+| AgentAction.ref | missing |  |  |
+| AgentAction.component | done | `btui.AgentAction.component` |  |
+| AgentAction.label | done | `btui.AgentAction.label` |  |
+| AgentAction.action | done | `btui.AgentAction.action` |  |
+| AgentAction.args | done | `btui.AgentAction.args` |  |
+| AgentApp.frame | missing |  |  |
+| AgentApp.press | missing |  |  |
+| AgentApp.type | missing |  |  |
+| AgentApp.screen | missing |  |  |
+| AgentApp.settle | missing |  |  |
+| AgentChange.ref | missing |  |  |
+| AgentChange.key | missing |  |  |
+| AgentChange.value | done | `btui.AgentChange.value` |  |
+| AgentComponent.ref | missing |  |  |
+| AgentComponent.component | missing |  |  |
+| AgentComponent.label | missing |  |  |
+| AgentComponent.state | missing |  |  |
+| AgentComponent.items | missing |  |  |
+| AgentComponent.actions | missing |  |  |
+| AgentComponent.focused | missing |  |  |
+| AgentResult.ok | missing |  |  |
+| AgentResult.error | missing |  |  |
+| AgentResult.changes | missing |  |  |
+| AgentResult.snapshot | missing |  |  |
+| AgentSnapshot.components | missing |  |  |
+| AgentSnapshot.screen | missing |  |  |
+| AgentStep.ref | missing |  |  |
+| AgentStep.action | missing |  |  |
+| AgentStep.args | missing |  |  |
+| AgentServerOptions.name | missing |  |  |
+| AgentServerOptions.allow | missing |  |  |
+| ConfirmOptions.message | missing |  |  |
+| ConfirmOptions.defaultValue | missing |  |  |
+| MultiselectOptions.message | missing |  |  |
+| MultiselectOptions.items | missing |  |  |
+| MultiselectOptions.defaultValues | missing |  |  |
+| MultiselectOptions.visible | missing |  |  |
+| MultiselectOptions.required | missing |  |  |
+| ProgressOptions.message | missing |  |  |
+| ProgressOptions.max | missing |  |  |
+| PromptOptions.theme | missing |  |  |
+| PromptOptions.output | missing |  |  |
+| PromptOptions.input | missing |  |  |
+| SelectOptions.message | missing |  |  |
+| SelectOptions.items | missing |  |  |
+| SelectOptions.defaultValue | missing |  |  |
+| SelectOptions.visible | missing |  |  |
+| SpinnerOptions.message | missing |  |  |
+| TextOptions.message | missing |  |  |
+| TextOptions.placeholder | missing |  |  |
+| TextOptions.defaultValue | missing |  |  |
+| TextOptions.validate | missing |  |  |
