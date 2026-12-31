@@ -622,7 +622,7 @@ priv fn draw_signs(mut app: App) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     let _ = app.picture.resize(f)
     catch_up(mut app, f)
     let width = app.picture.width.to_f64()

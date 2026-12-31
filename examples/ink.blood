@@ -484,7 +484,7 @@ priv fn hear(mut app: App, mut f: btui.Frame, key: btui.Key) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) { hear(mut app, mut f, key) }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     app.picture.resize(f)
     if !app.started { start(mut app) }
     stir(mut app)

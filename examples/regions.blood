@@ -490,7 +490,7 @@ priv fn clear(mut app: App, f: btui.Frame) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     let time = f.time / 1000.0
     clear(mut app, f)
     let least = std.num.min(app.width, app.height).to_f64()

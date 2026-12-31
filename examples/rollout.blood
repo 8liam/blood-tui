@@ -398,7 +398,7 @@ priv fn draw_header(mut p: examples.shared.Picture, progress: Progress) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     if app.picture.resize(f) {
         app.layout = Layout.of(app.picture)
         app.shadowed = Vec.filled((app.picture.width * app.picture.height).to_u64(), false)

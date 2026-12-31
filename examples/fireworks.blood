@@ -490,7 +490,7 @@ priv fn draw_labels(mut app: App) {
 
 priv fn view(mut app: App, mut f: btui.Frame) {
     if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
-    if f.cells.muted { return }
+    if !f.is_drawing() { return }
     if app.picture.resize(f) {
         app.light = Vec.filled((app.picture.width * app.picture.height * 3).to_u64(), 0.0)
     }
