@@ -10,5 +10,5 @@ Don't edit it: the `notes.tsv` files hold what the script can't match by name.
 | [Exports](exports.md) | 318 | 305 | 0 | 10 | 3 |
 | [Component parts and methods](parts.md) | 44 | 44 | 0 | 0 | 0 |
 | [Options and props](props.md) | 714 | 650 | 1 | 29 | 34 |
-| [Examples](examples.md) | 45 | 31 | 0 | 14 | 0 |
+| [Examples](examples.md) | 45 | 38 | 0 | 7 | 0 |
 | [Commands](commands.md) | 10 | 10 | 0 | 0 | 0 |

@@ -5,10 +5,10 @@ Written by `tools/parity.py`. Don't edit it.
 | Upstream | Status | Here | Why |
 |---|---|---|---|
 | agent | missing |  |  |
-| agent-chat | missing |  |  |
-| assistant | missing |  |  |
-| chat | missing |  |  |
-| components | missing |  |  |
+| agent-chat | done | `examples/agent_chat.blood` |  |
+| assistant | done | `examples/assistant.blood` |  |
+| chat | done | `examples/chat.blood` |  |
+| components | done | `examples/components.blood` |  |
 | dashboard | done | `examples/dashboard.blood` |  |
 | deploy | missing |  |  |
 | desktop | done | `examples/desktop.blood` |  |
@@ -30,7 +30,7 @@ Written by `tools/parity.py`. Don't edit it.
 | koi | done | `examples/koi.blood` |  |
 | layout | done | `examples/layout.blood` |  |
 | logs | missing |  |  |
-| markdown | missing |  |  |
+| markdown | done | `examples/markdown.blood` |  |
 | maze | done | `examples/maze.blood` |  |
 | million | missing |  |  |
 | motion | done | `examples/motion.blood` |  |
@@ -43,9 +43,9 @@ Written by `tools/parity.py`. Don't edit it.
 | ridgeline | done | `examples/ridgeline.blood` |  |
 | rollout | done | `examples/rollout.blood` |  |
 | runner | done | `examples/runner.blood` |  |
-| selection | missing |  |  |
+| selection | done | `examples/selection.blood` |  |
 | shader | done | `examples/shader.blood` |  |
 | shooter | done | `examples/shooter.blood` |  |
-| table | missing |  |  |
+| table | done | `examples/table.blood` |  |
 | trace | done | `examples/trace.blood` |  |
 | unicode | done | `examples/unicode.blood` |  |
