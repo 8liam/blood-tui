@@ -75,10 +75,11 @@ class App:
     """The program in a session of its own, as a shell's job in the foreground."""
 
     def __init__(self, program: str, *modes: str, term: str = "xterm-256color",
-                 stdin: int | None = None, stdout: int | None = None, orphan: bool = False) -> None:
+                 stdin: int | None = None, stdout: int | None = None, orphan: bool = False,
+                 size: tuple[int, int] = (COLUMNS, ROWS)) -> None:
         self.orphan = orphan
         self.master, self.slave = os.openpty()
-        self.set_size(COLUMNS, ROWS)
+        self.set_size(*size)
         self.before = termios.tcgetattr(self.slave)
         self.out = b""
         self.status: dict[str, float] | None = None
