@@ -1,0 +1,403 @@
+// Ported from vercel-labs/tui examples/components.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.components
+
+// Five components on one screen, each changing what the others show: a Listbox picks a project,
+// Tabs pick an environment, an Input filters, a Table lists what's left, and a Dialog acts on a
+// row. A script presses the keys until you do.
+
+priv const BLUE: btui.Color = .Rgb(0x3291ff)
+priv const GREEN: btui.Color = .Rgb(0x3ecf8e)
+priv const AMBER: btui.Color = .Rgb(0xf5a623)
+priv const RED: btui.Color = .Rgb(0xff6166)
+priv const TINT: btui.Color = .Rgb(0x1f1f1f)
+
+priv fn app_theme() -> btui.Theme {
+    btui.Theme {
+        primary: .{ fg: BLUE, bold: true }
+        highlight: .{ fg: .Rgb(0xffffff), bg: TINT, bold: true }
+        border: .{ fg: .Rgb(0x6b6b6b) }
+        ..btui.default_theme()
+    }
+}
+
+priv struct Deployment {
+    id: str
+    project: str
+    environment: str
+    branch: str
+    status: str
+    age: str
+}
+
+/// Each project's branches; `main` is what production runs.
+priv fn all_branches() -> Vec<(str, Vec<str>)> {
+    [
+        ("storefront", ["fix/cart-total", "feat/search", "fix/locale", "feat/wishlist", "fix/images"]),
+        ("docs", ["fix/typos", "feat/guides", "fix/sidebar", "feat/versions"]),
+        ("checkout", ["fix/tax-rounding", "feat/wallets", "fix/retries", "feat/coupons", "fix/address"]),
+        ("search", ["feat/synonyms", "fix/ranking", "feat/filters"]),
+        ("billing", ["fix/invoices", "feat/receipts", "fix/proration", "feat/usage"]),
+        ("dashboard", ["feat/charts", "fix/date-range", "feat/export"]),
+        ("auth", ["fix/session-expiry", "feat/passkeys", "fix/redirect"]),
+        ("images", ["feat/avif", "fix/cache-headers", "feat/blur"]),
+        ("status", ["feat/incidents", "fix/uptime-graph"]),
+    ]
+}
+/// Branches every project has open, after its own.
+priv const SHARED: [str; 5] = ["chore/deps", "feat/dark-mode", "fix/flaky-test", "feat/api-keys", "fix/timeouts"]
+priv const STATUSES: [str; 5] = ["Ready", "Ready", "Ready", "Error", "Ready"]
+priv const AGES: [str; 9] = ["8s", "2m", "14m", "40m", "1h", "3h", "6h", "1d", "2d"]
+/// How many deployments of production each project has.
+priv const RELEASES: u64 = 10
+priv const FIRST_SEED: u64 = 41
+
+/// The next of the same numbers every run, which make the same deployments.
+priv fn random(mut seed: u64) -> u64 {
+    seed = (seed * 1664525 + 1013904223) % 0x1_0000_0000
+    seed
+}
+
+/// A project's deployment to an environment, the newest first.
+priv fn new_deployment(mut seed: u64, project: str, environment: str, branch: str, index: u64) -> Deployment {
+    let building = index == 0 && environment == "preview"
+    let id = std.text.Builder.new()
+    id.push_hex(random(mut seed), 8, .Lower)
+    let status = if building { "Building" } else { STATUSES[random(mut seed) % STATUSES.len()] }
+    let older: u64 = if building { 0 } else { 1 }
+    let age = std.num.min(AGES.len() - 1, index + older + random(mut seed) % 2)
+    Deployment {
+        id: id.finish()[..7].clone()
+        project: project.clone()
+        environment: environment.clone()
+        branch: branch.clone()
+        status
+        age: AGES[age]
+    }
+}
+
+priv fn all_deployments() -> Vec<Deployment> {
+    let out: Vec<Deployment> = []
+    let seed = FIRST_SEED
+    for (project, own) in all_branches() {
+        for index in 0..RELEASES { out.push(new_deployment(mut seed, project, "production", "main", index)) }
+        for index in 0..own.len() + SHARED.len() {
+            let branch = if index < own.len() { own[index].clone() } else { SHARED[index - own.len()] }
+            out.push(new_deployment(mut seed, project, "preview", branch, index))
+        }
+    }
+    out
+}
+
+priv fn item(value: str, label: str) -> btui.ListboxItem {
+    btui.ListboxItem { value: value.clone(), label: label.clone() }
+}
+
+priv fn status_color(status: str) -> btui.Color {
+    if status == "Ready" { GREEN } else if status == "Building" { AMBER } else { RED }
+}
+
+/// The demo: each step is a wait, the part that gets the focus, and the keys pressed after it.
+priv fn demo() -> Vec<(f64, str, Vec<str>)> {
+    [
+        (1400.0, "projects", ["down"]),
+        (900.0, "projects", ["down"]),
+        (1100.0, "environments", ["right"]),
+        (1100.0, "filter", ["f"]),
+        (140.0, "filter", ["i"]),
+        (140.0, "filter", ["x"]),
+        (1300.0, "deployments", ["down"]),
+        (800.0, "deployments", ["enter"]),
+        (1300.0, "", ["down"]),
+        (900.0, "", ["enter"]),
+        (1800.0, "filter", ["backspace", "backspace", "backspace"]),
+        (900.0, "environments", ["left"]),
+        (900.0, "projects", ["up", "up"]),
+    ]
+}
+/// How long after someone's last key the demo starts again, and how often it looks.
+priv const IDLE: f64 = 8000.0
+priv const LOOK: f64 = 500.0
+/// How long the footer says what the dialog did.
+priv const NOTICE: f64 = 4000.0
+
+/// What the screen shows, which the demo starts over from.
+priv struct Choices {
+    project: str = "storefront"
+    environment: str = "production"
+    query: str = ""
+    /// The row the table's keys are on, and the one the dialog is open for.
+    row: str = ""
+    open: str = ""
+}
+
+priv struct App {
+    deployments: Vec<Deployment>
+    projects: Vec<btui.ListboxItem>
+    environments: Vec<btui.ListboxItem>
+    actions: Vec<btui.ListboxItem>
+    demo: Vec<(f64, str, Vec<str>)>
+    choices: Choices = Choices {}
+    action: str = "Promoted"
+    /// What the dialog did last, and when.
+    done: str = ""
+    done_at: f64 = 0.0
+    /// When someone last pressed a key or clicked.
+    touched: f64 = -1e9
+    /// The demo's next step, or `None` to start over, when it's due, and when the last one was.
+    next: Option<u64> = .Some(0)
+    step_at: f64
+    stepped: f64 = -1.0
+}
+
+priv fn new_app() -> App {
+    let projects: Vec<btui.ListboxItem> = []
+    for (project, _) in all_branches() { projects.push(item(project, project)) }
+    let steps = demo()
+    App {
+        deployments: all_deployments()
+        projects
+        environments: [item("production", "Production"), item("preview", "Preview")]
+        actions: [
+            item("Promoted", "Promote to production"),
+            item("Redeployed", "Redeploy"),
+            item("Rolled back to", "Roll back to this"),
+        ]
+        step_at: steps[0].0
+        demo: steps
+    }
+}
+
+/// Someone used the app: the demo waits. Its own keys are heard at the time of the frame that
+/// pressed them, and don't count.
+priv fn touch(mut app: App, f: btui.Frame) {
+    if f.time != app.stepped { app.touched = f.time }
+}
+
+/// Presses the demo's keys when they're due, and asks for a frame at the next step.
+priv fn play_demo(mut app: App, mut f: btui.Frame) {
+    if f.time >= app.step_at { step(mut app, mut f) }
+    f.redraw_after(app.step_at - f.time)
+}
+
+priv fn step(mut app: App, mut f: btui.Frame) {
+    if f.time - app.touched < IDLE {
+        // Someone's using it: wait, then start over from a clean screen.
+        app.next = .None
+        app.step_at = f.time + LOOK
+        return
+    }
+    app.stepped = f.time
+    let following: u64 = 0
+    if app.next is .Some(at) {
+        let (_, part, keys) = app.demo[at]
+        if !part.is_empty() { let _ = f.focus(part) }
+        for key in keys { f.send_key(key) }
+        following = (at + 1) % app.demo.len()
+    } else {
+        app.choices = Choices {}
+        f.redraw()
+    }
+    app.next = .Some(following)
+    app.step_at = f.time + app.demo[following].0
+}
+
+priv fn rule(mut f: btui.Frame, rect: btui.Rect, y: i64) {
+    f.text(rect.x, y, "─".repeat(rect.columns.to_u64()), f.theme.muted)
+}
+
+/// The projects: the table follows the highlight.
+priv fn draw_projects(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    f.text(rect.x + 1, rect.y, "Projects", f.theme.muted)
+    rule(mut f, rect, rect.y + 1)
+    let list = btui.Rect { y: rect.y + 2, rows: rect.rows - 2, ..rect }
+    let projects = btui.listbox(
+        mut f,
+        list,
+        id: "projects",
+        label: "Projects",
+        items: app.projects,
+        value: .Some(app.choices.project),
+        activation: .Automatic,
+    )
+    if projects.changed is .Some(change) {
+        app.choices.project = change.value
+        app.choices.row = ""
+        touch(mut app, f)
+    }
+}
+
+priv fn draw_environments(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let tabs = btui.tabs(
+        mut f,
+        rect,
+        id: "environments",
+        label: "Environment",
+        items: app.environments,
+        value: .Some(app.choices.environment),
+    )
+    if tabs.changed is .Some(change) {
+        app.choices.environment = change.value
+        app.choices.row = ""
+        touch(mut app, f)
+    }
+}
+
+priv fn draw_filter(mut app: App, mut f: btui.Frame, rect: btui.Rect, narrow: bool) {
+    f.text(rect.x + 1, rect.y, "/", f.theme.muted)
+    let filter = btui.input(
+        mut f,
+        btui.Rect { x: rect.x + 3, columns: rect.columns - 3, ..rect },
+        id: "filter",
+        label: "Filter",
+        value: .Some(app.choices.query),
+        placeholder: if narrow { "Filter" } else { "Filter by branch or status" },
+    )
+    if filter.changed is .Some(change) {
+        app.choices.query = change.value
+        app.choices.row = ""
+        touch(mut app, f)
+    }
+}
+
+/// The deployments that the project, the environment and the filter leave.
+priv fn shown(app: App) -> Vec<Deployment> {
+    let query = std.text.lower(app.choices.query)
+    app.deployments.filter { one =>
+        one.project == app.choices.project && one.environment == app.choices.environment
+            && (one.branch.contains(query) || std.text.lower(one.status).contains(query))
+    }
+}
+
+priv fn table_columns(wide: bool) -> Vec<btui.TableColumn> {
+    let branch = btui.TableColumn { label: "Branch" }
+    let status = btui.TableColumn { label: "Status", width: .Some(10) }
+    if !wide { return [branch, status] }
+    [
+        btui.TableColumn { label: "Build", width: .Some(7) },
+        branch,
+        status,
+        btui.TableColumn { label: "Age", width: .Some(3), align: .Right },
+    ]
+}
+
+priv fn table_row(one: Deployment, wide: bool) -> btui.TableRow {
+    let status = "● ${one.status}"
+    let cells: Vec<str> = if wide {
+        [one.id.clone(), one.branch.clone(), status, one.age.clone()]
+    } else {
+        [one.branch.clone(), status]
+    }
+    btui.TableRow { value: one.id.clone(), cells }
+}
+
+priv fn draw_deployments(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let wide = rect.columns >= 33
+    let deployments = shown(app)
+    let rows = deployments.map { one => table_row(one, wide) }
+    let columns = table_columns(wide)
+    let table = btui.table(
+        mut f,
+        rect,
+        id: "deployments",
+        label: "Deployments",
+        columns: columns,
+        rows: rows,
+        highlighted: .Some(app.choices.row),
+    )
+    // While every row is in view, each status is in its color.
+    if deployments.len().to_i64() < rect.rows { color_statuses(app, mut f, rect, deployments, wide) }
+    if deployments.is_empty() { f.text_in(rect, rect.x, rect.y + 1, "No deployments match.", f.theme.muted) }
+    if table.highlighted is .Some(change) {
+        app.choices.row = change.value
+        touch(mut app, f)
+    }
+    if table.changed is .Some(change) {
+        app.choices.open = change.value
+        app.action = "Promoted"
+        touch(mut app, f)
+    }
+}
+
+/// Draws the mark of each status over what the table drew.
+priv fn color_statuses(app: App, mut f: btui.Frame, rect: btui.Rect, deployments: Vec<Deployment>, wide: bool) {
+    let surface = btui.surface_of(f.theme, f.tint) ?? .{}
+    let current = if f.has_focus("deployments") { TINT } else { surface.bg }
+    let x = rect.x + rect.columns - if wide { 14 } else { 10 }
+    let y = rect.y + 1
+    for index in 0..deployments.len() {
+        let one = deployments[index]
+        let here = if app.choices.row.is_empty() { index == 0 } else { one.id == app.choices.row }
+        f.text(x, y + index.to_i64(), "●", fg: status_color(one.status), bg: if here { current } else { .Unset })
+    }
+}
+
+/// What the dialog last did, for a moment, and then the keys.
+priv fn draw_footer(app: App, mut f: btui.Frame, footer: btui.Rect, narrow: bool) {
+    if !app.done.is_empty() && f.time - app.done_at < NOTICE {
+        let x = f.write(1, footer.y, "✓ ", fg: GREEN)
+        f.text_in(footer, x, footer.y, app.done)
+        f.animate()
+        return
+    }
+    let keys = if narrow { "tab moves · enter opens" } else { "tab moves · ←→ ↑↓ choose · enter opens" }
+    f.text_in(footer, 1, footer.y, keys, f.theme.muted)
+}
+
+/// The dialog over the deployment that's open, with what can be done to it.
+priv fn draw_dialog(mut app: App, mut f: btui.Frame) {
+    let opened = app.deployments.find { one => one.id == app.choices.open }
+    let title = if opened is .Some(one) { " ${one.id} " } else { "" }
+    let box = btui.center(f.rect, std.num.min(36, f.rect.columns - 2), 8)
+    let dialog = btui.Dialog.root(mut f, id: "deployment", open: .Some(opened is .Some(_)), title: title) { mut f, dialog =>
+        dialog.content(mut f, box) { mut f, content =>
+            if opened is .Some(one) { draw_actions(mut app, mut f, content.rect, one) }
+        }
+    }
+    if dialog.open_changed is .Some(change) {
+        if !change.value { app.choices.open = "" }
+        touch(mut app, f)
+    }
+}
+
+priv fn draw_actions(mut app: App, mut f: btui.Frame, rect: btui.Rect, one: Deployment) {
+    let inside = btui.inset(rect, 0, 1)
+    let x = f.write(inside.x, rect.y, "● ", fg: status_color(one.status))
+    x = f.write_in(inside, x, rect.y, one.status)
+    f.text_in(inside, x, rect.y, " · ${one.branch} · ${one.age} ago", f.theme.muted)
+    let menu = btui.Rect { y: rect.y + 2, rows: 3, ..rect }
+    let actions = btui.listbox(mut f, menu, id: "actions", label: "Actions", items: app.actions, highlighted: .Some(app.action))
+    if actions.highlighted is .Some(change) {
+        app.action = change.value
+        touch(mut app, f)
+    }
+    if actions.changed is .Some(change) {
+        app.done = "${change.value} ${one.id}"
+        app.done_at = f.time
+        app.choices.open = ""
+        touch(mut app, f)
+    }
+    f.text_in(inside, inside.x, rect.y + 5, "enter runs · esc closes", f.theme.muted)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    let narrow = f.rect.columns < 46
+    let (body, footer) = btui.rows2(f.rect, -1, 1)
+    let (left, right) = btui.columns2(body, if narrow { 12 } else { 14 }, -1, if narrow { 1 } else { 2 })
+    let parts = btui.split(right, .Rows, [1, 1, 1, 1, -1])
+    draw_projects(mut app, mut f, left)
+    draw_environments(mut app, mut f, parts[0])
+    rule(mut f, right, parts[1].y)
+    draw_filter(mut app, mut f, parts[2], narrow)
+    draw_deployments(mut app, mut f, btui.Rect { x: right.x + 1, columns: right.columns - 1, ..parts[4] })
+    draw_footer(app, mut f, footer, narrow)
+    draw_dialog(mut app, mut f)
+    if f.unhandled_key() is .Some(_) { touch(mut app, f) }
+    if f.is_drawing() { play_demo(mut app, mut f) }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, mouse: .Motion, theme: app_theme())?
+        ()
+    }
+}

@@ -1,0 +1,553 @@
+size 72 22
+> start
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 i6 - bu
+=28 9 - - d
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront ✓    / Filter by branch or status
+=0 14 #ffffff #1f1f1f b
+=17 1 - - d
+=19 26 - - d
+| docs
+| checkout        Build   Branch                           Status     Age
+=17 55 - - bd
+| search          40804b7 main                             ● Ready     2m
+=58 1 #3ecf8e -
+| billing         2f7f696 main                             ● Ready    40m
+=58 1 #3ecf8e -
+| dashboard       0428955 main                             ● Ready    40m
+=58 1 #3ecf8e -
+| auth            efeb684 main                             ● Ready     3h
+=58 1 #3ecf8e -
+| images          aa46989 main                             ● Ready     3h
+=58 1 #3ecf8e -
+| status          9fe962b main                             ● Ready     1d
+=58 1 #3ecf8e -
+|                 a03fa69 main                             ● Error     1d
+=58 1 #ff6166 -
+|                 9e20c83 main                             ● Ready     2d
+=58 1 #3ecf8e -
+|                 d362a4e main                             ● Ready     2d
+=58 1 #3ecf8e -
+|                 0ff42c4 main                             ● Ready     2d
+=58 1 #3ecf8e -
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ ↑↓ choose · enter opens
+=1 38 - - d
+> advance 20 120
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 i6 - bu
+=28 9 - - d
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / Filter by branch or status
+=17 1 - - d
+=19 26 - - d
+| docs
+| checkout   ✓    Build   Branch                           Status     Age
+=0 14 #ffffff #1f1f1f b
+=17 55 - - bd
+| search          f58db65 main                             ● Ready    14m
+=58 1 #3ecf8e -
+| billing         d9ecbd0 main                             ● Ready    14m
+=58 1 #3ecf8e -
+| dashboard       a5d361b main                             ● Ready     1h
+=58 1 #3ecf8e -
+| auth            4af926c main                             ● Error     1h
+=58 1 #ff6166 -
+| images          7d1404a main                             ● Error     6h
+=58 1 #ff6166 -
+| status          41d3474 main                             ● Ready     6h
+=58 1 #3ecf8e -
+|                 8f842ea main                             ● Error     2d
+=58 1 #ff6166 -
+|                 fa2da41 main                             ● Ready     2d
+=58 1 #3ecf8e -
+|                 26c2933 main                             ● Error     2d
+=58 1 #ff6166 -
+|                 2fe9b6c main                             ● Ready     2d
+=58 1 #3ecf8e -
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ ↑↓ choose · enter opens
+=1 38 - - d
+> advance 20 80
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 - - d
+=28 9 #ffffff #1f1f1f bu
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / Filter by branch or status
+=17 1 - - d
+=19 26 - - d
+| docs
+| checkout   ✓    Build   Branch                           Status     Age
+=0 14 - - b
+=17 55 - - bd
+| search          9149e9d fix/tax-rounding                 ● Building  8s
+=58 1 #f5a623 -
+| billing         dc4b597 feat/wallets                     ● Error    40m
+=58 1 #ff6166 -
+| dashboard       f2cbeea fix/retries                      ● Ready    40m
+=58 1 #3ecf8e -
+| auth            5e4b83d feat/coupons                     ● Error     3h
+=58 1 #ff6166 -
+| images          f55a436 fix/address                      ● Error     3h
+=58 1 #ff6166 -
+| status          fc57edc chore/deps                       ● Error     1d
+=58 1 #ff6166 -
+|                 559536e feat/dark-mode                   ● Ready     1d
+=58 1 #3ecf8e -
+|                 5760e6c fix/flaky-test                   ● Ready     2d
+=58 1 #3ecf8e -
+|                 4df60eb feat/api-keys                    ● Ready     2d
+=58 1 #3ecf8e -
+|                 8632e25 fix/timeouts                     ● Ready     2d
+=58 1 #3ecf8e -
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ ↑↓ choose · enter opens
+=1 38 - - d
+> advance 20 70
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 - - d
+=28 9 i6 - bu
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / fix
+=17 1 - - d
+| docs
+| checkout   ✓    Build   Branch                           Status     Age
+=0 14 - - b
+=17 55 - - bd
+| search          9149e9d fix/tax-rounding                 ● Building  8s
+=58 1 #f5a623 -
+| billing         f2cbeea fix/retries                      ● Ready    40m
+=58 1 #3ecf8e -
+| dashboard       f55a436 fix/address                      ● Error     3h
+=58 1 #ff6166 -
+| auth            5760e6c fix/flaky-test                   ● Ready     2d
+=58 1 #3ecf8e -
+| images          8632e25 fix/timeouts                     ● Ready     2d
+=58 1 #3ecf8e -
+| status
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ ↑↓ choose · enter opens
+=1 38 - - d
+cursor 22 2
+> advance 20 60
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 - - d
+=28 9 i6 - bu
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / fix
+=17 1 - - d
+| docs
+| checkout   ✓    Build   Branch                           Status     Age
+=0 14 - - b
+=17 55 - - bd
+| search          9149e9d fix/tax-rounding                 ● Building  8s
+=58 1 #f5a623 -
+| billing         f2cbeea fix/retries                      ● Ready    40m
+=17 41 #ffffff #1f1f1f b
+=58 1 #3ecf8e #1f1f1f
+=59 13 #ffffff #1f1f1f b
+| dashboard       f55a436 fix/address                      ● Error     3h
+=58 1 #ff6166 -
+| auth            5760e6c fix/flaky-test                   ● Ready     2d
+=58 1 #3ecf8e -
+| images          8632e25 fix/timeouts                     ● Ready     2d
+=58 1 #3ecf8e -
+| status
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ ↑↓ choose · enter opens
+=1 38 - - d
+> advance 20 50 ; advance 20 40
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 - - d
+=28 9 i6 - bu
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / fix
+=17 1 - - d
+| docs
+| checkout   ✓    Build   Branch                           Status     Age
+=0 14 - - b
+=17 55 - - bd
+| search          9149e9d fix/tax-rounding                 ● Building  8s
+=58 1 #f5a623 -
+| billing         f2cbeea fix/retries                      ● Ready    40m
+=17 41 - - b
+=58 1 #3ecf8e -
+=59 13 - - b
+| dashboard       f╭  f2cbeea  ───────────────────────╮    ● Error     3h
+=18 1 #6b6b6b -
+=19 11 - - b
+=30 24 #6b6b6b -
+=58 1 #ff6166 -
+| auth            5│ ● Ready · fix/retries · 40m ago  │    ● Ready     2d
+=18 1 #6b6b6b -
+=20 2 #3ecf8e -
+=27 24 - - d
+=53 1 #6b6b6b -
+=58 1 #3ecf8e -
+| images          8│                                  │    ● Ready     2d
+=18 1 #6b6b6b -
+=53 1 #6b6b6b -
+=58 1 #3ecf8e -
+| status           │ Promote to production            │
+=18 1 #6b6b6b -
+=53 1 #6b6b6b -
+|                  │ Redeploy                         │
+=18 1 #6b6b6b -
+=19 34 #ffffff #1f1f1f b
+=53 1 #6b6b6b -
+|                  │ Roll back to this                │
+=18 1 #6b6b6b -
+=53 1 #6b6b6b -
+|                  │ enter runs · esc closes          │
+=18 1 #6b6b6b -
+=20 23 - - d
+=53 1 #6b6b6b -
+|                  ╰──────────────────────────────────╯
+=18 36 #6b6b6b -
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ ↑↓ choose · enter opens
+=1 38 - - d
+> advance 20 80
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 - - d
+=28 9 i6 - bu
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / fix
+=17 1 - - d
+| docs
+| checkout   ✓    Build   Branch                           Status     Age
+=0 14 - - b
+=17 55 - - bd
+| search          9149e9d fix/tax-rounding                 ● Building  8s
+=58 1 #f5a623 -
+| billing         f2cbeea fix/retries                      ● Ready    40m
+=17 41 #ffffff #1f1f1f b
+=58 1 #3ecf8e #1f1f1f
+=59 13 #ffffff #1f1f1f b
+| dashboard       f55a436 fix/address                      ● Error     3h
+=58 1 #ff6166 -
+| auth            5760e6c fix/flaky-test                   ● Ready     2d
+=58 1 #3ecf8e -
+| images          8632e25 fix/timeouts                     ● Ready     2d
+=58 1 #3ecf8e -
+| status
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| ✓ Redeployed f2cbeea
+=1 2 #3ecf8e -
+> advance 20 100
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 #ffffff #1f1f1f bu
+=28 9 - - d
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / Filter by branch or status
+=17 1 - - d
+=19 26 - - d
+| docs
+| checkout   ✓    Build   Branch                           Status     Age
+=0 14 - - b
+=17 55 - - bd
+| search          f58db65 main                             ● Ready    14m
+=58 1 #3ecf8e -
+| billing         d9ecbd0 main                             ● Ready    14m
+=58 1 #3ecf8e -
+| dashboard       a5d361b main                             ● Ready     1h
+=58 1 #3ecf8e -
+| auth            4af926c main                             ● Error     1h
+=58 1 #ff6166 -
+| images          7d1404a main                             ● Error     6h
+=58 1 #ff6166 -
+| status          41d3474 main                             ● Ready     6h
+=58 1 #3ecf8e -
+|                 8f842ea main                             ● Error     2d
+=58 1 #ff6166 -
+|                 fa2da41 main                             ● Ready     2d
+=58 1 #3ecf8e -
+|                 26c2933 main                             ● Error     2d
+=58 1 #ff6166 -
+|                 2fe9b6c main                             ● Ready     2d
+=58 1 #3ecf8e -
+|
+|
+|
+|
+|
+|
+| ✓ Redeployed f2cbeea
+=1 2 #3ecf8e -
+> press tab ; type e ; advance 20 60
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 i6 - bu
+=28 9 - - d
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / e
+=17 1 - - d
+| docs
+| checkout   ✓    Build   Branch                           Status     Age
+=0 14 - - b
+=17 55 - - bd
+| search          f58db65 main                             ● Ready    14m
+=58 1 #3ecf8e -
+| billing         d9ecbd0 main                             ● Ready    14m
+=58 1 #3ecf8e -
+| dashboard       a5d361b main                             ● Ready     1h
+=58 1 #3ecf8e -
+| auth            4af926c main                             ● Error     1h
+=58 1 #ff6166 -
+| images          7d1404a main                             ● Error     6h
+=58 1 #ff6166 -
+| status          41d3474 main                             ● Ready     6h
+=58 1 #3ecf8e -
+|                 8f842ea main                             ● Error     2d
+=58 1 #ff6166 -
+|                 fa2da41 main                             ● Ready     2d
+=58 1 #3ecf8e -
+|                 26c2933 main                             ● Error     2d
+=58 1 #ff6166 -
+|                 2fe9b6c main                             ● Ready     2d
+=58 1 #3ecf8e -
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ ↑↓ choose · enter opens
+=1 38 - - d
+cursor 20 2
+> click 4 5 ; press tab right tab backspace ; type FEA ; advance 100 5
+| Projects        Production  Preview
+=1 8 - - d
+=16 12 - - d
+=28 9 i6 - bu
+|──────────────  ────────────────────────────────────────────────────────
+=0 14 - - d
+=16 56 - - d
+| storefront      / FEA
+=17 1 - - d
+| docs
+| checkout        Build   Branch                           Status     Age
+=17 55 - - bd
+| search     ✓    996b645 feat/synonyms                    ● Building  2m
+=0 14 - - b
+=58 1 #f5a623 -
+| billing         d0b0d61 feat/filters                     ● Ready     1h
+=58 1 #3ecf8e -
+| dashboard       1ad3084 feat/dark-mode                   ● Ready     6h
+=58 1 #3ecf8e -
+| auth            f968377 feat/api-keys                    ● Ready     2d
+=58 1 #3ecf8e -
+| images
+| status
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ ↑↓ choose · enter opens
+=1 38 - - d
+cursor 22 2
+> resize 44 14 ; press tab down down enter ; advance 100 2
+| Projects     Production  Preview
+=1 8 - - d
+=13 12 - - d
+=25 9 i6 - bu
+|──────────── ───────────────────────────────
+=0 12 - - d
+=13 31 - - d
+| storefront   / FEA
+=14 1 - - d
+| doc╭  1ad3084  ───────────────────────╮
+=4 1 #6b6b6b -
+=5 11 - - b
+=16 24 #6b6b6b -
+| che│ ● Ready · feat/dark-mode · 6h ag │
+=4 1 #6b6b6b -
+=6 2 #3ecf8e -
+=13 25 - - d
+=39 1 #6b6b6b -
+=40 4 - - bd
+| sea│                                  │ding
+=0 4 - - b
+=4 1 #6b6b6b -
+=39 1 #6b6b6b -
+| bil│ Promote to production            │y
+=4 1 #6b6b6b -
+=5 34 #ffffff #1f1f1f b
+=39 1 #6b6b6b -
+| das│ Redeploy                         │y
+=4 1 #6b6b6b -
+=39 1 #6b6b6b -
+=40 4 - - b
+| aut│ Roll back to this                │y
+=4 1 #6b6b6b -
+=39 1 #6b6b6b -
+| ima│ enter runs · esc closes          │
+=4 1 #6b6b6b -
+=6 23 - - d
+=39 1 #6b6b6b -
+| sta╰──────────────────────────────────╯
+=4 36 #6b6b6b -
+|
+|
+| tab moves · enter opens
+=1 23 - - d
+> press escape ; press tab tab tab ; type zz ; advance 100 3
+| Projects     Production  Preview
+=1 8 - - d
+=13 12 - - d
+=25 9 i6 - bu
+|──────────── ───────────────────────────────
+=0 12 - - d
+=13 31 - - d
+| storefront   / FEAzz
+=14 1 - - d
+| docs
+| checkout     Branch              Status
+=14 30 - - bd
+| search   ✓   No deployments match.
+=0 12 - - b
+=14 21 - - d
+| billing
+| dashboard
+| auth
+| images
+| status
+|
+|
+| tab moves · enter opens
+=1 23 - - d
+cursor 21 2
+> advance 100 90
+| Projects     Production  Preview
+=1 8 - - d
+=13 12 i6 - bu
+=25 9 - - d
+|──────────── ───────────────────────────────
+=0 12 - - d
+=13 31 - - d
+| storefr… ✓   / Filter
+=0 12 - - b
+=14 1 - - d
+=16 6 - - d
+| docs
+| checkout     Branch              Status
+=14 30 - - bd
+| search       main                ● Ready
+| billing      main                ● Ready
+| dashboard    main                ● Ready
+| auth         main                ● Ready
+| images       main                ● Ready
+| status       main                ● Ready
+|              main                ● Error
+|              main                ● Ready
+| tab moves · enter opens
+=1 23 - - d
+cursor 16 2
+> advance 100 40
+| Projects     Production  Preview
+=1 8 - - d
+=13 12 - - d
+=25 9 i6 - bu
+|──────────── ───────────────────────────────
+=0 12 - - d
+=13 31 - - d
+| storefront   / fix
+=14 1 - - d
+| docs
+| checkout     Branch              Status
+=14 30 - - bd
+| search       fix/date-range      ● Ready
+=34 1 #3ecf8e -
+| billing      fix/flaky-test      ● Ready
+=34 1 #3ecf8e -
+| dashboa… ✓   fix/timeouts        ● Ready
+=0 12 - - b
+=34 1 #3ecf8e -
+| auth
+| images
+| status
+|
+|
+| tab moves · enter opens
+=1 23 - - d
+cursor 19 2
