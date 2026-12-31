@@ -9,6 +9,7 @@ export	btui	setCluster	done	btui.Cells.set_cluster	a method of the cells it chan
 export	btui	write	done	btui.Cells.write	a method of the cells it changes
 export	btui	StyleInput	done	btui.Style	one type: `.{}` with the fields that are set
 export	btui	Easing	done	btui.ease_linear	any `fn(f64) -> f64`
+prop	TransitionOptions.easing	done	btui.Transition.update	an argument of `update`, since an app's state can't hold a function
 export	btui	linear	done	btui.ease_linear	
 export	btui	createCamera	done	btui.Camera	`Camera {}`
 export	btui	Hit	done	btui.HIT_LEFT	the four sides as bits, so a hit allocates nothing

@@ -86,21 +86,40 @@ test "a spring keeps its speed when its target changes, and a bouncy one oversho
 
 test "a transition takes its duration on its curve, and starts again from where it is" {
     let frame = clock_frame()
-    let count = Transition.new(0.0, duration: 100.0, easing: .Some(ease_linear))
+    let count = Transition.new(0.0, duration: 100.0)
     count.to(1000.0)
     frame.time = 500.0
-    assert count.update(mut frame) == 0.0
+    assert count.update(mut frame, .Some(ease_linear)) == 0.0
     frame.time = 550.0
-    assert count.update(mut frame) == 500.0
+    assert count.update(mut frame, .Some(ease_linear)) == 500.0
     count.to(0.0)
     frame.time = 560.0
-    assert count.update(mut frame) == 500.0
+    assert count.update(mut frame, .Some(ease_linear)) == 500.0
     frame.time = 610.0
-    assert count.update(mut frame) == 250.0
+    assert count.update(mut frame, .Some(ease_linear)) == 250.0
     frame.time = 700.0
-    assert count.update(mut frame) == 0.0
+    assert count.update(mut frame, .Some(ease_linear)) == 0.0
     assert !count.moving
     let now = Transition.new(0.0, duration: 0.0)
     now.to(5.0)
     assert now.update(mut frame) == 5.0
+}
+
+priv struct Climbing {
+    count: Transition
+}
+
+priv fn climb_view(mut app: Climbing, mut f: Frame) {
+    f.text(0, 0, "${app.count.update(mut f, .Some(ease_linear)).to_i64()}")
+}
+
+test "an app keeps a transition in its state" {
+    let count = Transition.new(0.0, duration: 100.0)
+    count.to(1000.0)
+    let app = test_app(Climbing { count }, climb_view, columns: 6, rows: 1)
+    app.advance(50.0)
+    assert app.screen()[0] == "500"
+    app.advance(50.0)
+    assert app.screen()[0] == "1000"
+    app.close()
 }

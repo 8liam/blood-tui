@@ -116,8 +116,6 @@ pub fn Spring.update(mut spring: Spring, mut f: Frame) -> f64 {
 pub struct TransitionOptions {
     /// How long it takes, in milliseconds.
     pub duration: f64 = 250.0
-    /// How it moves over that time. `ease_out` by default.
-    pub easing: Option<fn(f64) -> f64> = .None
 }
 
 /// A number that moves to a target over a set time, on a curve: set where it goes with `to`, and
@@ -158,8 +156,14 @@ pub fn Transition.set(mut transition: Transition, value: f64) {
     transition.moving = false
 }
 
-/// Moves it to the frame's time, and returns where it is.
-pub fn Transition.update(mut transition: Transition, mut f: Frame) -> f64 {
+/// Moves it to the frame's time along a curve, `ease_out` by default, and returns where it is.
+/// Upstream keeps the curve with the duration. Here `update` is told it, since a value that holds a
+/// function can't be kept in an app's state.
+pub fn Transition.update(
+    mut transition: Transition,
+    mut f: Frame,
+    easing: Option<fn(f64) -> f64> = .None,
+) -> f64 {
     if !transition.moving { return transition.value }
     if transition.started < 0.0 { transition.started = f.time }
     let duration = std.f64.maximum(0.0, transition.options.duration)
@@ -172,8 +176,8 @@ pub fn Transition.update(mut transition: Transition, mut f: Frame) -> f64 {
         transition.set(transition.target)
         return transition.value
     }
-    let easing: fn(f64) -> f64 = transition.options.easing ?? ease_out
-    let share = easing(std.f64.maximum(0.0, progress))
+    let curve: fn(f64) -> f64 = easing ?? ease_out
+    let share = curve(std.f64.maximum(0.0, progress))
     transition.value = transition.from + (transition.target - transition.from) * share
     f.animate()
     transition.value
