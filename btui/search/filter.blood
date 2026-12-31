@@ -3,7 +3,7 @@ namespace btui
 
 /// Lines tested between looks at the clock.
 priv const FILTER_BATCH: u64 = 1024
-priv const NS_PER_MS: u64 = 1_000_000
+priv const FILTER_NS_PER_MS: u64 = 1_000_000
 
 /// Whether `query` has an ASCII capital, which a match then compares exactly.
 priv fn has_capital(query: [u8]) -> bool {
@@ -86,7 +86,7 @@ pub fn Filter.update(mut filter: Filter, lines: [str], query: view str, budget_m
         filter.done = true
         return retargeted || before != lines.len()
     }
-    let deadline = std.perf.now_ns().saturating_add(budget_ms.saturating_mul(NS_PER_MS))
+    let deadline = std.perf.now_ns().saturating_add(budget_ms.saturating_mul(FILTER_NS_PER_MS))
     let work: u64 = 0
     loop {
         let index: u64 = if filter.candidate_at < filter.candidates.len() {
