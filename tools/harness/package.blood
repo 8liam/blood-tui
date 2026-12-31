@@ -1,0 +1,7 @@
+/// Small programs the checks in `tools/` run. `tools/harness.py` builds them in a workspace of their
+/// own, so they use `btui` the way an app would.
+Package {
+    name: "harness"
+    version: "0.1.0"
+    deps: [Dep { name: "btui", source: .Path { path: "../btui" }, allow_ffi: true }]
+}

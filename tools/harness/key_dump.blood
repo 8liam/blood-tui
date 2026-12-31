@@ -1,0 +1,54 @@
+/// Reads operations on a key reader from stdin, one a line, and prints every key they give:
+/// `o <escape ms> <sequence ms>` starts a reader, `r <hex>` reads bytes and `f` flushes.
+namespace harness.key_dump
+
+priv const SHORTCUTS: [str; 14] = [
+    "ctrl+c", "alt+x", "Shift+Tab", "ctrl+space", "space", "cmd+c", "CMD+C", "ctrl++", "é",
+    "ctrl+shift+a", "alt+newline", "up", "escape", "i\u{307}",
+]
+
+priv fn key_line(key: btui.Key) -> str {
+    let out = "${key.name.text()} ${std.enc.hex_str(key.text)} ${std.enc.hex_str(key.base)} ${key.event}"
+    out.push(" ${key.ctrl} ${key.alt} ${key.shift} ${key.alone}")
+    match key.newline {
+        .Some(from) => { out.push(" ${from}") }
+        .None => { out.push(" -") }
+    }
+    match key.mouse {
+        .Some(mouse) => { out.push(" ${mouse.action},${mouse.button},${mouse.x},${mouse.y}") }
+        .None => { out.push(" -") }
+    }
+    out.push(" ")
+    for i in 0..SHORTCUTS.len() {
+        out.push(if btui.matches_shortcut(key, SHORTCUTS[i]) { "1" } else { "0" })
+    }
+    out.push("\n")
+    out
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow, std.io.TooLong } {
+    provide { std.sys.Host } {
+        let lines = std.io.StdinLineReader.new(std.io.Options.default())
+        let out = std.io.StdoutWriter.new()
+        let reader = btui.KeyReader.new()
+        let keys = Vec.new<btui.Key>()
+        while lines.next_line()? is .Some(line) {
+            keys.clear()
+            let parts = line.split(" ")
+            if parts[0] == "o" {
+                reader = btui.KeyReader.new(.{
+                    escape_delay_ms: std.num.parse_i64(parts[1])?
+                    sequence_delay_ms: std.num.parse_i64(parts[2])?
+                })
+            } else if parts[0] == "r" {
+                let bytes = std.enc.hex_decode_vec(parts[1])?
+                reader.read(bytes, mut keys)
+            } else {
+                reader.flush(mut keys)
+            }
+            for i in 0..keys.len() { out.write_str(key_line(keys[i]))? }
+            out.write_str("= ${reader.flush_delay()}\n")?
+        }
+        out.finish()?
+    }
+}
