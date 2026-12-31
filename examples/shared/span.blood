@@ -1,0 +1,80 @@
+// Ported from vercel-labs/tui examples/shared/span.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.shared
+
+// A cell filled from the left by one to seven eighths.
+priv const EIGHTHS: [u32; 7] = [0x258f, 0x258e, 0x258d, 0x258c, 0x258b, 0x258a, 0x2589]
+priv const FULL: u32 = 0x2588
+/// How many eighths a cell has.
+priv const PER_CELL: i64 = 8
+
+/// The nearest whole number, a tie going up, as upstream's examples round.
+pub fn rounded(value: f64) -> i64 {
+    let low = value.floor()
+    (if value - low >= 0.5 { low + 1.0 } else { low }).to_i64()
+}
+
+/// A text of one-column characters, with spaces before it to make it `columns` wide.
+pub fn pad_start(value: str, columns: u64) -> str {
+    let out = ""
+    for _ in value.len()..columns { out.push(" ") }
+    out.push(value)
+    out
+}
+
+/// A cell filled from the left by `count` eighths, 1 to 8.
+priv fn part_of_cell(count: i64) -> u32 {
+    if count >= PER_CELL { FULL } else { EIGHTHS[(count - 1).to_u64()] }
+}
+
+/// A bar from `start` to `end`, in columns from the left of `rect`, with both ends placed to an
+/// eighth of a cell: a span in a trace, a task in a timeline, a range on an axis. It fills every
+/// row of `rect`, and what falls outside `rect` isn't drawn. A span narrower than an eighth is
+/// drawn an eighth wide, and one that starts and ends inside a cell sits against the nearer side
+/// of it.
+///
+/// `style.fg` is the bar's color and `style.bg` what's behind it; the theme's `primary` by default.
+/// The start of a bar is its background drawn over its color, so the cells there are `inverse`.
+pub fn draw_span(mut f: btui.Frame, rect: btui.Rect, start: f64, end: f64, style: Option<btui.Style> = .None) {
+    let columns = rect.columns.to_f64()
+    if rect.columns <= 0 || !(end > start) || end <= 0.0 || start >= columns { return }
+    let input = style ?? f.theme.primary
+    let plain = f.styles.style(fg: input.fg, bg: input.bg)
+    let inverse = f.styles.style(fg: input.fg, bg: input.bg, inverse: true)
+    // In eighths from the left of `rect`: at least one, and inside it.
+    let eighths = PER_CELL.to_f64()
+    let from = rounded(std.f64.max(0.0, start) * eighths)
+    let to = rounded(std.f64.min(columns, end) * eighths)
+    let left = std.num.min(from, rect.columns * PER_CELL - 1)
+    let right = std.num.max(to, left + 1)
+    let first = left / PER_CELL
+    let last = (right - 1) / PER_CELL
+    let before = left % PER_CELL
+    let after = right - last * PER_CELL
+    for y in rect.y..rect.y + rect.rows {
+        if first == last {
+            draw_inside(mut f, rect.x + first, y, before, after, plain, inverse)
+            continue
+        }
+        if before > 0 {
+            f.cells.set_cell(rect.x + first, y, part_of_cell(before), inverse)
+        } else {
+            f.cells.set_cell(rect.x + first, y, FULL, plain)
+        }
+        for column in first + 1..last { f.cells.set_cell(rect.x + column, y, FULL, plain) }
+        f.cells.set_cell(rect.x + last, y, part_of_cell(after), plain)
+    }
+}
+
+/// A bar that starts `before` eighths into one cell and ends `after` eighths into it.
+priv fn draw_inside(mut f: btui.Frame, x: i64, y: i64, before: i64, after: i64, plain: u32, inverse: u32) {
+    if before == 0 {
+        f.cells.set_cell(x, y, part_of_cell(after), plain)
+    } else if after == PER_CELL {
+        f.cells.set_cell(x, y, part_of_cell(before), inverse)
+    } else if before <= PER_CELL - after {
+        // Nearer the cell's left: as wide as it is, from the left.
+        f.cells.set_cell(x, y, part_of_cell(after - before), plain)
+    } else {
+        f.cells.set_cell(x, y, part_of_cell(PER_CELL - (after - before)), inverse)
+    }
+}
