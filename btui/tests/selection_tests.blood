@@ -1,0 +1,302 @@
+// Ported from vercel-labs/tui packages/tui/test/selection.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How an owner hands back the values it's given.
+priv enum Echo {
+    Same
+    Reversed
+    Sorted
+    /// Puts "d" in place of the second value.
+    Edited
+    /// Adds "e" at the end.
+    Longer
+}
+
+/// An owner that keeps the values it is handed, and may reorder, ignore, or refuse them.
+priv struct SelectionRig {
+    selection: Selection = .{}
+    rows: Vec<CollectionItem>
+    mode: SelectionMode = .Multiple
+    selected: Vec<str> = []
+    current: str
+    emitted: Vec<str> = []
+    reason: str = ""
+    echo: Echo = .Same
+    applies: bool = true
+    accepts: bool = true
+}
+
+priv fn selection_rig(values: Vec<str>, disabled: Vec<str> = []) -> SelectionRig {
+    let rows: Vec<CollectionItem> = []
+    for value in values { rows.push(CollectionItem { value: value.clone(), disabled: disabled.contains(value) }) }
+    SelectionRig { rows, current: values[0].clone() }
+}
+
+priv fn echoed(echo: Echo, move values: Vec<str>) -> Vec<str> {
+    match echo {
+        .Same => values
+        .Reversed => {
+            values.reverse()
+            values
+        }
+        .Sorted => {
+            values.sort()
+            values
+        }
+        .Edited => {
+            values[1] = "d"
+            values
+        }
+        .Longer => {
+            values.push("e")
+            values
+        }
+    }
+}
+
+priv fn SelectionRig.apply(mut r: SelectionRig, move step: Option<SelectionStep>) -> bool {
+    let .Some(asked) = step else { return false }
+    r.emitted = asked.values.clone()
+    r.reason = asked.reason.clone()
+    if !r.accepts { return false }
+    if r.applies { r.selected = echoed(r.echo, asked.values.clone()) }
+    r.selection.accept(move asked)
+    true
+}
+
+priv fn SelectionRig.only(mut r: SelectionRig, value: view str) -> bool {
+    let step = r.selection.select_only(r.rows, value, Gesture {})
+    r.apply(move step)
+}
+
+priv fn SelectionRig.toggle(mut r: SelectionRig, value: view str) -> bool {
+    let step = r.selection.toggle(r.rows, SelectionNow { mode: r.mode, selected: r.selected, current: r.current }, value, Gesture {})
+    r.apply(move step)
+}
+
+priv fn SelectionRig.extend(mut r: SelectionRig, value: view str) -> bool {
+    let step = r.selection.extend_to(r.rows, SelectionNow { mode: r.mode, selected: r.selected, current: r.current }, value, Gesture {})
+    r.apply(move step)
+}
+
+priv fn SelectionRig.pick(mut r: SelectionRig, value: view str) -> bool {
+    let step = r.selection.pick(r.rows, SelectionNow { mode: r.mode, selected: r.selected, current: r.current }, value, Gesture {})
+    r.apply(move step)
+}
+
+priv fn SelectionRig.all(mut r: SelectionRig) -> bool {
+    let step = r.selection.select_all(r.rows, SelectionNow { mode: r.mode, selected: r.selected }, Gesture {})
+    r.apply(move step)
+}
+
+priv fn SelectionRig.toggle_all(mut r: SelectionRig) -> bool {
+    let step = r.selection.toggle_all(r.rows, SelectionNow { mode: r.mode, selected: r.selected }, Gesture {})
+    r.apply(move step)
+}
+
+test "createSelection keeps the values outside a range and shrinks the range" {
+    let r = selection_rig(["a", "b", "c", "d", "e"])
+    assert r.only("c")
+    assert r.selected == ["c"]
+    assert r.reason == "imperative"
+    r.current = "e"
+    let _ = r.extend("e")
+    assert r.selected == ["c", "d", "e"]
+    r.current = "d"
+    let _ = r.extend("d")
+    assert r.selected == ["c", "d"]
+    let _ = r.toggle("a")
+    r.current = "b"
+    let _ = r.extend("b")
+    assert r.selected == ["a", "b", "c", "d"]
+}
+
+test "createSelection skips values it cannot select" {
+    let r = selection_rig(["a", "b", "c", "d", "e"], ["c", "e"])
+    assert !r.only("c")
+    assert !r.toggle("e")
+    assert r.selected.is_empty()
+    assert r.only("b")
+    assert !r.pick("c")
+    assert r.selected == ["b"]
+    assert !r.extend("e")
+    let _ = r.extend("d")
+    assert r.selected == ["b", "d"]
+}
+
+test "createSelection keeps a selected value outside a range that it cannot select" {
+    let r = selection_rig(["a", "b", "c", "d"], ["c"])
+    r.selected = ["a", "c"]
+    let _ = r.toggle("b")
+    assert r.selected == ["a", "b", "c"]
+    let _ = r.extend("d")
+    assert r.selected == ["a", "b", "c", "d"]
+}
+
+test "createSelection draws a repeated value once for each time the values hold it" {
+    let r = selection_rig(["a", "b", "c", "b"])
+    let _ = r.extend("b")
+    assert r.selected == ["a", "b", "b"]
+    let _ = r.toggle("c")
+    assert r.selected == ["a", "b", "c", "b"]
+}
+
+test "createSelection shrinks a range whose owner echoes it in another order" {
+    let r = selection_rig(["c", "a", "e", "b", "d"])
+    r.echo = .Reversed
+    let _ = r.extend("a")
+    assert r.emitted == ["c", "a"]
+    let _ = r.extend("e")
+    assert r.emitted == ["c", "a", "e"]
+    let _ = r.extend("a")
+    assert r.emitted == ["c", "a"]
+    r.echo = .Sorted
+    let _ = r.extend("b")
+    assert r.emitted == ["c", "a", "e", "b"]
+    let _ = r.extend("a")
+    assert r.emitted == ["c", "a"]
+    assert r.selected == ["a", "c"]
+}
+
+test "createSelection treats an owner's new values as external to a range" {
+    let r = selection_rig(["a", "b", "c", "d", "e"])
+    let _ = r.extend("c")
+    r.selected = ["e"]
+    let _ = r.extend("d")
+    assert r.emitted == ["a", "b", "c", "d", "e"]
+    let _ = r.extend("c")
+    assert r.emitted == ["a", "b", "c", "e"]
+    r.selected = ["a", "b", "d"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b", "d"]
+}
+
+test "createSelection keeps its base when an owner ignores or refuses a write" {
+    let r = selection_rig(["a", "b", "c", "d", "e"])
+    let _ = r.extend("c")
+    r.applies = false
+    let _ = r.extend("d")
+    assert r.emitted == ["a", "b", "c", "d"]
+    assert r.selected == ["a", "b", "c"]
+    r.accepts = false
+    assert !r.extend("e")
+    r.accepts = true
+    r.applies = true
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b"]
+    r.selected = ["e"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b", "e"]
+    r.selected = ["a", "b", "c"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b", "c"]
+}
+
+test "createSelection keeps the base when an owner echoes an earlier range proposal" {
+    let r = selection_rig(["a", "b", "c", "d"])
+    let _ = r.only("a")
+    r.applies = false
+    let _ = r.extend("c")
+    let _ = r.extend("d")
+    r.selected = ["a", "b", "c"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b"]
+    r.selected = ["a", "b", "c", "d"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b"]
+    r.selected = ["c"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b", "c"]
+    r.selected = ["a", "b", "c", "d"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b", "c", "d"]
+    let _ = r.only("a")
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b", "c", "d"]
+}
+
+test "createSelection consumes pending range proposals oldest first" {
+    let r = selection_rig(["a", "b", "c", "d"])
+    let _ = r.only("a")
+    r.applies = false
+    let _ = r.extend("c")
+    let _ = r.extend("d")
+    let _ = r.extend("c")
+    r.selected = ["a", "b", "c"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b"]
+    r.selected = ["a", "b", "c", "d"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b"]
+}
+
+test "createSelection keeps pending proposals while the owner echoes the confirmed selection" {
+    let r = selection_rig(["a", "b", "c", "d"])
+    let _ = r.only("a")
+    r.applies = false
+    let _ = r.extend("c")
+    let _ = r.extend("a")
+    let _ = r.extend("a")
+    r.selected = ["a", "b", "c"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b"]
+}
+
+test "createSelection keeps pending proposals from the first async range extend" {
+    let r = selection_rig(["a", "b", "c", "d"])
+    r.selected = ["a"]
+    r.applies = false
+    let _ = r.extend("c")
+    let _ = r.extend("d")
+    r.selected = ["a", "b", "c"]
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b"]
+}
+
+test "createSelection treats an owner's edit of the values it was handed as external" {
+    let r = selection_rig(["a", "b", "c", "d"])
+    let _ = r.extend("b")
+    r.echo = .Edited
+    let _ = r.extend("c")
+    let _ = r.extend("a")
+    assert r.emitted == ["a", "c", "d"]
+}
+
+test "createSelection notices in-place additions made to selected inside set" {
+    let r = selection_rig(["a", "b", "c", "d", "e"])
+    r.selected = ["a"]
+    r.echo = .Longer
+    let _ = r.extend("c")
+    r.echo = .Same
+    let _ = r.extend("b")
+    assert r.emitted == ["a", "b", "c", "e"]
+}
+
+test "createSelection draws a long range in its own order with one read" {
+    let values: Vec<str> = []
+    for i in 0..2000 { values.push("v$i") }
+    let r = selection_rig(values)
+    r.echo = .Reversed
+    let _ = r.extend("v1900")
+    assert r.emitted == values[0..1901].to_vec()
+    let _ = r.extend("v1500")
+    assert r.emitted == values[0..1501].to_vec()
+}
+
+test "createSelection selects and toggles every selectable value" {
+    let r = selection_rig(["a", "b", "c", "d"], ["b"])
+    assert r.all()
+    assert r.selected == ["a", "c", "d"]
+    assert r.toggle_all()
+    assert r.selected.is_empty()
+    assert r.toggle_all()
+    assert r.selected == ["a", "c", "d"]
+}
+
+test "createSelection selects all only in multiple mode" {
+    let r = selection_rig(["a", "b"])
+    r.mode = .Single
+    assert !r.all()
+    assert !r.toggle_all()
+    assert r.selected.is_empty()
+}

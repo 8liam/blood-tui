@@ -1,0 +1,261 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/selection.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Whether a list picks one value or several.
+@derive(Copy, Eq, Show)
+pub enum SelectionMode {
+    Single
+    Multiple
+}
+
+/// The mode as an agent reads it: `single` or `multiple`.
+pub fn SelectionMode.text(mode: SelectionMode) -> view str from {} {
+    match mode {
+        .Single => "single"
+        .Multiple => "multiple"
+    }
+}
+
+/// What the user did to an item: which device, and the modifiers held. The empty one is the
+/// program's.
+@derive(Copy, Eq, Show)
+pub struct Gesture {
+    /// Whether the key being delivered caused it, mouse reports included.
+    pub by_key: bool = false
+    /// Whether that key is a mouse report.
+    pub pointer: bool = false
+    pub shift: bool = false
+    pub ctrl: bool = false
+}
+
+/// The gesture a key or a mouse report makes.
+pub fn gesture_of(key: Key) -> Gesture {
+    Gesture { by_key: true, pointer: key.name is .Mouse, shift: key.shift, ctrl: key.ctrl }
+}
+
+/// Why an item was chosen: `item-press`, or `imperative` when the program did it.
+priv fn Gesture.reason(gesture: Gesture) -> view str from {} {
+    if gesture.by_key { "item-press" } else { "imperative" }
+}
+
+/// What a selection is now, read by the operations that change it.
+@derive(Copy)
+pub struct SelectionNow {
+    pub mode: SelectionMode = .Multiple
+    /// The selected values.
+    pub selected: view Vec<str>
+    /// The value the keys are on, where a range starts when none was chosen before.
+    pub current: view str = ""
+}
+
+/// A change a selection wants: store `values` with `reason`, then hand the step to `accept` if its
+/// owner took them. A step left alone changes nothing.
+pub struct SelectionStep {
+    pub values: Vec<str>
+    pub reason: str
+    priv anchor: str
+    priv base: Vec<str>
+    /// Whether it grows or shrinks the range going on, rather than starting from new values.
+    priv extends: bool
+    /// The selection it started from, when that was the owner's and not one written here.
+    priv confirmed: Option<Vec<str>>
+}
+
+/// The selection shared by lists and tables: one value or many. A plain pick replaces the
+/// selection, Shift extends it from the value chosen before, and Ctrl toggles one value. Its
+/// operations read the rows and return a step; it keeps what a range needs between them.
+pub struct Selection {
+    /// Where a range starts.
+    priv anchor: str = ""
+    /// What was selected outside the range.
+    priv base: Vec<str> = []
+    /// The selection an owner echoed last, still this one's when a newer write went unread.
+    priv confirmed: Option<Vec<str>> = .None
+    /// Selections written that an owner has not echoed yet, oldest first.
+    priv pending: Vec<Vec<str>> = []
+}
+
+/// How often each value is in a list.
+priv fn value_counts(values: Vec<str>) -> Map<str, u64> {
+    let counts: Map<str, u64> = []
+    for value in values {
+        let seen = counts.get_view_str(value) ?? 0
+        counts.insert(value.clone(), seen + 1)
+    }
+    counts
+}
+
+priv fn holds(counts: Map<str, u64>, value: view str) -> bool {
+    counts.get_view_str(value) is .Some(_)
+}
+
+priv fn listed(values: Vec<str>, value: view str) -> bool {
+    for candidate in values {
+        if candidate == value { return true }
+    }
+    false
+}
+
+/// Whether two selections hold every value as often as the other, in any order.
+priv fn same_values(left: Vec<str>, right: Vec<str>) -> bool {
+    if left.len() != right.len() { return false }
+    if left == right { return true }
+    let counts = value_counts(right)
+    for value in left {
+        let left_over = counts.get_view_str(value) ?? 0
+        if left_over == 0 { return false }
+        counts.insert(value.clone(), left_over - 1)
+    }
+    // As long as each other, so nothing is left over on the right.
+    true
+}
+
+/// Whether the rows let a value be chosen: a row that isn't disabled, or one they don't have.
+priv fn can_select<T: ListItem>(rows: [T], value: view str) -> bool {
+    for row in rows {
+        if ListItem.value(row) == value { return !ListItem.disabled(row) }
+    }
+    true
+}
+
+/// The rows' values that are in `wanted`, in the rows' order, once for each time they're drawn.
+priv fn in_order<T: ListItem>(rows: [T], wanted: Vec<str>) -> Vec<str> {
+    let counts = value_counts(wanted)
+    let found: Vec<str> = []
+    for row in rows {
+        let value = ListItem.value(row)
+        if holds(counts, value) { found.push(value.to_owned()) }
+    }
+    found
+}
+
+/// A step that starts over from `values`, dropping earlier writes: they belonged to the base it
+/// replaces.
+priv fn replacing(anchor: view str, move values: Vec<str>, reason: view str) -> Option<SelectionStep> {
+    .Some(SelectionStep { base: values.clone(), values, reason: reason.to_owned(), anchor: anchor.to_owned(), extends: false, confirmed: .None })
+}
+
+/// Confirms the oldest write the owner echoed, and drops the ones before it.
+priv fn Selection.observe(mut s: Selection, selected: Vec<str>) {
+    if s.is_confirmed(selected) { return }
+    for i in 0..s.pending.len() {
+        if same_values(s.pending[i], selected) {
+            s.confirmed = .Some(s.pending[i].clone())
+            let rest: Vec<Vec<str>> = []
+            for later in i + 1..s.pending.len() { rest.push(s.pending[later].clone()) }
+            s.pending = rest
+            return
+        }
+    }
+}
+
+priv fn Selection.is_confirmed(s: Selection, selected: Vec<str>) -> bool {
+    match s.confirmed {
+        .Some(confirmed) => same_values(confirmed, selected)
+        .None => false
+    }
+}
+
+/// Keeps a step its owner took, so the next range starts from it.
+pub fn Selection.accept(mut s: Selection, move step: SelectionStep) {
+    s.anchor = step.anchor
+    s.base = step.base
+    if step.extends {
+        let last = s.pending.len()
+        // An unchanged repeat is one write.
+        if last == 0 || !same_values(s.pending[last - 1], step.values) { s.pending.push(step.values) }
+        return
+    }
+    s.confirmed = step.confirmed
+    s.pending.clear()
+    if !s.is_confirmed(step.values) { s.pending.push(step.values) }
+}
+
+/// Chooses one value and drops the rest. None when it can't be chosen.
+pub fn Selection.select_only<T: ListItem>(s: Selection, rows: [T], value: view str, gesture: Gesture) -> Option<SelectionStep> {
+    if !can_select(rows, value) { return .None }
+    replacing(value, in_order(rows, [value.to_owned()]), gesture.reason())
+}
+
+/// Drops every selected value.
+pub fn Selection.clear(s: Selection, gesture: Gesture) -> Option<SelectionStep> {
+    replacing("", [], gesture.reason())
+}
+
+/// Checks a value that is not selected, and unchecks one that is.
+pub fn Selection.toggle<T: ListItem>(mut s: Selection, rows: [T], now: SelectionNow, value: view str, gesture: Gesture) -> Option<SelectionStep> {
+    if !can_select(rows, value) { return .None }
+    let selected = listed(now.selected, value)
+    if now.mode is .Single {
+        return if selected { s.clear(gesture) } else { s.select_only(rows, value, gesture) }
+    }
+    s.observe(now.selected)
+    let wanted: Vec<str> = []
+    for candidate in now.selected {
+        if candidate != value { wanted.push(candidate.clone()) }
+    }
+    if !selected { wanted.push(value.to_owned()) }
+    replacing(value, in_order(rows, wanted), gesture.reason())
+}
+
+/// Selects the values from the anchor to `value`, with what was selected before the range.
+pub fn Selection.extend_to<T: ListItem>(mut s: Selection, rows: [T], now: SelectionNow, value: view str, gesture: Gesture) -> Option<SelectionStep> {
+    if !can_select(rows, value) { return .None }
+    if now.mode is .Single { return s.select_only(rows, value, gesture) }
+    let from = if !s.anchor.is_empty() { s.anchor.clone() } else if !now.current.is_empty() { now.current.to_owned() } else { value.to_owned() }
+    let start = hinted_index(rows, from, -1)
+    let end = hinted_index(rows, value, -1)
+    if start < 0 || end < 0 { return replacing(value, in_order(rows, [value.to_owned()]), gesture.reason()) }
+    let first = std.num.min(start, end).to_u64()
+    let last = std.num.max(start, end).to_u64()
+    s.observe(now.selected)
+    let own = s.is_confirmed(now.selected)
+    let before = if !s.anchor.is_empty() && own { value_counts(s.base) } else { value_counts(now.selected) }
+    let wanted: Map<str, u64> = []
+    for i in first..last + 1 {
+        if !ListItem.disabled(rows[i]) { wanted.insert(ListItem.value(rows[i]).to_owned(), 1) }
+    }
+    let base: Vec<str> = []
+    let values: Vec<str> = []
+    for row in rows {
+        let candidate = ListItem.value(row)
+        let held = holds(before, candidate)
+        if held { base.push(candidate.to_owned()) }
+        if held || holds(wanted, candidate) { values.push(candidate.to_owned()) }
+    }
+    let moved = gesture.by_key && !gesture.pointer
+    let reason: str = if moved { "list-navigation" } else { gesture.reason().to_owned() }
+    let confirmed: Option<Vec<str>> = if own { .None } else { .Some(now.selected.to_owned()) }
+    .Some(SelectionStep { values, reason, anchor: from, base, extends: own, confirmed })
+}
+
+/// What a click does: Shift extends, Ctrl toggles, and a plain one chooses one value.
+pub fn Selection.pick<T: ListItem>(mut s: Selection, rows: [T], now: SelectionNow, value: view str, gesture: Gesture) -> Option<SelectionStep> {
+    if now.mode is .Multiple && gesture.shift { return s.extend_to(rows, now, value, gesture) }
+    if now.mode is .Multiple && gesture.ctrl { return s.toggle(rows, now, value, gesture) }
+    s.select_only(rows, value, gesture)
+}
+
+/// Selects every value that can be. None in single mode.
+pub fn Selection.select_all<T: ListItem>(s: Selection, rows: [T], now: SelectionNow, gesture: Gesture) -> Option<SelectionStep> {
+    if now.mode is .Single { return .None }
+    let seen: Map<str, u64> = []
+    let values: Vec<str> = []
+    for row in rows {
+        let value = ListItem.value(row)
+        if ListItem.disabled(row) || holds(seen, value) { continue }
+        seen.insert(value.to_owned(), 1)
+        values.push(value.to_owned())
+    }
+    replacing("", values, if gesture.by_key { "select-all" } else { "imperative" })
+}
+
+/// Selects every value that can be, or clears the selection when they all are.
+pub fn Selection.toggle_all<T: ListItem>(s: Selection, rows: [T], now: SelectionNow, gesture: Gesture) -> Option<SelectionStep> {
+    if now.mode is .Single { return .None }
+    let selected = value_counts(now.selected)
+    for row in rows {
+        if !ListItem.disabled(row) && !holds(selected, ListItem.value(row)) { return s.select_all(rows, now, gesture) }
+    }
+    replacing("", [], if gesture.by_key { "select-all" } else { "imperative" })
+}
