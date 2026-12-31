@@ -142,23 +142,23 @@ priv fn check_pasted(text: view str, max_length: i64, initial: view str, value: 
 }
 
 test "maxLength keeps a textarea to whole characters" {
-    let typed = area_with("", .Some(3))
+    let typed = area_with("", .Some(1))
     typed.type_text("\u{1f600}")
     assert field_value(typed) == ""
     typed.close()
-    check_pasted("e\u{301}", 2, "", "")
-    check_pasted("\u{301}x", 3, "e", "e\u{301}")
-    check_pasted(FIELD_FAMILY, 25, "a", "a")
+    check_pasted("e\u{301}", 1, "", "")
+    check_pasted("\u{301}x", 2, "e", "e\u{301}")
+    check_pasted(FIELD_FAMILY, 11, "a", "a")
 }
 
 test "maxLength keeps the whole characters a paste leaves room for" {
-    let cut = area_with("", .Some(9))
+    let cut = area_with("", .Some(6))
     cut.type_text("abc")
     paste_text(mut cut, "e\u{301}\u{1f600}")
     assert field_value(cut) == "abce\u{301}"
     assert caret_at(cut, 4, 0)
     cut.close()
-    let full = area_with("", .Some(7))
+    let full = area_with("", .Some(5))
     full.type_text("abc")
     paste_text(mut full, "\u{1f600}\u{1f600}")
     assert field_value(full) == "abc\u{1f600}"
@@ -168,11 +168,11 @@ test "maxLength keeps the whole characters a paste leaves room for" {
 }
 
 test "maxLength counts an insertion that joins the text as one character" {
-    let joined = area_with("\u{1f469}", .Some(7))
+    let joined = area_with("\u{1f469}", .Some(3))
     paste_text(mut joined, "\u{200d}\u{1f4bb}")
     assert field_value(joined) == "\u{1f469}"
     joined.close()
-    let flag = area_with(FIELD_FLAG_S, .Some(8))
+    let flag = area_with(FIELD_FLAG_S, .Some(4))
     flag.press("home")
     paste_text(mut flag, "${FIELD_FLAG_U}x")
     assert field_value(flag) == FIELD_FLAG
@@ -180,7 +180,7 @@ test "maxLength counts an insertion that joins the text as one character" {
     flag.press("backspace")
     assert field_value(flag) == ""
     flag.close()
-    let limits: Vec<Option<i64>> = [.Some(8), .None]
+    let limits: Vec<Option<i64>> = [.Some(4), .None]
     for max_length in limits {
         let exact = area_with(FIELD_FLAG_S, max_length)
         exact.press("home")
@@ -208,8 +208,8 @@ priv fn check_area_set(max_length: i64, given: view str, value: view str) {
 }
 
 test "maxLength cuts a set textarea value at a whole character" {
-    check_area_set(24, FIELD_FAMILY, "")
-    check_area_set(25, "${FIELD_FAMILY}x", FIELD_FAMILY)
+    check_area_set(10, FIELD_FAMILY, "")
+    check_area_set(11, "${FIELD_FAMILY}x", FIELD_FAMILY)
     check_area_set(2, "abc", "ab")
     check_area_set(std.i64.MAX, "\u{1f600}\u{1f600}", "\u{1f600}\u{1f600}")
     // A length that makes no sense keeps nothing.

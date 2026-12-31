@@ -317,17 +317,17 @@ priv fn check_set_value(max_length: i64, given: view str, value: view str) {
 }
 
 test "an input's maxLength keeps whole characters, as a textarea does" {
-    let typed = limited_input(.Some(3), "")
+    let typed = limited_input(.Some(1), "")
     typed.type_text("\u{1f600}")
     assert field_value(typed) == ""
     typed.close()
-    let room = limited_input(.Some(7), "")
+    let room = limited_input(.Some(5), "")
     room.type_text("abc")
     paste_text(mut room, "\u{1f600}\u{1f600}")
     assert field_value(room) == "abc\u{1f600}"
     room.close()
-    check_joined_flag(.Some(8), "${FIELD_FLAG_U}x")
-    check_joined_flag(.Some(8), FIELD_FLAG_U)
+    check_joined_flag(.Some(4), "${FIELD_FLAG_U}x")
+    check_joined_flag(.Some(4), FIELD_FLAG_U)
     check_joined_flag(.None, FIELD_FLAG_U)
     let deleting = limited_input(.None, "${FIELD_FLAG_U}x$FIELD_FLAG_S")
     press_keys(mut deleting, ["home", "right", "delete"])
@@ -336,7 +336,7 @@ test "an input's maxLength keeps whole characters, as a textarea does" {
     deleting.press("backspace")
     assert field_value(deleting) == ""
     deleting.close()
-    check_set_value(24, FIELD_FAMILY, "")
+    check_set_value(10, FIELD_FAMILY, "")
     check_set_value(2, "abc", "ab")
 }
 

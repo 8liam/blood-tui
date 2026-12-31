@@ -172,7 +172,7 @@ test "external and ignored changes keep the cursor between graphemes" {
 }
 
 test "a paste replaces only whole clusters and keeps the range if none fit" {
-    let app = selectable_area(5, 2, "XY", .Some(4))
+    let app = selectable_area(5, 2, "XY", .Some(3))
     app.press("shift+left")
     paste_text(mut app, CODER)
     assert copy_selection(mut app) == "Y"

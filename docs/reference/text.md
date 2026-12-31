@@ -90,13 +90,15 @@ assert btui.cluster_boundary(text, 1) == 3
 | `width` | `i64` | The columns it takes. |
 <!-- end -->
 
-## Limits in bytes
+## Length limits
 
-These cut a text to a number of bytes without halving a character, as `max_length` does.
+These cut a text to a length without halving a character, as `max_length` does. The length counts
+UTF-16 code units, and the answer is a byte offset.
 
-<!-- functions: prefix_end, insert_prefix_end, whole_limit -->
-- `prefix_end(text: view str, limit: u64) -> u64`<br>The end of the longest prefix of `text`, cut at a cluster boundary, that takes at most `limit` bytes: a cluster that would cross `limit` is left out rather than halved.
-- `insert_prefix_end(text: view str, start: u64, limit: u64) -> u64`<br>How many bytes an insertion at `start` keeps before `limit`: it counts from the end of the cluster `start` falls in, so a cluster that crosses `limit` keeps nothing rather than half.
+<!-- functions: text_length, prefix_end, insert_prefix_end, whole_limit -->
+- `text_length(text: view str) -> u64`<br>How long text is where a length is limited: in UTF-16 code units, as upstream and a web page's `maxlength` count. A Chinese character is 1, an emoji 2 or more.
+- `prefix_end(text: view str, limit: u64) -> u64`<br>The end of the longest prefix of `text`, cut at a cluster boundary, that takes at most `limit` UTF-16 code units: a cluster that would cross `limit` is left out rather than halved.
+- `insert_prefix_end(text: view str, start: u64, limit: u64) -> u64`<br>How many bytes an insertion at byte `start` keeps when the text up to its end can be `limit` UTF-16 code units: it counts from the end of the cluster `start` falls in, so a cluster that crosses `limit` keeps nothing rather than half.
 - `whole_limit(limit: i64) -> u64`<br>`limit` as a count: a negative one is 0, so a maximum length that makes no sense still cuts cleanly.
 <!-- end -->
 

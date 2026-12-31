@@ -601,7 +601,7 @@ doesn't close it.
 <!-- fields: SelectProps -->
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `items` | `[ListboxItem]` | `[]` | The choices, drawn by `content`. An item without a value is no choice: its row stays blank. |
+| `items` | `[ListboxItem]` | `[]` | The choices, drawn by `content`. An item with no value and no label is no choice: its row stays blank. |
 | `value` | `Option<view str>` | `.None` | The chosen item's value, controlled. |
 | `default_value` | `view str` | `""` | The value chosen first. |
 | `open` | `Option<bool>` | `.None` | Whether the list is open, controlled. |
@@ -958,7 +958,7 @@ submit.
 | `error` | `view str` | `""` | Why it's invalid, drawn by `message`. The text is drawn in the theme's `destructive` style. |
 | `description` | `view str` | `""` | Drawn by `message` under the field while it has no error. |
 | `required` | `bool` | `false` | Whether an empty value is invalid in a form. |
-| `max_length` | `Option<i64>` | `.None` | The most bytes it takes. Later characters are dropped whole. |
+| `max_length` | `Option<i64>` | `.None` | The longest text it takes, in UTF-16 code units: a Chinese character is 1, most emoji are 2. Later characters are dropped whole. |
 | `marks` | `[TextMark]` | `[]` | Ranges of the text drawn in a style of their own: a command, a mention. A selection still draws over them. |
 | `suggestion` | `view str` | `""` | Ghost text drawn after the caret while it's at the end of the text: what a completion would add. Line breaks and tabs become spaces, as a paste's do. Tab or Right takes it, as a `suggestion-accept` change. |
 | `history` | `[str]` | `[]` | Earlier entries, oldest first: Up walks back through them and Down walks forward, coming past the newest back to what was being typed. |
@@ -1089,7 +1089,7 @@ kitty keyboard protocol.
 | `error` | `view str` | `""` | Why it's invalid, drawn by `message`. The text is drawn in the theme's `destructive` style. |
 | `description` | `view str` | `""` | Drawn by `message` under the field while it has no error. |
 | `required` | `bool` | `false` | Whether an empty value is invalid in a form. |
-| `max_length` | `Option<i64>` | `.None` | The most bytes it takes. Later characters are dropped whole. |
+| `max_length` | `Option<i64>` | `.None` | The longest text it takes, in UTF-16 code units: a Chinese character is 1, most emoji are 2. Later characters are dropped whole. |
 | `marks` | `[TextMark]` | `[]` | Ranges of the text drawn in a style of their own. A selection still draws over them. |
 | `suggestion` | `view str` | `""` | Ghost text drawn after the caret while it's at the end of the text. It wraps at the edge, and only its first line draws. Tab or Right takes it, as a `suggestion-accept` change. |
 | `history` | `[str]` | `[]` | Earlier entries, oldest first: Up on the first row walks back through them and Down on the last walks forward, coming past the newest back to what was being typed. |
@@ -1187,7 +1187,7 @@ It doesn't take the shared `auto_focus`, `tab_index`.
 | `read_only` | `bool` | `false` | Prevents edits. Tab skips it unless `selectable` is true. |
 | `selectable` | `bool` | `false` | Lets the user select and copy text in this field. |
 | `disabled` | `bool` | `false` | Whether it takes no keys and Tab skips it. Its text is drawn dimmed. |
-| `max_length` | `Option<i64>` | `.None` | The most bytes it takes. Later characters are dropped whole. |
+| `max_length` | `Option<i64>` | `.None` | The longest text it takes, in UTF-16 code units: a Chinese character is 1, most emoji are 2. Later characters are dropped whole. |
 | `rows` | `i64` | `3` | How many rows a textarea takes. |
 | `agent` | `Privacy` | `.Open` | What agents see of this field. The stricter of this and the form's own setting wins. |
 | `validate` | `Option<fn(view str, [FormValue]) -> Option<str>>` | `.None` | Checks the value, given with every other one: an error message, or none. Called at submit, and on a change after an error. |

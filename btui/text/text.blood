@@ -197,6 +197,17 @@ pub fn cluster_boundary(text: view str, index: u64) -> u64 {
     at
 }
 
+/// How long text is where a length is limited: in UTF-16 code units, as upstream and a web page's
+/// `maxlength` count. A Chinese character is 1, an emoji 2 or more.
+pub fn text_length(text: view str) -> u64 {
+    let bytes: [u8] = text
+    let units: u64 = 0
+    for byte in bytes {
+        if !is_continuation(byte) { units += if byte >= 0xf0 { 2 } else { 1 } }
+    }
+    units
+}
+
 /// `limit` as a count: a negative one is 0, so a maximum length that makes no sense still cuts
 /// cleanly.
 pub fn whole_limit(limit: i64) -> u64 {
@@ -204,22 +215,25 @@ pub fn whole_limit(limit: i64) -> u64 {
 }
 
 /// The end of the longest prefix of `text`, cut at a cluster boundary, that takes at most `limit`
-/// bytes: a cluster that would cross `limit` is left out rather than halved.
+/// UTF-16 code units: a cluster that would cross `limit` is left out rather than halved.
 pub fn prefix_end(text: view str, limit: u64) -> u64 {
     if limit >= text.len() { return text.len() }
     let end: u64 = 0
+    let length: u64 = 0
     while end < text.len() {
         let next = cluster_at(text, end).end
-        if next > limit { break }
+        length += text_length(text[end..next])
+        if length > limit { break }
         end = next
     }
     end
 }
 
-/// How many bytes an insertion at `start` keeps before `limit`: it counts from the end of the
-/// cluster `start` falls in, so a cluster that crosses `limit` keeps nothing rather than half.
+/// How many bytes an insertion at byte `start` keeps when the text up to its end can be `limit`
+/// UTF-16 code units: it counts from the end of the cluster `start` falls in, so a cluster that
+/// crosses `limit` keeps nothing rather than half.
 pub fn insert_prefix_end(text: view str, start: u64, limit: u64) -> u64 {
-    if limit < start || cluster_boundary(text, start) > limit { return 0 }
+    if text_length(text[..cluster_boundary(text, start)]) > limit { return 0 }
     prefix_end(text, limit).saturating_sub(start)
 }
 

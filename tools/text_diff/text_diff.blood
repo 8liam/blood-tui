@@ -43,11 +43,12 @@ priv fn push_offsets(mut out: std.bytes.Bytes, text: view str) {
     let third: u64 = text.floor_char_boundary(text.len() / 3)
     for at in 0..=text.len() {
         if !text.is_char_boundary(at) { continue }
+        let limit = btui.text_length(text[..at])
         out.push_u64(btui.cluster_boundary(text, at))
         out.push_byte(':')
-        out.push_u64(btui.prefix_end(text, at))
+        out.push_u64(btui.prefix_end(text, limit))
         out.push_byte(':')
-        out.push_u64(btui.insert_prefix_end(text, third, at))
+        out.push_u64(btui.insert_prefix_end(text, third, limit))
         out.push_byte(',')
     }
 }

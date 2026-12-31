@@ -229,7 +229,7 @@ test "an input previews and takes a suggestion the way it takes a paste" {
 }
 
 test "a suggestion is not cut inside a character at maxLength" {
-    let app = field_app(FieldProbe { max_length: .Some(7), ..suggesting("\u{1f469}", "\u{200d}\u{1f4bb}x") }, 12, 1)
+    let app = field_app(FieldProbe { max_length: .Some(3), ..suggesting("\u{1f469}", "\u{200d}\u{1f4bb}x") }, 12, 1)
     assert app.screen() == ["\u{1f469}"]
     app.press("tab")
     assert field_value(app) == "\u{1f469}"

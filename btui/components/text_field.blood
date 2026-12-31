@@ -100,7 +100,7 @@ priv fn limited_text(value: view str, max_length: Option<i64>) -> view str from 
 priv fn suggestion_end(value: view str, suggestion: view str, max_length: Option<i64>) -> u64 {
     let .Some(max) = max_length else { return suggestion.len() }
     let limit = whole_limit(max)
-    if limit <= value.len() { return 0 }
+    if limit <= text_length(value) { return 0 }
     let joined = std.text.with_capacity(value.len() + suggestion.len())
     joined.push(value)
     joined.push(suggestion)
@@ -371,12 +371,13 @@ priv fn splice_field(mut f: Frame, field: TextField, mut state: FieldState, edit
     let end = next.end
     if field.props.max_length is .Some(max) {
         let limit = whole_limit(max)
-        let kept = value.len() - (edit.to - edit.from)
-        if text.len() > limit && text.len() > kept {
+        let kept = text_length(value) - text_length(value[edit.from..edit.to])
+        let length = text_length(text)
+        if length > limit && length > kept {
             if limit <= kept { return }
-            let keep = insert_prefix_end(text, start, start + (limit - kept))
+            let keep = insert_prefix_end(text, start, text_length(text[..start]) + (limit - kept))
             if keep == 0 { return }
-            let clamped = std.text.with_capacity(kept + keep)
+            let clamped = std.text.with_capacity(text.len())
             clamped.push(text[..start + keep])
             clamped.push(text[end..])
             text = clamped
@@ -540,8 +541,8 @@ priv fn draw_suggestion(mut f: Frame, field: TextField, rect: Rect, caret: Curso
     let style = dim_style(f.theme_of(field.root).muted, field)
     let wraps = !(field.kind is .Line)
     let ambiguous = f.cells.ambiguous_width
-    let right = std.num.min(f.cells.columns, rect.x + rect.columns)
-    let bottom = std.num.min(f.cells.rows, if wraps { rect.y + rect.rows } else { caret.y + 1 })
+    let right = std.num.min(f.cells.columns, rect.x.saturating_add(rect.columns))
+    let bottom = std.num.min(f.cells.rows, if wraps { rect.y.saturating_add(rect.rows) } else { caret.y + 1 })
     let end = std.bytes.find_byte(suggestion, 0, suggestion.len(), '\n')
     let line = whole_row(suggestion[..end])
     let column = caret.x

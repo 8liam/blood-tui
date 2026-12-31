@@ -1,3 +1,4 @@
+// Ported from vercel-labs/tui packages/tui/test/form.test.ts (Apache-2.0). Rewritten in Blood.
 namespace btui
 
 /// Which form a test draws.
@@ -71,7 +72,7 @@ priv fn form_view(mut app: FormApp, mut f: Frame) {
             FormField { name: "second", label: .Some("Second") },
             FormField { name: "third", label: .Some("Third") },
         ])
-        .Limited => show_form(mut app, mut f, rect, id: "limited", fields: [FormField { name: "name", max_length: .Some(3) }])
+        .Limited => show_form(mut app, mut f, rect, id: "limited", fields: [FormField { name: "name", max_length: .Some(2) }])
         .Mixed => show_form(mut app, mut f, rect, id: "mixed", fields: [
             FormField { name: "shown", label: .Some("Shown"), default_value: "one" },
             FormField { name: "secret", label: .Some("Secret"), default_value: "two", agent: .Secret },
@@ -245,8 +246,7 @@ test "maxLength truncates only the inserted text when there is room" {
 
 test "maxLength cuts a set field value at a whole character, rounded down" {
     let app = form_app(FormApp { shows: .Limited })
-    // The limit counts bytes: the accent takes two, and the face four.
-    for step in [("a\u{1f600}", "a"), ("e\u{301}x", "e\u{301}"), ("abcd", "abc")] {
+    for step in [("a\u{1f600}", "a"), ("e\u{301}x", "e\u{301}"), ("abc", "ab")] {
         assert agent_step(mut app, "limited", "setValue", ["name", step.0.clone()]) == ""
         assert app.screen()[0] == step.1
     }

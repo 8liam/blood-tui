@@ -26,7 +26,8 @@ pub struct InputProps {
     pub description: view str = ""
     /// Whether an empty value is invalid in a form.
     pub required: bool = false
-    /// The most bytes it takes. Later characters are dropped whole.
+    /// The longest text it takes, in UTF-16 code units: a Chinese character is 1, most emoji are 2.
+    /// Later characters are dropped whole.
     pub max_length: Option<i64> = .None
     /// Ranges of the text drawn in a style of their own: a command, a mention. A selection still
     /// draws over them.
