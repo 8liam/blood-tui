@@ -350,6 +350,14 @@ priv fn form_check(field: FormField, all: [FormValue], value: view str) -> Optio
     }
 }
 
+/// Lists the form's change, the last one made, before the change behind it, as agents read them.
+priv fn list_form_first(mut f: Frame, behind: ChangeRef) {
+    let count = f.agent_changes.len()
+    if count < 2 || f.agent_changes[count - 2].component_id != f.nodes[behind.root.to_u64()].id { return }
+    f.agent_changes.swap(count - 2, count - 1)
+    f.agent_secrets.swap(count - 2, count - 1)
+}
+
 /// Stores a field's new value, tells the app, and checks a field that has an error again. `at` is
 /// the change behind it: canceling the form's change cancels that one.
 priv fn Form.store(
@@ -367,7 +375,9 @@ priv fn Form.store(
     let controlled = form_value_at(form.props.values, field.name) is .Some(_)
     let root = Root { privacy: form.privacy_of(field), ..form.root }
     let cause = Cause { name: field.name, reason, by_key, controlled }
+    let listed = f.agent_changes.len()
     if !f.set_value(root, mut state.values[at].value, value.to_owned(), cause) { return false }
+    if behind is .Some(change) && f.agent_changes.len() > listed { list_form_first(mut f, change) }
     let all = form.all(mut state)
     for item in mut all {
         if item.name == field.name { item.value = value.to_owned() }

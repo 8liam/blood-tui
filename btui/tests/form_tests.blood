@@ -464,15 +464,14 @@ test "a secret field's values never reach act results or form changes" {
     let result = app.act([AgentStep { component_id: "vault:secret", action: "type", args: ["X"] }])
     assert result.error == ""
     assert !result.to_json().contains("old-secret")
-    // The field changes, then the form it tells. Upstream's form is told first.
     assert result.changes == [
-        AgentChange { component_id: "vault:secret", name: "value", value: .Text("[redacted]") },
         AgentChange { component_id: "vault", name: "secret", value: .Text("[redacted]") },
+        AgentChange { component_id: "vault:secret", name: "value", value: .Text("[redacted]") },
     ]
     let shown = app.act([AgentStep { component_id: "vault:shown", action: "type", args: ["!"] }])
     assert shown.changes == [
-        AgentChange { component_id: "vault:shown", name: "value", value: .Text("public!") },
         AgentChange { component_id: "vault", name: "shown", value: .Text("public!") },
+        AgentChange { component_id: "vault:shown", name: "value", value: .Text("public!") },
     ]
     app.close()
 }

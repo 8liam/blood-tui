@@ -11,7 +11,6 @@ test	agent	a ref'd type step refuses auto-advance via app.focus (visible)	partia
 test	agent	a ref'd type step refuses auto-advance via app.focus (hidden)	partial	a ref'd type step refuses auto-advance via app.focus (hidden)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
 test	agent	a no-ref type step refuses auto-advance via app.focus (visible)	partial	a no-ref type step refuses auto-advance via app.focus (visible)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
 test	agent	a no-ref type step refuses auto-advance via app.focus (hidden)	partial	a no-ref type step refuses auto-advance via app.focus (hidden)	There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing
-test	form	a secret field's values never reach act results or form changes	partial	a secret field's values never reach act results or form changes	The field's change is listed before the form's, where upstream lists the form's first
 export	btui	AppAgent	done	btui.AgentServer	`AppOptions.agent` takes the server itself, as nothing else implements the interface
 export	btui.agent	agentServer	done	btui.AgentServer	a value given to `run`
 export	btui.agent	AgentServerOptions	done	btui.AgentServer	the options are the value

@@ -404,7 +404,7 @@ Written by `tools/parity.py`. Don't edit it.
 | form: maxLength cuts a set field value at a whole character, rounded down | done | `btui/tests/form_tests.blood` |  |
 | form: a secret form redacts its fields, and a hidden form hides them | done | `btui/tests/form_tests.blood` |  |
 | form: a field's own agent setting is at least as strict as the form's | done | `btui/tests/form_tests.blood` |  |
-| form: a secret field's values never reach act results or form changes | partial | `a secret field's values never reach act results or form changes` | The field's change is listed before the form's, where upstream lists the form's first |
+| form: a secret field's values never reach act results or form changes | done | `btui/tests/form_tests.blood` |  |
 | form: a hidden field emits no changes | done | `btui/tests/form_tests.blood` |  |
 | form: a hidden field leaves no trace in an agent snapshot | done | `btui/tests/form_tests.blood` |  |
 | form: a field's message stays inside Form.Content's rect | done | `btui/tests/form_tests.blood` |  |
