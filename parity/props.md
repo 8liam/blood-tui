@@ -31,7 +31,7 @@ Written by `tools/parity.py`. Don't edit it.
 | SpringOptions.mass | done | `btui.SpringOptions.mass` |  |
 | SpringOptions.precision | done | `btui.SpringOptions.precision` |  |
 | TransitionOptions.duration | done | `btui.TransitionOptions.duration` |  |
-| TransitionOptions.easing | done | `btui.TransitionOptions.easing` |  |
+| TransitionOptions.easing | done | `btui.Transition.update` | an argument of `update`, since an app's state can't hold a function |
 | FixedStepOptions.rate | done | `btui.FixedStepOptions.rate` |  |
 | FixedStepOptions.most | done | `btui.FixedStepOptions.most` |  |
 | Paint.char | done | `btui.Paint.char` |  |

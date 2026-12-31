@@ -14,37 +14,37 @@ Written by `tools/parity.py`. Don't edit it.
 | desktop | missing |  |  |
 | disk | missing |  |  |
 | driven | missing |  |  |
-| earth | missing |  |  |
+| earth | done | `examples/earth.blood` |  |
 | ember | missing |  |  |
 | events | missing |  |  |
 | finder | missing |  |  |
 | fireworks | missing |  |  |
-| fluid | missing |  |  |
-| glide | missing |  |  |
-| globe | missing |  |  |
-| graph | missing |  |  |
+| fluid | done | `examples/fluid.blood` |  |
+| glide | done | `examples/glide.blood` |  |
+| globe | done | `examples/globe.blood` |  |
+| graph | done | `examples/graph.blood` |  |
 | hello | missing |  |  |
-| image | missing |  |  |
+| image | done | `examples/image.blood` |  |
 | ink | missing |  |  |
 | keys | missing |  |  |
 | koi | missing |  |  |
-| layout | missing |  |  |
+| layout | done | `examples/layout.blood` |  |
 | logs | missing |  |  |
 | markdown | missing |  |  |
-| maze | missing |  |  |
+| maze | done | `examples/maze.blood` |  |
 | million | missing |  |  |
-| motion | missing |  |  |
+| motion | done | `examples/motion.blood` |  |
 | picker | missing |  |  |
 | prompt | missing |  |  |
 | prompts | missing |  |  |
 | radar | missing |  |  |
 | regions | missing |  |  |
-| rendering | missing |  |  |
-| ridgeline | missing |  |  |
+| rendering | done | `examples/rendering.blood` |  |
+| ridgeline | done | `examples/ridgeline.blood` |  |
 | rollout | missing |  |  |
 | runner | missing |  |  |
 | selection | missing |  |  |
-| shader | missing |  |  |
+| shader | done | `examples/shader.blood` |  |
 | shooter | missing |  |  |
 | table | missing |  |  |
 | trace | missing |  |  |
