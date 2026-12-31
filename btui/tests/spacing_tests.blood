@@ -1,0 +1,191 @@
+// Ported from vercel-labs/tui packages/tui/test/spacing.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Two items, A and B, as upstream's tests of the look have them.
+priv fn look_choices() -> Vec<ListboxItem> {
+    [ListboxItem { value: "a", label: "A" }, ListboxItem { value: "b", label: "B" }]
+}
+
+/// A row or more of a screen, from its left edge.
+priv fn look_row(y: i64, rows: i64 = 1, columns: i64 = 16) -> Rect {
+    Rect { y, columns, rows }
+}
+
+/// A branch with one leaf, and what a test draws under it.
+priv fn look_branch(value: view str, move children: Vec<TreeItem>) -> TreeItem {
+    TreeItem { value: value.to_owned(), label: value.to_owned(), children }
+}
+
+/// The controls that both the spacing and the glyphs change, on the first seven rows.
+priv fn look_controls(mut f: Frame, look: Look, switch_on: bool) {
+    let choices = look_choices()
+    let checked: Vec<str> = ["a"]
+    let _ = button(mut f, look_row(0), id: "button", label: "Go", look: look)
+    let _ = switch(mut f, look_row(1), id: "switch", label: "Wrap", default_checked: switch_on, look: look)
+    let _ = radio_group(mut f, look_row(2, 2), id: "radio", items: choices, value: .Some("a"), look: look)
+    let _ = checkbox_group(mut f, look_row(4, 2), id: "checks", items: choices, value: .Some(checked), look: look)
+    let _ = select(mut f, look_row(6), id: "select", items: choices, value: .Some("a"), look: look)
+}
+
+/// Every component that leaves cells between or around what it draws, one under the other.
+priv fn spacing_kit(mut f: Frame, spacing: SpacingChanges) {
+    let look = Look { spacing }
+    let choices = look_choices()
+    let nodes = [look_branch("src", [look_branch("app", [])])]
+    let columns = [TableColumn { label: "Name", width: .Some(4) }, TableColumn { label: "Size" }]
+    let rows = [TableRow { value: "a", cells: ["a.ts", "12"] }]
+    look_controls(mut f, look, false)
+    let _ = slider(mut f, look_row(7, 1, 14), id: "slider", label: "Vol", default_value: .Some(50.0), look: look)
+    let _ = tree(mut f, look_row(8, 2), id: "tree", items: nodes, default_expanded: ["src"], look: look)
+    let _ = listbox(mut f, look_row(10, 2), id: "list", items: choices, look: look)
+    let _ = tabs(mut f, look_row(12), id: "tabs", items: choices, value: .Some("a"), look: look)
+    let _ = table(mut f, look_row(13, 2), id: "table", columns: columns, rows: rows, look: look)
+}
+
+priv fn spacing_kit_view(mut app: SpacingChanges, mut f: Frame) { spacing_kit(mut f, app) }
+
+test "components keep their spacing when they're given none" {
+    let app = test_app(SpacingChanges {}, spacing_kit_view, columns: 16, rows: 15)
+    assert app.screen() == [
+        "[ Go ]",
+        "○── Wrap",
+        "◉ A",
+        "○ B",
+        "◼ A",
+        "◻ B",
+        "A ▾",
+        "Vol ━━━●─── 50",
+        "▾ src",
+        "    app",
+        " A",
+        " B",
+        " A  B",
+        "Name Size",
+        "a.ts 12",
+    ]
+    app.close()
+}
+
+test "an app's spacing moves every component's parts" {
+    let spacing = SpacingChanges { gap: .Some(2), padding: .Some(2), indent: .Some(4), column_gap: .Some(3) }
+    let app = test_app(SpacingChanges {}, spacing_kit_view, columns: 16, rows: 15, spacing: spacing)
+    assert app.screen() == [
+        "[  Go  ]",
+        "○──  Wrap",
+        "◉  A",
+        "○  B",
+        "◼  A",
+        "◻  B",
+        "A  ▾",
+        "Vol  ━━●──  50",
+        "▾  src",
+        "       app",
+        "  A",
+        "  B",
+        "  A    B",
+        "Name   Size",
+        "a.ts   12",
+    ]
+    app.close()
+}
+
+test "an instance's spacing goes over the app's, and no spacing at all draws tight" {
+    let tight = SpacingChanges { gap: .Some(0), padding: .Some(0), indent: .Some(1), column_gap: .Some(0) }
+    let app = test_app(tight, spacing_kit_view, columns: 16, rows: 15, spacing: .{ gap: .Some(2) })
+    assert app.screen() == [
+        "[Go]",
+        "○──Wrap",
+        "◉A",
+        "○B",
+        "◼A",
+        "◻B",
+        "A▾",
+        "Vol━━━━●────50",
+        "▾src",
+        "  app",
+        "A",
+        "B",
+        "AB",
+        "NameSize",
+        "a.ts12",
+    ]
+    app.close()
+}
+
+priv struct SpacedClicks {
+    opened: Vec<str> = []
+    expanded: Vec<Vec<str>> = []
+}
+
+priv fn spaced_clicks_view(mut app: SpacedClicks, mut f: Frame) {
+    let deep = [look_branch("src", [look_branch("app", [look_branch("x", [])])])]
+    let choices = look_choices()
+    let tabs = tabs(mut f, look_row(0), id: "tabs", items: choices, default_value: "a")
+    if tabs.changed is .Some(change) { app.opened.push(change.value.clone()) }
+    let tree = tree(mut f, look_row(1, 3), id: "tree", items: deep, default_expanded: ["src"])
+    if tree.expanded_changed is .Some(change) { app.expanded.push(change.value.clone()) }
+}
+
+test "a click lands on the tab and the tree marker the spacing moved" {
+    let spacing = SpacingChanges { padding: .Some(3), indent: .Some(5) }
+    let app = test_app(SpacedClicks {}, spaced_clicks_view, columns: 20, rows: 4, mouse: .Motion, spacing: spacing)
+    assert app.screen() == ["   A      B", "▾ src", "     ▸ app", ""]
+    // The second tab starts seven cells in; the nested marker five.
+    app.click(6, 0)
+    assert app.state().opened.is_empty()
+    app.click(7, 0)
+    assert app.state().opened == ["b"]
+    app.click(2, 2)
+    assert app.state().expanded.is_empty()
+    app.click(5, 2)
+    assert app.state().expanded == [["src", "app"]]
+    app.close()
+}
+
+test "a slider draws its value as the app formats it, or not at all" {
+    let app = test_app(0i64, { mut _app, mut f =>
+        let _ = slider(mut f, look_row(0, 1, 10), id: "percent", default_value: .Some(50.0), format: .Some(as_percent))
+        let _ = slider(mut f, look_row(1, 1, 10), id: "bare", default_value: .Some(100.0), show_value: false)
+    }, columns: 12, rows: 2)
+    assert app.screen() == ["━━━●── 50%", "━━━━━━━━━●"]
+    app.close()
+}
+
+test "a slider with its value hidden takes a click on its last cell" {
+    let first: Vec<f64> = []
+    let app = test_app(first, { mut values, mut f =>
+        let moved = slider(mut f, look_row(0, 1, 10), id: "bare", default_value: .Some(0.0), show_value: false)
+        if moved.changed is .Some(change) { values.push(change.value) }
+    }, columns: 12, rows: 1, mouse: .Motion)
+    app.click(9, 0)
+    assert app.state() == [100.0]
+    app.close()
+}
+
+test "a scroll area without its bar gives the body every column" {
+    let app = test_app(0i64, { mut _app, mut f =>
+        let _ = scroll_area(mut f, look_row(0, 2, 8), id: "scroll", lines: ["12345678", "b", "c"], scrollbar: false)
+    }, columns: 8, rows: 2)
+    assert app.screen() == ["12345678", "b"]
+    app.close()
+}
+
+test "a dialog with no border gives its body the whole rect" {
+    let app = test_app(Rect { x: -1, y: -1 }, { mut inside, mut f =>
+        let glyphs = GlyphChanges { border: .Some(.None) }
+        let _ = Dialog.root(mut f, id: "dialog", open: .Some(true), title: "T", look: .{ glyphs: .Some(glyphs) }, style: .{ bg: .Index(4) }) { mut f, dialog =>
+            dialog.content(mut f, Rect { x: 1, columns: 8, rows: 3 }) { mut _f, part => inside = part.rect }
+        }
+    }, columns: 10, rows: 3)
+    assert app.state() == Rect { x: 1, columns: 8, rows: 3 }
+    assert app.screen() == ["", "", ""]
+    assert app.cell(1, 0).bg == .Index(4)
+    app.close()
+}
+
+test "mergeSpacing keeps whole cells from 0 up" {
+    assert merge_spacing(default_spacing(), SpacingChanges {}) == default_spacing()
+    // Spacing is counted in whole cells here, so only a negative count needs correcting.
+    let merged = merge_spacing(default_spacing(), SpacingChanges { gap: .Some(-3), indent: .Some(2), padding: .Some(std.i64.MIN) })
+    assert merged == Spacing { gap: 0, padding: 0, indent: 2, column_gap: 1 }
+}

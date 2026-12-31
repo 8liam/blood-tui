@@ -1,0 +1,164 @@
+// Ported from vercel-labs/tui packages/tui/test/glyphs.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv fn glyph_nodes() -> Vec<TreeItem> {
+    [look_branch("src", [look_branch("app", [])]), look_branch("docs", [look_branch("guide", [])])]
+}
+
+/// Every component that draws a glyph, one under the other.
+priv fn glyph_kit_view(mut app: GlyphChanges, mut f: Frame) {
+    let look = Look { glyphs: .Some(app) }
+    let nodes = glyph_nodes()
+    look_controls(mut f, look, true)
+    let _ = slider(mut f, look_row(7, 1, 8), id: "slider", default_value: .Some(50.0), look: look)
+    let _ = tree(mut f, look_row(8, 3), id: "tree", items: nodes, default_expanded: ["src"], look: look)
+    let _ = scroll_area(mut f, look_row(11, 2, 4), id: "scroll", lines: ["a", "b", "c", "d"], look: look)
+    let _ = Dialog.root(mut f, id: "dialog", open: .Some(true), look: look) { mut f, dialog =>
+        dialog.content(mut f, look_row(13, 3, 6)) { mut _f, _part => }
+    }
+}
+
+priv fn default_glyph_rows() -> Vec<str> {
+    [
+        "[ Go ]",
+        "━━● Wrap",
+        "◉ A",
+        "○ B",
+        "◼ A",
+        "◻ B",
+        "A ▾",
+        "━━●── 50",
+        "▾ src",
+        "    app",
+        "▸ docs",
+        "a  ┃",
+        "b",
+        "╭────╮",
+        "│    │",
+        "╰────╯",
+    ]
+}
+
+test "components draw the default glyphs when they're given none" {
+    let app = test_app(GlyphChanges {}, glyph_kit_view, columns: 16, rows: 16)
+    assert app.screen() == default_glyph_rows()
+    app.close()
+}
+
+test "an app's glyphs take the place of the default ones in every component" {
+    let app = test_app(GlyphChanges {}, glyph_kit_view, columns: 16, rows: 16, glyphs: ascii_glyphs().changes())
+    assert app.screen() == [
+        "[ Go ]",
+        "[on ] Wrap",
+        "(*) A",
+        "( ) B",
+        "[x] A",
+        "[ ] B",
+        "A >",
+        "==O-- 50",
+        "v src",
+        "    app",
+        "> docs",
+        "a  #",
+        "b  |",
+        "+----+",
+        "|    |",
+        "+----+",
+    ]
+    app.close()
+}
+
+test "an instance's glyphs go over the app's, and only the ones it gives" {
+    let own = GlyphChanges { radio_on: .Some(">"), radio_off: .Some(" "), button_start: .Some(""), button_end: .Some("") }
+    let app = test_app(own, glyph_kit_view, columns: 16, rows: 16, glyphs: .{ checked: .Some("✓"), unchecked: .Some("·") })
+    let screen = app.screen()
+    assert screen[0] == " Go"
+    assert screen[2] == "> A"
+    assert screen[3] == "  B"
+    assert screen[4] == "✓ A"
+    assert screen[5] == "· B"
+    assert screen[1] == default_glyph_rows()[1]
+    app.close()
+}
+
+test "a wide glyph moves what's beside it and keeps its click" {
+    let first: Vec<Vec<str>> = []
+    let app = test_app(first, { mut expanded, mut f =>
+        let nodes = glyph_nodes()
+        let tree = tree(mut f, look_row(0, 4), id: "tree", items: nodes, default_expanded: ["src"])
+        if tree.expanded_changed is .Some(change) { expanded.push(change.value.clone()) }
+    }, columns: 16, rows: 4, mouse: .Motion, glyphs: .{ expanded: .Some("[-]"), collapsed: .Some("[+]") })
+    assert app.screen() == ["[-] src", "      app", "[+] docs", ""]
+    // Any cell of the marker folds and unfolds; the label only moves the highlight.
+    app.click(2, 2)
+    assert app.state() == [["src", "docs"]]
+    app.click(5, 0)
+    assert app.state().len() == 1
+    app.close()
+}
+
+test "a select's list marks the chosen item with the selected glyph" {
+    let app = test_app(look_choices(), { mut choices, mut f =>
+        let _ = select(mut f, look_row(0, 3), id: "select", items: choices, value: .Some("b"), default_open: true)
+    }, columns: 16, rows: 4, glyphs: .{ selected: .Some("->") })
+    assert app.screen()[1] == "   A"
+    assert app.screen()[2] == "-> B"
+    app.close()
+}
+
+test "mergeGlyphs keeps the base when it's given nothing" {
+    let base = default_glyphs()
+    assert merge_glyphs(base, GlyphChanges {}) == base
+    assert merge_glyphs(base, GlyphChanges { checked: .Some("x") }) == Glyphs { checked: "x", ..default_glyphs() }
+}
+
+test "the classic look draws as components did before the new defaults" {
+    let old = classic()
+    let app = test_app(GlyphChanges {}, glyph_kit_view, columns: 16, rows: 16, theme: old.theme, glyphs: old.glyphs.changes())
+    assert app.screen() == [
+        "[ Go ]",
+        "[●] Wrap",
+        "◉ A",
+        "○ B",
+        "◼ A",
+        "◻ B",
+        "A ▸",
+        "━━●── 50",
+        "▾ src",
+        "    app",
+        "▸ docs",
+        "a  ┃",
+        "b  │",
+        "╭────╮",
+        "│    │",
+        "╰────╯",
+    ]
+    app.close()
+}
+
+priv fn chosen_list_view(mut app: Vec<ListboxItem>, mut f: Frame) {
+    let last = app[app.len() - 1].value.clone()
+    let _ = listbox(mut f, look_row(0, 2, 8), id: "list", items: app, default_value: last)
+}
+
+test "a chosen listbox row ends with a check, and the highlight is the accent" {
+    let app = test_app(look_choices(), chosen_list_view, columns: 8, rows: 2)
+    assert app.screen() == [" A", " B    ✓"]
+    // The keys are on the chosen row: filled with the accent, the text in the terminal's own
+    // background.
+    let cell = app.cell(1, 1)
+    assert cell.inverse
+    assert cell.fg == .Index(6)
+    assert cell.bold
+    app.close()
+    // A label gives way to the check, and the classic look has none.
+    let long: Vec<ListboxItem> = [ListboxItem { value: "long", label: "Long label" }]
+    let narrow = test_app(long, chosen_list_view, columns: 8, rows: 2)
+    assert narrow.screen()[0] == " Lon… ✓"
+    narrow.close()
+    let look = classic()
+    let old = test_app(look_choices(), chosen_list_view, columns: 8, rows: 2, theme: look.theme, glyphs: look.glyphs.changes())
+    assert old.screen() == [" A", " B"]
+    assert old.cell(1, 1).fg == .Default
+    old.close()
+}
