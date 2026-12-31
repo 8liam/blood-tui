@@ -75,8 +75,8 @@ pub fn run<S: std.Storable>(
 ) -> S needs { Live } fails { TerminalError } {
     let ended = run_until_done(move state, view, options)?
     if !ended.returns { std.sys.Process.exit(ended.code) }
-    let Ended { state, .. } = ended
-    state
+    let Ended { state: last, .. } = ended
+    last
 }
 
 /// Runs an app as `run` does, and always comes back: after Ctrl+C, a signal or `f.exit` the caller
