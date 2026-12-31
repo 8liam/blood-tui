@@ -1,0 +1,201 @@
+// Ported from vercel-labs/tui examples/layout.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.layout
+
+// Every rect on this screen comes from `split`, `inset` or `center`, and says which call made it
+// and how big it is. The sizes move on their own, so the rects flow again every frame; the arrow
+// keys move them by hand, until the keys have been still for a while.
+
+priv const FPS: f64 = 60.0
+
+/// Where the sizes go next: the sidebar's columns, and the shares of the upper row and its left.
+@derive(Copy)
+priv struct Sizes {
+    side: f64
+    upper: f64
+    left: f64
+}
+
+priv const PLAN: [Sizes; 4] = [
+    Sizes { side: 24.0, upper: 0.45, left: 0.5 },
+    Sizes { side: 34.0, upper: 0.36, left: 0.34 },
+    Sizes { side: 16.0, upper: 0.5, left: 0.62 },
+    Sizes { side: 28.0, upper: 0.4, left: 0.42 },
+]
+/// How long each step of the plan holds, and how long after a key it starts again.
+priv const HOLD: f64 = 2400.0
+priv const IDLE: f64 = 4000.0
+priv const STIFFNESS: f64 = 80.0
+priv const DAMPING: f64 = 15.0
+
+priv struct App {
+    side: btui.Spring
+    upper: btui.Spring
+    left: btui.Spring
+    step: u64 = 0
+    moved_at: f64 = 0.0
+    keys_at: f64
+}
+
+/// The colors of a region: its text and what's behind it.
+@derive(Copy)
+priv struct Paint {
+    fg: u32
+    bg: u32
+}
+
+priv const HEADER: Paint = Paint { fg: 0x7cb7ff, bg: 0x0f2238 }
+priv const FOOTER: Paint = Paint { fg: 0xa99cff, bg: 0x1b1834 }
+priv const SIDEBAR: Paint = Paint { fg: 0xe08cff, bg: 0x29152f }
+priv const LIST: Paint = Paint { fg: 0x5fe0b5, bg: 0x0e2b24 }
+priv const DETAIL: Paint = Paint { fg: 0xffbe5c, bg: 0x33230e }
+priv const LOG: Paint = Paint { fg: 0xff7a99, bg: 0x2c1119 }
+priv const INSET: Paint = Paint { fg: 0xffa3b8, bg: 0x43182a }
+priv const DIALOG: Paint = Paint { fg: 0xffffff, bg: 0x0b0b10 }
+
+priv fn Paint.plain(p: Paint) -> btui.Style { btui.Style { fg: .Rgb(p.fg), bg: .Rgb(p.bg) } }
+priv fn Paint.bold(p: Paint) -> btui.Style { btui.Style { bold: true, ..p.plain() } }
+priv fn Paint.dim(p: Paint) -> btui.Style { btui.Style { dim: true, ..p.plain() } }
+
+priv fn spring(value: f64) -> btui.Spring {
+    btui.Spring.new(value, stiffness: STIFFNESS, damping: DAMPING)
+}
+
+priv fn new_app() -> App {
+    let first = PLAN[0]
+    App {
+        side: spring(first.side)
+        upper: spring(first.upper)
+        left: spring(first.left)
+        keys_at: -IDLE
+    }
+}
+
+/// The nearest whole number, a half going up.
+priv fn round(value: f64) -> i64 { (value + 0.5).floor().to_i64() }
+
+/// A number held from `least` to `most`, with `least` first when they cross.
+priv fn hold(value: f64, least: f64, most: f64) -> f64 { std.f64.max(least, std.f64.min(most, value)) }
+
+priv fn size_of(rect: btui.Rect) -> str { "${rect.columns}×${rect.rows}" }
+
+/// Fills a rect and labels it: a name and its size, then the call that made it.
+priv fn draw_region(mut f: btui.Frame, rect: btui.Rect, paint: Paint, name: str, calls: [str]) {
+    if rect.columns < 1 || rect.rows < 1 { return }
+    f.paint(rect, bg: .Rgb(paint.bg))
+    let x = rect.x + 1
+    let room = btui.Rect { x, columns: rect.columns - 2, ..rect }
+    f.text_in(room, x, rect.y, name, paint.bold())
+    let dimensions = size_of(rect)
+    let after = x + f.width(name) + 1
+    let end = rect.x + rect.columns - f.width(dimensions) - 1
+    if rect.rows == 1 {
+        // One row: the call after the name, and the size at the end.
+        let between = btui.Rect { columns: end - x - 1, ..room }
+        f.text_in(between, after, rect.y, std.text.join(calls.to_vec(), " "), paint.dim())
+        f.text_in(rect, end, rect.y, dimensions, paint.plain())
+        return
+    }
+    f.text_in(room, std.num.max(after, end), rect.y, dimensions, paint.plain())
+    for index in 0..calls.len() {
+        let y = rect.y + 1 + index.to_i64()
+        if y < rect.y + rect.rows { f.text_in(room, x, y, calls[index], paint.dim()) }
+    }
+}
+
+priv fn follow_plan(mut app: App, time: f64) {
+    if time - app.keys_at < IDLE || time - app.moved_at < HOLD { return }
+    app.moved_at = time
+    app.step = (app.step + 1) % PLAN.len()
+    let next = PLAN[app.step]
+    app.side.to(next.side)
+    app.upper.to(next.upper)
+    app.left.to(next.left)
+}
+
+/// The row above the log: a list, and what's picked in it.
+priv fn draw_top(mut app: App, mut f: btui.Frame, top: btui.Rect) {
+    let room = top.columns.to_f64()
+    let across = round(hold((room - 1.0) * app.left.update(mut f), 8.0, room - 9.0))
+    let (list, detail) = btui.columns2(top, across, -1, 1)
+    if list.columns >= 26 {
+        draw_region(mut f, list, LIST, "list", ["split(top, \"columns\",", "  [$across, -1], 1)[0]"])
+    } else {
+        draw_region(mut f, list, LIST, "list", ["[$across, -1]"])
+    }
+    draw_region(mut f, detail, DETAIL, "detail", ["split(…)[1]"])
+}
+
+priv fn draw_log(mut f: btui.Frame, log: btui.Rect, rows: i64) {
+    draw_region(mut f, log, LOG, "log", [])
+    // The inset covers the rows under the name, so the call goes beside it.
+    let end = log.x + log.columns - f.width(size_of(log)) - 2
+    let beside = btui.Rect { columns: end - log.x, ..log }
+    f.text_in(beside, log.x + 5, log.y, "split(body, \"rows\", [$rows, -1], 1)[1]", LOG.dim())
+    let padded = btui.inset(log, 1, 3)
+    if padded.rows >= 3 && padded.columns >= 12 { draw_inset(mut f, padded) }
+}
+
+priv fn draw_inset(mut f: btui.Frame, padded: btui.Rect) {
+    draw_region(mut f, padded, INSET, "inset", [])
+    // Its call goes on its last row, under the box centered in it.
+    let bottom = padded.y + padded.rows - 1
+    f.text_in(padded, padded.x + 1, bottom, "inset(log, [1, 3])", INSET.dim())
+    let dialog = btui.center(padded, std.num.min(30, padded.columns - 4), 3)
+    if dialog.rows < 3 || padded.rows < 5 { return }
+    f.paint(dialog, bg: .Rgb(DIALOG.bg))
+    let style = f.styles.style(DIALOG.plain())
+    let title = " ${size_of(dialog)} "
+    let inside = btui.draw_box(mut f.cells, dialog, style: style, title: title)
+    f.text_in(inside, inside.x + 1, inside.y, "center(inset, 30, 3)", DIALOG.plain())
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    follow_plan(mut app, f.time)
+    let (header, middle, footer) = btui.rows3(f.rect, 1, -1, 1)
+    draw_region(mut f, header, HEADER, "header", ["split(frame.rect, \"rows\", [1, -1, 1])"])
+    draw_region(mut f, footer, FOOTER, "footer", ["←→ ↑↓ resize · on its own after a pause"])
+
+    let columns = round(hold(app.side.update(mut f), 10.0, (middle.columns - 30).to_f64()))
+    let (sidebar, body) = btui.columns2(middle, columns, -1, 1)
+    draw_region(mut f, sidebar, SIDEBAR, "sidebar", ["split(middle,", "  \"columns\",", "  [$columns, -1], 1)"])
+
+    let room = body.rows.to_f64()
+    let rows = round(hold((room - 1.0) * app.upper.update(mut f), 3.0, room - 5.0))
+    let (top, log) = btui.rows2(body, rows, -1, 1)
+    draw_top(mut app, mut f, top)
+    draw_log(mut f, log, rows)
+}
+
+priv fn resize(mut app: App, time: f64, by: Sizes) {
+    app.keys_at = time
+    app.side.to((app.side.target + by.side).clamp(8.0, 80.0))
+    app.upper.to((app.upper.target + by.upper).clamp(0.2, 0.8))
+    app.left.to((app.left.target + by.left).clamp(0.15, 0.85))
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "left") || btui.matches_shortcut(key, "[") {
+        resize(mut app, f.time, Sizes { side: -2.0, upper: 0.0, left: 0.0 })
+    } else if btui.matches_shortcut(key, "right") || btui.matches_shortcut(key, "]") {
+        resize(mut app, f.time, Sizes { side: 2.0, upper: 0.0, left: 0.0 })
+    } else if btui.matches_shortcut(key, "up") {
+        resize(mut app, f.time, Sizes { side: 0.0, upper: -0.05, left: 0.0 })
+    } else if btui.matches_shortcut(key, "down") {
+        resize(mut app, f.time, Sizes { side: 0.0, upper: 0.05, left: 0.0 })
+    } else if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+        f.exit(0)
+    } else {
+        return false
+    }
+    true
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: FPS)?
+        ()
+    }
+}
