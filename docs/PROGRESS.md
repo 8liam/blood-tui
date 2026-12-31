@@ -21,29 +21,25 @@ the counts, written by `tools/parity.py write --run`. The plan and its reasons a
   (`tools/markdown_diff`).
 - The tests of a running app, in memory and under a pseudo-terminal.
 - `tools/screens`: records upstream's examples cell by cell and replays them on the ports.
-  `examples/unicode.blood` is the pattern. 41 of the 45 examples are ported.
+  `examples/unicode.blood` is the pattern. All 45 examples are ported.
 - `tools/run_examples.py` runs every example in a pseudo-terminal.
 - `snapshot`, `act` and the MCP server for agents (`btui/agent`).
 - The command line tool, `btui` (`launcher/`).
 - The benchmark programs and `bench/measure.py`: btui, upstream's scriptc build and upstream under Node, side by side.
 - The parity table and CI.
 
-## Being ported
+- The tests of the mouse, focus, wheel, controls and forms.
+- The API reference (`docs/reference`). `tools/api_docs.py` writes its tables from the source, and
+  `tools/check_docs.py` compiles the code in the docs.
 
-One branch each, merged into `main` when its report is checked:
+## Being written
 
-| Part | Branch |
-|---|---|
-| finder, logs, million, deploy | `feat/port-search-examples` |
-| The tests of mouse, focus, wheel, focusable, held, controls, form, dialog-keys and a few more; `choice_*` and `CheckedRange` give way to the list engine | `test/port-input-tests` |
-| Guides, concepts and the agent skill; `tools/check_docs.py` | `docs/guides` |
-| The API reference; `tools/api_docs.py` | `docs/reference` |
+Guides, concepts and the agent skill, on the branch `docs/guides`.
 
 ## Next
 
 1. `bench/RESULTS.md`, run alone on an idle machine.
-2. The README, and a parity audit by a reviewer who
-   didn't write the code.
+2. The measured numbers in the README, and a parity audit by a reviewer who didn't write the code.
 
 ## Known gaps
 

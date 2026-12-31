@@ -77,12 +77,14 @@ test "a constant view" { assert NAME == "a" }
 `blood check` passes. `blood test` says `invalid_const_expression: const value/type mismatch`.
 `const NAME: str` works.
 
-## Two refusals without a small program
+## Three refusals without a small program
 
-Both are `UseUninit`, on code where every path sets the value, and both went away in smaller
+All are `UseUninit`, on code where every path sets the value, and all went away in smaller
 programs.
 
 - `let events = if lines { Textarea.root(mut f, a) {..} } else { Input.root(mut f, b) {..} }`, where
   the closures assign captured locals. Two functions that return early work.
 - A closure assigns a captured `let errors`, then `app.push(errors)` runs, then
   `change.cancel(mut f)`. `errors.clone()` works.
+- A closure passed to `f.print` inside an `if` uses a string built by interpolation in the same
+  branch. A function that builds the string and prints it works.
