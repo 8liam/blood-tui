@@ -1,0 +1,658 @@
+// Ported from vercel-labs/tui examples/runner.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.runner
+
+// A run down a data center's cold aisle, seen from the runner's eyes, that gets faster as it
+// goes: the left and right arrows steer between three lanes, round what's been left in the aisle
+// (a crash cart, a fallen cable, a rack's door swung open) and through the packets hanging in it,
+// and each packet picked up adds to the score.
+priv const BACK: u32 = 0x070b1c
+priv const FLOOR: u32 = 0xb9c6d8
+priv const RACK: u32 = 0x1b2236
+priv const ICE: u32 = 0xeaf4ff
+priv const PINK: u32 = 0xff3d9a
+priv const FIBER: u32 = 0xffd21f
+priv const LED_GREEN: u32 = 0x36f08a
+priv const LED_AMBER: u32 = 0xffb02e
+priv const LED_BLUE: u32 = 0x4aa8ff
+priv const DIM: u32 = 0x7f8fb0
+priv const WHITE: u32 = 0xf6faff
+priv const BLACK: u32 = 0x000000
+/// The wall over the racks and the ceiling, the steel of the racks' frames, and the dark of a hole.
+priv const CEILING: u32 = 0x0c1226
+priv const STEEL: u32 = 0x3a4766
+priv const MESH: u32 = 0x33405e
+/// The names on the signs that hang over the aisle, one every few racks.
+priv const NAMES: [str; 6] = ["tui-web-01", "tui-api-02", "tui-db-03", "tui-edge-04", "tui-cache-05", "tui-web-06"]
+priv const SIGN: i64 = 12
+
+// The aisle, in its own units: the walls this far to each side of its middle, the floor and the
+// ceiling this far under and over the eyes, and the lanes' middles.
+priv const SIDE: f64 = 1.6
+priv const UNDER: f64 = 1.0
+priv const OVER: f64 = 1.5
+priv const LANE: f64 = 0.8
+/// The pace at the start, how much it gains a second, and the most it reaches.
+priv const PACE: f64 = 9.0
+priv const GAIN: f64 = 2.2
+priv const TOP_PACE: f64 = PACE * 4.0
+/// How fast a steer crosses the aisle, and how near a cart or a packet has to be to touch.
+priv const STEER: f64 = 3.2
+priv const HIT: f64 = 0.5
+priv const REACH: f64 = 0.5
+/// Where a thing is hidden by the fog, and where a ray that meets nothing ends.
+priv const FOG_DEPTH: f64 = 36.0
+priv const NOWHERE: f64 = 1_000_000_000.0
+
+/// The first stretch is laid out by hand; after it, a pattern repeats.
+priv const START: i64 = 60
+priv const BLOCK: i64 = 16
+priv const BLOCKS: i64 = 40
+priv const FIRST_STRETCH: [(Kind, i64, f64); 24] = [
+    (.Packet, 0, 5.0),
+    (.Packet, 0, 7.0),
+    (.Packet, 0, 9.0),
+    (.Obstacle, 0, 15.0),
+    (.Packet, 1, 14.0),
+    (.Packet, 1, 16.0),
+    (.Packet, 1, 18.0),
+    (.Packet, 1, 20.0),
+    (.Packet, 1, 22.0),
+    (.Obstacle, 1, 28.0),
+    (.Packet, 0, 26.5),
+    (.Packet, -1, 29.0),
+    (.Packet, -1, 31.0),
+    (.Packet, -1, 33.0),
+    (.Packet, -1, 35.0),
+    (.Packet, -1, 37.0),
+    (.Obstacle, -1, 45.0),
+    (.Obstacle, 1, 45.0),
+    (.Packet, 0, 42.0),
+    (.Packet, 0, 44.0),
+    (.Packet, 0, 46.0),
+    (.Packet, 0, 48.0),
+    (.Packet, 0, 50.0),
+    (.Packet, 0, 52.0),
+]
+
+/// Something to go round, or something to pick up.
+@derive(Copy, Eq)
+priv enum Kind {
+    Obstacle
+    Packet
+}
+
+/// Which of the three things an obstacle is.
+@derive(Copy, Eq)
+priv enum Sort {
+    Cart
+    Cable
+    Door
+}
+
+/// Something in the aisle.
+@derive(Copy)
+priv struct Thing {
+    kind: Kind
+    /// Its lane, -1, 0 or 1, and how far down the aisle it is.
+    lane: i64
+    at: f64
+    /// When it was picked up or run into, in seconds.
+    met: Option<f64> = .None
+}
+
+priv struct App {
+    picture: examples.shared.Picture
+    /// Kept nearest first, so they can be drawn from the far end to the near.
+    things: Vec<Thing>
+    /// The runner: where across the aisle, how fast across, how far down it, and the score.
+    x: f64 = 0.0
+    speed: f64 = 0.0
+    gone: f64 = 0.0
+    score: i64 = 0
+    /// When it last picked up a packet and last ran into something, in the run's seconds.
+    last: Option<f64> = .None
+    bumped: Option<f64> = .None
+    time: f64 = 0.0
+    /// When the last frame was, in seconds.
+    previous: Option<f64> = .None
+    /// The picture's middle and horizon, and how many pixels a unit is at a unit's distance.
+    middle: f64 = 90.0
+    horizon: f64 = 80.0
+    focal: f64 = 62.0
+}
+
+priv fn new_app() -> App {
+    let things: Vec<Thing> = []
+    for (kind, lane, at) in FIRST_STRETCH { things.push(Thing { kind, lane, at }) }
+    for block in 0..BLOCKS { put_block(mut things, block) }
+    sort_nearest(mut things)
+    App { picture: examples.shared.Picture.new(), things }
+}
+
+/// One block of the pattern: a lane left open with packets down it, and obstacles in the others.
+priv fn put_block(mut things: Vec<Thing>, block: i64) {
+    let at = START + block * BLOCK
+    let open = (block * 7 + 1) % 3 - 1
+    for lane in -1i64..=1 {
+        if lane != open && (block + lane) % 2 == 0 { things.push(Thing { kind: .Obstacle, lane, at: at.to_f64() }) }
+    }
+    for step in -2i64..=2 { things.push(Thing { kind: .Packet, lane: open, at: (at + step * 2).to_f64() }) }
+}
+
+priv fn sort_nearest(mut things: Vec<Thing>) {
+    things.sort_by({ a, b => if a.at < b.at { .Less } else if a.at > b.at { .Greater } else { .Equal } })
+}
+
+priv fn pace(app: App) -> f64 { std.f64.min(TOP_PACE, PACE + GAIN * app.time) }
+
+/// Moves the run on by `step` seconds, steering `steer` (-1 left, 1 right, 0 neither).
+priv fn advance(mut app: App, step: f64, steer: f64) {
+    app.time += step
+    app.gone += pace(app) * step
+    // With no key held it settles into the nearest lane.
+    let lane = examples.shared.round(app.x / LANE).clamp(-1.0, 1.0) * LANE
+    let want = if steer != 0.0 { steer * STEER } else { ((lane - app.x) * 9.0).clamp(-STEER, STEER) }
+    app.speed += (want - app.speed) * std.f64.min(1.0, step * 16.0)
+    app.x = (app.x + app.speed * step).clamp(-LANE - 0.15, LANE + 0.15)
+    let moved = false
+    for index in 0..app.things.len() {
+        let at = app.things[index].at
+        if at >= (START - 4).to_f64() && at < app.gone - 2.0 {
+            // Left behind, a thing of the pattern is put down again past the last of them.
+            app.things[index].at += (BLOCKS * BLOCK).to_f64()
+            app.things[index].met = .None
+            moved = true
+        }
+        meet(mut app, index)
+    }
+    if moved { sort_nearest(mut app.things) }
+}
+
+/// Picks up a packet, or runs into an obstacle, when the runner is at it.
+priv fn meet(mut app: App, index: u64) {
+    let thing = app.things[index]
+    if thing.met is .Some(_) || thing.at > app.gone + 0.6 || thing.at < app.gone - 1.0 { return }
+    let off = (thing.lane.to_f64() * LANE - app.x).abs()
+    if thing.kind == .Packet && off < REACH {
+        app.things[index].met = .Some(app.time)
+        app.score += 10
+        app.last = .Some(app.time)
+    } else if thing.kind == .Obstacle && off < HIT && thing.at <= app.gone + 0.25 {
+        app.things[index].met = .Some(app.time)
+        app.score = std.num.max(0, app.score - 30)
+        app.bumped = .Some(app.time)
+    }
+}
+
+/// The part of a number after its point.
+priv fn part_of(value: f64) -> f64 { value - value.floor() }
+
+/// How much of a thing's color the fog takes, by how far it is.
+priv fn fog_at(far: f64) -> f64 { std.f64.min(1.0, far / FOG_DEPTH).pow(2.0) }
+
+/// A color as it's seen through that much fog.
+priv fn foggy(color: u32, fog: f64) -> u32 { examples.shared.mix(color, BACK, fog) }
+
+/// The aisle itself: for each pixel, whichever of the floor, the ceiling and a wall its ray meets.
+priv fn aisle(mut app: App) {
+    for y in 0..app.picture.height {
+        let rise = (app.horizon - (y.to_f64() + 0.5)) / app.focal
+        for x in 0..app.picture.width {
+            let lean = (x.to_f64() + 0.5 - app.middle) / app.focal
+            // How far along the ray each surface is; the nearest is what's seen.
+            let flat = if rise < 0.0 { -UNDER / rise } else if rise > 0.0 { OVER / rise } else { NOWHERE }
+            let side = if lean > 0.0 { SIDE } else { -SIDE }
+            let wall = if lean != 0.0 { (side - app.x) / lean } else { NOWHERE }
+            let far = std.f64.min(flat, wall)
+            let down = far + app.gone
+            let across = lean * far + app.x
+            let color = if wall < flat {
+                wall_color(rise * far + UNDER, down, lean > 0.0, (x + y) % 2 == 0, app.time)
+            } else if rise < 0.0 {
+                floor_color(across, down, far)
+            } else {
+                ceiling_color(across, down)
+            }
+            app.picture.put(x, y, foggy(color, fog_at(far)))
+        }
+    }
+}
+
+/// A row of racks, one a unit: a steel frame, a door of mesh, and behind it the machines, each a
+/// slot with a line of status lights. `up` is how high on the wall the spot is, `down` how far down
+/// the aisle, and `mesh` whether the door's mesh covers this pixel.
+priv fn wall_color(up: f64, down: f64, right: bool, mesh: bool, now: f64) -> u32 {
+    let along = part_of(down)
+    let color = if up > 2.28 {
+        // Over the racks, the wall the cable ladders are fixed to.
+        CEILING
+    } else if along < 0.06 || along > 0.94 || up > 2.2 {
+        STEEL
+    } else if up > 1.86 && up < 2.02 && along > 0.3 && along < 0.7 {
+        // A plate with the rack's name on each door, too small to read: a pale tag.
+        ICE
+    } else {
+        door_color(up * 6.5, down, right, mesh, now)
+    }
+    // The aisle's light falls off toward the floor and the top.
+    examples.shared.mix(color, 0x050814, 0.12 + 0.2 * std.f64.min(1.0, (up - 1.2).abs() / 1.3))
+}
+
+/// A rack's door: `slot` is which machine the spot is on, and how far up it.
+priv fn door_color(slot: f64, down: f64, right: bool, mesh: bool, now: f64) -> u32 {
+    let within = part_of(slot)
+    let color = examples.shared.mix(RACK, 0x0f1424, if within < 0.14 { 0.9 } else { 0.0 })
+    // The door's mesh: every other pixel a little lighter.
+    if mesh { color = examples.shared.mix(color, MESH, 0.35) }
+    if within <= 0.38 || within >= 0.72 { return color }
+    let unit = down.floor().to_i64() * 13 + slot.floor().to_i64() * 7 + if right { 3 } else { 0 }
+    let along = part_of(down) * 7.0
+    let cell = along.floor().to_i64()
+    let spot = part_of(along)
+    let which = (unit * 31 + cell * 17) % 13
+    if spot <= 0.28 || spot >= 0.66 || which >= 8 { return color }
+    let (tint, lit) = led(unit, cell, which, now)
+    examples.shared.mix(color, tint, 0.95 * lit)
+}
+
+/// A status light's color, and how lit it is. Most are green, some amber, a few blue; some blink,
+/// the amber ones slowly.
+priv fn led(unit: i64, cell: i64, which: i64, now: f64) -> (u32, f64) {
+    let tint = if which == 5 { LED_BLUE } else if which == 3 || which == 6 { LED_AMBER } else { LED_GREEN }
+    if (unit + cell) % 3 == 0 {
+        let on = (now * 17.0 + unit.to_f64() * 1.7 + cell.to_f64()).sin() > -0.2
+        return (tint, if on { 1.0 } else { 0.12 })
+    }
+    (tint, if tint == LED_AMBER { 0.55 + 0.45 * (now * 4.0 + unit.to_f64()).sin() } else { 1.0 })
+}
+
+/// The floor: raised tiles two units square, those down the middle perforated, a seam between them,
+/// and a blue line where the racks stand.
+priv fn floor_color(across: f64, down: f64, far: f64) -> u32 {
+    let tile_down = part_of(down * 0.5)
+    let tile_across = part_of((across + SIDE) / 0.8)
+    let lane = ((across + SIDE) / 0.8).floor()
+    let row = (down * 0.5).floor()
+    let dark = (row + lane) % 2.0 == 0.0
+    let color = examples.shared.mix(FLOOR, 0x9fb0c8, if dark { 0.55 } else { 0.0 })
+    let seam = 0.018 + far * 0.003
+    if tile_down < seam * 0.5 || tile_across < seam * 1.2 {
+        color = 0x5c6c8a
+    } else if lane % 2.0 == 0.0 || row % 3.0 == 0.0 {
+        color = examples.shared.mix(color, MESH, hole_at(tile_across, tile_down, far))
+    }
+    if across.abs() > SIDE - 0.1 { color = LED_BLUE }
+    // The strip lights overhead, in the tiles' shine.
+    if across.abs() < 0.5 && part_of(down * 0.2) < 0.3 { color = examples.shared.mix(color, WHITE, 0.3) }
+    color
+}
+
+/// How dark a tile's perforations make a spot of it: drawn as holes while they're big enough to see.
+priv fn hole_at(tile_across: f64, tile_down: f64, far: f64) -> f64 {
+    if far >= 9.0 { return 0.18 }
+    let x = part_of(tile_across * 9.0)
+    let y = part_of(tile_down * 9.0)
+    if x > 0.3 && x < 0.7 && y > 0.3 && y < 0.7 { 0.8 - far * 0.07 } else { 0.0 }
+}
+
+/// The ceiling: a ladder of yellow fiber trays each side, a cross tray now and then, and down the
+/// middle the strip lights.
+priv fn ceiling_color(across: f64, down: f64) -> u32 {
+    let strip = part_of(down * 0.2)
+    let off = across.abs()
+    if off < 0.42 && strip < 0.3 { return WHITE }
+    if off < 0.62 && strip < 0.34 { return examples.shared.mix(CEILING, ICE, 0.45) }
+    if off > 0.86 && off < 1.34 {
+        // The tray's two rails, its rungs, and the green fiber between them.
+        if off < 0.92 || off > 1.28 { return FIBER }
+        if part_of(down * 2.5) < 0.22 { return examples.shared.mix(FIBER, BLACK, 0.25) }
+        return examples.shared.mix(CEILING, LED_GREEN, if off > 1.02 && off < 1.14 { 0.75 } else { 0.0 })
+    }
+    let cross = part_of(down * 0.125)
+    if cross > 0.5 && cross < 0.56 { examples.shared.mix(FIBER, BLACK, 0.2) } else { CEILING }
+}
+
+/// The cold air that comes up through the perforated tiles: faint streaks rising from the floor.
+priv fn airflow(mut app: App) {
+    let first = app.gone.floor().to_i64()
+    for step in 1i64..26 {
+        for lane in -1i64..=1 { streak(mut app, first + step, lane) }
+    }
+}
+
+priv fn streak(mut app: App, at: i64, lane: i64) {
+    let seed = at * 7 + lane * 3
+    let far = at.to_f64() + ((seed * 37) % 10).to_f64() / 10.0 - app.gone
+    if far < 0.5 { return }
+    let scale = app.focal / far
+    let phase = (app.time * 0.9 + ((seed * 53) % 17).to_f64() / 17.0) % 1.0
+    let across = lane.to_f64() * LANE + (((seed * 29) % 9).to_f64() / 9.0 - 0.5) * 0.5
+    let x = app.middle + (across - app.x) * scale
+    let y = app.horizon + (UNDER - phase * 0.9) * scale
+    let tall = std.f64.max(1.0, 0.12 * scale)
+    let cover = 0.5 * (1.0 - phase) * (1.0 - std.f64.min(1.0, far / 30.0))
+    for up in 0..tall.ceil().to_i64() {
+        app.picture.plot(x, y - up.to_f64(), ICE, cover * (1.0 - up.to_f64() / tall))
+    }
+}
+
+/// A sign hung over the aisle with a row of racks' name on it, read as it comes near.
+priv fn sign(mut app: App, index: i64, far: f64) {
+    let scale = app.focal / far
+    let across = 2.5 * scale
+    let tall = 0.44 * scale
+    let left = app.middle - app.x * scale - across / 2.0
+    let top = app.horizon - 1.46 * scale
+    let fog = fog_at(far)
+    // The plate, and a green edge under it.
+    app.picture.box(left, top, across, tall, foggy(0x111830, fog))
+    let edge = std.f64.max(1.0, tall * 0.12)
+    app.picture.box(left, top + tall - edge, across, edge, foggy(LED_GREEN, fog))
+    let which = index.to_u64() % NAMES.len()
+    let wide = examples.shared.measure(NAMES[which]).to_f64()
+    let line = examples.shared.FONT_HEIGHT.to_f64()
+    if across > wide + 6.0 && tall > line + 1.0 {
+        let x = app.middle - app.x * scale - wide / 2.0
+        let _ = app.picture.label(x, top + (tall - line) / 2.0 - 1.0, NAMES[which], WHITE)
+    } else {
+        // Too far to read: the letters as a pale bar.
+        let thick = std.f64.max(1.0, tall * 0.2)
+        let color = foggy(ICE, fog)
+        app.picture.box(left + across * 0.2, top + tall * 0.35, across * 0.6, thick, color, 0.8)
+    }
+}
+
+/// Which of the three things an obstacle is. The first stretch has one of each: a cart mid-aisle, a
+/// door on the right, a cable and a cart.
+priv fn sort(thing: Thing) -> Sort {
+    if thing.at == 15.0 { return .Cart }
+    if thing.at == 28.0 { return .Door }
+    if thing.at == 45.0 { return if thing.lane < 0 { .Cable } else { .Cart } }
+    let even = (thing.at / 3.0).floor() % 2.0 == 0.0
+    if thing.lane == 0 { return if even { .Cart } else { .Cable } }
+    if even { return .Door }
+    if thing.lane > 0 { .Cart } else { .Cable }
+}
+
+/// A crash cart: a monitor and a keyboard on a steel trolley, its screen lit.
+priv fn cart(mut app: App, thing: Thing, far: f64) {
+    let scale = app.focal / far
+    let left = app.middle + (thing.lane.to_f64() * LANE - 0.34 - app.x) * scale
+    let across = 0.68 * scale
+    let bottom = app.horizon + UNDER * scale
+    let fog = fog_at(far)
+    let thin = std.f64.max(1.0, scale * 0.05)
+    app.picture.box(left - 1.0, bottom, across + 2.0, thin, BLACK, 0.45 * (1.0 - fog))
+    // Legs, the shelf and the top, then the keyboard and the monitor's post.
+    let leg = std.f64.max(1.0, across * 0.07)
+    app.picture.box(left, bottom - 0.62 * scale, leg, 0.62 * scale, foggy(0x8793ad, fog))
+    app.picture.box(left + across - leg, bottom - 0.62 * scale, leg, 0.62 * scale, foggy(0x8793ad, fog))
+    app.picture.box(left, bottom - 0.3 * scale, across, thin, foggy(0x6a7896, fog))
+    let top = std.f64.max(1.0, scale * 0.08)
+    app.picture.box(left - 1.0, bottom - 0.66 * scale, across + 2.0, top, foggy(0xaab6cc, fog))
+    app.picture.box(left + across * 0.12, bottom - 0.72 * scale, across * 0.5, thin, foggy(0x2a3350, fog))
+    let post = std.f64.max(1.0, across * 0.08)
+    app.picture.box(left + across * 0.46, bottom - 0.84 * scale, post, 0.18 * scale, foggy(0x55627f, fog))
+    monitor(mut app, left, bottom - 1.28 * scale, across, scale, fog)
+    // The wheels.
+    let wheel = std.f64.max(1.0, scale * 0.06)
+    app.picture.box(left, bottom - 0.04 * scale, leg * 1.4, wheel, foggy(0x10162a, fog))
+    app.picture.box(left + across - leg * 1.4, bottom - 0.04 * scale, leg * 1.4, wheel, foggy(0x10162a, fog))
+}
+
+/// The cart's monitor, with a prompt and a few lines on its screen.
+priv fn monitor(mut app: App, left: f64, top: f64, across: f64, scale: f64, fog: f64) {
+    app.picture.box(left + across * 0.1, top, across * 0.8, 0.46 * scale, foggy(0x0d1326, fog))
+    app.picture.box(left + across * 0.14, top + 0.03 * scale, across * 0.72, 0.4 * scale, foggy(0x123a8a, fog))
+    let thin = std.f64.max(1.0, scale * 0.03)
+    for (line, long, color) in [(0.0f64, 0.5f64, 0x9fd0ffu32), (1.0, 0.3, 0x9fd0ff), (2.0, 0.6, 0x9fd0ff), (3.0, 0.2, WHITE)] {
+        app.picture.box(left + across * 0.2, top + (0.08 + line * 0.085) * scale, across * long, thin, foggy(color, fog))
+    }
+}
+
+/// A fallen cable: a bundle hanging from the tray that loops across the lane, coiled on the floor.
+priv fn cable(mut app: App, thing: Thing, far: f64) {
+    let scale = app.focal / far
+    let x = app.middle + (thing.lane.to_f64() * LANE - app.x) * scale
+    let bottom = app.horizon + UNDER * scale
+    let fog = fog_at(far)
+    let thick = std.f64.max(1.0, scale * 0.07)
+    hang(mut app, thing, x, scale, thick, fog)
+    for turn in 0i64..3 {
+        let reach = (0.34 - turn.to_f64() * 0.08) * scale
+        let color = if turn == 1 { examples.shared.mix(FIBER, BLACK, 0.25) } else { FIBER }
+        for step in 0i64..40 {
+            let angle = (step.to_f64() / 40.0) * std.f64.PI * 2.0
+            let cx = x + angle.cos() * reach - thick / 2.0
+            let cy = bottom - 0.05 * scale + angle.sin() * reach * 0.22 - thick / 2.0
+            app.picture.box(cx, cy, thick, thick, foggy(color, fog))
+        }
+    }
+    // Its loose end sparks.
+    if (app.time * 23.0 + thing.at).sin() > 0.3 {
+        let cx = x + 0.3 * scale
+        let cy = bottom - 0.12 * scale
+        app.picture.disc(cx, cy, std.f64.max(1.0, scale * 0.06), WHITE, 0.9 * (1.0 - fog))
+        app.picture.disc(cx, cy, std.f64.max(2.0, scale * 0.14), LED_BLUE, 0.35 * (1.0 - fog))
+    }
+}
+
+/// The cable's way down from the tray, in a sag, with a dark band now and then.
+priv fn hang(mut app: App, thing: Thing, x: f64, scale: f64, thick: f64, fog: f64) {
+    let steps = std.f64.max(8.0, examples.shared.round(scale * 1.6))
+    let tall = std.f64.max(1.0, (scale * 2.6) / steps + 1.0)
+    for step in 0..=steps.to_i64() {
+        let part = step.to_f64() / steps
+        let sway = (app.time * 2.2 + thing.at).sin() * 0.05 * (1.0 - part)
+        let cx = x + ((part * 3.1).sin() * 0.32 - 0.1 + sway) * scale
+        let cy = app.horizon + (-OVER + part * (OVER + UNDER - 0.08)) * scale
+        app.picture.box(cx - thick / 2.0, cy, thick, tall, foggy(FIBER, fog))
+        if step % 5 == 0 {
+            let band = std.f64.max(1.0, thick * 0.6)
+            app.picture.box(cx - thick / 2.0, cy, thick, band, foggy(0x1a2036, fog))
+        }
+    }
+}
+
+/// A rack's door swung open into the lane: a tall mesh panel on its hinge, swinging a little.
+priv fn door(mut app: App, thing: Thing, far: f64) {
+    let scale = app.focal / far
+    let side: f64 = if thing.lane > 0 { 1.0 } else { -1.0 }
+    let fog = fog_at(far)
+    // It's hinged at the rack and reaches across the lane; how far swings with time.
+    let swing = 0.86 + 0.14 * (app.time * 3.0 + thing.at).sin()
+    let hinge = app.middle + (side * SIDE - app.x) * scale
+    let tip = app.middle + (side * (SIDE - 1.2 * swing) - app.x) * scale
+    let left = std.f64.min(hinge, tip)
+    let across = (hinge - tip).abs()
+    let top = app.horizon + (UNDER - 2.2) * scale
+    let tall = 2.2 * scale
+    let frame = std.f64.max(1.0, scale * 0.05)
+    app.picture.box(left, app.horizon + UNDER * scale, across, frame, BLACK, 0.4 * (1.0 - fog))
+    app.picture.box(left, top, across, tall, foggy(0x2a3554, fog))
+    mesh(mut app, left, top, across, tall, foggy(0x4b5a80, fog))
+    app.picture.box(left, top, across, frame, foggy(0x8a97b4, fog))
+    app.picture.box(left, top + tall - frame, across, frame, foggy(0x8a97b4, fog))
+    app.picture.box(left, top, frame, tall, foggy(0x8a97b4, fog))
+    app.picture.box(left + across - frame, top, frame, tall, foggy(0x8a97b4, fog))
+    // A stripe of warning tape at chest height, and a handle.
+    let band = std.f64.max(2.0, scale * 0.16)
+    tape(mut app, left, top + tall * 0.5, across, band, foggy(0x2a3350, fog), foggy(WHITE, fog))
+    let handle = if side > 0.0 { left + frame * 2.0 } else { left + across - frame * 4.0 }
+    app.picture.box(handle, top + tall * 0.42, frame * 2.0, tall * 0.06, foggy(WHITE, fog))
+}
+
+/// The door's mesh: every other pixel of every other row, each row a pixel along from the last.
+priv fn mesh(mut app: App, left: f64, top: f64, across: f64, tall: f64, color: u32) {
+    for half in 0..(tall / 2.0).ceil().to_i64() {
+        let x = (half % 2).to_f64()
+        while x < across {
+            app.picture.plot(left + x, top + (half * 2).to_f64(), color)
+            x += 2.0
+        }
+    }
+}
+
+priv fn tape(mut app: App, left: f64, top: f64, across: f64, band: f64, dark: u32, light: u32) {
+    let wide = std.f64.max(1.5, band * 0.7)
+    for y in 0..band.ceil().to_i64() {
+        for x in 0..across.ceil().to_i64() {
+            let stripe = ((x + y).to_f64() / wide) % 2.0 < 1.0
+            app.picture.plot(left + x.to_f64(), top + y.to_f64(), if stripe { dark } else { light })
+        }
+    }
+}
+
+/// A packet: a small bright square on its corner, hanging at chest height, with a glow.
+priv fn packet(mut app: App, thing: Thing, far: f64) {
+    let scale = app.focal / far
+    let x = app.middle + (thing.lane.to_f64() * LANE - app.x) * scale
+    let y = app.horizon + (0.42 + 0.05 * (app.time * 5.0 + thing.at).sin()) * scale
+    let reach = std.f64.max(1.0, 0.17 * scale)
+    let fog = fog_at(far)
+    app.picture.disc(x, y, reach * 2.1, PINK, 0.25 * (1.0 - fog))
+    let edge = reach.ceil().to_i64()
+    for dy in -edge..=edge {
+        for dx in -edge..=edge {
+            let inside = reach - (dx.abs() + dy.abs()).to_f64()
+            if inside < 0.0 { continue }
+            let color = if inside > reach * 0.45 { WHITE } else { PINK }
+            app.picture.plot(x + dx.to_f64(), y + dy.to_f64(), foggy(color, fog))
+        }
+    }
+}
+
+/// A packet picked up: a ring that opens and fades where it was.
+priv fn picked(mut app: App, thing: Thing, since: f64) {
+    if since >= 0.3 { return }
+    let x = app.middle + (thing.lane.to_f64() * LANE - app.x) * app.focal * 1.6
+    let y = app.horizon + 0.42 * app.focal * 1.6
+    let reach = 6.0 + since * 130.0
+    for turn in 0i64..40 {
+        let angle = (turn.to_f64() / 40.0) * std.f64.PI * 2.0
+        app.picture.plot(x + angle.cos() * reach, y + angle.sin() * reach * 0.8, WHITE, 1.0 - since / 0.3)
+    }
+}
+
+priv fn draw_thing(mut app: App, thing: Thing) {
+    let far = thing.at - app.gone
+    if far > 40.0 || far < -2.0 { return }
+    if thing.kind == .Packet && thing.met is .Some(met) {
+        picked(mut app, thing, app.time - met)
+        return
+    }
+    if far < 0.32 { return }
+    if thing.kind == .Packet {
+        packet(mut app, thing, far)
+        return
+    }
+    match sort(thing) {
+        .Cart => cart(mut app, thing, far)
+        .Cable => cable(mut app, thing, far)
+        .Door => door(mut app, thing, far)
+    }
+}
+
+/// How much is left of something that fades over `most` seconds from when it happened.
+priv fn left_of(app: App, happened: Option<f64>, most: f64) -> f64 {
+    if happened is .Some(at) { std.f64.max(0.0, 1.0 - (app.time - at) / most) } else { 0.0 }
+}
+
+/// The row's name and the rack being passed, counted off as they go by, and the score, which jumps
+/// a little at each packet.
+priv fn draw_header(mut app: App) {
+    let width = app.picture.width.to_f64()
+    app.picture.box(0.0, 0.0, width, (examples.shared.FONT_HEIGHT + 3).to_f64(), BACK, 0.6)
+    let after = app.picture.label(3.0, 1.0, "tui-web", WHITE)
+    let passing = app.gone.floor().to_i64() % 99 + 1
+    let _ = app.picture.label(after + 1.0, 1.0, if passing < 10 { "-0$passing" } else { "-$passing" }, FIBER)
+    let pop = left_of(app, app.last, 0.18)
+    let score = "${app.score}"
+    let x = width - examples.shared.measure(score).to_f64() - 3.0
+    let color = examples.shared.mix(LED_GREEN, WHITE, pop)
+    let _ = app.picture.label(x, 1.0 - examples.shared.round(pop), score, color)
+}
+
+/// The pace, and which lane it's in, on a shaded row the width of the picture.
+priv fn draw_footer(mut app: App) {
+    let width = app.picture.width.to_f64()
+    let base = (app.picture.height - examples.shared.FONT_HEIGHT - 2).to_f64()
+    app.picture.box(0.0, base - 1.0, width, (examples.shared.FONT_HEIGHT + 3).to_f64(), BACK, 0.6)
+    let tenths = examples.shared.round(pace(app) / PACE * 10.0).to_i64()
+    let end = app.picture.label(3.0, base, "${tenths / 10}.${tenths % 10}x", FIBER)
+    let _ = app.picture.label(end + 4.0, base, "pace", DIM)
+    // Three marks, the one it's over lit.
+    for lane in [-1.0f64, 0.0, 1.0] {
+        let lit = std.f64.max(0.0, 1.0 - (app.x / LANE - lane).abs() * 1.6)
+        let color = examples.shared.mix(0x2a3350, FIBER, lit)
+        app.picture.box(width / 2.0 - 3.0 + lane * 10.0, base + 4.0, 6.0, 2.0, color)
+    }
+}
+
+/// Which way the keys steer: -1 left, 1 right, 0 neither or both.
+priv fn steering(f: btui.Frame) -> f64 {
+    let right: f64 = if f.is_held("right") || f.is_held("d") { 1.0 } else { 0.0 }
+    let left: f64 = if f.is_held("left") || f.is_held("a") { 1.0 } else { 0.0 }
+    right - left
+}
+
+/// Moves the run to the frame's time, in steps no longer than a sixtieth, so a slow frame can't
+/// carry it through a cart.
+priv fn catch_up(mut app: App, f: btui.Frame) {
+    let time = f.time / 1000.0
+    let owed = if app.previous is .Some(previous) { std.f64.min(0.25, time - previous) } else { 0.0 }
+    app.previous = .Some(time)
+    let steer = steering(f)
+    while owed > 0.0 {
+        let step = std.f64.min(owed, 1.0 / 60.0)
+        advance(mut app, step, steer)
+        owed -= step
+    }
+}
+
+/// The signs over the aisle, far to near, under whatever stands in it.
+priv fn draw_signs(mut app: App) {
+    let nearest = (app.gone / SIGN.to_f64()).floor().to_i64()
+    for back in 0i64..=3 {
+        let index = nearest + 3 - back
+        let far = (index * SIGN + 4).to_f64() - app.gone
+        if far > 0.9 && far < FOG_DEPTH { sign(mut app, index, far) }
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { examples.shared.quit_on(mut f, key) }
+    if f.cells.muted { return }
+    let _ = app.picture.resize(f)
+    catch_up(mut app, f)
+    let width = app.picture.width.to_f64()
+    let height = app.picture.height.to_f64()
+    app.middle = width / 2.0 - app.speed * 1.2
+    app.focal = width * 0.345
+    // The eyes bob with the steps, faster as the pace climbs.
+    app.horizon = height * 0.44 + (app.gone * 0.9).sin() * 1.1
+    app.picture.clear(BACK)
+    aisle(mut app)
+    airflow(mut app)
+    draw_signs(mut app)
+    // From the far end to the near, so what's nearer covers what's behind.
+    let index = app.things.len()
+    while index > 0 {
+        index -= 1
+        let thing = app.things[index]
+        draw_thing(mut app, thing)
+    }
+    // A bump into something tints everything for a moment.
+    let bump = left_of(app, app.bumped, 0.35)
+    if bump > 0.0 { app.picture.box(0.0, 0.0, width, height, WHITE, 0.25 * bump) }
+    draw_header(mut app)
+    draw_footer(mut app)
+    app.picture.present(mut f)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0, held_keys: true)?
+        ()
+    }
+}
