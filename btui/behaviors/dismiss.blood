@@ -1,0 +1,77 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/dismiss.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Why a layer closed.
+@derive(Copy, Eq, Show)
+pub enum DismissReason {
+    EscapeKey
+    OutsidePress
+}
+
+/// The reason as a change spells it: `escape-key` or `outside-press`.
+pub fn DismissReason.text(reason: DismissReason) -> view str from {} {
+    match reason {
+        .EscapeKey => "escape-key"
+        .OutsidePress => "outside-press"
+    }
+}
+
+/// What an event asks of a layer.
+@derive(Copy, Eq, Show)
+pub enum Dismissal {
+    /// It has nothing to do with closing the layer.
+    Ignored
+    /// It would have closed the layer, which was told to stay open. The event isn't taken.
+    Refused(DismissReason)
+    /// It closes the layer. The caller closes it and takes the event.
+    Close(DismissReason)
+}
+
+/// The dismissal shared by dialogs, menus, selects and other layers: Escape, and a press outside
+/// the layer. It holds no state: make it from the props in each run of the view.
+@derive(Copy)
+pub struct Dismiss {
+    /// Whether the layer is open now. A closed layer registers nothing.
+    pub open: bool
+    /// Whether Escape closes it.
+    pub dismissible: bool = true
+    /// Whether a press outside it closes it. `.Some(false)` reports the press as refused; left
+    /// out, the press is none of its business.
+    pub close_on_outside_press: Option<bool> = .None
+    /// Whether it hears each key before its parts and before Escape, as `Hear.KeysFirst`.
+    pub keys_first: bool = false
+}
+
+/// What a key asks of the layer.
+pub fn Dismiss.escape(d: Dismiss, key: Key) -> Dismissal {
+    if !d.open || !(key.name is .Escape) { return .Ignored }
+    if d.dismissible { .Close(.EscapeKey) } else { .Refused(.EscapeKey) }
+}
+
+/// What a press outside the layer asks of it.
+pub fn Dismiss.outside(d: Dismiss) -> Dismissal {
+    match d.close_on_outside_press {
+        .Some(closes) => if closes { .Close(.OutsidePress) } else { .Refused(.OutsidePress) }
+        .None => .Ignored
+    }
+}
+
+/// The `layer` for the part that draws it: `options` for the focus and for what it blocks, with
+/// the events it closes on. None while it's closed.
+pub fn Dismiss.layer(d: Dismiss, options: LayerOptions = LayerOptions {}) -> Option<LayerOptions> {
+    if !d.open { return .None }
+    let layer = options
+    layer.escape = true
+    layer.outside_press = d.close_on_outside_press is .Some(_)
+    layer.keys_first = d.keys_first
+    .Some(layer)
+}
+
+/// What the event a part hears in this run of the view asks of its layer.
+pub fn Dismiss.heard(d: Dismiss, f: Frame, part: Part) -> Dismissal {
+    match part.hears {
+        .Escape => d.escape(f.event_key())
+        .OutsidePress => d.outside()
+        _ => .Ignored
+    }
+}

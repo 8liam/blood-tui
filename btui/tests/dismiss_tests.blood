@@ -1,0 +1,98 @@
+// Ported from vercel-labs/tui packages/tui/test/dismiss.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+test "Escape closes an open layer and leaves other keys alone" {
+    let dismiss = Dismiss { open: true }
+    assert dismiss.escape(key_of("enter")) is .Ignored
+    assert dismiss.escape(key_of("escape")) == .Close(.EscapeKey)
+    dismiss.open = false
+    // A closed layer takes nothing.
+    assert dismiss.escape(key_of("escape")) is .Ignored
+}
+
+test "a layer that refuses dismissal hears the attempt" {
+    let dismiss = Dismiss { open: true, dismissible: false }
+    assert dismiss.escape(key_of("escape")) == .Refused(.EscapeKey)
+}
+
+test "register adds the open layer, with its keys-first handler and outside press" {
+    let app = test_app<i64>(0, blank_view, rows: 5)
+    let dismiss = Dismiss { open: true, close_on_outside_press: .Some(true), keys_first: true }
+    let layer = dismiss.layer(LayerOptions {
+        modal: false
+        initial_focus: "menu/first"
+        final_focus: "menu/trigger"
+        restore_focus: false
+        also: .Some(Rect { x: 0, y: 0, columns: 4, rows: 1 })
+    })
+    app.loop_.frame.layers.clear()
+    app.loop_.frame.run = .Draw
+    let root = app.loop_.frame.open_root("menu", RootProps {})
+    let part = app.loop_.frame.open_part(root, Rect { x: 2, y: 1, columns: 4, rows: 2 }, name: "content", layer: layer)
+    part.close(mut app.loop_.frame)
+    assert app.loop_.frame.layers.len() == 1
+    let added = app.loop_.frame.layers[0]
+    let nodes = app.loop_.frame.nodes
+    assert nodes[added.id.to_u64()].id == "menu/content"
+    assert nodes[added.owner.to_u64()].id == "menu"
+    assert !added.modal
+    assert added.keys_first
+    assert added.escape
+    assert added.outside_press
+    assert added.also is .Some(cells) && cells.contains(3, 0)
+    assert nodes[added.initial_focus.to_u64()].id == "menu/first"
+    assert nodes[added.final_focus.to_u64()].id == "menu/trigger"
+    assert !added.restore_focus
+    assert dismiss.escape(key_of("escape")) == .Close(.EscapeKey)
+    assert dismiss.outside() == .Close(.OutsidePress)
+    assert DismissReason.EscapeKey.text() == "escape-key"
+    assert DismissReason.OutsidePress.text() == "outside-press"
+    app.close()
+}
+
+test "a closed layer registers nothing" {
+    assert Dismiss { open: false }.layer() is .None
+}
+
+test "an outside press reports a refusal only when it was asked to stay open" {
+    assert Dismiss { open: true, close_on_outside_press: .Some(false) }.outside() == .Refused(.OutsidePress)
+    assert Dismiss { open: true }.outside() is .Ignored
+}
+
+/// An app with a layer over a button, and what closed the layer.
+priv struct DismissApp {
+    open: bool = true
+    closes: Vec<str> = []
+    keys: Vec<str> = []
+}
+
+priv fn dismiss_view(mut app: DismissApp, mut f: Frame) {
+    let _ = button(mut f, Rect { x: 0, y: 4, columns: 10, rows: 1 }, id: "behind", label: "Behind")
+    let dismiss = Dismiss { open: app.open, close_on_outside_press: .Some(true) }
+    let layer = dismiss.layer(LayerOptions { modal: false })
+    if layer is .None { return }
+    let root = f.open_root("layer", RootProps {})
+    let part = f.open_part(root, Rect { x: 2, y: 1, columns: 8, rows: 2 }, name: "content", layer: layer)
+    if dismiss.heard(f, part) is .Close(reason) {
+        app.closes.push(reason.text().to_owned())
+        app.open = false
+        f.take_event()
+    }
+    part.close(mut f)
+}
+
+priv fn dismiss_keys(key: Key, mut app: DismissApp, mut f: Frame) -> bool {
+    app.keys.push(key.name.text().to_owned())
+    false
+}
+
+test "an app routes Escape and outside presses to the top layer" {
+    let app = test_app(DismissApp {}, dismiss_view, columns: 20, rows: 5, mouse: .Clicks, keys: .Some(dismiss_keys))
+    app.click(0, 4)
+    assert app.state().closes == ["outside-press"]
+    app.update() { mut state => state.open = true }
+    app.press("escape")
+    assert app.state().closes == ["outside-press", "escape-key"]
+    assert !app.state().keys.contains("escape")
+    app.close()
+}
