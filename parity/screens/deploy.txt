@@ -1,0 +1,173 @@
+size 60 9
+before press down enter ; press space down down space enter ; press enter ; press y
+> start
+|
+|    Build                                    0.00s
+=4 5 #8f8f8f -
+|    Upload 128 files
+=4 16 #8f8f8f -
+|    Assign domains
+=4 14 #8f8f8f -
+|
+|
+|
+|
+|
+> advance 16 7
+|
+|    Build                                    0.11s
+=4 1 #1d1d1d -
+=5 1 #3e3e3e -
+=6 1 #6a6a6a -
+=7 1 #8a8a8a -
+=8 1 #8f8f8f -
+|    Upload 128 files
+=4 16 #8f8f8f -
+|    Assign domains
+=4 14 #8f8f8f -
+|
+|
+|
+|
+|
+> advance 200 ; press q
+|
+|  ✓ Build                                    0.31s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|    Upload 128 files    ━━━━━━━━━━━━━━━━     0.00s
+=4 16 #8f8f8f -
+=24 16 #d9d9d9 -
+|    Assign domains
+=4 14 #8f8f8f -
+|
+|
+|
+|
+|
+> advance 40 5
+|
+|  ✓ Build                                    0.31s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|    Upload 128 files    ━━━━━━━━━━━━━━━━     0.20s
+=4 4 #8f8f8f -
+=8 1 #8b8b8b -
+=9 1 #6b6b6b -
+=10 1 #3f3f3f -
+=11 1 #1d1d1d -
+=12 1 #1b1b1b -
+=13 1 #3b3b3b -
+=14 1 #676767 -
+=15 1 #898989 -
+=16 4 #8f8f8f -
+=24 16 #0068d6 -
+|    Assign domains
+=4 14 #8f8f8f -
+|
+|
+|
+|
+|
+> advance 120 ; advance 50
+|
+|  ✓ Build                                    0.31s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|  ✓ Upload 128 files                         0.24s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|  ✓ Assign domains                           0.12s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|
+|  Production      https://tui-sdk.dev
+=2 10 #c2c2c2 -
+=18 19 #a9a9a9 - b
+|
+|
+|
+> advance 55
+|
+|  ✓ Build                                    0.31s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|  ✓ Upload 128 files                         0.24s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|  ✓ Assign domains                           0.12s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|
+|  Production      https://tui-sdk.dev
+=2 10 #9c9c9c -
+=18 19 #3b3b3b - b
+|  Development     tui-api-main-dev
+=2 11 #bdbdbd -
+=18 16 #b2b2b2 -
+|
+|
+> resize 40 9 ; advance 60
+|
+|  ✓ Build
+=2 1 #16803c -
+|  ✓ Upload 128 files
+=2 1 #16803c -
+|  ✓ Assign domains
+=2 1 #16803c -
+|
+|  Production      https://tui-sdk.dev
+=2 10 #909090 -
+=18 19 #191919 - b
+|  Development     tui-api-main-dev
+=2 11 #989898 -
+=18 16 #797979 -
+|
+|  Ready in 0.7s
+=2 5 #818181 - b
+=8 7 #a4a4a4 -
+> resize 60 9 ; advance 100
+|
+|  ✓ Build                                    0.31s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|  ✓ Upload 128 files                         0.24s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|  ✓ Assign domains                           0.12s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|
+|  Production      https://tui-sdk.dev
+=2 10 #8f8f8f -
+=18 19 - - b
+|  Development     tui-api-main-dev
+=2 11 #8f8f8f -
+=18 16 #6b6b6b -
+|
+|  Ready in 0.7s
+=2 5 #191919 - b
+=8 7 #6c6c6c -
+> advance 60 2 ; advance 20
+|
+|  ✓ Build                                    0.31s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|  ✓ Upload 128 files                         0.24s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|  ✓ Assign domains                           0.12s
+=2 1 #16803c -
+=45 5 #6b6b6b -
+|
+|  Production      https://tui-sdk.dev
+=2 10 #8f8f8f -
+=18 19 - - b
+|  Development     tui-api-main-dev
+=2 11 #8f8f8f -
+=18 16 #6b6b6b -
+|
+|  Ready in 0.7s
+=2 5 - - b
+=8 7 #6b6b6b -
+exit 0

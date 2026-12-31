@@ -1,0 +1,25 @@
+namespace examples.deploy
+
+/// The questions before it are compared by `tools/prompt_diff.py`, under a pseudo-terminal.
+test "deploy draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("deploy")?
+        let environments: Vec<btui.ListboxItem> = [
+            .{ value: "production", label: "Production" },
+            .{ value: "development", label: "Development" },
+        ]
+        let plan = Plan { project: "tui-api", environments, name: "main" }
+        let app = btui.test_app(plan, draw_deploy, columns: recording.columns, rows: recording.rows, fps: FPS, theme: theme())
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}
+
+test "Ctrl+C ends a deploy as an interrupted program, and other keys don't" {
+    let app = btui.test_app(Plan { project: "tui-web", environments: [], name: "main" }, draw_deploy, columns: 60, rows: CHROME, fps: FPS)
+    app.press("q")
+    app.press("escape")
+    assert app.stopped() is .None
+    app.press("ctrl+c")
+    assert app.stopped() == .Some(CANCELED)
+    app.close()
+}

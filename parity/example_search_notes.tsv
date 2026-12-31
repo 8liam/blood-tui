@@ -1,0 +1,2 @@
+# Notes from the examples that search and deploy, in the form of notes.tsv.
+example	deploy	done	examples/deploy.blood	its progress is compared cell by cell with parity/screens/deploy.txt, and its questions under a pseudo-terminal by tools/prompt_diff.py. When a pipe ends before the questions are answered, the port exits with 130, as when one is canceled; upstream exits with 0

@@ -29,7 +29,7 @@ from pathlib import Path
 
 import harness
 
-EXAMPLES = ("prompt", "prompts")
+EXAMPLES = ("prompt", "prompts", "deploy")
 JOBS = 12
 BUILD_TIMEOUT_S = 300
 RUN_TIMEOUT_S = 60.0
@@ -292,6 +292,11 @@ PROMPTS_ANSWERS = [
     Step(ENTER, until="? Deploy now?"),
     Step(b"y", until="Done. Next", moving=True),
 ]
+# Each question refused once first: nothing checked, then a name that doesn't check out.
+DEPLOY_PROJECT = [Step(until="tui-docs"), *keys(DOWN, DOWN, DOWN, DOWN, ENTER)]
+DEPLOY_ENVIRONMENTS = keys(ENTER, b" ", DOWN, DOWN, b" ", ENTER)
+DEPLOY_NAME = keys(b"My app", ENTER, b"\x15", b"shop-2", ENTER)
+DEPLOY_ANSWERS = [*DEPLOY_PROJECT, *DEPLOY_ENVIRONMENTS, *DEPLOY_NAME]
 PIPED_PROMPT = b"my-shop\n2\nlint, types\ny\n"
 PIPED_PROMPTS = b"\nLibrary\nyes\n\n3\ny\norders\nno\n"
 
@@ -322,6 +327,19 @@ CASES = {
     "prompts canceled at its second list": Case(
         "prompts", [*NAMED, Step(ENTER), Step(b"n", until="? Use TypeScript?"), Step(b"y"), Step(b"\x03")]),
     "prompts with piped answers": Case("prompts", answers=PIPED_PROMPTS),
+    "deploy answered by hand": Case("deploy", [*DEPLOY_ANSWERS, Step(b"x"), Step(b"y", until="Ready in", moving=True)]),
+    "deploy answered with its defaults": Case(
+        "deploy", [Step(until="tui-docs"), *keys(ENTER, b" ", ENTER, ENTER), Step(ENTER, until="Ready in", moving=True)]),
+    "deploy on a small terminal": Case(
+        "deploy", [*DEPLOY_ANSWERS, Step(b"y", until="Ready in", moving=True)], size=(36, 12)),
+    "deploy answered in bursts": Case(
+        "deploy", [Step(until="tui-docs"), *keys(DOWN + ENTER, ENTER, DOWN + b" ", b" ", ENTER, b"next", ENTER, b"yy"),
+                   Step(b"Y", until="Ready in", moving=True)]),
+    "deploy refused at its confirm": Case("deploy", [*DEPLOY_ANSWERS, Step(b"N")]),
+    "deploy canceled at its first question": Case("deploy", [Step(until="tui-docs"), Step(DOWN), Step(ESCAPE_CODE)]),
+    "deploy canceled at its checks": Case("deploy", [*DEPLOY_PROJECT, Step(b" "), Step(b"\x03")]),
+    "deploy canceled at its name": Case("deploy", [*DEPLOY_PROJECT, *DEPLOY_ENVIRONMENTS, Step(b"abc"), Step(b"\x03")]),
+    "deploy canceled at its confirm": Case("deploy", [*DEPLOY_ANSWERS, Step(ESCAPE_CODE)]),
 }
 
 

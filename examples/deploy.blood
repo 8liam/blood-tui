@@ -1,0 +1,358 @@
+// Ported from vercel-labs/tui examples/deploy.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.deploy
+
+// Colors for a light terminal. Main text keeps the terminal's own foreground, and nothing
+// paints a background.
+priv const GREEN: u32 = 0x16803c
+priv const RED: u32 = 0xc62a2f
+priv const SECONDARY: u32 = 0x6b6b6b
+priv const LABEL: u32 = 0x8f8f8f
+priv const HAIRLINE: u32 = 0xd9d9d9
+/// What a row fades in from and to; the terminal's own foreground takes over once it's there.
+priv const FAINT: u32 = 0xcfcfcf
+priv const INK: u32 = 0x171717
+
+priv const STRONG: btui.Style = .{ bold: true }
+priv const ACCENT: btui.Style = .{ fg: .Rgb(0x0068d6) }
+priv const QUIET: btui.Style = .{ fg: .Rgb(LABEL) }
+
+// The grid: labels start at INDENT, answers at VALUE, and nothing goes past RIGHT.
+priv const INDENT: i64 = 2
+priv const VALUE: i64 = 18
+priv const RIGHT: i64 = 50
+/// The column of the mark before an answer being chosen.
+priv const MARK: i64 = 16
+
+priv const CANCELED: u8 = 130
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+
+priv fn theme() -> btui.Theme {
+    btui.Theme {
+        primary: ACCENT
+        success: .{ fg: .Rgb(GREEN) }
+        destructive: .{ fg: .Rgb(RED) }
+        muted: QUIET
+        highlight: STRONG
+        selected: .{}
+        link: ACCENT
+        ..btui.default_theme()
+    }
+}
+
+// The questions
+
+/// What a question got.
+priv struct Reply {
+    /// What the question leaves behind once it's answered. None when it was canceled.
+    answer: Option<str> = .None
+    /// The values of the chosen items.
+    values: Vec<str> = []
+    /// What's wrong with the answer so far.
+    problem: str = ""
+}
+
+priv fn Reply.done(mut reply: Reply, mut f: btui.Frame, answer: str) {
+    reply.answer = .Some(answer.clone())
+    f.stop()
+}
+
+/// Runs a question below the cursor until it's answered or canceled, and leaves its answer there.
+/// `lead` rows stay blank above it, and `view` draws what it asks for.
+priv fn ask(label: str, rows: i64, view: (mut Reply, mut btui.Frame) -> (), lead: i64 = 0) -> Reply needs { btui.Live } fails { btui.TerminalError } {
+    btui.run(
+        Reply {},
+        { mut reply, mut f =>
+            f.text(INDENT, lead, label, if reply.answer is .None { .{} } else { QUIET })
+            if reply.answer is .Some(answer) {
+                f.text(VALUE, lead, btui.truncate(answer, RIGHT - VALUE))
+                return
+            }
+            view(mut reply, mut f)
+            // Ctrl+C and Escape cancel a question.
+            if f.unhandled_key() is .Some(key) && (btui.matches_shortcut(key, "ctrl+c") || key.name is .Escape) {
+                f.stop()
+                f.take_event()
+            }
+        },
+        rows: .Some(lead + rows),
+        theme: theme(),
+    )?
+}
+
+/// Asks for one item.
+priv fn ask_one(label: str, items: [btui.ListboxItem]) -> Option<str> needs { btui.Live } fails { btui.TerminalError } {
+    let lead = 1
+    let count = items.len().to_i64()
+    let reply = ask(label, count + 1, { mut reply, mut f =>
+        let list = btui.Listbox.root(mut f, id: "choices", label: label, items: items) { mut f, list =>
+            list.content_with(mut f, btui.Rect { x: MARK, y: lead, columns: RIGHT - MARK, rows: count }) { mut f, _ =>
+                let at = list.current(mut f)
+                let y = lead
+                for item in items {
+                    if item.value == at { f.text(MARK, y, "▏", ACCENT) }
+                    f.text(VALUE, y, item.label, if item.value == at { STRONG } else { .{ fg: .Rgb(SECONDARY) } })
+                    y += 1
+                }
+            }
+        }
+        f.text(VALUE, lead + count, "↑↓ move   enter select", QUIET)
+        if list.changed is .Some(change) {
+            reply.done(mut f, labels_of(items, [change.value.clone()]))
+            reply.values = [change.value]
+        }
+    }, lead)?
+    if reply.answer is .None { .None } else { .Some(reply.values[0].clone()) }
+}
+
+/// The labels of the chosen items, in the items' order.
+priv fn labels_of(items: [btui.ListboxItem], values: Vec<str>) -> str {
+    let labels: Vec<str> = []
+    for item in items { if values.contains(item.value) { labels.push(item.label.clone()) } }
+    std.text.join(labels, ", ")
+}
+
+/// Asks for one item at least of a list.
+priv fn ask_many(label: str, items: [btui.ListboxItem]) -> Option<Vec<str>> needs { btui.Live } fails { btui.TerminalError } {
+    let count = items.len().to_i64()
+    let reply = ask(label, count + 1, { mut reply, mut f =>
+        let group = btui.CheckboxGroup.root(mut f, id: "choices", label: label, items: items, submits: true) { mut f, group =>
+            group.content_with(mut f, btui.Rect { x: MARK, columns: RIGHT - MARK, rows: count }) { mut f, _ =>
+                let at = group.current(mut f)
+                let y = 0
+                for item in items {
+                    let checked = group.checked(mut f, item.value)
+                    f.text(MARK, y, if checked { "●" } else { "○" }, if checked { ACCENT } else { QUIET })
+                    f.text(VALUE, y, item.label, if item.value == at { STRONG } else { .{ fg: .Rgb(SECONDARY) } })
+                    y += 1
+                }
+            }
+        }
+        if reply.problem.is_empty() {
+            f.text(VALUE, count, "space toggle   enter confirm", QUIET)
+        } else {
+            f.text(VALUE, count, reply.problem, f.theme.destructive)
+        }
+        if group.changed is .Some(_) { reply.problem = "" }
+        if group.submitted is .Some(sent) {
+            if sent.values.is_empty() {
+                reply.problem = "Check one at least"
+            } else {
+                reply.done(mut f, labels_of(items, sent.values))
+                reply.values = sent.values
+            }
+        }
+    })?
+    if reply.answer is .None { .None } else { .Some(reply.values.clone()) }
+}
+
+/// Asks for a line of text; Enter on nothing answers `fallback`.
+priv fn ask_text(label: str, fallback: str, validate: (str) -> str) -> Option<str> needs { btui.Live } fails { btui.TerminalError } {
+    let reply = ask(label, 2, { mut reply, mut f =>
+        let field = btui.Rect { x: VALUE, columns: RIGHT - VALUE, rows: 1 }
+        let input = btui.input(mut f, field, id: "answer", label: label, placeholder: fallback, submits: true)
+        f.text(VALUE, 1, reply.problem, f.theme.destructive)
+        if input.changed is .Some(_) { reply.problem = "" }
+        if input.submitted is .Some(sent) {
+            let value = if sent.value.is_empty() { fallback.clone() } else { sent.value }
+            reply.problem = validate(value)
+            if reply.problem.is_empty() { reply.done(mut f, value) }
+        }
+    })?
+    reply.answer
+}
+
+/// Asks yes or no: y, n, or Enter for yes.
+priv fn ask_yes(label: str, question: str) -> Option<bool> needs { btui.Live } fails { btui.TerminalError } {
+    let reply = ask(label, 1, { mut reply, mut f =>
+        f.text(MARK, 0, "▏", ACCENT)
+        let x = f.write(VALUE, 0, "$question?", STRONG)
+        f.text(x + 2, 0, "Y/n", QUIET)
+        // A key inside a paste or a burst of input never answers.
+        if f.unhandled_key() is .Some(key) && key.alone && !key.ctrl && !key.alt {
+            let letter = if key.name is .Char { std.text.lower(key.text) } else { "" }
+            if letter == "y" || key.name is .Enter {
+                reply.done(mut f, question)
+                f.take_event()
+            } else if letter == "n" {
+                reply.done(mut f, "No")
+                f.take_event()
+            }
+        }
+    })?
+    let .Some(answer) = reply.answer else { return .None }
+    .Some(answer == question)
+}
+
+/// What's wrong with a deployment's name, if anything.
+priv fn check_name(value: str) -> str {
+    for char in value.chars() {
+        let fine = (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') || char == '-'
+        if !fine { return "Lowercase letters, digits, and -" }
+    }
+    ""
+}
+
+// The deploy
+
+/// What the answers add up to.
+priv struct Plan {
+    project: str
+    /// The chosen environments, in the order they're listed.
+    environments: Vec<btui.ListboxItem>
+    name: str
+}
+
+/// Each step of a deploy and how long it takes, in milliseconds.
+priv const STEPS: [(str, f64); 3] = [("Build", 310.0), ("Upload 128 files", 240.0), ("Assign domains", 120.0)]
+/// All of their times.
+priv const TOTAL: f64 = 670.0
+/// The step that shows a bar while it runs.
+priv const UPLOAD: i64 = 1
+priv const BAR: i64 = 24
+priv const BAR_COLUMNS: i64 = 16
+/// The rows around the summary: the steps with a blank one on each side, and the last line with one
+/// over it.
+priv const CHROME: i64 = 7
+// The summary's rows arrive one after another, each over FADE milliseconds.
+priv const STAGGER: f64 = 50.0
+priv const FADE: f64 = 160.0
+/// How long the summary stays before the program ends, and how long a light takes to cross a name.
+priv const REST: f64 = 40.0
+priv const SHIMMER: f64 = 420.0
+
+priv fn seconds(ms: f64, decimals: u8) -> str {
+    let out = ""
+    std.text.push_f64(mut out, ms / MS_PER_SECOND, decimals)
+    out.push("s")
+    out
+}
+
+/// A color between two others.
+priv fn mix(from: u32, to: u32, share: f64) -> btui.Color {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let a = ((from >> shift) & 0xff).to_f64()
+        let b = ((to >> shift) & 0xff).to_f64()
+        out = out | ((a + (b - a) * share + 0.5).to_u32() << shift)
+    }
+    .Rgb(out)
+}
+
+/// A row's style as it arrives: from faint to `color`, or to the terminal's own without one.
+priv fn arriving(share: f64, color: Option<u32>, bold: bool) -> btui.Style {
+    if share >= 1.0 && color is .None { return .{ bold } }
+    .{ fg: mix(FAINT, color ?? INK, btui.ease_out(std.f64.min(1.0, share))), bold }
+}
+
+/// Where production answers, and the name of any other environment's deployment.
+priv fn url_of(plan: Plan, environment: str) -> str {
+    match environment {
+        "production" => "https://tui-sdk.dev"
+        "development" => "${plan.project}-${plan.name}-dev"
+        _ => "${plan.project}-${plan.name}"
+    }
+}
+
+/// How long the progress runs: the steps, then the summary settling.
+priv fn duration_of(plan: Plan) -> f64 {
+    TOTAL + (plan.environments.len() + 1).to_f64() * STAGGER + FADE
+}
+
+/// A running step has no mark: a light crosses its name.
+priv fn draw_shimmer(mut f: btui.Frame, y: i64, label: str, elapsed: f64) {
+    let at = elapsed / SHIMMER % 1.0 * (label.len() + 8).to_f64() - 4.0
+    for index in 0..label.len() {
+        let near = std.f64.max(0.0, 1.0 - (index.to_f64() - at).abs() / 4.0)
+        let color = mix(LABEL, INK, near * near * (3.0 - 2.0 * near))
+        f.text(INDENT + 2 + index.to_i64(), y, label[index..index + 1], fg: color)
+    }
+}
+
+/// One step of the deploy, `elapsed` milliseconds after it started.
+priv fn draw_step(mut f: btui.Frame, index: i64, elapsed: f64) {
+    let y = 1 + index
+    let (label, time) = STEPS[index.to_u64()]
+    if elapsed < 0.0 {
+        f.text(INDENT + 2, y, label, QUIET)
+        return
+    }
+    let running = elapsed < time
+    if running {
+        draw_shimmer(mut f, y, label, elapsed)
+    } else {
+        f.text(INDENT, y, "✓", f.theme.success)
+        f.text(INDENT + 2, y, label)
+    }
+    if running && index == UPLOAD {
+        let filled = (btui.ease_in_out(elapsed / time) * BAR_COLUMNS.to_f64() + 0.5).to_i64()
+        f.text(BAR, y, "━".repeat(BAR_COLUMNS.to_u64()), fg: .Rgb(HAIRLINE))
+        f.text(BAR, y, "━".repeat(filled.to_u64()), ACCENT)
+    }
+    let timing = seconds(std.f64.min(time, elapsed), 2)
+    f.text(RIGHT - f.width(timing), y, timing, if running { .{} } else { .{ fg: .Rgb(SECONDARY) } })
+}
+
+/// Where each environment answers, `since` milliseconds after the last step.
+priv fn draw_summary(plan: Plan, mut f: btui.Frame, since: f64) {
+    let y = STEPS.len().to_i64() + 2
+    let share = since / FADE
+    let first = true
+    for item in plan.environments {
+        if share > 0.0 {
+            let url = btui.truncate(url_of(plan, item.value), RIGHT - VALUE)
+            f.text(INDENT, y, item.label, arriving(share, .Some(LABEL), false))
+            f.text(VALUE, y, url, if first { arriving(share, .None, true) } else { arriving(share, .Some(SECONDARY), false) })
+        }
+        first = false
+        share -= STAGGER / FADE
+        y += 1
+    }
+    if share <= 0.0 { return }
+    let x = f.write(INDENT, y + 1, "Ready", arriving(share, .None, true))
+    f.text(x + 1, y + 1, "in ${seconds(TOTAL, 1)}", arriving(share, .Some(SECONDARY), false))
+}
+
+/// The deploy's progress and, once it's done, its summary: all from the time since it started.
+priv fn draw_deploy(mut plan: Plan, mut f: btui.Frame) {
+    let started = 0.0
+    for index in 0..STEPS.len() {
+        draw_step(mut f, index.to_i64(), f.time - started)
+        started += STEPS[index].1
+    }
+    draw_summary(plan, mut f, f.time - TOTAL)
+    if f.time >= duration_of(plan) + REST { f.stop() }
+    if f.unhandled_key() is .Some(key) {
+        if btui.matches_shortcut(key, "ctrl+c") { f.exit(CANCELED) }
+        f.take_event()
+    }
+}
+
+/// Asks what to deploy and where, then deploys it. The process ends with what it returns.
+priv fn deploy() -> u8 needs { btui.Live } fails { btui.TerminalError } {
+    let projects: Vec<btui.ListboxItem> = [
+        .{ value: "tui-web", label: "tui-web" },
+        .{ value: "tui-api", label: "tui-api" },
+        .{ value: "tui-docs", label: "tui-docs" },
+    ]
+    let environments: Vec<btui.ListboxItem> = [
+        .{ value: "production", label: "Production" },
+        .{ value: "preview", label: "Preview" },
+        .{ value: "development", label: "Development" },
+    ]
+    let .Some(project) = ask_one("Project", projects)? else { return CANCELED }
+    let .Some(chosen) = ask_many("Environments", environments)? else { return CANCELED }
+    let .Some(name) = ask_text("Name", "main", check_name)? else { return CANCELED }
+    let plural = if chosen.len() == 1 { "" } else { "s" }
+    let .Some(go) = ask_yes("Confirm", "Deploy to ${chosen.len()} environment$plural")? else { return CANCELED }
+    if !go { return 0 }
+
+    let plan = Plan { project, environments: environments.filter { item => chosen.contains(item.value) }, name }
+    let rows = plan.environments.len().to_i64() + CHROME
+    btui.run(move plan, draw_deploy, rows: .Some(rows), theme: theme(), fps: FPS)?
+    0
+}
+
+fn main() -> u8 fails { btui.TerminalError } {
+    provide { btui.Live } { deploy()? }
+}
