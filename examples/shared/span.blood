@@ -21,6 +21,29 @@ pub fn pad_start(value: str, columns: u64) -> str {
     out
 }
 
+/// A whole number with a comma between its thousands, as `toLocaleString("en-US")` writes it.
+pub fn commas(value: i64) -> str {
+    let digits = "${value.abs()}"
+    let out = if value < 0 { "-" } else { "" }
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+/// A color some way between two others, each `0xrrggbb`: `share` 0 is the first, 1 the second.
+pub fn blend(from: u32, to: u32, share: f64) -> u32 {
+    let s = share.clamp(0.0, 1.0)
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let a = ((from >> shift) & 255).to_f64()
+        let b = ((to >> shift) & 255).to_f64()
+        out |= rounded(a + (b - a) * s).to_u32() << shift
+    }
+    out
+}
+
 /// A cell filled from the left by `count` eighths, 1 to 8.
 priv fn part_of_cell(count: i64) -> u32 {
     if count >= PER_CELL { FULL } else { EIGHTHS[(count - 1).to_u64()] }

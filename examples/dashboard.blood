@@ -1,0 +1,1107 @@
+// Ported from vercel-labs/tui examples/dashboard.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.dashboard
+
+// A service's dashboard, on numbers it makes up. Everything but the text is drawn a pixel at a
+// time, two to a cell, into one picture of the screen that's then written to the cells.
+priv const TICK: i64 = 250
+priv const HISTORY: u64 = 256
+priv const UPPER: u32 = 0x2580
+/// A pixel with this bit is part of a gradient: it's dithered between the 32 levels a channel has.
+priv const SMOOTH: u32 = 0x1000000
+priv const BAYER: [f64; 16] = [
+    0.0,
+    8.0,
+    2.0,
+    10.0,
+    12.0,
+    4.0,
+    14.0,
+    6.0,
+    3.0,
+    11.0,
+    1.0,
+    9.0,
+    15.0,
+    7.0,
+    13.0,
+    5.0,
+]
+/// How far a flat color rounds to a level: to the nearest.
+priv const FLAT: f64 = 0.5
+
+// The flat colors are ones the cells show exactly, so text drawn over them has the same ground.
+// Grays for the surfaces and the text, and five accents that each mean one thing: blue for
+// traffic, teal for the cache, green for healthy, amber for slow or in progress, red for errors.
+priv const PANEL: u32 = 0x0a0a0a
+priv const RAISED: u32 = 0x1f1f1f
+priv const GRID: u32 = 0x1a1a1a
+priv const WHITE: u32 = 0xffffff
+priv const TEXT: u32 = 0xededed
+priv const MUTED: u32 = 0xa1a1a1
+priv const FAINT: u32 = 0x6e6e6e
+priv const BLUE: u32 = 0x52a8ff
+priv const TEAL: u32 = 0x0ac7b4
+priv const GREEN: u32 = 0x62c073
+priv const AMBER: u32 = 0xffb224
+priv const RED: u32 = 0xff6166
+priv const HAIRLINE_COLOR: u32 = 0x6f6f8c
+priv const COLD: u32 = 0x10202e
+priv const HOT: u32 = 0xe6f2ff
+
+priv const DOT: u32 = 0x25cf
+priv const HAIRLINE: u32 = 0x2502
+priv const MS_PER_SECOND: f64 = 1000.0
+
+// The picture
+
+/// Where a curve's edge falls, for the cell that draws it finer than a pixel: an eighth of a cell
+/// at a time.
+@derive(Copy)
+priv struct Edge {
+    x: i64
+    y: f32
+    color: u32
+    above: u32
+}
+
+priv const MOST_EDGES: u64 = 4096
+
+/// A color for every pixel of the screen, and the edges drawn over it.
+priv struct Picture {
+    pixels: Vec<u32> = []
+    across: i64 = 0
+    down: i64 = 0
+    /// A line's height at each pixel across, for the curve being drawn.
+    heights: Vec<f32> = []
+    edges: Vec<Edge> = []
+}
+
+/// The pixels a light is kept inside: left and top in, right and bottom out.
+@derive(Copy)
+priv struct Clip {
+    left: i64
+    top: i64
+    right: i64
+    bottom: i64
+}
+
+/// Empties the picture, at the size of the screen.
+priv fn Picture.start(mut p: Picture, columns: i64, rows: i64) {
+    p.across = columns
+    p.down = rows * 2
+    p.pixels.clear()
+    for _ in 0..p.across * p.down { p.pixels.push(0) }
+    p.edges.clear()
+}
+
+priv fn Picture.holds(p: Picture, x: i64, y: i64) -> bool {
+    x >= 0 && y >= 0 && x < p.across && y < p.down
+}
+
+/// The pixel as it is, with `SMOOTH`; black off the screen.
+priv fn Picture.at(p: Picture, x: i64, y: i64) -> u32 {
+    if p.holds(x, y) { p.pixels[(y * p.across + x).to_u64()] } else { 0 }
+}
+
+/// Blends a color over a pixel.
+priv fn Picture.dot(mut p: Picture, x: i64, y: i64, color: u32, alpha: f64) {
+    if !p.holds(x, y) || alpha <= 0.0 { return }
+    let blended = if alpha >= 1.0 { color } else { SMOOTH | examples.shared.blend(p.at(x, y) & WHITE, color, alpha) }
+    p.pixels[(y * p.across + x).to_u64()] = blended
+}
+
+priv fn Picture.block(mut p: Picture, left: i64, top: i64, right: i64, bottom: i64, color: u32) {
+    for y in std.num.max(0, top)..std.num.min(p.down, bottom) {
+        for x in std.num.max(0, left)..std.num.min(p.across, right) { p.pixels[(y * p.across + x).to_u64()] = color }
+    }
+}
+
+/// A panel's ground, with its corners cut.
+priv fn Picture.panel(mut p: Picture, rect: btui.Rect) {
+    let top = rect.y * 2
+    let right = rect.x + rect.columns
+    let bottom = (rect.y + rect.rows) * 2
+    p.block(rect.x, top, right, bottom, PANEL)
+    p.block(rect.x, top, rect.x + 1, top + 1, 0)
+    p.block(right - 1, top, right, top + 1, 0)
+    p.block(rect.x, bottom - 1, rect.x + 1, bottom, 0)
+    p.block(right - 1, bottom - 1, right, bottom, 0)
+}
+
+/// How a curve is filled: its color, how strong it is under the line, and the pixels across that
+/// it comes in from nothing over.
+@derive(Copy)
+priv struct Fill {
+    color: u32
+    strength: f64
+    fade: i64 = 0
+}
+
+/// The curve in `heights`: what's under it filled, brightest along its edge and fading down.
+priv fn Picture.curve(mut p: Picture, left: i64, top: i64, height: i64, fill: Fill) {
+    let bottom = (top + height).to_f64()
+    let bright = examples.shared.blend(fill.color, WHITE, 0.35)
+    for index in 0..p.heights.len() {
+        let x = index.to_i64()
+        let line = std.f64.max(top.to_f64(), std.f64.min(bottom - 0.25, p.heights[index].to_f64()))
+        let share = if x < fill.fade { x.to_f64() / fill.fade.to_f64() } else { 1.0 }
+        let first = line.floor().to_i64()
+        // What the edge's cell has above the line: the picture as it was before this curve.
+        let above = p.at(left + x, first) & WHITE
+        for y in first..top + height {
+            let under = y.to_f64() + 0.5 - line
+            if under > 0.0 {
+                let depth = under / std.f64.max(1.0, bottom - line)
+                let alpha = fill.strength * std.f64.pow(1.0 - depth, 1.7) + 0.7 * (-under / 1.3).exp()
+                p.dot(left + x, y, fill.color, std.f64.min(0.96, alpha) * share)
+            }
+        }
+        if p.edges.len() < MOST_EDGES {
+            p.edges.push(Edge { x: left + x, y: line.to_f32(), color: examples.shared.blend(above, bright, share), above })
+        }
+    }
+}
+
+/// Draws the curves' edges over the picture: a block an eighth of a cell fine, on what's above it.
+priv fn Picture.draw_edges(p: Picture, mut f: btui.Frame) {
+    for edge in p.edges {
+        let y = edge.y.to_f64() / 2.0
+        let cell = y.floor()
+        let filled = examples.shared.rounded((1.0 - (y - cell)) * 8.0)
+        // A line at the very bottom of a cell fills the one below instead.
+        let row = if filled > 0 { cell.to_i64() } else { cell.to_i64() + 1 }
+        let eighths = if filled > 0 { filled } else { 8 }
+        f.cells.set_cell(edge.x, row, UPPER + eighths.to_u32(), btui.Styles.rgb(edge.color, edge.above))
+    }
+}
+
+/// A glyph on the picture's own color at a cell: a marker, or a hairline.
+priv fn Picture.mark(p: Picture, mut f: btui.Frame, x: i64, row: i64, glyph: u32, color: u32) {
+    f.cells.set_cell(x, row, glyph, btui.Styles.rgb(color, p.at(x, row * 2) & WHITE))
+}
+
+/// A soft round light at a point, kept inside `clip`.
+priv fn Picture.glow(mut p: Picture, x: i64, y: f64, radius: f64, color: u32, strength: f64, clip: Clip) {
+    let across = x.to_f64()
+    let top = std.num.max(clip.top, (y - radius).floor().to_i64())
+    let bottom = std.num.min(clip.bottom - 1, (y + radius).floor().to_i64())
+    let left = std.num.max(clip.left, (across - radius).floor().to_i64())
+    let right = std.num.min(clip.right - 1, (across + radius).floor().to_i64())
+    for py in top..bottom + 1 {
+        for px in left..right + 1 {
+            let share = 1.0 - std.f64.hypot(px.to_f64() - across, py.to_f64() + 0.5 - y) / radius
+            if share > 0.0 { p.dot(px, py, color, strength * share * share) }
+        }
+    }
+}
+
+/// A thin bar, a pixel tall: its track, and what's filled of it, brighter toward its end.
+priv fn Picture.bar(mut p: Picture, left: i64, y: i64, width: i64, share: f64, color: u32) {
+    p.block(left, y, left + width, y + 1, RAISED)
+    let filled = share.clamp(0.0, 1.0) * std.num.max(0, width).to_f64()
+    let dim = examples.shared.blend(color, PANEL, 0.6)
+    for x in 0..filled.ceil().to_i64() {
+        let tone = examples.shared.blend(dim, color, (x + 1).to_f64() / filled)
+        p.dot(left + x, y, tone, std.f64.min(0.999, filled - x.to_f64()))
+    }
+}
+
+/// Digits three pixels across and five down, a row of each in three bits.
+priv const GLYPHS: [[i64; 5]; 10] = [
+    [7, 5, 5, 5, 7],
+    [2, 6, 2, 2, 7],
+    [7, 1, 7, 4, 7],
+    [7, 1, 7, 1, 7],
+    [5, 5, 7, 1, 1],
+    [7, 4, 7, 1, 7],
+    [7, 4, 7, 5, 7],
+    [7, 1, 1, 2, 2],
+    [7, 5, 7, 5, 7],
+    [7, 5, 7, 1, 7],
+]
+
+/// Writes a number in pixels.
+priv fn Picture.digits(mut p: Picture, left: i64, top: i64, value: str, color: u32) {
+    let x = left
+    for index in 0..value.len() {
+        let byte = value.byte(index)
+        if byte == ',' || byte == '.' {
+            p.block(x, top + 4, x + 1, top + (if byte == ',' { 6 } else { 5 }), color)
+            x += 2
+            continue
+        }
+        if byte >= '0' && byte <= '9' { p.digit(x, top, GLYPHS[(byte - '0').to_u64()], color) }
+        x += 4
+    }
+}
+
+priv fn Picture.digit(mut p: Picture, left: i64, top: i64, glyph: [i64; 5], color: u32) {
+    for row in 0i64..5 {
+        for column in 0i64..3 {
+            if glyph[row.to_u64()] & (4 >> column) != 0 {
+                p.block(left + column, top + row, left + column + 1, top + row + 1, color)
+            }
+        }
+    }
+}
+
+/// How a pixel's color rounds to a level: dithered in a gradient.
+priv fn threshold(pixel: u32, cell: i64) -> f64 {
+    if pixel & SMOOTH == 0 { FLAT } else { (BAYER[cell.to_u64()] + 0.5) / 16.0 }
+}
+
+/// Writes the picture's pixels in a rect to its cells.
+priv fn Picture.flush(p: Picture, mut f: btui.Frame, rect: btui.Rect) {
+    for row in rect.y..rect.y + rect.rows {
+        for column in rect.x..rect.x + rect.columns {
+            let upper = p.at(column, row * 2)
+            let lower = p.at(column, row * 2 + 1)
+            let cell = ((row & 1) << 3) | (column & 3)
+            let style = btui.Styles.rgb(upper & WHITE, lower & WHITE, threshold(upper, cell), threshold(lower, cell + 4))
+            f.cells.set_cell(column, row, UPPER, style)
+        }
+    }
+}
+
+// The styles of the text
+
+priv fn ink(fg: u32, bg: u32 = PANEL, bold: bool = false) -> btui.Style {
+    .{ fg: .Rgb(fg), bg: .Rgb(bg), bold }
+}
+
+priv fn bare(fg: u32) -> btui.Style { .{ fg: .Rgb(fg) } }
+
+priv fn fixed(value: f64, places: u64) -> str { std.text.fmt_f64_fixed(value, places) }
+
+priv fn commas(value: f64) -> str { examples.shared.commas(examples.shared.rounded(value)) }
+
+// The numbers
+
+priv struct Metric {
+    name: str
+    unit: str
+    color: u32
+    /// Whether a rise is good news.
+    up: bool
+    places: u64
+    history: Vec<f32>
+    shown: btui.Transition
+}
+
+priv const REQUESTS: u64 = 0
+priv const CACHED: u64 = 1
+priv const LATENCY: u64 = 2
+priv const ERRORS: u64 = 3
+
+priv fn new_metric(name: str, unit: str, color: u32, up: bool, places: u64) -> Metric {
+    Metric {
+        name: name.clone()
+        unit: unit.clone()
+        color
+        up
+        places
+        history: new_history()
+        shown: btui.Transition.new(0.0, duration: 500.0)
+    }
+}
+
+priv fn new_history() -> Vec<f32> { Vec.filled(HISTORY, 0.0) }
+
+/// A place that serves: its name, its usual load, how slowly that moves, and its latency.
+@derive(Copy)
+priv struct Region {
+    base: f64
+    period: f64
+    ping: f64
+    load: btui.Transition
+}
+
+priv const REGIONS: [(str, f64, f64, f64); 6] = [
+    ("iad1", 0.62, 17.0, 18.0),
+    ("sfo1", 0.48, 24.0, 24.0),
+    ("fra1", 0.71, 31.0, 31.0),
+    ("hnd1", 0.38, 38.0, 42.0),
+    ("gru1", 0.3, 45.0, 57.0),
+    ("syd1", 0.24, 52.0, 63.0),
+]
+
+// A week of requests, in buckets of two hours: busy by day, quiet at the weekend.
+priv const DAYS: [str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+priv const SATURDAY: i64 = 5
+priv const SUNDAY: i64 = 6
+priv const BUCKETS: i64 = 12
+/// Today's bucket.
+priv const NOW: i64 = 7
+
+@derive(Copy)
+priv struct Deployment {
+    /// Which of `PROJECTS`, with its branch, and which of `MESSAGES`.
+    project: u64
+    message: u64
+    commit: u64
+    /// The tick it was queued at.
+    at: i64
+    /// How many ticks it builds for.
+    takes: i64
+    failed: bool
+}
+
+priv const PROJECTS: [(str, str); 6] = [
+    ("storefront", "main"),
+    ("docs", "main"),
+    ("checkout", "fix-delivery-date"),
+    ("dashboard", "main"),
+    ("auth", "upgrade-parser"),
+    ("search", "cache-headers"),
+]
+priv const MESSAGES: [str; 7] = [
+    "Pass the date to formatDelivery",
+    "Cache product pages for an hour",
+    "Upgrade the date parser",
+    "Fix the header's focus ring",
+    "Add a health check for the queue",
+    "Stream the search results",
+    "Remove the old pricing page",
+]
+priv const MOST_DEPLOYMENTS: u64 = 10
+/// The ticks between two deployments, and how long ago the first ones were.
+priv const DEPLOY_EVERY: i64 = 30
+priv const DEPLOYED: [i64; 6] = [170, 120, 84, 52, 30, 8]
+/// How many ticks a deployment waits before it builds.
+priv const QUEUED: i64 = 3
+
+/// Requests crossing the screen, one dot each. As many cross as the request rate says.
+priv const FLOW: u64 = 56
+
+/// One of them: how far across it is, how fast it goes, the line it's on, and what became of it.
+@derive(Copy)
+priv struct Request {
+    at: f32 = 0.0
+    speed: f32 = 0.0
+    line: i64 = 0
+    kind: RequestKind = .Served
+}
+
+@derive(Copy, Eq)
+priv enum RequestKind {
+    Served
+    Cached
+    Slow
+    Failed
+}
+
+priv fn kind_color(kind: RequestKind) -> u32 {
+    match kind {
+        .Served => BLUE
+        .Cached => TEAL
+        .Slow => AMBER
+        .Failed => RED
+    }
+}
+
+/// Where the chart's plot is this frame, in pixels, and what the pointer is over.
+@derive(Copy)
+priv struct Plot {
+    left: i64 = 0
+    top: i64 = 0
+    width: i64 = 0
+    height: i64 = 0
+    peak: f64 = 1.0
+    at: Option<i64> = .None
+    tip_x: i64 = 0
+    tip_y: i64 = 0
+    upper: f64 = 0.0
+    lower: f64 = 0.0
+    edge: f64 = 0.0
+}
+
+/// The week's grid this frame: how many days and buckets fit, and the day and bucket under the
+/// pointer.
+@derive(Copy)
+priv struct Week {
+    left: i64 = 0
+    top: i64 = 0
+    days: i64 = 0
+    buckets: i64 = 0
+    pointed: Option<(i64, i64)> = .None
+}
+
+priv struct App {
+    seed: u32 = 11
+    picture: Picture = Picture {}
+    metrics: Vec<Metric>
+    /// The requests the cache answered, for the chart.
+    hits: Vec<f32>
+    regions: Vec<Region> = []
+    heat: Vec<f32> = []
+    /// The newest first.
+    deployments: Vec<Deployment> = []
+    ticks: i64 = 0
+    clock: f64 = 0.0
+    /// How far the frame is into its tick, 0 to 1: what the charts slide by.
+    phase: f64 = 0.0
+    wander: f64 = 0.0
+    spike: f64 = 0.0
+    flow: Vec<Request>
+    /// Every request since midnight: it counts up by the request rate on every frame.
+    served: f64 = 48201337.0
+    plot: Plot = Plot {}
+    scale: btui.Transition
+    week: Week = Week {}
+}
+
+priv fn new_app() -> App {
+    let app = App {
+        metrics: [
+            new_metric("Requests", "req/s", BLUE, true, 0),
+            new_metric("Cache hit rate", "%", TEAL, true, 1),
+            new_metric("p99 latency", "ms", AMBER, false, 0),
+            new_metric("Error rate", "%", RED, false, 2),
+        ]
+        hits: new_history()
+        flow: Vec.filled(FLOW, Request {})
+        scale: btui.Transition.new(2000.0, duration: 600.0)
+    }
+    for (_, base, period, ping) in REGIONS {
+        app.regions.push(Region { base, period, ping, load: btui.Transition.new(base, duration: 700.0) })
+    }
+    fill_week(mut app)
+    // What the last minute looked like, before the first frame.
+    for _ in 0..HISTORY + 40 { tick(mut app) }
+    app.deployments.clear()
+    for before in DEPLOYED {
+        let at = app.ticks - before
+        deploy(mut app, at)
+    }
+    for index in 0..FLOW {
+        let at = app.random()
+        send(mut app, index, at)
+    }
+    app
+}
+
+/// The next number from the seed, 0 to 1.
+priv fn App.random(mut app: App) -> f64 {
+    app.seed = ((app.seed.to_u64() * 1664525 + 1013904223) & 0xffff_ffff).to_u32()
+    app.seed.to_f64() / 4294967296.0
+}
+
+/// One of `count`, by chance.
+priv fn App.pick(mut app: App, count: u64) -> u64 { (app.random() * count.to_f64()).to_u64() }
+
+priv fn fill_week(mut app: App) {
+    for day in 0..DAYS.len().to_i64() {
+        let share = if day == SATURDAY { 0.5 } else if day == SUNDAY { 0.42 } else { 0.82 + day.to_f64() * 0.035 }
+        for bucket in 0..BUCKETS {
+            let daylight = std.f64.max(0.0, ((bucket.to_f64() - 2.2) / 9.5 * std.f64.PI).sin())
+            app.heat.push(std.f64.min(1.0, (0.1 + 0.9 * daylight) * share + app.random() * 0.14).to_f32())
+        }
+    }
+}
+
+priv fn deploy(mut app: App, at: i64) {
+    let project = app.pick(PROJECTS.len())
+    let commit = app.pick(0xfffffff)
+    let message = app.pick(MESSAGES.len())
+    let takes = 16 + app.pick(22).to_i64()
+    let failed = app.random() < 0.12
+    // Position 0 always exists.
+    app.deployments.insert(0, Deployment { project, message, commit, at, takes, failed }) ?? ()
+    app.deployments.truncate(MOST_DEPLOYMENTS)
+}
+
+priv fn push_sample(mut history: Vec<f32>, value: f64) {
+    for index in 1..HISTORY { history[index - 1] = history[index] }
+    history[HISTORY - 1] = value.to_f32()
+}
+
+priv fn tick(mut app: App) {
+    app.ticks += 1
+    let now = app.ticks.to_f64()
+    app.wander = app.wander * 0.93 + (app.random() - 0.5) * 70.0
+    app.spike = app.spike * 0.82 + (if app.random() < 0.025 { 45.0 } else { 0.0 })
+    let rate = 1480.0 + 220.0 * (now / 43.0).sin() + 110.0 * (now / 13.0 + 1.0).sin() + 60.0 * (now / 5.3).sin()
+    let share = 0.72 + 0.09 * (now / 29.0).sin() + 0.03 * (now / 7.0).sin()
+    push_sample(mut app.metrics[REQUESTS].history, rate + app.wander)
+    push_sample(mut app.hits, (rate + app.wander) * share)
+    push_sample(mut app.metrics[CACHED].history, share * 100.0)
+    let latency = 112.0 + 26.0 * (now / 23.0).sin() + app.spike + app.random() * 5.0
+    push_sample(mut app.metrics[LATENCY].history, latency)
+    let errors = 0.21 + 0.09 * (now / 31.0).sin() + app.spike / 700.0 + app.random() * 0.02
+    push_sample(mut app.metrics[ERRORS].history, errors)
+    if app.ticks % DEPLOY_EVERY == 0 {
+        let at = app.ticks
+        deploy(mut app, at)
+    }
+}
+
+/// A history's value some samples back from the chart's right edge, between the two nearest.
+priv fn sample(history: Vec<f32>, phase: f64, back: i64) -> f64 {
+    let at = std.f64.max(0.0, (HISTORY - 2).to_f64() + phase - back.to_f64())
+    let index = at.floor()
+    let from = history[index.to_u64()].to_f64()
+    from + (history[index.to_u64() + 1].to_f64() - from) * (at - index)
+}
+
+/// How many samples a mean is of.
+priv const MEAN: u64 = 12
+
+/// The mean of a history's samples around one, some samples back: steadier than one sample.
+priv fn around(history: Vec<f32>, back: u64) -> f64 {
+    let sum = 0.0
+    for index in 0..MEAN { sum += history[HISTORY - 1 - back - index].to_f64() }
+    sum / MEAN.to_f64()
+}
+
+// The cards
+
+priv fn card_pixels(mut app: App, mut f: btui.Frame, rect: btui.Rect, index: u64) {
+    app.picture.panel(rect)
+    let now = around(app.metrics[index].history, 0)
+    app.metrics[index].shown.to(now)
+    let shown = app.metrics[index].shown.update(mut f)
+    let places = app.metrics[index].places
+    let value = if places > 0 { fixed(shown, places) } else { commas(shown) }
+    app.picture.digits(rect.x + 2, (rect.y + 3) * 2, value, WHITE)
+    let left = rect.x + 25
+    // A column short of the card's edge, so the line stays inside its cut corners.
+    let width = rect.x + rect.columns - 1 - left
+    let top = (rect.y + 2) * 2
+    let height = (rect.y + rect.rows) * 2 - top
+    // Narrower than this, a sparkline is a few faint blocks rather than a line: leave it out.
+    if width < 8 { return }
+    let low = std.f64.INFINITY
+    let high = -std.f64.INFINITY
+    for x in 0..width {
+        let point = sample(app.metrics[index].history, app.phase, width - 1 - x)
+        low = std.f64.min(low, point)
+        high = std.f64.max(high, point)
+    }
+    let range = std.f64.max(0.0001, high - low)
+    app.picture.heights.clear()
+    for x in 0..width {
+        let point = sample(app.metrics[index].history, app.phase, width - 1 - x)
+        app.picture.heights.push(((top + height - 2).to_f64() - (point - low) / range * (height - 4).to_f64()).to_f32())
+    }
+    app.picture.curve(left, top, height, Fill { color: app.metrics[index].color, strength: 0.45, fade: std.num.min(10, width >> 2) })
+}
+
+priv fn card_text(app: App, mut f: btui.Frame, rect: btui.Rect, index: u64) {
+    let item = app.metrics[index]
+    f.text_in(rect, rect.x + 2, rect.y + 1, item.name, ink(MUTED))
+    f.text_in(rect, rect.x + 3 + item.name.len().to_i64(), rect.y + 1, item.unit, ink(FAINT))
+    let now = around(item.history, 0)
+    let before = around(item.history, 48)
+    let change = if before != 0.0 { (now - before) / before * 100.0 } else { 0.0 }
+    let delta = "${if change >= 0.0 { "▲" } else { "▼" }} ${fixed(change.abs(), 1)}%"
+    let good = (change >= 0.0) == item.up
+    let x = rect.x + rect.columns - f.width(delta) - 2
+    f.text_in(rect, x, rect.y + 1, delta, ink(if good { GREEN } else { RED }))
+}
+
+// The requests in flight
+
+priv fn send(mut app: App, index: u64, at: f64) {
+    let line = app.pick(4).to_i64()
+    let chance = app.random()
+    let failing = around(app.metrics[ERRORS].history, 0) / 100.0
+    let kind: RequestKind = if chance < failing {
+        .Failed
+    } else if chance < failing + 0.04 {
+        .Slow
+    } else if chance < 0.04 + around(app.metrics[CACHED].history, 0) / 100.0 {
+        .Cached
+    } else {
+        .Served
+    }
+    // A slow one crawls, and one the cache answered is quickest.
+    let speed = match kind {
+        .Slow => 0.12 + app.random() * 0.08
+        .Cached => 0.55 + app.random() * 0.4
+        _ => 0.3 + app.random() * 0.3
+    }
+    app.flow[index] = Request { at: at.to_f32(), speed: speed.to_f32(), line, kind }
+}
+
+priv fn flow_pixels(mut app: App, f: btui.Frame, rect: btui.Rect) {
+    app.picture.panel(rect)
+    let rate = around(app.metrics[REQUESTS].history, 0)
+    app.served += rate * f.delta / MS_PER_SECOND
+    let left = rect.x + 1
+    let width = (rect.columns - 2).to_f64()
+    let top = (rect.y + 1) * 2 + 1
+    // The busier it is, the more of the dots are on their way.
+    let busy = std.num.min(FLOW, examples.shared.rounded(rate / 2400.0 * FLOW.to_f64()).to_u64())
+    for index in 0..busy {
+        let at = app.flow[index].at.to_f64() + app.flow[index].speed.to_f64() * f.delta / MS_PER_SECOND
+        if at >= 1.0 {
+            send(mut app, index, at - 1.0)
+            at = app.flow[index].at.to_f64()
+        } else {
+            app.flow[index].at = at.to_f32()
+        }
+        let request = app.flow[index]
+        let color = kind_color(request.kind)
+        let head = left + (at * width).floor().to_i64()
+        let tail = 2 + (request.speed.to_f64() * 7.0).floor().to_i64()
+        app.picture.dot(head, top + request.line, color, 1.0)
+        for back in 1..tail + 1 {
+            let left_of = 1.0 - back.to_f64() / (tail + 1).to_f64()
+            app.picture.dot(head - back, top + request.line, color, 0.5 * (left_of * left_of))
+        }
+    }
+}
+
+priv fn flow_text(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    f.text_in(rect, rect.x + 2, rect.y, "Live requests", ink(WHITE, PANEL, true))
+    if rect.columns > 70 {
+        f.text_in(rect, rect.x + 17, rect.y, "● served", ink(BLUE))
+        f.text_in(rect, rect.x + 27, rect.y, "● cached", ink(TEAL))
+        f.text_in(rect, rect.x + 37, rect.y, "● slow", ink(AMBER))
+        f.text_in(rect, rect.x + 45, rect.y, "● failed", ink(RED))
+    }
+    let total = commas(app.served.floor())
+    let today = " today"
+    let right = rect.x + rect.columns - 2 - today.len().to_i64()
+    f.text_in(rect, right, rect.y, today, ink(FAINT))
+    f.text_in(rect, right - total.len().to_i64(), rect.y, total, ink(WHITE, PANEL, true))
+}
+
+// The chart
+
+priv fn level(plot: Plot, value: f64) -> f64 {
+    (plot.top + plot.height).to_f64() - value / plot.peak * (plot.height - 1).to_f64()
+}
+
+/// The cell row a height in pixels is in.
+priv fn row_of(height: f64) -> i64 { height.trunc().to_i64() >> 1 }
+
+priv fn requests_at(app: App, back: i64) -> f64 { sample(app.metrics[REQUESTS].history, app.phase, back) }
+
+priv fn hits_at(app: App, back: i64) -> f64 { sample(app.hits, app.phase, back) }
+
+priv fn chart_pixels(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    app.picture.panel(rect)
+    let left = rect.x + 8
+    let top = (rect.y + 3) * 2
+    let width = rect.columns - 10
+    let height = (rect.rows - 6) * 2
+    if width < 8 || height < 6 {
+        app.plot = Plot { left, top }
+        return
+    }
+    let most = 0.0
+    for x in 0..width { most = std.f64.max(most, requests_at(app, width - 1 - x)) }
+    app.scale.to((most * 1.1 / 400.0).ceil() * 400.0)
+    let plot = Plot { left, top, width, height, peak: app.scale.update(mut f) }
+    app.picture.heights.clear()
+    for x in 0..width { app.picture.heights.push(level(plot, requests_at(app, width - 1 - x)).to_f32()) }
+    app.picture.curve(left, top, height, Fill { color: BLUE, strength: 0.38 })
+    app.picture.heights.clear()
+    for x in 0..width { app.picture.heights.push(level(plot, hits_at(app, width - 1 - x)).to_f32()) }
+    app.picture.curve(left, top, height, Fill { color: TEAL, strength: 0.34 })
+    point_at(mut app, f, rect, mut plot)
+    app.plot = plot
+}
+
+/// The pointer's column, or one that drifts until the pointer has moved.
+priv fn pointed_column(f: btui.Frame, plot: Plot) -> Option<i64> {
+    if f.pointer_x < 0 {
+        return .Some(examples.shared.rounded(plot.width.to_f64() * (0.5 + 0.32 * (f.time / 2600.0).sin())))
+    }
+    let at = f.pointer_x - plot.left
+    let y = f.pointer_y * 2
+    if at < 0 || at >= plot.width || y < plot.top || y >= plot.top + plot.height { .None } else { .Some(at) }
+}
+
+/// The light at the end of the line, and the ones where the pointer crosses the curves.
+priv fn point_at(mut app: App, f: btui.Frame, rect: btui.Rect, mut plot: Plot) {
+    let inside = Clip { left: plot.left, top: plot.top, right: plot.left + plot.width, bottom: plot.top + plot.height }
+    plot.edge = level(plot, requests_at(app, 0))
+    let radius = 4.0 + 2.0 * (f.time / 300.0).sin()
+    app.picture.glow(plot.left + plot.width - 1, plot.edge, radius, BLUE, 0.8, inside)
+    plot.at = pointed_column(f, plot)
+    let .Some(at) = plot.at else { return }
+    plot.upper = level(plot, requests_at(app, plot.width - 1 - at))
+    plot.lower = level(plot, hits_at(app, plot.width - 1 - at))
+    app.picture.glow(plot.left + at, plot.upper, 4.0, WHITE, 0.45, inside)
+    app.picture.glow(plot.left + at, plot.lower, 4.0, WHITE, 0.45, inside)
+    plot.tip_x = plot.left + at + (if at + 28 < plot.width { 3 } else { -26 })
+    plot.tip_y = std.num.max(rect.y + 3, std.num.min(rect.y + rect.rows - 8, row_of(plot.upper) - 5))
+    app.picture.block(plot.tip_x, plot.tip_y * 2, plot.tip_x + 24, (plot.tip_y + 4) * 2, RAISED)
+}
+
+priv fn two(value: i64) -> str { if value < 10 { "0$value" } else { "$value" } }
+
+/// The time of day at tick 0, in milliseconds.
+priv const DAY_START: i64 = 52320000
+
+/// The time of day of a tick.
+priv fn stamp(tick_at: i64) -> str {
+    let seconds = (DAY_START + tick_at * TICK) / 1000
+    "${two(seconds / 3600 % 24)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}"
+}
+
+priv fn chart_text(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    f.text_in(rect, rect.x + 2, rect.y + 1, "Edge requests", ink(WHITE, PANEL, true))
+    f.text_in(rect, rect.x + 17, rect.y + 1, "per second", ink(FAINT))
+    let legend = rect.x + rect.columns - 27
+    if legend > rect.x + 30 {
+        f.text(legend, rect.y + 1, "●", ink(BLUE))
+        f.text(legend + 2, rect.y + 1, "Requests", ink(MUTED))
+        f.text(legend + 13, rect.y + 1, "●", ink(TEAL))
+        f.text(legend + 15, rect.y + 1, "Cache hits", ink(MUTED))
+    }
+    let plot = app.plot
+    if plot.width == 0 { return }
+    draw_axes(app, mut f, rect.y + rect.rows - 2)
+    app.picture.mark(mut f, plot.left + plot.width - 1, row_of(plot.edge), DOT, WHITE)
+    if plot.at is .Some(at) { draw_tip(app, mut f, at) }
+}
+
+priv fn draw_axes(app: App, mut f: btui.Frame, y: i64) {
+    let plot = app.plot
+    for line in 0i64..4 {
+        let down = examples.shared.rounded((plot.height * line).to_f64() / 4.0 * 0.5)
+        let label = "${fixed(plot.peak * (4 - line).to_f64() / 4000.0, 1)}k"
+        f.text(plot.left - label.len().to_i64() - 1, plot.top / 2 + down, label, ink(FAINT))
+    }
+    // A time under every tenth second, sliding with the chart.
+    let axis = btui.Rect { x: plot.left, y, columns: plot.width, rows: 1 }
+    for back in 3..plot.width - 4 {
+        let tick_at = app.ticks - 1 - back
+        if tick_at % 40 == 0 { f.text_in(axis, plot.left + plot.width - 5 - back, y, stamp(tick_at), ink(FAINT)) }
+    }
+}
+
+/// The pointer's hairline, a dot on each curve, and what they read.
+priv fn draw_tip(app: App, mut f: btui.Frame, at: i64) {
+    let plot = app.plot
+    for row in plot.top / 2..(plot.top + plot.height) / 2 {
+        app.picture.mark(mut f, plot.left + at, row, HAIRLINE, HAIRLINE_COLOR)
+    }
+    app.picture.mark(mut f, plot.left + at, row_of(plot.upper), DOT, WHITE)
+    app.picture.mark(mut f, plot.left + at, row_of(plot.lower), DOT, WHITE)
+    let back = plot.width - 1 - at
+    let total = requests_at(app, back)
+    let answered = hits_at(app, back)
+    let x = plot.tip_x
+    let y = plot.tip_y
+    let value = ink(WHITE, RAISED, true)
+    let label = ink(MUTED, RAISED)
+    f.paint(btui.Rect { x, y, columns: 24, rows: 4 }, value)
+    f.text(x + 2, y, stamp(app.ticks - 1 - back), label)
+    f.text(x + 2, y + 1, "●", ink(BLUE, RAISED))
+    f.text(x + 4, y + 1, "Requests", label)
+    f.text(x + 16, y + 1, examples.shared.pad_start(commas(total), 6), value)
+    f.text(x + 2, y + 2, "●", ink(TEAL, RAISED))
+    f.text(x + 4, y + 2, "Cache hits", label)
+    f.text(x + 16, y + 2, examples.shared.pad_start(commas(answered), 6), value)
+    f.text(x + 4, y + 3, "Hit rate", label)
+    f.text(x + 16, y + 3, examples.shared.pad_start("${fixed(answered / total * 100.0, 1)}%", 6), value)
+}
+
+// The week
+
+priv fn warmth(value: f64) -> u32 {
+    if value < 0.7 { return examples.shared.blend(COLD, BLUE, value / 0.7) }
+    examples.shared.blend(BLUE, HOT, (value - 0.7) / 0.3 * 0.7)
+}
+
+priv fn heat_at(app: App, day: i64, bucket: i64) -> f64 { app.heat[(day * BUCKETS + bucket).to_u64()].to_f64() }
+
+priv fn heat_pixels(mut app: App, f: btui.Frame, rect: btui.Rect) {
+    app.picture.panel(rect)
+    let all_days = DAYS.len().to_i64()
+    app.week = Week {
+        left: rect.x + 7
+        top: (rect.y + 3) * 2
+        days: std.num.clamp((rect.rows - 5) / 2, 0, all_days)
+        buckets: std.num.clamp((rect.columns - 8) / 4, 0, BUCKETS)
+    }
+    for row in 0..app.week.days {
+        for bucket in 0..app.week.buckets { heat_cell(mut app, f, all_days - app.week.days + row, row, bucket) }
+    }
+    // Less to more, in the title's row, unless the pointer's cell reads there.
+    if app.week.pointed is .None && rect.columns >= 50 {
+        let left = rect.x + rect.columns - 22
+        for step in 0i64..5 {
+            let x = left + step * 3
+            app.picture.block(x, (rect.y + 1) * 2, x + 2, (rect.y + 2) * 2, warmth(step.to_f64() / 4.0))
+        }
+    }
+}
+
+priv fn heat_cell(mut app: App, f: btui.Frame, day: i64, row: i64, bucket: i64) {
+    let x = app.week.left + bucket * 4
+    let y = app.week.top + row * 4
+    let today = day == SUNDAY
+    if today && bucket > NOW {
+        app.picture.block(x, y, x + 3, y + 3, GRID)
+        return
+    }
+    let color = warmth(heat_at(app, day, bucket))
+    if today && bucket == NOW { color = examples.shared.blend(color, WHITE, 0.3 + 0.3 * (f.time / 300.0).sin()) }
+    let down = f.pointer_y * 2
+    if f.pointer_x >= x && f.pointer_x < x + 3 && down >= y - 1 && down < y + 3 {
+        app.week.pointed = .Some((day, bucket))
+        color = examples.shared.blend(color, WHITE, 0.45)
+    }
+    app.picture.block(x, y, x + 3, y + 3, color)
+}
+
+priv fn heat_text(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    f.text_in(rect, rect.x + 2, rect.y + 1, "Requests by hour", ink(WHITE, PANEL, true))
+    let right = rect.x + rect.columns
+    if app.week.pointed is .Some(pointed) {
+        let (day, bucket) = pointed
+        let note = "${DAYS[day.to_u64()]} ${two(bucket * 2)}:00 · ${fixed(heat_at(app, day, bucket) * 9.6, 1)}M"
+        f.text_in(rect, right - f.width(note) - 2, rect.y + 1, note, ink(MUTED))
+    } else if rect.columns >= 50 {
+        f.text_in(rect, right - 27, rect.y + 1, "less", ink(FAINT))
+        f.text_in(rect, right - 6, rect.y + 1, "more", ink(FAINT))
+    }
+    let first = DAYS.len().to_i64() - app.week.days
+    for row in 0..app.week.days {
+        f.text_in(rect, rect.x + 2, rect.y + 3 + row * 2, DAYS[(first + row).to_u64()], ink(FAINT))
+    }
+    let below = rect.y + 3 + app.week.days * 2
+    for bucket in 0..app.week.buckets {
+        if bucket % 3 == 0 { f.text_in(rect, app.week.left + bucket * 4, below, two(bucket * 2), ink(FAINT)) }
+    }
+}
+
+// The regions
+
+/// The regions there's room for in a panel.
+priv fn shown_regions(app: App, rect: btui.Rect) -> u64 {
+    std.num.min(app.regions.len(), std.num.max(0, rect.rows - 3).to_u64())
+}
+
+priv fn region_pixels(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    app.picture.panel(rect)
+    for index in 0..shown_regions(app, rect) {
+        let place = app.regions[index]
+        let load = place.base + 0.2 * (app.ticks.to_f64() / place.period + index.to_f64()).sin()
+        place.load.to(load.clamp(0.05, 0.97))
+        let value = place.load.update(mut f)
+        app.regions[index] = place
+        let color = if value > 0.8 { RED } else if value > 0.66 { AMBER } else { BLUE }
+        app.picture.bar(rect.x + 8, (rect.y + 2 + index.to_i64()) * 2 + 1, rect.columns - 24, value, color)
+    }
+}
+
+priv fn region_text(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    f.text_in(rect, rect.x + 2, rect.y + 1, "Regions", ink(WHITE, PANEL, true))
+    let right = rect.x + rect.columns
+    let note = "load · latency"
+    f.text_in(rect, right - f.width(note) - 2, rect.y + 1, note, ink(FAINT))
+    for index in 0..shown_regions(app, rect) {
+        let place = app.regions[index]
+        let row = rect.y + 2 + index.to_i64()
+        let value = place.load.value
+        f.text_in(rect, rect.x + 2, row, REGIONS[index].0, ink(TEXT))
+        let load = "${examples.shared.rounded(value * 100.0)}%"
+        f.text_in(rect, right - 14, row, examples.shared.pad_start(load, 4), ink(MUTED))
+        let ping = "${examples.shared.rounded(place.ping + value * 14.0)} ms"
+        f.text_in(rect, right - ping.len().to_i64() - 2, row, ping, ink(FAINT))
+    }
+}
+
+// The deployments
+
+/// How much of a deployment's build is done, or none once it's over.
+priv fn progress(app: App, item: Deployment) -> Option<f64> {
+    let since = app.ticks - item.at
+    if since >= item.takes { return .None }
+    .Some(std.f64.max(0.0, ((since - QUEUED).to_f64() + app.phase) / (item.takes - QUEUED).to_f64()))
+}
+
+/// The deployments there's room for in a panel.
+priv fn shown_deployments(app: App, rect: btui.Rect) -> u64 {
+    std.num.min(app.deployments.len(), std.num.max(0, rect.rows - 3).to_u64())
+}
+
+/// Whether a panel has room for a deployment's branch, commit, message and bar.
+priv fn is_wide(rect: btui.Rect) -> bool { rect.columns > 100 }
+
+priv fn deploy_pixels(mut app: App, rect: btui.Rect) {
+    app.picture.panel(rect)
+    if !is_wide(rect) { return }
+    for index in 0..shown_deployments(app, rect) {
+        if progress(app, app.deployments[index]) is .Some(done) {
+            app.picture.bar(rect.x + rect.columns - 28, (rect.y + 2 + index.to_i64()) * 2 + 1, 16, done, AMBER)
+        }
+    }
+}
+
+priv fn age(since: i64) -> str {
+    let seconds = since * TICK / 1000
+    if seconds < 60 { "${seconds}s ago" } else { "${seconds / 60}m ago" }
+}
+
+priv fn deploy_text(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    f.text_in(rect, rect.x + 2, rect.y + 1, "Deployments", ink(WHITE, PANEL, true))
+    for index in 0..shown_deployments(app, rect) {
+        let item = app.deployments[index]
+        let y = rect.y + 2 + index.to_i64()
+        deploy_state(app, mut f, rect, y, item)
+        f.text_in(rect, rect.x + 14, y, PROJECTS[item.project].0, ink(TEXT))
+        let told = age(app.ticks - item.at)
+        f.text_in(rect, rect.x + rect.columns - told.len().to_i64() - 2, y, told, ink(FAINT))
+        if is_wide(rect) {
+            f.text_in(rect, rect.x + 27, y, PROJECTS[item.project].1, ink(BLUE))
+            f.text_in(rect, rect.x + 47, y, commit_name(item.commit), ink(FAINT))
+            // Up to a gap before the build's bar, cut with an ellipsis rather than mid-word.
+            let _ = f.cut_in(rect, rect.x + 57, y, MESSAGES[item.message], rect.columns - 90, ink(MUTED))
+        }
+    }
+}
+
+priv fn deploy_state(app: App, mut f: btui.Frame, rect: btui.Rect, y: i64, item: Deployment) {
+    if progress(app, item) is .Some(_) {
+        // A build's dot breathes between amber and the panel.
+        let share = 0.35 + 0.65 * (0.5 - 0.5 * (f.time / 220.0).cos())
+        let breath = examples.shared.rounded(share * 8.0).to_f64() / 8.0
+        f.text_in(rect, rect.x + 2, y, "●", ink(examples.shared.blend(PANEL, AMBER, breath)))
+        f.text_in(rect, rect.x + 4, y, if app.ticks - item.at < QUEUED { "Queued" } else { "Building" }, ink(AMBER))
+    } else if item.failed {
+        f.text_in(rect, rect.x + 2, y, "✕ Error", ink(RED))
+    } else {
+        f.text_in(rect, rect.x + 2, y, "● Ready", ink(GREEN))
+    }
+}
+
+/// A commit's name: seven digits of base 16.
+priv fn commit_name(commit: u64) -> str {
+    let out = std.text.Builder.from_str("")
+    out.push_hex(commit, 7, .Lower)
+    out.finish()
+}
+
+// The page
+
+/// Where each part goes this frame. A part without room has no rows.
+priv struct Layout {
+    header: btui.Rect
+    footer: btui.Rect
+    body: btui.Rect
+    cards: Vec<btui.Rect>
+    band: btui.Rect
+    chart: btui.Rect
+    week: btui.Rect
+    places: btui.Rect
+    deploys: btui.Rect
+}
+
+/// A row of the page without its first and last column.
+priv fn inner(rect: btui.Rect) -> btui.Rect {
+    btui.Rect { x: 1, y: rect.y, columns: rect.columns - 2, rows: rect.rows }
+}
+
+/// A row of the page as its main part and the one beside it, when there's room.
+priv fn beside(rect: btui.Rect, side: i64) -> (btui.Rect, btui.Rect) {
+    if side > 0 { btui.columns2(inner(rect), -1, side, 1) } else { (inner(rect), btui.Rect {}) }
+}
+
+priv fn lay_out(rect: btui.Rect) -> Layout {
+    let columns = rect.columns
+    let rows = rect.rows
+    let side: i64 = if columns >= 150 { 58 } else { 0 }
+    let list: i64 = if rows >= 36 { 9 } else if rows >= 30 { 7 } else { 0 }
+    // The requests in flight get three rows when the chart can spare them.
+    let stream: i64 = if rows >= 34 { 3 } else { 0 }
+    let sizes: Vec<i64> = [2, 7, 1, stream, std.num.min(stream, 1), -1, std.num.min(list, 1), list, 1]
+    let parts = btui.split(rect, .Rows, sizes)
+    let top = parts[1]
+    let footer = parts[8]
+    let shown: u64 = if columns >= 110 { 4 } else if columns >= 60 { 2 } else { 1 }
+    let shares: Vec<i64> = Vec.filled(shown, -1)
+    let (chart, right) = beside(parts[5], side)
+    let (deploys, lower) = beside(parts[7], side)
+    // Beside the chart, the week when the regions have room below, and the regions when they don't.
+    let has_week = side > 0 && list > 0 && right.rows >= 11
+    Layout {
+        header: parts[0]
+        footer
+        body: btui.Rect { x: 1, y: top.y, columns: columns - 2, rows: footer.y - top.y }
+        cards: btui.split(inner(top), .Columns, shares, 1)
+        band: inner(parts[3])
+        chart
+        week: if has_week { right } else { btui.Rect {} }
+        places: if has_week { lower } else { right }
+        deploys
+    }
+}
+
+/// The fewest rows the regions are drawn in.
+priv const LEAST_PLACES: i64 = 5
+
+priv fn draw_pixels(mut app: App, mut f: btui.Frame, at: Layout) {
+    app.picture.start(f.rect.columns, f.rect.rows)
+    for index in 0..at.cards.len() { card_pixels(mut app, mut f, at.cards[index], index) }
+    if at.band.rows > 0 { flow_pixels(mut app, f, at.band) }
+    chart_pixels(mut app, mut f, at.chart)
+    if at.week.rows > 0 { heat_pixels(mut app, f, at.week) }
+    if at.places.rows >= LEAST_PLACES { region_pixels(mut app, mut f, at.places) }
+    if at.deploys.rows > 0 { deploy_pixels(mut app, at.deploys) }
+    app.picture.flush(mut f, at.body)
+    app.picture.draw_edges(mut f)
+}
+
+priv fn draw_header(mut f: btui.Frame, y: i64) {
+    let columns = f.rect.columns
+    f.text(2, y, "tui-web", bold: true)
+    f.text(10, y, "/ production", bare(MUTED))
+    if columns >= 100 {
+        f.text(26, y, " Overview ", ink(WHITE, RAISED, true))
+        f.text(38, y, "Logs", bare(MUTED))
+        f.text(45, y, "Deployments", bare(MUTED))
+        f.text(59, y, "Firewall", bare(MUTED))
+    }
+    // The rate counts the frames of the last second: until a second has passed, it would read low.
+    let rate = if f.time > MS_PER_SECOND { "${std.f64.min(60.0, f.fps).to_i64()} fps" } else { "" }
+    let status = "All systems normal"
+    f.text(columns - rate.len().to_i64() - 2, y, rate, bare(FAINT))
+    let live = columns - "60 fps".len().to_i64() - status.len().to_i64() - 5
+    f.text(live - 2, y, if (f.time / 600.0).to_i64() % 2 == 1 { "●" } else { "○" }, bare(GREEN))
+    f.text(live, y, status, bare(MUTED))
+}
+
+priv fn draw_text(app: App, mut f: btui.Frame, at: Layout) {
+    draw_header(mut f, at.header.y)
+    for index in 0..at.cards.len() { card_text(app, mut f, at.cards[index], index) }
+    if at.band.rows > 0 { flow_text(app, mut f, at.band) }
+    chart_text(app, mut f, at.chart)
+    if at.week.rows > 0 { heat_text(app, mut f, at.week) }
+    if at.places.rows >= LEAST_PLACES { region_text(app, mut f, at.places) }
+    if at.deploys.rows > 0 { deploy_text(app, mut f, at.deploys) }
+    f.text(2, at.footer.y, "Move the pointer over a chart · q quits", bare(FAINT))
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    // Handled first: a pass that delivers a key must not move the clock.
+    if f.unhandled_key() is .Some(key) {
+        if btui.matches_shortcut(key, "q") || btui.matches_shortcut(key, "ctrl+c") {
+            f.exit(0)
+            f.take_event()
+        }
+        return
+    }
+    app.clock += f.delta
+    while app.clock >= TICK.to_f64() {
+        app.clock -= TICK.to_f64()
+        tick(mut app)
+    }
+    app.phase = app.clock / TICK.to_f64()
+    let at = lay_out(f.rect)
+    draw_pixels(mut app, mut f, at)
+    draw_text(app, mut f, at)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0, mouse: .Motion)?
+        ()
+    }
+}

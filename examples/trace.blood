@@ -455,21 +455,11 @@ priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
 
 // Colors and labels
 
-priv fn mix(from: u32, to: u32, share: f64) -> u32 {
-    let out: u32 = 0
-    for shift in [16u32, 8, 0] {
-        let a = ((from >> shift) & 255).to_f64()
-        let b = ((to >> shift) & 255).to_f64()
-        out |= examples.shared.rounded(a + (b - a) * share).to_u32() << shift
-    }
-    out
-}
-
 /// A bar's color: its service's, or coral, and lighter under the pointer.
 priv fn bar_color(span: Span, lit: bool) -> u32 {
     let base = if span.hot { HOT } else { COLORS[span.color] }
     if !lit { return base }
-    mix(base, WHITE, if span.hot { 0.1 } else { 0.35 })
+    examples.shared.blend(base, WHITE, if span.hot { 0.1 } else { 0.35 })
 }
 
 priv fn on_navy(color: u32, bold: bool = false) -> btui.Style {
@@ -571,7 +561,7 @@ priv fn draw_ruler(app: App, mut f: btui.Frame) {
 
 /// One step's lines and labels, `shown` of the way in, without every `skipped`th.
 priv fn draw_ticks(app: App, mut f: btui.Frame, step: f64, color: u32, shown: f64, skipped: i64) {
-    let label = on_navy(mix(NAVY, color, shown))
+    let label = on_navy(examples.shared.blend(NAVY, color, shown))
     let strength = examples.shared.rounded(shown * GRID_STRENGTHS).to_f64() / GRID_STRENGTHS
     let right = right_edge(app)
     let tick = (app.origin / step).ceil().to_i64()
@@ -582,7 +572,7 @@ priv fn draw_ticks(app: App, mut f: btui.Frame, step: f64, color: u32, shown: f6
             // A line of its own on each lane, over that lane's background.
             for lane in 0..shown_lanes(app) {
                 let back = BACK[app.service_of[lane.to_u64()] % 2]
-                let line = btui.Style { fg: .Rgb(mix(back, GRID, strength)), bg: .Rgb(back) }
+                let line = btui.Style { fg: .Rgb(examples.shared.blend(back, GRID, strength)), bg: .Rgb(back) }
                 examples.shared.draw_span(mut f, lane_rect(app, TOP + lane), x, x + EIGHTH, .Some(line))
             }
             let name = clock(time, step)
@@ -628,11 +618,11 @@ priv fn draw_name(app: App, mut f: btui.Frame, span: Span, row: i64, x0: f64, x1
     let name = if space >= length { span.name.clone() } else { "${span.name[..(space - 1).to_u64()]}…" }
     let share = std.f64.max(0.0, std.f64.min(1.0, (space - 2).to_f64() / 5.0))
     let quantized = examples.shared.rounded(share * 4.0).to_f64() / 4.0
-    f.text(GUTTER + from + 1, row, name, fg: .Rgb(mix(color, NAME_INK, quantized)), bg: .Rgb(color), bold: span.hot)
+    f.text(GUTTER + from + 1, row, name, fg: .Rgb(examples.shared.blend(color, NAME_INK, quantized)), bg: .Rgb(color), bold: span.hot)
     let took = duration(span.end - span.start)
     let taken = took.len().to_i64()
     if space >= std.num.min(length, space) + taken + 3 {
-        f.text(GUTTER + to - 1 - taken, row, took, fg: .Rgb(mix(color, NAME_INK, quantized * 0.6)), bg: .Rgb(color))
+        f.text(GUTTER + to - 1 - taken, row, took, fg: .Rgb(examples.shared.blend(color, NAME_INK, quantized * 0.6)), bg: .Rgb(color))
     }
 }
 
