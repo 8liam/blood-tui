@@ -1,0 +1,121 @@
+// Ported from vercel-labs/tui packages/tui/src/components/input.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy)
+pub struct InputProps {
+    pub id: view str = ""
+    pub label: view str = ""
+    /// The text, controlled.
+    pub value: Option<view str> = .None
+    pub default_value: view str = ""
+    /// Drawn dimmed while the input is empty.
+    pub placeholder: view str = ""
+    /// Whether Enter submits the text, as `submitted`. Without it, Enter is left to the app.
+    pub submits: bool = false
+    /// Whether it takes no keys and Tab skips it. Its text is drawn dimmed.
+    pub disabled: bool = false
+    /// Prevents edits. Tab skips it unless `selectable` is true.
+    pub read_only: bool = false
+    /// Lets the user select and copy text in this field.
+    pub selectable: bool = false
+    /// Why it's invalid, drawn by `message`. The text is drawn in the theme's `destructive` style.
+    pub error: view str = ""
+    /// Drawn by `message` under the field while it has no error.
+    pub description: view str = ""
+    /// Whether an empty value is invalid in a form.
+    pub required: bool = false
+    /// The most bytes it takes. Later characters are dropped whole.
+    pub max_length: Option<i64> = .None
+    /// Ranges of the text drawn in a style of their own: a command, a mention. A selection still
+    /// draws over them.
+    pub marks: [TextMark] = []
+    /// Ghost text drawn after the caret while it's at the end of the text: what a completion would
+    /// add. Line breaks and tabs become spaces, as a paste's do. Tab or Right takes it, as a
+    /// `suggestion-accept` change.
+    pub suggestion: view str = ""
+    /// Earlier entries, oldest first: Up walks back through them and Down walks forward, coming
+    /// past the newest back to what was being typed.
+    pub history: [str] = []
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// One line of text to type into. It edits the way a shell does, takes a paste whole, and scrolls
+/// sideways to keep the cursor in view.
+@derive(Copy)
+pub struct Input {
+    pub root: Root
+    pub props: InputProps
+}
+
+/// Draws an input in `rect`.
+///
+/// ```
+/// let name = btui.input(mut f, rect, placeholder: "Name", submits: true)
+/// if name.submitted is .Some(sent) { app.name = sent.value.clone() }
+/// ```
+pub fn input(mut f: Frame, rect: Rect, props: InputProps) -> InputEvents {
+    Input.root(mut f, props) { mut f, input => input.field(mut f, rect) }
+}
+
+/// Starts an input whose parts `body` draws.
+pub fn Input.root(mut f: Frame, props: InputProps, body: (mut Frame, Input) -> ()) -> InputEvents {
+    let root = open_field(mut f, "input", props, .Line)
+    body(mut f, Input { root, props })
+    close_field(mut f, TextField { root, props, kind: .Line })
+}
+
+priv fn Input.shared(input: Input) -> TextField {
+    TextField { root: input.root, props: input.props, kind: .Line }
+}
+
+/// The part that's typed into.
+pub fn Input.field(input: Input, mut f: Frame, rect: Rect) {
+    open_field_part(mut f, input.shared(), rect, true).close(mut f)
+}
+
+/// The part that's typed into, drawn by `body`.
+pub fn Input.field_with(input: Input, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let part = open_field_part(mut f, input.shared(), rect, false)
+    body(mut f, part)
+    part.close(mut f)
+}
+
+/// Its error, or its description.
+pub fn Input.message(input: Input, mut f: Frame, rect: Rect) {
+    draw_field_message(mut f, input.shared(), rect)
+}
+
+/// The text in it now.
+pub fn Input.value(input: Input, mut f: Frame) -> str {
+    field_text(mut f, input.shared())
+}
+
+/// Replaces the text and puts the cursor at its end.
+pub fn Input.set_value(input: Input, mut f: Frame, value: view str) {
+    field_set_value(mut f, input.shared(), value)
+}
+
+/// Empties the text. False when it was already empty or the change was canceled.
+pub fn Input.clear(input: Input, mut f: Frame) -> bool {
+    field_clear(mut f, input.shared())
+}
+
+/// Submits the text, as Enter does. False without `submits`.
+pub fn Input.submit(input: Input, mut f: Frame) -> bool {
+    field_submit(mut f, input.shared())
+}
+
+/// Whether there's text to copy, without reading it.
+pub fn Input.has_selection(input: Input, mut f: Frame) -> bool {
+    field_has_selection(mut f, input.shared())
+}
+
+/// The selected text, or "" when there's no selection.
+pub fn Input.selected_text(input: Input, mut f: Frame) -> str {
+    field_selected_text(mut f, input.shared())
+}

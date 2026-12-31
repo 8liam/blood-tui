@@ -1,0 +1,582 @@
+// Ported from vercel-labs/tui packages/tui/src/components/text-field.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What a program or a key submitted.
+@derive(Eq, Show)
+pub struct Submission {
+    pub value: str
+    /// The Enter that submitted it. None when an agent or the program did.
+    pub key: Option<Key> = .None
+}
+
+/// What happened to a text field in this run of the view.
+pub struct InputEvents {
+    /// The text changed. Reasons: `input-change`, `clear-press`, `suggestion-accept`,
+    /// `history-recall` or `imperative`.
+    pub changed: Option<Change<str>> = .None
+    /// Enter, or a program or an agent, submitted the text of a field with `submits`.
+    pub submitted: Option<Submission> = .None
+    /// A key the field didn't take itself. Call `f.take_event()` when the app handled it.
+    pub key: Option<Key> = .None
+}
+
+/// How wide a field's text is taken to be until it's drawn.
+priv const FIRST_COLUMNS: i64 = 80
+
+/// The rows a value was last laid out in, and for what width, so a frame lays it out once.
+priv struct TextLayout {
+    value: str = ""
+    columns: i64 = 0
+    ambiguous: i64 = 1
+    rows: Vec<TextRow> = []
+}
+
+/// The state of an `Input` or a `Textarea`.
+priv struct FieldState {
+    value: Value<str>
+    text: TextCursor
+    history: InputHistory = InputHistory {}
+    /// The first column in view, or the first row in a field of several lines.
+    offset: i64 = 0
+    /// How wide the text was last drawn, for Up and Down.
+    columns: i64 = FIRST_COLUMNS
+    layout: TextLayout = TextLayout {}
+    /// Memory for the marks of a row.
+    marks: Vec<u64> = []
+    submitted: Option<Submission> = .None
+    /// Whether the key being delivered was left alone.
+    left_key: bool = false
+}
+
+@derive(Copy)
+priv enum FieldKind {
+    /// One line, whose breaks and tabs become spaces.
+    Line
+    /// Several lines, submitted by Ctrl+Enter with `mod_enter` and by Enter without.
+    Lines { mod_enter: bool }
+}
+
+/// A field being drawn: what `Input` and `Textarea` share. `props.style` is not the one it draws
+/// with: `root.style` is, with the surface under it.
+@derive(Copy)
+priv struct TextField {
+    root: Root
+    props: InputProps
+    kind: FieldKind
+}
+
+/// The offset nearest to `offset` that shows `index` in a view `size` long.
+priv fn offset_in_view(offset: i64, index: i64, size: i64, total: i64) -> i64 {
+    let next = if index < offset {
+        index
+    } else if index >= offset + size {
+        index - size + 1
+    } else {
+        offset
+    }
+    std.num.max(0, std.num.min(std.num.max(0, total - size), next))
+}
+
+/// Lays `value` out again when it, the width or the ambiguous width changed.
+priv fn lay_out(mut layout: TextLayout, value: view str, columns: i64, ambiguous: i64) {
+    let same = !layout.rows.is_empty() && layout.columns == columns && layout.ambiguous == ambiguous && layout.value == value
+    if same { return }
+    wrap_text_rows(value, columns, mut layout.rows, ambiguous)
+    layout.value = value.to_owned()
+    layout.columns = columns
+    layout.ambiguous = ambiguous
+}
+
+/// `value` cut to the whole characters that fit in `max_length`.
+priv fn limited_text(value: view str, max_length: Option<i64>) -> view str from { value } {
+    match max_length {
+        .Some(max) => value[..prefix_end(value, whole_limit(max))]
+        .None => value
+    }
+}
+
+/// How much of a suggestion a field would add: all of it, or what `max_length` leaves room for
+/// without splitting a character the value's last one joins with.
+priv fn suggestion_end(value: view str, suggestion: view str, max_length: Option<i64>) -> u64 {
+    let .Some(max) = max_length else { return suggestion.len() }
+    let limit = whole_limit(max)
+    if limit <= value.len() { return 0 }
+    let joined = std.text.with_capacity(value.len() + suggestion.len())
+    joined.push(value)
+    joined.push(suggestion)
+    insert_prefix_end(joined, value.len(), limit)
+}
+
+/// A suggestion as a field of one line takes it, its line breaks and tabs as spaces like a paste's:
+/// "" when it has none of them and is taken as it is.
+priv fn single_line_text(suggestion: view str) -> str {
+    let bytes: [u8] = suggestion
+    if std.bytes.find_byte3(bytes, 0, bytes.len(), '\n', '\r', '\t') == bytes.len() { return "" }
+    let out = ""
+    push_paste(mut out, suggestion, false)
+    out
+}
+
+/// Whether a key is the Tab or Shift+Tab the focus moves on: a field takes it only for a suggestion.
+priv fn is_focus_tab(key: Key) -> bool {
+    key.name is .Tab && !key.ctrl && !key.alt
+}
+
+/// Starts drawing a field: everything its root does before its parts.
+priv fn open_field(mut f: Frame, name: view str, props: InputProps, kind: FieldKind) -> Root {
+    let root = f.open_root(
+        name,
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            auto_focus: props.auto_focus
+            tab_index: props.tab_index
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+        true,
+    )
+    let field = TextField { root, props, kind }
+    if f.describes(root) {
+        let state = field_state(mut f, field)
+        let entry = AgentDescription {
+            state: [state_text("value", state.value.get(props.value)), state_text("placeholder", props.placeholder)]
+            actions: ["setValue", "submit"]
+        }
+        f.put_state(root, move state)
+        f.describe(root, name, props.label, entry)
+    }
+    if f.call_for(root) is .Some(call) {
+        if call.action == "setValue" {
+            field_set_value(mut f, field, if call.args.len() > 0 { call.args[0] } else { "" })
+            f.answer_call("")
+        } else if call.action == "submit" {
+            let submitted = field_submit(mut f, field)
+            f.answer_call(if submitted { "" } else { "it has no onSubmit" })
+        }
+    }
+    root
+}
+
+/// Ends a field: takes what happened to it out of its state.
+priv fn close_field(mut f: Frame, field: TextField) -> InputEvents {
+    let state = field_state(mut f, field)
+    let changed = state.value.take_change()
+    let submitted = std.mem.replace(mut state.submitted, .None)
+    let key: Option<Key> = if state.left_key { .Some(f.event_key()) } else { .None }
+    state.left_key = false
+    f.put_state(field.root, move state)
+    InputEvents { changed, submitted, key }
+}
+
+/// Takes the field's state, or makes its first one. Give it back with `put_state`.
+priv fn field_state(mut f: Frame, field: TextField) -> FieldState {
+    let props = field.props
+    f.take_state(field.root) { =>
+        let first: view str = props.value ?? props.default_value
+        FieldState { value: Value.new(props.default_value.to_owned()), text: TextCursor { cursor: first.len() } }
+    }
+}
+
+priv fn field_takes_keys(props: InputProps) -> bool {
+    !props.disabled && (!props.read_only || props.selectable)
+}
+
+/// Whether the field can take its suggestion: it's editable, and there is one.
+priv fn takes_suggestion(props: InputProps) -> bool {
+    !props.disabled && !props.read_only && !props.suggestion.is_empty()
+}
+
+// What a program asks of a field
+
+priv fn field_text(mut f: Frame, field: TextField) -> str {
+    let state = field_state(mut f, field)
+    let text = state.value.get(field.props.value).to_owned()
+    f.put_state(field.root, move state)
+    text
+}
+
+priv fn field_set_value(mut f: Frame, field: TextField, value: view str) {
+    let state = field_state(mut f, field)
+    let _ = replace_text(mut f, field, mut state, limited_text(value, field.props.max_length), "imperative", false)
+    f.put_state(field.root, move state)
+}
+
+priv fn field_clear(mut f: Frame, field: TextField) -> bool {
+    let state = field_state(mut f, field)
+    let filled = !state.value.get(field.props.value).is_empty()
+    let cleared = filled && replace_text(mut f, field, mut state, "", "clear-press", false)
+    f.put_state(field.root, move state)
+    cleared
+}
+
+priv fn field_submit(mut f: Frame, field: TextField) -> bool {
+    if !field.props.submits { return false }
+    let state = field_state(mut f, field)
+    submit_text(mut state, field, .None)
+    f.put_state(field.root, move state)
+    f.redraw()
+    true
+}
+
+priv fn field_selected_text(mut f: Frame, field: TextField) -> str {
+    let state = field_state(mut f, field)
+    let text = selected_text(f, state.text, .Value(state.value.get(field.props.value)))
+    f.put_state(field.root, move state)
+    text
+}
+
+priv fn field_has_selection(mut f: Frame, field: TextField) -> bool {
+    let state = field_state(mut f, field)
+    let selected = active_anchor(f, state.text) is .Some(_)
+    f.put_state(field.root, move state)
+    selected
+}
+
+priv fn field_rows(mut f: Frame, field: TextField, columns: i64) -> i64 {
+    let state = field_state(mut f, field)
+    lay_out(mut state.layout, state.value.get(field.props.value), columns, f.cells.ambiguous_width)
+    let count = state.layout.rows.len().to_i64()
+    f.put_state(field.root, move state)
+    count
+}
+
+// Changes
+
+priv fn submit_text(mut state: FieldState, field: TextField, move key: Option<Key>) {
+    state.history.reset()
+    let value = state.value.get(field.props.value).to_owned()
+    state.submitted = .Some(Submission { value, key })
+}
+
+/// Makes `next` the field's text with the cursor at `cursor`. False when the owner canceled it.
+priv fn change_text(mut f: Frame, field: TextField, mut state: FieldState, move next: str, cursor: u64, reason: view str, by_key: bool) -> bool {
+    // The cursor moves only if the change stands, but it needs the text the change takes.
+    let to = text_boundary(next, cursor)
+    let before = state.text
+    move_cursor(mut f, field.root, mut state.text, .Value(next), to, false)
+    let cause = Cause { name: "value", reason, by_key, controlled: field.props.value is .Some(_) }
+    let changed = f.set_value(field.root, mut state.value, move next, cause)
+    if !changed { state.text = before }
+    changed
+}
+
+/// Replaces the whole text and puts the cursor at its end. False when the field takes no edits or
+/// the owner canceled the change.
+priv fn replace_text(mut f: Frame, field: TextField, mut state: FieldState, value: view str, reason: view str, by_key: bool) -> bool {
+    if field.props.disabled || field.props.read_only { return false }
+    change_text(mut f, field, mut state, value.to_owned(), value.len(), reason, by_key)
+}
+
+/// Adds the suggestion for a plain Tab or Right at the end of the text. True when the key was for it.
+priv fn accept_suggestion(mut f: Frame, field: TextField, mut state: FieldState, key: Key) -> bool {
+    let props = field.props
+    if !(key.name is .Tab | .Right) || key.ctrl || key.alt || key.shift || !takes_suggestion(props) { return false }
+    if active_anchor(f, state.text) is .Some(_) { return false }
+    let value: view str = state.value.get(props.value)
+    if state.text.cursor < value.len() { return false }
+    let single = if field.kind is .Line { single_line_text(props.suggestion) } else { "" }
+    let suggestion: view str = if single.is_empty() { props.suggestion } else { single }
+    let end = suggestion_end(value, suggestion, props.max_length)
+    if end == 0 { return false }
+    let next = std.text.with_capacity(value.len() + end)
+    next.push(value)
+    next.push(suggestion[..end])
+    let cursor = next.len()
+    let _ = change_text(mut f, field, mut state, move next, cursor, "suggestion-accept", true)
+    true
+}
+
+/// Walks the history for a plain Up or Down that's free to leave the field.
+priv fn recall_history(mut f: Frame, field: TextField, mut state: FieldState, key: Key) -> bool {
+    let props = field.props
+    if props.history.len() == 0 { return false }
+    let .Some(edge) = history_edge(key) else { return false }
+    // Selected text keeps Up and Down for the selection.
+    if active_anchor(f, state.text) is .Some(_) { return false }
+    let value: view str = state.value.get(props.value)
+    if field.kind is .Lines { .. } {
+        lay_out(mut state.layout, value, state.columns, f.cells.ambiguous_width)
+        if !rows_at_edge(state.layout.rows, text_offset(value, state.text.cursor), edge) { return false }
+    }
+    let .Some(step) = history_step(mut state.history, edge, props.history, value) else { return false }
+    let entry: view str = match step {
+        .Entry(index) => props.history[index]
+        .Draft => state.history.draft
+    }
+    let next = limited_text(entry, props.max_length).to_owned()
+    if !replace_text(mut f, field, mut state, next, "history-recall", true) { return false }
+    history_moved(mut state.history, step)
+    true
+}
+
+/// What a key does to a field. True when it did something.
+priv fn edit_field(mut f: Frame, field: TextField, mut state: FieldState, key: Key) -> bool {
+    let props = field.props
+    let value: view str = state.value.get(props.value)
+    if props.selectable && selection_key(mut f, field.root, mut state.text, .Value(value), key) { return true }
+    let mod_enter = match field.kind {
+        .Lines { mod_enter } => mod_enter
+        .Line => false
+    }
+    let enter = key.name is .Enter && key.alone && !key.alt && !key.shift && key.ctrl == mod_enter
+    if enter && props.submits && !props.read_only {
+        submit_text(mut state, field, .Some(key.clone()))
+        return true
+    }
+    if accept_suggestion(mut f, field, mut state, key) { return true }
+    if recall_history(mut f, field, mut state, key) { return true }
+    type_key(mut f, field, mut state, key)
+}
+
+/// Moves the cursor or edits the text as `edit_text` and `edit_multiline` do.
+priv fn type_key(mut f: Frame, field: TextField, mut state: FieldState, key: Key) -> bool {
+    let props = field.props
+    let value: view str = state.value.get(props.value)
+    let cursor = text_offset(value, state.text.cursor)
+    let anchor = match active_anchor(f, state.text) {
+        .Some(other) => text_offset(value, other.cursor)
+        .None => cursor
+    }
+    let editing = TextEditingState { value, cursor, anchor: if props.selectable { .Some(anchor) } else { .None }, goal: state.text.goal }
+    let step = if field.kind is .Line {
+        line_step(editing, key, false)
+    } else {
+        let ambiguous = f.cells.ambiguous_width
+        if moves_rows(editing, key) { lay_out(mut state.layout, value, state.columns, ambiguous) }
+        multiline_step(editing, state.layout.rows, key, ambiguous)
+    }
+    match step {
+        .None => false
+        .Some(.Move { to, goal }) => {
+            move_cursor(mut f, field.root, mut state.text, .Value(value), to, key.shift && props.selectable, 0, goal)
+            true
+        }
+        .Some(.Splice(edit)) => {
+            if props.read_only { return false }
+            splice_field(mut f, field, mut state, edit, key.text, std.num.min(cursor, anchor))
+            true
+        }
+    }
+}
+
+/// Makes an edit, keeping of what it puts in only the whole characters `max_length` has room for.
+priv fn splice_field(mut f: Frame, field: TextField, mut state: FieldState, edit: TextSplice, typed: view str, start: u64) {
+    let value: view str = state.value.get(field.props.value)
+    let next = splice_text(value, edit, typed)
+    let text = next.value
+    let end = next.end
+    if field.props.max_length is .Some(max) {
+        let limit = whole_limit(max)
+        let kept = value.len() - (edit.to - edit.from)
+        if text.len() > limit && text.len() > kept {
+            if limit <= kept { return }
+            let keep = insert_prefix_end(text, start, start + (limit - kept))
+            if keep == 0 { return }
+            let clamped = std.text.with_capacity(kept + keep)
+            clamped.push(text[..start + keep])
+            clamped.push(text[end..])
+            text = clamped
+            end = start + keep
+        }
+    }
+    let cursor = cluster_boundary(text, end)
+    if text == value {
+        let at = text_boundary(value, cursor)
+        move_cursor(mut f, field.root, mut state.text, .Value(value), at, false)
+        return
+    }
+    let _ = change_text(mut f, field, mut state, move text, cursor, TextEditReason.InputChange.text(), true)
+}
+
+// Parts
+
+/// The part that's typed into. `draws` is false for one whose body draws instead.
+priv fn open_field_part(mut f: Frame, field: TextField, rect: Rect, draws: bool) -> Part {
+    let live = field_takes_keys(field.props)
+    let part = f.open_part(
+        field.root,
+        rect,
+        name: "field",
+        fill: true,
+        focusable: live,
+        accepts_tab: takes_suggestion(field.props),
+        keys: live,
+        mouse: live,
+    )
+    let state = field_state(mut f, field)
+    match part.hears {
+        .Nothing => { if draws && f.run is .Draw { draw_field(mut f, field, part, mut state) } }
+        .Keys => {
+            let key = f.event_key()
+            if edit_field(mut f, field, mut state, key) {
+                f.take_event()
+            } else {
+                state.left_key = !is_focus_tab(key)
+            }
+        }
+        _ => { if point_field(mut f, field, part, mut state) { f.take_event() } }
+    }
+    f.put_state(field.root, move state)
+    part
+}
+
+priv fn point_field(mut f: Frame, field: TextField, part: Part, mut state: FieldState) -> bool {
+    let value: view str = state.value.get(field.props.value)
+    let ambiguous = f.cells.ambiguous_width
+    let offset = state.offset
+    if field.kind is .Line {
+        return select_with_pointer(mut f, part, mut state.text) { mut f, mut text, column, _, extend =>
+            let at = index_at_column(value, whole_row(value), offset + column, ambiguous, false)
+            move_cursor(mut f, field.root, mut text, .Value(value), at, extend)
+        }
+    }
+    lay_out(mut state.layout, value, state.columns, ambiguous)
+    let rows: [TextRow] = state.layout.rows
+    select_with_pointer(mut f, part, mut state.text) { mut f, mut text, column, row, extend =>
+        let last = rows.len().to_i64() - 1
+        let target = rows[std.num.max(0, std.num.min(last, offset + row)).to_u64()]
+        let at = index_at_column(value, target, column, ambiguous, extend)
+        move_cursor(mut f, field.root, mut text, .Value(value), at, extend)
+    }
+}
+
+/// What a dim role of the theme draws with here, under the field's own style.
+priv fn dim_style(role: Style, field: TextField) -> Style {
+    if field.root.style.is_unset() { role } else { instance_style(role, field.root.style) }
+}
+
+priv fn draw_field(mut f: Frame, field: TextField, part: Part, mut state: FieldState) {
+    let props = field.props
+    let rect = part.rect
+    let theme = f.theme_of(field.root)
+    let value: view str = state.value.get(props.value)
+    let failed = !props.error.is_empty()
+    prepare_selection(mut f, part, mut state.text, .Value(value), props.selectable, if failed { theme.destructive } else { field.root.style })
+    state.text.cursor = text_offset(value, state.text.cursor)
+    // Off the screen or out of the focus, there's no caret for a suggestion to follow.
+    let suggests = part.focused && takes_suggestion(props) && state.text.cursor == value.len() && active_anchor(f, state.text) is .None
+    let single = if suggests && field.kind is .Line { single_line_text(props.suggestion) } else { "" }
+    let suggestion: view str = if single.is_empty() { props.suggestion } else { single }
+    let ghost_end = if suggests { suggestion_end(value, suggestion, props.max_length) } else { 0 }
+    if value.is_empty() && !props.placeholder.is_empty() && ghost_end == 0 {
+        f.text_in(rect, rect.x, rect.y, props.placeholder, dim_style(if props.disabled { theme.disabled } else { theme.muted }, field))
+    }
+    let style = if props.disabled {
+        instance_style(theme.disabled, field.root.style)
+    } else if failed {
+        theme.destructive
+    } else {
+        part.style
+    }
+    let caret = if field.kind is .Line {
+        draw_field_line(mut f, field, part, mut state, style)
+    } else {
+        draw_field_lines(mut f, field, part, mut state, style)
+    }
+    if !part.focused { return }
+    let .Some(at) = caret else { return }
+    if ghost_end > 0 { draw_suggestion(mut f, field, rect, at, suggestion[..ghost_end]) }
+    // A row that ends in its last column leaves the cursor on it.
+    let x = if field.kind is .Line { at.x } else { std.num.min(std.num.max(0, rect.columns - 1) + rect.x, at.x) }
+    f.cursor = .Some(Cursor { x, y: at.y })
+}
+
+/// Draws a field of one line, scrolled sideways to keep the cursor in view, and gives the cell the
+/// cursor is at.
+priv fn draw_field_line(mut f: Frame, field: TextField, part: Part, mut state: FieldState, style: Style) -> Option<Cursor> {
+    let rect = part.rect
+    let value: view str = state.value.get(field.props.value)
+    let ambiguous = f.cells.ambiguous_width
+    let column = width_of(value[..state.text.cursor], ambiguous)
+    // One column past the text is where the cursor sits at its end.
+    let scrolled = offset_in_view(state.offset, column, rect.columns, width_of(value, ambiguous) + 1)
+    // A wide character can't be cut in half: the view starts where the next character starts, so
+    // the text, the cursor and the mouse count columns from the same place.
+    let at: u64 = 0
+    let shown: i64 = 0
+    while at < value.len() && shown < scrolled {
+        let cluster = cluster_at(value, at, ambiguous)
+        shown += cluster.width
+        at = cluster.end
+    }
+    let offset = std.num.min(column, shown)
+    let end = index_at_column(value, TextRow { start: at, end: value.len() }, offset + rect.columns - shown, ambiguous, false)
+    state.offset = offset
+    draw_text_row(mut f, part, state.text, .Value(value), 0, TextRow { start: at, end }, rect.y, style, field.props.marks, mut state.marks)
+    .Some(Cursor { x: rect.x + column - offset, y: rect.y })
+}
+
+/// Draws the rows of a field of several lines, scrolled to keep the cursor in view, and gives the
+/// cell the cursor is at when it is.
+priv fn draw_field_lines(mut f: Frame, field: TextField, part: Part, mut state: FieldState, style: Style) -> Option<Cursor> {
+    let rect = part.rect
+    let value: view str = state.value.get(field.props.value)
+    let ambiguous = f.cells.ambiguous_width
+    state.columns = std.num.max(1, rect.columns)
+    lay_out(mut state.layout, value, state.columns, ambiguous)
+    let count = state.layout.rows.len().to_i64()
+    let place = text_row_of(state.layout.rows, state.text.cursor)
+    let at = place.to_i64()
+    let offset = offset_in_view(state.offset, at, rect.rows, count)
+    state.offset = offset
+    let row: i64 = 0
+    while row < rect.rows && offset + row < count {
+        let line = state.layout.rows[(offset + row).to_u64()]
+        draw_text_row(mut f, part, state.text, .Value(value), 0, line, rect.y + row, style, field.props.marks, mut state.marks)
+        row += 1
+    }
+    if at < offset || at >= offset + rect.rows { return .None }
+    let column = width_of(value[state.layout.rows[place].start..state.text.cursor], ambiguous)
+    .Some(Cursor { x: rect.x + column, y: rect.y + at - offset })
+}
+
+/// Draws a suggestion dimmed from the caret. In a field of several lines it wraps at the edge and
+/// stops at the last row. Only its first line draws.
+priv fn draw_suggestion(mut f: Frame, field: TextField, rect: Rect, caret: Cursor, suggestion: view str) {
+    let style = dim_style(f.theme_of(field.root).muted, field)
+    let wraps = !(field.kind is .Line)
+    let ambiguous = f.cells.ambiguous_width
+    let right = std.num.min(f.cells.columns, rect.x + rect.columns)
+    let bottom = std.num.min(f.cells.rows, if wraps { rect.y + rect.rows } else { caret.y + 1 })
+    let end = std.bytes.find_byte(suggestion, 0, suggestion.len(), '\n')
+    let line = whole_row(suggestion[..end])
+    let column = caret.x
+    let y = caret.y
+    let at: u64 = 0
+    while at < end && y < bottom {
+        if column < right {
+            let fit = index_at_column(suggestion, TextRow { start: at, end: line.end }, right - column, ambiguous, true)
+            if fit > at {
+                column = f.write_in(rect, column, y, suggestion[at..fit], style)
+                at = fit
+                continue
+            }
+            if !wraps || column <= rect.x {
+                // A character wider than the whole row draws in the room left, which blanks the
+                // cells it can't fill, and the rest goes on below.
+                let next = cluster_at(suggestion, at, ambiguous).end
+                f.text_in(rect, column, y, suggestion[at..next], style)
+                at = next
+            }
+        }
+        // What doesn't fit in the room left starts the next row instead of being cut.
+        column = rect.x
+        y += 1
+    }
+}
+
+/// Why the field is invalid, or what it's for.
+priv fn draw_field_message(mut f: Frame, field: TextField, rect: Rect) {
+    let part = f.open_part(field.root, rect, name: "message")
+    let failed = !field.props.error.is_empty()
+    let text: view str = if failed { field.props.error } else { field.props.description }
+    if !text.is_empty() {
+        // Drawn in the app's theme, as upstream does, whatever the instance's own is.
+        f.text_in(rect, rect.x, rect.y, text, if failed { f.theme.destructive } else { f.theme.muted })
+    }
+    part.close(mut f)
+}

@@ -1,0 +1,171 @@
+// Ported from vercel-labs/tui packages/tui/src/components/textarea.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// Which keys submit a textarea.
+@derive(Copy, Eq, Show)
+pub enum SubmitShortcut {
+    /// Enter, with Shift+Enter for a new line.
+    Enter
+    /// Ctrl+Enter, with Enter for a new line.
+    ModEnter
+}
+
+@derive(Copy)
+pub struct TextareaProps {
+    pub id: view str = ""
+    pub label: view str = ""
+    /// The text, controlled.
+    pub value: Option<view str> = .None
+    pub default_value: view str = ""
+    /// Drawn dimmed while the textarea is empty.
+    pub placeholder: view str = ""
+    /// Whether `submit_shortcut` submits the text, as `submitted`. Without it, Enter starts a line.
+    pub submits: bool = false
+    pub submit_shortcut: SubmitShortcut = .Enter
+    /// Whether it takes no keys and Tab skips it. Its text is drawn dimmed.
+    pub disabled: bool = false
+    /// Prevents edits. Tab skips it unless `selectable` is true.
+    pub read_only: bool = false
+    /// Lets the user select and copy text in this field.
+    pub selectable: bool = false
+    /// Why it's invalid, drawn by `message`. The text is drawn in the theme's `destructive` style.
+    pub error: view str = ""
+    /// Drawn by `message` under the field while it has no error.
+    pub description: view str = ""
+    /// Whether an empty value is invalid in a form.
+    pub required: bool = false
+    /// The most bytes it takes. Later characters are dropped whole.
+    pub max_length: Option<i64> = .None
+    /// Ranges of the text drawn in a style of their own. A selection still draws over them.
+    pub marks: [TextMark] = []
+    /// Ghost text drawn after the caret while it's at the end of the text. It wraps at the edge, and
+    /// only its first line draws. Tab or Right takes it, as a `suggestion-accept` change.
+    pub suggestion: view str = ""
+    /// Earlier entries, oldest first: Up on the first row walks back through them and Down on the
+    /// last walks forward, coming past the newest back to what was being typed.
+    pub history: [str] = []
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// Text of several lines to type into. Each line edits the way a shell does, Shift+Enter,
+/// Alt+Enter or Ctrl+J start a new line, a paste keeps its lines, and Up and Down move between the
+/// rows as they're wrapped. Up on the first row and Down on the last are left to the app, for
+/// history. It scrolls to keep the cursor in view; `rows` says how many rows the text takes, for a
+/// textarea that grows with it.
+@derive(Copy)
+pub struct Textarea {
+    pub root: Root
+    pub props: TextareaProps
+}
+
+/// Draws a textarea in `rect`.
+///
+/// ```
+/// let note = btui.textarea(mut f, rect, value: .Some(app.note.clone()))
+/// if note.changed is .Some(change) { app.note = change.value.clone() }
+/// ```
+pub fn textarea(mut f: Frame, rect: Rect, props: TextareaProps) -> InputEvents {
+    Textarea.root(mut f, props) { mut f, area => area.field(mut f, rect) }
+}
+
+/// Starts a textarea whose parts `body` draws.
+pub fn Textarea.root(mut f: Frame, props: TextareaProps, body: (mut Frame, Textarea) -> ()) -> InputEvents {
+    let kind = lines_kind(props)
+    let shared = shared_props(props)
+    let root = open_field(mut f, "textarea", shared, kind)
+    body(mut f, Textarea { root, props })
+    close_field(mut f, TextField { root, props: shared, kind })
+}
+
+priv fn lines_kind(props: TextareaProps) -> FieldKind {
+    .Lines { mod_enter: props.submit_shortcut is .ModEnter }
+}
+
+/// What a textarea shares with an input.
+priv fn shared_props(props: TextareaProps) -> InputProps {
+    InputProps {
+        id: props.id
+        label: props.label
+        value: props.value
+        default_value: props.default_value
+        placeholder: props.placeholder
+        submits: props.submits
+        disabled: props.disabled
+        read_only: props.read_only
+        selectable: props.selectable
+        error: props.error
+        description: props.description
+        required: props.required
+        max_length: props.max_length
+        marks: props.marks
+        suggestion: props.suggestion
+        history: props.history
+        auto_focus: props.auto_focus
+        tab_index: props.tab_index
+        focusable: props.focusable
+        style: props.style
+        agent: props.agent
+        look: props.look
+    }
+}
+
+priv fn Textarea.shared(area: Textarea) -> TextField {
+    TextField { root: area.root, props: shared_props(area.props), kind: lines_kind(area.props) }
+}
+
+/// The part that's typed into.
+pub fn Textarea.field(area: Textarea, mut f: Frame, rect: Rect) {
+    open_field_part(mut f, area.shared(), rect, true).close(mut f)
+}
+
+/// The part that's typed into, drawn by `body`.
+pub fn Textarea.field_with(area: Textarea, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let part = open_field_part(mut f, area.shared(), rect, false)
+    body(mut f, part)
+    part.close(mut f)
+}
+
+/// Its error, or its description.
+pub fn Textarea.message(area: Textarea, mut f: Frame, rect: Rect) {
+    draw_field_message(mut f, area.shared(), rect)
+}
+
+/// How many rows the text takes `columns` wide.
+pub fn Textarea.rows(area: Textarea, mut f: Frame, columns: i64) -> i64 {
+    field_rows(mut f, area.shared(), columns)
+}
+
+/// The text in it now.
+pub fn Textarea.value(area: Textarea, mut f: Frame) -> str {
+    field_text(mut f, area.shared())
+}
+
+/// Replaces the text and puts the cursor at its end.
+pub fn Textarea.set_value(area: Textarea, mut f: Frame, value: view str) {
+    field_set_value(mut f, area.shared(), value)
+}
+
+/// Empties the text. False when it was already empty or the change was canceled.
+pub fn Textarea.clear(area: Textarea, mut f: Frame) -> bool {
+    field_clear(mut f, area.shared())
+}
+
+/// Submits the text, as its shortcut does. False without `submits`.
+pub fn Textarea.submit(area: Textarea, mut f: Frame) -> bool {
+    field_submit(mut f, area.shared())
+}
+
+/// Whether there's text to copy, without reading it.
+pub fn Textarea.has_selection(area: Textarea, mut f: Frame) -> bool {
+    field_has_selection(mut f, area.shared())
+}
+
+/// The selected text, or "" when there's no selection.
+pub fn Textarea.selected_text(area: Textarea, mut f: Frame) -> str {
+    field_selected_text(mut f, area.shared())
+}
