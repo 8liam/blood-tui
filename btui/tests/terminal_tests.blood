@@ -289,6 +289,220 @@ test "a restore during an ignored suspend does not restart the app" {
     }
 }
 
+// An app in a terminal: `open_session` is upstream's `runApp`, `paint` its `settle`, and
+// `leave_session` its `stop`.
+
+priv struct Heard {
+    keys: Vec<str> = []
+    focus: Vec<bool> = []
+    width: i64 = 0
+    mouse: bool = true
+    canceled: i64 = 0
+}
+
+priv fn hearing_view(mut app: Heard, mut f: Frame) {
+    app.width = f.rect.columns
+    f.text(0, 0, "hello")
+    if f.window_focus() is .Some(focused) { app.focus.push(focused) }
+    if f.unhandled_key() is .Some(key) && !key.ctrl {
+        app.keys.push(if key.alt { "alt+${key.name.text()}" } else { key.name.text().to_owned() })
+        f.take_event()
+    }
+}
+
+/// Types one read and lets `ms` pass.
+priv fn type_read<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (), read: str, ms: f64 = 0.0) needs { Live } {
+    if !read.is_empty() { s.terminal.send(read) }
+    step(mut s, view, .Some(ms))
+}
+
+test "an app draws on the stream it's given, such as stderr" {
+    provide { Live } {
+        let streams: TerminalStreams = .Memory(MemoryTerminal { columns: 37, rows: 5 })
+        let s = open_session(Heard {}, streams: streams)?
+        paint(mut s, hearing_view)
+        assert s.l.state.width == 37
+        assert s.terminal.core.is_raw()
+        type_read(mut s, hearing_view, "x")
+        leave_session(mut s, hearing_view)
+        assert s.l.state.keys == ["char"]
+        assert !s.terminal.core.is_raw()
+        assert has(s.terminal.written(), "hello")
+        assert has(s.terminal.written(), "\x1b[?1049h")
+        assert has(s.terminal.written(), "\x1b[?1049l")
+        let _ = close_session(move s, hearing_view)
+    }
+}
+
+priv fn bar_view(mut app: Heard, mut f: Frame) {
+    app.width = f.rect.columns
+    f.text(0, 0, "hi")
+    f.cursor = .Some(Cursor { x: 1, y: 0, shape: .Some(.Bar) })
+}
+
+test "an app's cursor shape goes back when it stops" {
+    provide { Live } {
+        let s = open_session(Heard {}, streams: TEST_TERMINAL)?
+        paint(mut s, bar_view)
+        assert has(s.terminal.written(), "\x1b[5 q")
+        s.terminal.clear_written()
+        leave_session(mut s, bar_view)
+        assert has(s.terminal.written(), "\x1b[0 q")
+        let _ = close_session(move s, bar_view)
+    }
+}
+
+test "a terminal focus report reaches the app's onFocusChange" {
+    provide { Live } {
+        let s = open_session(Heard {}, streams: TEST_TERMINAL, mouse: .Motion)?
+        paint(mut s, hearing_view)
+        type_read(mut s, hearing_view, "\x1b[I")
+        type_read(mut s, hearing_view, "\x1b[I\x1b[O")
+        let ended = close_session(move s, hearing_view)
+        assert ended.state.focus == [true, true, false]
+        assert ended.state.keys.is_empty()
+    }
+}
+
+test "keyDelays reaches the reader runApp makes" {
+    provide { Live } {
+        let s = open_session(Heard {}, streams: TEST_TERMINAL, key_delays: .{ escape_delay_ms: 5, sequence_delay_ms: 10 })?
+        paint(mut s, hearing_view)
+        type_read(mut s, hearing_view, "\x1b")
+        type_read(mut s, hearing_view, "", 1.0)
+        assert s.l.state.keys.is_empty()
+        type_read(mut s, hearing_view, "", 4.0)
+        assert s.l.state.keys == ["escape"]
+        type_read(mut s, hearing_view, "\x1b[")
+        type_read(mut s, hearing_view, "", 10.0)
+        type_read(mut s, hearing_view, "A")
+        assert s.l.state.keys == ["escape", "char"]
+        let _ = close_session(move s, hearing_view)
+    }
+}
+
+test "done settles when the app stops, so cleanup runs after the terminal is back" {
+    provide { Live } {
+        let ended = run_until_done(Heard {}, { mut app, mut f =>
+            hearing_view(mut app, mut f)
+            f.stop()
+        }, streams: TEST_TERMINAL)?
+        assert (ended.code, ended.signal is .None) == (0u8, true)
+        // `run_until_done` returns what `close_session` does, which gives the terminal back first.
+        let s = open_session(Heard {}, streams: TEST_TERMINAL)?
+        paint(mut s, hearing_view)
+        leave_session(mut s, hearing_view)
+        assert !s.terminal.core.is_raw()
+        assert close_session(move s, hearing_view).code == 0
+    }
+}
+
+test "an app that awaits done handles an unhandled Ctrl+C" {
+    provide { Live } {
+        let ended = run_until_done(Heard {}, { mut app, mut f =>
+            if app.width == 0 { f.send_key("ctrl+c") }
+            hearing_view(mut app, mut f)
+        }, streams: TEST_TERMINAL)?
+        assert ended.code == 130
+        let s = open_session(Heard {}, streams: TEST_TERMINAL)?
+        paint(mut s, hearing_view)
+        type_read(mut s, hearing_view, "\x03")
+        assert session_over(s)
+        leave_session(mut s, hearing_view)
+        assert !s.terminal.core.is_raw()
+        assert has(s.terminal.written(), "\x1b[?1049l")
+        assert close_session(move s, hearing_view).code == 130
+    }
+}
+
+priv fn capture_view(mut app: Heard, mut f: Frame) {
+    let root = f.open_root("capture", .{})
+    let part = f.open_part(root, Rect { columns: 4, rows: 1 }, name: "content", mouse: true)
+    if part.hears is .CaptureEnd { app.canceled += 1 }
+    if part.hears is .Mouse && f.event_mouse() is .Some(mouse) && mouse.action is .Press {
+        f.capture_pointer(part)
+        f.take_event()
+    }
+    part.close(mut f)
+}
+
+test "a mouse app asks for focus reports, so a blur ends a capture" {
+    provide { Live } {
+        let s = open_session(Heard {}, streams: TEST_TERMINAL, mouse: .Motion)?
+        paint(mut s, capture_view)
+        assert has(s.terminal.written(), "\x1b[?1004h")
+        type_read(mut s, capture_view, "\x1b[<0;1;1M")
+        assert s.l.frame.has_capture()
+        type_read(mut s, capture_view, "\x1b[O")
+        assert s.l.state.canceled == 1
+        s.terminal.clear_written()
+        leave_session(mut s, capture_view)
+        assert has(s.terminal.written(), "\x1b[?1004l")
+        let _ = close_session(move s, capture_view)
+    }
+}
+
+priv fn switching_view(mut app: Heard, mut f: Frame) {
+    f.mouse = app.mouse
+    f.text(0, 0, "hello")
+}
+
+test "a view can switch mouse capture while the app runs" {
+    provide { Live } {
+        let s = open_session(Heard {}, streams: TEST_TERMINAL, mouse: .Motion)?
+        paint(mut s, switching_view)
+        assert has(s.terminal.written(), "\x1b[?1003h")
+        s.terminal.clear_written()
+        s.l.state.mouse = false
+        s.l.frame.redraw()
+        paint(mut s, switching_view)
+        assert has(s.terminal.written(), "\x1b[?1003l")
+        s.terminal.clear_written()
+        s.l.state.mouse = true
+        s.l.frame.redraw()
+        paint(mut s, switching_view)
+        assert has(s.terminal.written(), "\x1b[?1003h")
+        let _ = close_session(move s, switching_view)
+    }
+}
+
+test "the terminal's pixel-size answers reach the frame and never the keys" {
+    provide { Live } {
+        let s = open_session(Heard {}, streams: TEST_TERMINAL)?
+        paint(mut s, hearing_view)
+        assert has(s.terminal.written(), "\x1b[14t\x1b[16t")
+        // `CSI 6 ; height ; width t`: one cell, 20 by 20 pixels.
+        type_read(mut s, hearing_view, "\x1b[6;20;20t")
+        assert s.l.frame.cell_size == .Some(PixelSize { width: 20, height: 20 })
+        assert s.l.frame.pixel_size == .Some(PixelSize { width: 800, height: 120 })
+        // `CSI 4 ; height ; width t`: the screen, in pixels.
+        type_read(mut s, hearing_view, "\x1b[4;120;800t")
+        assert s.l.frame.pixel_size == .Some(PixelSize { width: 800, height: 120 })
+        assert s.l.state.keys.is_empty()
+        // A resize drops the screen's report and works the new one out from the cell's.
+        s.terminal.clear_written()
+        s.events.clear()
+        s.terminal.resize_memory(ScreenSize { columns: 50, rows: 10 }, mut s.events)
+        take_events(mut s, hearing_view)
+        assert s.l.state.width == 50
+        assert s.l.frame.cell_size == .Some(PixelSize { width: 20, height: 20 })
+        assert s.l.frame.pixel_size == .Some(PixelSize { width: 1000, height: 200 })
+        assert has(s.terminal.written(), "\x1b[14t\x1b[16t")
+        let _ = close_session(move s, hearing_view)
+    }
+}
+
+test "a terminal that doesn't answer leaves the pixel size unknown" {
+    provide { Live } {
+        let s = open_session(Heard {}, streams: TEST_TERMINAL)?
+        paint(mut s, hearing_view)
+        type_read(mut s, hearing_view, "", 100.0)
+        assert s.l.frame.cell_size is .None
+        assert s.l.frame.pixel_size is .None
+        let _ = close_session(move s, hearing_view)
+    }
+}
+
 // What the port adds.
 
 test "the exact bytes for each way of taking and giving back the terminal" {
