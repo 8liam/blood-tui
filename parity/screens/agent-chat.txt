@@ -1,0 +1,570 @@
+size 80 24
+> start ; advance 33.3 20
+|  ◆ assistant  tui/storefront · main                               1.8k tokens
+=2 11 #7aa2ff - b
+=15 21 - - d
+=67 11 - - d
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|────────────────────────────────────────────────────────────────────────────────
+=0 80 - - d
+|  ❯ Why is the checkou
+=2 1 #7aa2ff - b
+|  enter sends · shift+enter starts a line · ctrl+c quits
+=2 54 - - d
+> advance 33.3 50
+|  ◆ assistant  tui/storefront · main                               1.8k tokens
+=2 11 #7aa2ff - b
+=15 21 - - d
+=67 11 - - d
+|
+|  ❯ Why is the checkout test flaky?
+=2 2 #7aa2ff - b
+=4 31 - - b
+|
+|  ✓ Search "checkout" in test/  14 matches
+=2 2 #5fd787 -
+=4 7 - - b
+=11 19 - - d
+=30 12 #5fd787 -
+|  ⠏ Read   test/checkout.test.ts
+=2 2 #7aa2ff - b
+=4 7 - - b
+=11 21 - - d
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|────────────────────────────────────────────────────────────────────────────────
+=0 80 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  ⠏ Working  ctrl+c quits
+=2 9 #7aa2ff - b
+=13 12 - - d
+> advance 33.3 80
+|  ◆ assistant  tui/storefront · main                               1.9k tokens
+=2 11 #7aa2ff - b
+=15 21 - - d
+=67 11 - - d
+|
+|  ❯ Why is the checkout test flaky?
+=2 2 #7aa2ff - b
+=4 31 - - b
+|
+|  ✓ Search "checkout" in test/  14 matches
+=2 2 #5fd787 -
+=4 7 - - b
+=11 19 - - d
+=30 12 #5fd787 -
+|  ✓ Read   test/checkout.test.ts  212 lines
+=2 2 #5fd787 -
+=4 7 - - b
+=11 21 - - d
+=32 11 #5fd787 -
+|  ✓ Run    pnpm test checkout  1 failed
+=2 2 #5fd787 -
+=4 7 - - b
+=11 18 - - d
+=29 10 #5fd787 -
+|
+|  The test depends on the clock.
+|
+|  formatDelivery reads new Date(), and the assertion expects Friday. When▍
+=2 14 i3 -
+=23 10 i3 -
+=61 6 - - b
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|────────────────────────────────────────────────────────────────────────────────
+=0 80 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  ⠹ Working  ctrl+c quits
+=2 9 #7aa2ff - b
+=13 12 - - d
+> advance 33.3 60
+|  ◆ assistant  tui/storefront · main                               2.1k tokens
+=2 11 #7aa2ff - b
+=15 21 - - d
+=67 11 - - d
+|
+|  ❯ Why is the checkout test flaky?
+=2 2 #7aa2ff - b
+=4 31 - - b
+|
+|  ✓ Search "checkout" in test/  14 matches
+=2 2 #5fd787 -
+=4 7 - - b
+=11 19 - - d
+=30 12 #5fd787 -
+|  ✓ Read   test/checkout.test.ts  212 lines
+=2 2 #5fd787 -
+=4 7 - - b
+=11 21 - - d
+=32 11 #5fd787 -
+|  ✓ Run    pnpm test checkout  1 failed
+=2 2 #5fd787 -
+=4 7 - - b
+=11 18 - - d
+=29 10 #5fd787 -
+|
+|  The test depends on the clock.
+|
+|  formatDelivery reads new Date(), and the assertion expects Friday. When CI
+=2 14 i3 -
+=23 10 i3 -
+=61 6 - - b
+|  runs after 23:00 UTC, the date rolls over and the test fails.
+|
+|  • src/delivery.ts:41 reads the clock directly
+=2 2 - - d
+=4 18 i3 -
+|  • test/checkout.test.ts:88 hardcodes the weekday
+=2 2 - - d
+=4 24 i3 -
+|
+|  I can pin the clock in the test, or pass the date in.▍
+|
+|
+|
+|
+|────────────────────────────────────────────────────────────────────────────────
+=0 80 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  ⠧ Working  ctrl+c quits
+=2 9 #7aa2ff - b
+=13 12 - - d
+> advance 100 60
+|  ◆ assistant  tui/storefront · main                               2.1k tokens
+=2 11 #7aa2ff - b
+=15 21 - - d
+=67 11 - - d
+|
+|  ✓ Run    pnpm test checkout  1 failed
+=2 2 #5fd787 -
+=4 7 - - b
+=11 18 - - d
+=29 10 #5fd787 -
+=78 1 - - d
+|
+=78 1 - - d
+|  The test depends on the clock.
+=78 1 - - d
+|                                                                              ┃
+|  formatDelivery reads new Date(), and the assertion expects Friday. When CI  ┃
+=2 14 i3 -
+=23 10 i3 -
+=61 6 - - b
+|  runs after 23:00 UTC, the date rolls over and the test fails.               ┃
+|                                                                              ┃
+|  • src/delivery.ts:41 reads the clock directly                               ┃
+=2 2 - - d
+=4 18 i3 -
+|  • test/checkout.test.ts:88 hardcodes the weekday                            ┃
+=2 2 - - d
+=4 24 i3 -
+|                                                                              ┃
+|  I can pin the clock in the test, or pass the date in. Passing it in is the  ┃
+|  smaller change.                                                             ┃
+|                                                                              ┃
+|  ❯ Pass the date in.                                                         ┃
+=2 2 #7aa2ff - b
+=4 17 - - b
+|                                                                              ┃
+|  ✓ Edit   src/delivery.ts  +4 −2                                             ┃
+=2 2 #5fd787 -
+=4 7 - - b
+=11 15 - - d
+=26 7 #5fd787 -
+|  ✓ Edit   test/checkout.test.ts  +2 −1                                       ┃
+=2 2 #5fd787 -
+=4 7 - - b
+=11 21 - - d
+=32 7 #5fd787 -
+|  ✓ Run    pnpm test  214 passed                                              ┃
+=2 2 #5fd787 -
+=4 7 - - b
+=11 9 - - d
+=20 12 #5fd787 -
+|                                                                              ┃
+|────────────────────────────────────────────────────────────────────────────────
+=0 80 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  ⠹ Working  ctrl+c quits
+=2 9 #7aa2ff - b
+=13 12 - - d
+> advance 100 60 ; press shift+tab up up
+|  ◆ assistant  tui/storefront · main                               2.2k tokens
+=2 11 #7aa2ff - b
+=15 21 - - d
+=67 11 - - d
+|
+|  ✓ Run    pnpm test  214 passed
+=2 2 #5fd787 -
+=4 7 - - b
+=11 9 - - d
+=20 12 #5fd787 -
+=78 1 - - d
+|
+=78 1 - - d
+|  Done. formatDelivery now takes the date:
+=8 14 i3 -
+=78 1 - - d
+|
+=78 1 - - d
+|    export function formatDelivery(order: Order, now = new Date()) {
+=4 64 i3 -
+=78 1 - - d
+|      const day = addDays(now, order.shippingDays)
+=4 46 i3 -
+=78 1 - - d
+|      return weekday.format(day)
+=4 28 i3 -
+=78 1 - - d
+|    }
+=4 1 i3 -
+=78 1 - - d
+|
+=78 1 - - d
+|  ┌────────────┬────────────┐
+=2 27 - - d
+=78 1 - - d
+|  │ Check      │ Result     │                                                 ┃
+=2 1 - - d
+=4 5 - - b
+=15 1 - - d
+=17 6 - - b
+=28 1 - - d
+|  ├────────────┼────────────┤                                                 ┃
+=2 27 - - d
+|  │ Unit tests │ 214 passed │                                                 ┃
+=2 1 - - d
+=15 1 - - d
+=28 1 - - d
+|  ├────────────┼────────────┤                                                 ┃
+=2 27 - - d
+|  │ Types      │ No errors  │                                                 ┃
+=2 1 - - d
+=15 1 - - d
+=28 1 - - d
+|  └────────────┴────────────┘                                                 ┃
+=2 27 - - d
+|                                                                              ┃
+|  Want me to open a pull request?                                             ┃
+|                                                                              ┃
+|────────────────────────────────────────────────────────────────────────────────
+=0 80 - - d
+|  ❯ Yes, ope
+=2 1 #7aa2ff - b
+|  enter sends · shift+enter starts a line · ctrl+c quits
+=2 54 - - d
+cursor 4 22
+> wheel 10 8 up ; click 10 22 ; type And a **very** long question of my own ; press enter
+|  ◆ assistant  tui/storefront · main                               2.2k tokens
+=2 11 #7aa2ff - b
+=15 21 - - d
+=67 11 - - d
+|
+|
+=78 1 - - d
+|  ✓ Edit   src/delivery.ts  +4 −2
+=2 2 #5fd787 -
+=4 7 - - b
+=11 15 - - d
+=26 7 #5fd787 -
+=78 1 - - d
+|  ✓ Edit   test/checkout.test.ts  +2 −1
+=2 2 #5fd787 -
+=4 7 - - b
+=11 21 - - d
+=32 7 #5fd787 -
+=78 1 - - d
+|  ✓ Run    pnpm test  214 passed
+=2 2 #5fd787 -
+=4 7 - - b
+=11 9 - - d
+=20 12 #5fd787 -
+=78 1 - - d
+|
+=78 1 - - d
+|  Done. formatDelivery now takes the date:
+=8 14 i3 -
+=78 1 - - d
+|
+=78 1 - - d
+|    export function formatDelivery(order: Order, now = new Date()) {
+=4 64 i3 -
+=78 1 - - d
+|      const day = addDays(now, order.shippingDays)                            ┃
+=4 46 i3 -
+|      return weekday.format(day)                                              ┃
+=4 28 i3 -
+|    }                                                                         ┃
+=4 1 i3 -
+|                                                                              ┃
+|  ┌────────────┬────────────┐                                                 ┃
+=2 27 - - d
+|  │ Check      │ Result     │                                                 ┃
+=2 1 - - d
+=4 5 - - b
+=15 1 - - d
+=17 6 - - b
+=28 1 - - d
+|  ├────────────┼────────────┤                                                 ┃
+=2 27 - - d
+|  │ Unit tests │ 214 passed │                                                 ┃
+=2 1 - - d
+=15 1 - - d
+=28 1 - - d
+|  ├────────────┼────────────┤
+=2 27 - - d
+=78 1 - - d
+|  │ Types      │ No errors  │
+=2 1 - - d
+=15 1 - - d
+=28 1 - - d
+=78 1 - - d
+|  └────────────┴────────────┘
+=2 27 - - d
+=78 1 - - d
+|────────────────────────────────────────────────────────────────────────────────
+=0 80 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  ⠧ Working  ctrl+c quits
+=2 9 #7aa2ff - b
+=13 12 - - d
+cursor 4 22
+> press shift+tab end ; advance 100 40
+|  ◆ assistant  tui/storefront · main                               2.3k tokens
+=2 11 #7aa2ff - b
+=15 21 - - d
+=67 11 - - d
+|
+|  ┌────────────┬────────────┐
+=2 27 - - d
+=78 1 - - d
+|  │ Check      │ Result     │
+=2 1 - - d
+=4 5 - - b
+=15 1 - - d
+=17 6 - - b
+=28 1 - - d
+=78 1 - - d
+|  ├────────────┼────────────┤
+=2 27 - - d
+=78 1 - - d
+|  │ Unit tests │ 214 passed │
+=2 1 - - d
+=15 1 - - d
+=28 1 - - d
+=78 1 - - d
+|  ├────────────┼────────────┤
+=2 27 - - d
+=78 1 - - d
+|  │ Types      │ No errors  │
+=2 1 - - d
+=15 1 - - d
+=28 1 - - d
+=78 1 - - d
+|  └────────────┴────────────┘
+=2 27 - - d
+=78 1 - - d
+|
+=78 1 - - d
+|  Want me to open a pull request?
+=78 1 - - d
+|
+=78 1 - - d
+|  ❯ Yes, oAnd a **very** long question of my ownpe
+=2 2 #7aa2ff - b
+=4 46 - - b
+=78 1 - - d
+|
+=78 1 - - d
+|  ✓ Search "Yes, oAnd a **very** lon"  3 matches                              ┃
+=2 2 #5fd787 -
+=4 7 - - b
+=11 26 - - d
+=37 11 #5fd787 -
+|                                                                              ┃
+|  No model is behind this demo, so that's all I can do with it.               ┃
+|                                                                              ┃
+|  What you see is drawn by tui: the transcript is a ScrollArea, this answer is┃
+=27 3 - - b
+=52 10 i3 -
+|  Markdown laid out to the width, and the box you typed in is a Textarea.     ┃
+=64 8 i3 -
+|                                                                              ┃
+|────────────────────────────────────────────────────────────────────────────────
+=0 80 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  enter sends · shift+enter starts a line · ctrl+c quits
+=2 54 - - d
+> resize 44 16 ; advance 100 50
+|  ◆ assistant  tui/storefront ·2.3k tokens
+=2 11 #7aa2ff - b
+=15 27 - - d
+|
+|
+=42 1 - - d
+|  ✓ Search "Yes, oAnd a **very** lon"  3 m
+=2 2 #5fd787 -
+=4 7 - - b
+=11 26 - - d
+=37 5 #5fd787 -
+=42 1 - - d
+|
+=42 1 - - d
+|  No model is behind this demo, so that's
+=42 1 - - d
+|  all I can do with it.
+=42 1 - - d
+|
+=42 1 - - d
+|  What you see is drawn by tui: the
+=27 3 - - b
+=42 1 - - d
+|  transcript is a ScrollArea, this answer
+=18 10 i3 -
+=42 1 - - d
+|  is Markdown laid out to the width, and
+=42 1 - - d
+|  the box you typed in is a Textarea.     ┃
+=28 8 i3 -
+|                                          ┃
+|────────────────────────────────────────────
+=0 44 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  enter sends · shift+enter starts a line ·
+=2 42 - - d
+> advance 100 60
+|  ◆ assistant  tui/storefront ·2.3k tokens
+=2 11 #7aa2ff - b
+=15 27 - - d
+|
+|  all I can do with it.
+=42 1 - - d
+|
+=42 1 - - d
+|  What you see is drawn by tui: the
+=27 3 - - b
+=42 1 - - d
+|  transcript is a ScrollArea, this answer
+=18 10 i3 -
+=42 1 - - d
+|  is Markdown laid out to the width, and
+=42 1 - - d
+|  the box you typed in is a Textarea.
+=28 8 i3 -
+=42 1 - - d
+|
+=42 1 - - d
+|  ❯ Yes, open it.
+=2 2 #7aa2ff - b
+=4 13 - - b
+=42 1 - - d
+|
+=42 1 - - d
+|  ⠼ Run    git push -u origin fix-delivery┃
+=2 2 #7aa2ff - b
+=4 7 - - b
+=11 31 - - d
+|                                          ┃
+|────────────────────────────────────────────
+=0 44 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  ⠼ Working  ctrl+c quits
+=2 9 #7aa2ff - b
+=13 12 - - d
+> advance 100 150
+|  ◆ assistant  tui/storefront ·1.9k tokens
+=2 11 #7aa2ff - b
+=15 27 - - d
+|
+|    weekday
+=42 1 - - d
+|
+=42 1 - - d
+|  I can pin the clock in the test, or pass
+=42 1 - - d
+|  the date in. Passing it in is the
+=42 1 - - d
+|  smaller change.
+=42 1 - - d
+|
+=42 1 - - d
+|  ❯ Pass the date in.
+=2 2 #7aa2ff - b
+=4 17 - - b
+=42 1 - - d
+|                                          ┃
+|  ✓ Edit   src/delivery.ts  +4 −2         ┃
+=2 2 #5fd787 -
+=4 7 - - b
+=11 15 - - d
+=26 7 #5fd787 -
+|  ⠹ Edit   test/checkout.test.ts          ┃
+=2 2 #7aa2ff - b
+=4 7 - - b
+=11 21 - - d
+|                                          ┃
+|────────────────────────────────────────────
+=0 44 - - d
+|  ❯ Ask for a change, or a reason
+=2 1 #7aa2ff - b
+=4 29 - - d
+|  ⠹ Working  ctrl+c quits
+=2 9 #7aa2ff - b
+=13 12 - - d

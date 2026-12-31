@@ -1,0 +1,292 @@
+// Ported from vercel-labs/tui examples/agent-chat.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.agent_chat
+
+// A coding agent's chat: tools that run, and an answer that streams in as Markdown. No model is
+// behind it: a script plays until you type, and what you send gets a canned answer.
+
+priv struct Tool {
+    name: str
+    target: str
+    result: str
+}
+
+priv struct Turn {
+    ask: str
+    tools: Vec<Tool>
+    /// The answer, in ASCII, so it streams a byte at a time.
+    reply: str
+    /// When it was sent, on the frame's clock.
+    sent: f64 = 0.0
+}
+
+priv fn script() -> Vec<Turn> {
+    [
+        Turn {
+            ask: "Why is the checkout test flaky?"
+            tools: [
+                Tool { name: "Search", target: "\"checkout\" in test/", result: "14 matches" },
+                Tool { name: "Read", target: "test/checkout.test.ts", result: "212 lines" },
+                Tool { name: "Run", target: "pnpm test checkout", result: "1 failed" },
+            ]
+            reply: r#"The test depends on the clock.
+
+`formatDelivery` reads `new Date()`, and the assertion expects **Friday**. When CI runs after 23:00 UTC, the date rolls over and the test fails.
+
+- `src/delivery.ts:41` reads the clock directly
+- `test/checkout.test.ts:88` hardcodes the weekday
+
+I can pin the clock in the test, or pass the date in. Passing it in is the smaller change."#
+        },
+        Turn {
+            ask: "Pass the date in."
+            tools: [
+                Tool { name: "Edit", target: "src/delivery.ts", result: "+4 −2" },
+                Tool { name: "Edit", target: "test/checkout.test.ts", result: "+2 −1" },
+                Tool { name: "Run", target: "pnpm test", result: "214 passed" },
+            ]
+            reply: r#"Done. `formatDelivery` now takes the date:
+
+```ts
+export function formatDelivery(order: Order, now = new Date()) {
+  const day = addDays(now, order.shippingDays)
+  return weekday.format(day)
+}
+```
+
+| Check | Result |
+| --- | --- |
+| Unit tests | 214 passed |
+| Types | No errors |
+
+Want me to open a pull request?"#
+        },
+        Turn {
+            ask: "Yes, open it."
+            tools: [
+                Tool { name: "Run", target: "git push -u origin fix-delivery-date", result: "pushed" },
+                Tool { name: "Open", target: "pull request", result: "#482" },
+            ]
+            reply: "Opened **#482**, *Pass the date to formatDelivery*. CI is running, and I'll tell you when it's green."
+        },
+    ]
+}
+
+priv const CANNED: str = r#"No model is behind this demo, so that's all I can do with it.
+
+What you see is drawn by **tui**: the transcript is a `ScrollArea`, this answer is Markdown laid out to the width, and the box you typed in is a `Textarea`."#
+
+priv const SPINNER: [str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+/// How long the spinner shows each of its marks.
+priv const SPIN: f64 = 80.0
+// How long a tool runs, how long the answer takes to start, and how fast it streams and types.
+priv const TOOL: f64 = 650.0
+priv const THINK: f64 = 500.0
+priv const STREAM: f64 = 110.0
+priv const TYPE: f64 = 28.0
+priv const REST: f64 = 2600.0
+priv const MS_PER_SECOND: f64 = 1000.0
+/// The characters the script waits after a question is typed, before it sends it.
+priv const PAUSE: i64 = 10
+/// The tokens a conversation starts with, and what each frame of an answer adds.
+priv const FIRST_TOKENS: i64 = 1840
+priv const FRAME_TOKENS: i64 = 3
+/// The columns a tool's name takes.
+priv const TOOL_NAME: u64 = 7
+/// The most rows the message box grows to, and the most of a question its search shows.
+priv const MOST_ROWS: i64 = 5
+priv const MOST_TARGET: u64 = 24
+
+priv const ACCENT: btui.Color = .Rgb(0x7aa2ff)
+priv const GREEN: btui.Color = .Rgb(0x5fd787)
+
+priv struct App {
+    script: Vec<Turn>
+    markdown: btui.Markdown
+    draft: str = ""
+    turns: Vec<Turn> = []
+    /// The script's next question.
+    next: u64 = 0
+    /// When something last happened, and whether someone has typed.
+    idle: f64 = 0.0
+    manual: bool = false
+    tokens: i64 = FIRST_TOKENS
+}
+
+priv fn new_app() -> App { App { script: script(), markdown: btui.Markdown.new() } }
+
+priv fn send(mut app: App, move turn: Turn, now: f64) {
+    turn.sent = now
+    app.turns.push(move turn)
+    app.draft = ""
+}
+
+/// How much of a turn's answer has streamed in, or `None` before it starts.
+priv fn streamed(turn: Turn, now: f64) -> Option<u64> {
+    let since = now - turn.sent - turn.tools.len().to_f64() * TOOL - THINK
+    if since < 0.0 { return .None }
+    .Some(std.num.min(turn.reply.len(), (since * STREAM / MS_PER_SECOND).floor().to_u64()))
+}
+
+priv fn is_busy(app: App, now: f64) -> bool {
+    if app.turns.is_empty() { return false }
+    let last = app.turns[app.turns.len() - 1]
+    (streamed(last, now) ?? 0) < last.reply.len()
+}
+
+/// Plays the script while nobody types: types the next question, sends it, and waits.
+priv fn play(mut app: App, now: f64) {
+    if is_busy(app, now) {
+        app.idle = now
+        return
+    }
+    let waited = now - app.idle
+    if app.manual {
+        // Back to the script once the box has been empty for a while.
+        if app.draft.is_empty() && waited > REST * 3.0 {
+            app.manual = false
+            app.idle = now
+        }
+        return
+    }
+    let rest = if app.turns.is_empty() { 0.0 } else { REST }
+    if waited < rest { return }
+    if app.next >= app.script.len() {
+        app.turns.clear()
+        app.next = 0
+        app.tokens = FIRST_TOKENS
+        app.idle = now - REST
+        return
+    }
+    let turn = app.script[app.next].clone()
+    let typed = ((waited - rest) * TYPE / MS_PER_SECOND).floor().to_i64()
+    app.draft = turn.ask[..std.num.min(turn.ask.len(), typed.to_u64())].clone()
+    if typed > turn.ask.len().to_i64() + PAUSE {
+        send(mut app, move turn, now)
+        app.next += 1
+        app.idle = now
+    }
+}
+
+/// Sends what was typed, for a canned answer.
+priv fn ask(mut app: App, question: str, now: f64) {
+    if question.is_empty() || is_busy(app, now) { return }
+    let target = "\"${question[..btui.prefix_end(question, MOST_TARGET)]}\""
+    let search = Tool { name: "Search", target, result: "3 matches" }
+    send(mut app, Turn { ask: question.clone(), tools: [search], reply: CANNED }, now)
+    app.idle = now
+}
+
+priv fn accent() -> btui.Style { btui.Style { fg: ACCENT, bold: true } }
+
+priv fn spinner(now: f64) -> str {
+    SPINNER[(now / SPIN).floor().to_u64() % SPINNER.len()]
+}
+
+priv fn draw_header(app: App, mut f: btui.Frame, y: i64) {
+    f.text(2, y, "◆ assistant", accent())
+    f.text(15, y, "tui/storefront · main", f.theme.muted)
+    let tokens = "${std.text.fmt_f64_fixed(app.tokens.to_f64() / 1000.0, 1)}k tokens"
+    f.text(f.rect.columns - f.width(tokens) - 2, y, tokens, f.theme.muted)
+}
+
+/// A tool's row: running, or done with its result.
+priv fn tool_line(mut f: btui.Frame, tool: Tool, done: bool) -> Vec<btui.Span> {
+    let name = ""
+    name.push_pad_end(tool.name, TOOL_NAME, std.text.Char(' '))
+    let good = f.styles.style(fg: GREEN)
+    let mark = if done { "✓ " } else { "${spinner(f.time)} " }
+    [
+        btui.Span { text: mark, style: if done { good } else { f.styles.style(accent()) } },
+        btui.Span { text: name, style: f.styles.style(bold: true) },
+        btui.Span { text: tool.target.clone(), style: f.styles.style(f.theme.muted) },
+        btui.Span { text: if done { "  ${tool.result}" } else { "" }, style: good },
+    ]
+}
+
+/// Every turn's rows: the question, its tools, and as much of the answer as has streamed.
+priv fn transcript_lines(mut app: App, mut f: btui.Frame, columns: i64) -> Vec<Vec<btui.Span>> {
+    let lines: Vec<Vec<btui.Span>> = []
+    for turn in app.turns {
+        lines.push([
+            btui.Span { text: "❯ ", style: f.styles.style(accent()) },
+            btui.Span { text: turn.ask.clone(), style: f.styles.style(bold: true) },
+        ])
+        lines.push([])
+        for index in 0..turn.tools.len() {
+            let running = f.time - turn.sent - index.to_f64() * TOOL
+            if running >= 0.0 { lines.push(tool_line(mut f, turn.tools[index], running >= TOOL)) }
+        }
+        if streamed(turn, f.time) is .Some(shown) {
+            lines.push([])
+            let caret = if shown < turn.reply.len() { "▍" } else { "" }
+            let answer = "${turn.reply[..shown]}$caret"
+            for line in app.markdown.lines(mut f.styles, answer, columns) { lines.push(line.clone()) }
+        }
+        lines.push([])
+    }
+    lines
+}
+
+priv fn draw_transcript(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    // The bar takes the last column.
+    let lines = transcript_lines(mut app, mut f, rect.columns - 1)
+    let total = lines.len().to_i64()
+    let _ = btui.ScrollArea.root(mut f, id: "transcript", label: "Transcript", total: .Some(total), stick_to_end: true) { mut f, area =>
+        area.viewport_with(mut f, rect) { mut f, part => btui.draw_lines(mut f, part.rect, lines, area.offset(mut f)) }
+    }
+}
+
+priv fn draw_footer(mut f: btui.Frame, y: i64, working: bool) {
+    if working {
+        f.text(2, y, "${spinner(f.time)} Working", accent())
+        f.text(13, y, "ctrl+c quits", f.theme.muted)
+    } else {
+        f.text(2, y, "enter sends · shift+enter starts a line · ctrl+c quits", f.theme.muted)
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.is_drawing() { play(mut app, f.time) }
+    let columns = f.rect.columns - 4
+    // The box's body draws the transcript, which changes the app: the box gets a copy of the draft.
+    let draft = app.draft.clone()
+    let message = btui.Textarea.root(
+        mut f,
+        id: "message",
+        label: "Message",
+        value: .Some(draft),
+        placeholder: "Ask for a change, or a reason",
+        submits: true,
+    ) { mut f, area =>
+        let rows = std.num.min(MOST_ROWS, area.rows(mut f, columns))
+        let parts = btui.split(f.rect, .Rows, [2, -1, 1, rows, 1])
+        let (rule, input) = (parts[2], parts[3])
+        draw_header(app, mut f, parts[0].y)
+        draw_transcript(mut app, mut f, btui.Rect { x: 2, columns: columns + 1, ..parts[1] })
+        f.text(0, rule.y, "─".repeat(f.rect.columns.to_u64()), f.theme.muted)
+        f.text(2, input.y, "❯", accent())
+        area.field(mut f, btui.Rect { x: 4, y: input.y, columns: columns - 2, rows })
+        draw_footer(mut f, parts[4].y, is_busy(app, f.time))
+    }
+    if f.is_drawing() { count_tokens(mut app, f.time) }
+    if message.changed is .Some(change) {
+        app.draft = change.value
+        app.manual = true
+        app.idle = f.time
+    }
+    if message.submitted is .Some(sent) { ask(mut app, sent.value.trim(), f.time) }
+}
+
+/// Counts the tokens of the answer that's streaming.
+priv fn count_tokens(mut app: App, now: f64) {
+    for turn in app.turns {
+        if streamed(turn, now) is .Some(shown) && shown < turn.reply.len() { app.tokens += FRAME_TOKENS }
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 30.0, mouse: .Motion)?
+        ()
+    }
+}
