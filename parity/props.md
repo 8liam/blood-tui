@@ -144,8 +144,8 @@ Written by `tools/parity.py`. Don't edit it.
 | SplitSizeOptions.min | done | `btui.SplitSize` |  |
 | SplitSizeOptions.max | done | `btui.SplitSize` |  |
 | SplitSizeOptions.grow | done | `btui.SplitSize` |  |
-| AppAgent.serve | missing |  |  |
-| AppAgent.listen | missing |  |  |
+| AppAgent.serve | done | `btui/agent/mcp.blood` | `run` does it when the first argument is `mcp` |
+| AppAgent.listen | done | `btui/agent/listener.blood` | `run` does it |
 | AppOptions.view | done | `btui.run` | the second argument, as a view of the app's own state |
 | AppOptions.keys | done | `btui.Frame.unhandled_key` | asked for in the view |
 | AppOptions.output | done | `btui.AppOptions.streams` | `.Memory` stands in for both |
@@ -164,7 +164,7 @@ Written by `tools/parity.py`. Don't edit it.
 | AppOptions.wheelRows | done | `btui.AppOptions.wheel_rows` |  |
 | AppOptions.surfaces | done | `btui.AppOptions.surfaces` |  |
 | AppOptions.wheelAsArrows | done | `btui.AppOptions.wheel_as_arrows` |  |
-| AppOptions.agent | missing |  |  |
+| AppOptions.agent | done | `btui.AppOptions.agent` |  |
 | AppOptions.onSignal | not applicable |  | run_until_done returns the signal once the terminal is back, and its caller cleans up. The two second limit on an async cleanup has no equivalent: no callback runs, and a second signal ends a cleanup that hangs |
 | TestCell.text | done | `btui.TestCell.text` |  |
 | TestCell.fg | done | `btui.TestCell.fg` |  |
@@ -666,37 +666,37 @@ Written by `tools/parity.py`. Don't edit it.
 | SwitchProps.defaultChecked | done | `btui.SwitchProps.default_checked` |  |
 | SwitchProps.onCheckedChange | done | `btui.SwitchEvents.changed` |  |
 | SwitchProps.disabled | done | `btui.SwitchProps.disabled` |  |
-| AgentAction.ref | missing |  |  |
+| AgentAction.ref | done | `btui.AgentAction.component_id` | still `ref` in the JSON |
 | AgentAction.component | done | `btui.AgentAction.component` |  |
 | AgentAction.label | done | `btui.AgentAction.label` |  |
 | AgentAction.action | done | `btui.AgentAction.action` |  |
 | AgentAction.args | done | `btui.AgentAction.args` |  |
-| AgentApp.frame | missing |  |  |
-| AgentApp.press | missing |  |  |
-| AgentApp.type | missing |  |  |
-| AgentApp.screen | missing |  |  |
-| AgentApp.settle | missing |  |  |
-| AgentChange.ref | missing |  |  |
-| AgentChange.key | missing |  |  |
+| AgentApp.frame | done | `btui.TestApp` | `snapshot` and `act` use the running app itself |
+| AgentApp.press | done | `btui.TestApp` | `snapshot` and `act` use the running app itself |
+| AgentApp.type | done | `btui.TestApp` | `snapshot` and `act` use the running app itself |
+| AgentApp.screen | done | `btui.TestApp` | `snapshot` and `act` use the running app itself |
+| AgentApp.settle | done | `btui.TestApp` | `snapshot` and `act` use the running app itself |
+| AgentChange.ref | done | `btui.AgentChange.component_id` | still `ref` in the JSON |
+| AgentChange.key | done | `btui.AgentChange.name` | still `key` in the JSON |
 | AgentChange.value | done | `btui.AgentChange.value` |  |
-| AgentComponent.ref | missing |  |  |
-| AgentComponent.component | missing |  |  |
-| AgentComponent.label | missing |  |  |
-| AgentComponent.state | missing |  |  |
-| AgentComponent.items | missing |  |  |
-| AgentComponent.actions | missing |  |  |
-| AgentComponent.focused | missing |  |  |
-| AgentResult.ok | missing |  |  |
-| AgentResult.error | missing |  |  |
-| AgentResult.changes | missing |  |  |
-| AgentResult.snapshot | missing |  |  |
-| AgentSnapshot.components | missing |  |  |
-| AgentSnapshot.screen | missing |  |  |
-| AgentStep.ref | missing |  |  |
-| AgentStep.action | missing |  |  |
-| AgentStep.args | missing |  |  |
-| AgentServerOptions.name | missing |  |  |
-| AgentServerOptions.allow | missing |  |  |
+| AgentComponent.ref | done | `btui.AgentComponent.component_id` | still `ref` in the JSON |
+| AgentComponent.component | done | `btui.AgentComponent.component` |  |
+| AgentComponent.label | done | `btui.AgentComponent.label` |  |
+| AgentComponent.state | done | `btui.AgentComponent.state` |  |
+| AgentComponent.items | done | `btui.AgentComponent.items` |  |
+| AgentComponent.actions | done | `btui.AgentComponent.actions` |  |
+| AgentComponent.focused | done | `btui.AgentComponent.focused` |  |
+| AgentResult.ok | done | `btui.AgentResult.ok` |  |
+| AgentResult.error | done | `btui.AgentResult.error` |  |
+| AgentResult.changes | done | `btui.AgentResult.changes` |  |
+| AgentResult.snapshot | done | `btui.AgentResult.snapshot` |  |
+| AgentSnapshot.components | done | `btui.AgentSnapshot.components` |  |
+| AgentSnapshot.screen | done | `btui.AgentSnapshot.screen` |  |
+| AgentStep.ref | done | `btui.AgentStep.component_id` | still `ref` in the JSON |
+| AgentStep.action | done | `btui.AgentStep.action` |  |
+| AgentStep.args | done | `btui.AgentStep.args` |  |
+| AgentServerOptions.name | done | `btui.AgentServer.name` |  |
+| AgentServerOptions.allow | done | `btui.AgentServer.allow` |  |
 | ConfirmOptions.message | done | `btui/prompt/confirm_prompt.blood#confirm` | the first argument |
 | ConfirmOptions.defaultValue | done | `btui.ConfirmOptions.default_value` |  |
 | MultiselectOptions.message | done | `btui/prompt/multiselect_prompt.blood#multiselect` | the first argument |

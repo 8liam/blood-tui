@@ -4,7 +4,7 @@ Written by `tools/parity.py`. Don't edit it.
 
 | Upstream | Status | Here | Why |
 |---|---|---|---|
-| agent | missing |  |  |
+| agent | done | `examples/agent.blood` |  |
 | agent-chat | done | `examples/agent_chat.blood` |  |
 | assistant | done | `examples/assistant.blood` |  |
 | chat | done | `examples/chat.blood` |  |
@@ -13,7 +13,7 @@ Written by `tools/parity.py`. Don't edit it.
 | deploy | missing |  |  |
 | desktop | done | `examples/desktop.blood` |  |
 | disk | done | `examples/disk.blood` |  |
-| driven | missing |  |  |
+| driven | done | `examples/driven.blood` |  |
 | earth | done | `examples/earth.blood` |  |
 | ember | done | `examples/ember.blood` |  |
 | events | done | `examples/events.blood` |  |
@@ -34,7 +34,7 @@ Written by `tools/parity.py`. Don't edit it.
 | maze | done | `examples/maze.blood` |  |
 | million | missing |  |  |
 | motion | done | `examples/motion.blood` |  |
-| picker | missing |  |  |
+| picker | done | `examples/picker.blood` |  |
 | prompt | done | `examples/prompt.blood` | compared under a pseudo-terminal and on a pipe by tools/prompt_diff.py |
 | prompts | done | `examples/prompts.blood` | compared under a pseudo-terminal and on a pipe by tools/prompt_diff.py. When a pipe ends before its last answer, the port says so and exits with 1, as prompts on standard input do; upstream's example reads through a stream of its own, which can't tell, and exits with 0. Keys pressed during a spinner don't hold its script back |
 | radar | done | `examples/radar.blood` |  |

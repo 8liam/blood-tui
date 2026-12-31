@@ -21,8 +21,9 @@ the counts, written by `tools/parity.py write --run`. The plan and its reasons a
   (`tools/markdown_diff`).
 - The tests of a running app, in memory and under a pseudo-terminal.
 - `tools/screens`: records upstream's examples cell by cell and replays them on the ports.
-  `examples/unicode.blood` is the pattern. 31 examples are ported.
+  `examples/unicode.blood` is the pattern. 41 of the 45 examples are ported.
 - `tools/run_examples.py` runs every example in a pseudo-terminal.
+- `snapshot`, `act` and the MCP server for agents (`btui/agent`).
 - The command line tool, `btui` (`launcher/`).
 - The benchmark programs and `bench/measure.py`: btui, upstream's scriptc build and upstream under Node, side by side.
 - The parity table and CI.
@@ -33,7 +34,6 @@ One branch each, merged into `main` when its report is checked:
 
 | Part | Branch |
 |---|---|
-| `snapshot`, `act` and the MCP server | `feat/port-agent-server` |
 | finder, logs, million, deploy | `feat/port-search-examples` |
 | The tests of mouse, focus, wheel, focusable, held, controls, form, dialog-keys and a few more; `choice_*` and `CheckedRange` give way to the list engine | `test/port-input-tests` |
 | Guides, concepts and the agent skill; `tools/check_docs.py` | `docs/guides` |
@@ -41,9 +41,8 @@ One branch each, merged into `main` when its report is checked:
 
 ## Next
 
-1. picker, driven and agent, once the agent server is merged.
-2. `bench/RESULTS.md`, run alone on an idle machine. It needs `examples/chat.blood`.
-3. The README, and a parity audit by a reviewer who
+1. `bench/RESULTS.md`, run alone on an idle machine.
+2. The README, and a parity audit by a reviewer who
    didn't write the code.
 
 ## Known gaps

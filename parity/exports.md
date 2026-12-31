@@ -124,7 +124,7 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: SplitSize | done | `btui.SplitSize` |  |
 | btui: SplitSizeOptions | done | `btui.SplitSize` |  |
 | btui: text | done | `btui.Frame.text` | `Frame.write` is the one that returns the next column |
-| btui: AppAgent | missing |  |  |
+| btui: AppAgent | done | `btui.AgentServer` | `AppOptions.agent` takes the server itself, as nothing else implements the interface |
 | btui: AppOptions | done | `btui.AppOptions` |  |
 | btui: createTestApp | done | `btui.test_app` |  |
 | btui: runApp | done | `btui.run` |  |
@@ -295,16 +295,16 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: Switch | done | `btui.Switch` |  |
 | btui: SwitchProps | done | `btui.SwitchProps` |  |
 | btui.agent: AgentAction | done | `btui.agent.AgentAction` |  |
-| btui.agent: AgentApp | missing |  |  |
+| btui.agent: AgentApp | done | `btui.TestApp` | the methods are on the test app, and `run` uses the same code, so no interface is needed |
 | btui.agent: AgentChange | done | `btui.agent.AgentChange` |  |
-| btui.agent: AgentComponent | missing |  |  |
-| btui.agent: AgentResult | missing |  |  |
-| btui.agent: AgentSnapshot | missing |  |  |
-| btui.agent: AgentStep | missing |  |  |
-| btui.agent: agentTools | missing |  |  |
-| btui.agent: createAgent | missing |  |  |
-| btui.agent: agentServer | missing |  |  |
-| btui.agent: AgentServerOptions | missing |  |  |
+| btui.agent: AgentComponent | done | `btui.agent.AgentComponent` |  |
+| btui.agent: AgentResult | done | `btui.agent.AgentResult` |  |
+| btui.agent: AgentSnapshot | done | `btui.agent.AgentSnapshot` |  |
+| btui.agent: AgentStep | done | `btui.agent.AgentStep` |  |
+| btui.agent: agentTools | done | `btui.agent.agent_tools` |  |
+| btui.agent: createAgent | done | `btui.TestApp.act` | a method of the test app, with the policy as its argument |
+| btui.agent: agentServer | done | `btui.AgentServer` | a value given to `run` |
+| btui.agent: AgentServerOptions | done | `btui.AgentServer` | the options are the value |
 | btui.prompt: confirm | done | `btui.prompt.confirm` |  |
 | btui.prompt: ConfirmOptions | done | `btui.prompt.ConfirmOptions` |  |
 | btui.prompt: confirmPrompt | done | `btui.prompt.confirm_prompt` |  |

@@ -4,63 +4,63 @@ Written by `tools/parity.py`. Don't edit it.
 
 | Upstream | Status | Here | Why |
 |---|---|---|---|
-| agent-listen: a long agent name keeps its socket under the path limit and its client finds it | missing |  |  |
-| agent-listen: a name that fits keeps its own directory | missing |  |  |
-| agent-listen: a socket that can't be made is reported instead of crashing the app | missing |  |  |
-| agent-listen: a peer that closes without answering ends the ask instead of hanging it | missing |  |  |
-| agent-listen: a socket that answers nothing is skipped for the one that answers | missing |  |  |
-| agent-listen: a socket removed between listing and asking is skipped, not thrown out of the ask | missing |  |  |
-| agent-listen: an act a peer takes without answering is not run again on the next instance | missing |  |  |
-| agent-listen: an act still reaches the running app when the newest socket has nobody behind it | missing |  |  |
-| agent-listen: a client that hangs up before the answer doesn't take the listener down | missing |  |  |
-| agent: a snapshot lists the components with their state, items and actions | missing |  |  |
-| agent: a secret component's values read redacted | missing |  |  |
-| agent: a snapshot masks secret text and blanks hidden text, while the screen keeps it | missing |  |  |
-| agent: a snapshot rounds a secret part's fractional rect out to whole cells | missing |  |  |
-| agent: a snapshot covers the row a negative fractional origin draws | missing |  |  |
-| agent: a private cell beside a wide character masks or blanks the whole character | missing |  |  |
-| agent: act runs steps through actions and keys, and its changes report the agent | missing |  |  |
-| agent: a step that can't run says why, and the steps after it don't run | missing |  |  |
-| agent: allow can refuse a step before it runs | missing |  |  |
-| agent: an agent opens and closes a dialog like a person does | missing |  |  |
-| agent: the tools are snapshot and act | missing |  |  |
-| agent: a component ref that matches another component's part id never delegates to it | missing |  |  |
-| agent: an agent rejects a name that matches two components | missing |  |  |
-| agent: type checks the receiving component before each character | missing |  |  |
-| agent: press checks the receiving component before each shortcut | missing |  |  |
-| agent: a hidden component that takes the keys is denied unless the policy allows it | missing |  |  |
-| agent: a focus step refuses when its onFocus redirects to a denied component | missing |  |  |
-| agent: a step with no ref checks the receiver before each key | missing |  |  |
-| agent: a focus step refuses an app.focus redirect to a visible component | missing |  |  |
-| agent: a focus step refuses an app.focus redirect to a hidden component | missing |  |  |
-| agent: a focus step follows a two-hop redirect and refuses the denied end | missing |  |  |
-| agent: a focus step refuses a draw-time frame.focus redirect (visible) | missing |  |  |
-| agent: a focus step refuses a draw-time frame.focus redirect (hidden) | missing |  |  |
-| agent: a focus step refuses a draw-time app.focus redirect (visible) | missing |  |  |
-| agent: a focus step refuses a draw-time app.focus redirect (hidden) | missing |  |  |
-| agent: a focus step follows exactly eight redirect callbacks | missing |  |  |
-| agent: a ref'd type step refuses auto-advance via frame.focus (visible) | missing |  |  |
-| agent: a ref'd type step refuses auto-advance via frame.focus (hidden) | missing |  |  |
-| agent: a ref'd type step refuses auto-advance via app.focus (visible) | missing |  |  |
-| agent: a ref'd type step refuses auto-advance via app.focus (hidden) | missing |  |  |
-| agent: a no-ref type step refuses auto-advance via frame.focus (visible) | missing |  |  |
-| agent: a no-ref type step refuses auto-advance via frame.focus (hidden) | missing |  |  |
-| agent: a no-ref type step refuses auto-advance via app.focus (visible) | missing |  |  |
-| agent: a no-ref type step refuses auto-advance via app.focus (hidden) | missing |  |  |
-| agent: restoring a pre-focused part does not fire its onFocus again | missing |  |  |
-| agent: Tab pressed by an agent does not fire the denied component's onFocus (visible) | missing |  |  |
-| agent: Tab pressed by an agent does not fire the denied component's onFocus (hidden) | missing |  |  |
-| agent: a refused dialog open does not fire the denied child's onFocus (visible) | missing |  |  |
-| agent: a refused dialog open does not fire the denied child's onFocus (hidden) | missing |  |  |
-| agent: an allowed action runs when an unrelated denied component keeps focus | missing |  |  |
-| agent: eight allowed focus moves in one press step do not exhaust a redirect chain | missing |  |  |
-| agent: a throwing focus callback leaves the focus gate open | missing |  |  |
-| agent: moving focus off a denied component does not deliver its onBlur | missing |  |  |
-| agent: a throwing callback after a redirect restores the pre-step focus | missing |  |  |
-| agent: focus callbacks keep the reason a Tab caused | missing |  |  |
-| agent: dialog restoration keeps the restore reason | missing |  |  |
-| agent: act redacts a secret change when its component hides in the change | missing |  |  |
-| agent: act still reports a visible component's change in plain text | missing |  |  |
+| agent-listen: a long agent name keeps its socket under the path limit and its client finds it | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent-listen: a name that fits keeps its own directory | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent-listen: a socket that can't be made is reported instead of crashing the app | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent-listen: a peer that closes without answering ends the ask instead of hanging it | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent-listen: a socket that answers nothing is skipped for the one that answers | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent-listen: a socket removed between listing and asking is skipped, not thrown out of the ask | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent-listen: an act a peer takes without answering is not run again on the next instance | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent-listen: an act still reaches the running app when the newest socket has nobody behind it | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent-listen: a client that hangs up before the answer doesn't take the listener down | done | `btui/tests/agent_listen_tests.blood` |  |
+| agent: a snapshot lists the components with their state, items and actions | done | `btui/tests/agent_tests.blood` |  |
+| agent: a secret component's values read redacted | done | `btui/tests/agent_tests.blood` |  |
+| agent: a snapshot masks secret text and blanks hidden text, while the screen keeps it | done | `btui/tests/agent_tests.blood` |  |
+| agent: a snapshot rounds a secret part's fractional rect out to whole cells | not applicable |  | A `Rect` holds whole cells, so a part can't have a fractional place |
+| agent: a snapshot covers the row a negative fractional origin draws | not applicable |  | A `Rect` holds whole cells, so a part can't have a fractional place |
+| agent: a private cell beside a wide character masks or blanks the whole character | done | `btui/tests/agent_tests.blood` |  |
+| agent: act runs steps through actions and keys, and its changes report the agent | done | `btui/tests/agent_tests.blood` |  |
+| agent: a step that can't run says why, and the steps after it don't run | done | `btui/tests/agent_tests.blood` |  |
+| agent: allow can refuse a step before it runs | done | `btui/tests/agent_tests.blood` |  |
+| agent: an agent opens and closes a dialog like a person does | done | `btui/tests/agent_tests.blood` |  |
+| agent: the tools are snapshot and act | done | `btui/tests/agent_tests.blood` |  |
+| agent: a component ref that matches another component's part id never delegates to it | done | `btui/tests/agent_tests.blood` |  |
+| agent: an agent rejects a name that matches two components | done | `btui/tests/agent_tests.blood` |  |
+| agent: type checks the receiving component before each character | done | `btui/tests/agent_tests.blood` |  |
+| agent: press checks the receiving component before each shortcut | done | `btui/tests/agent_tests.blood` |  |
+| agent: a hidden component that takes the keys is denied unless the policy allows it | done | `btui/tests/agent_tests.blood` |  |
+| agent: a focus step refuses when its onFocus redirects to a denied component | done | `btui/tests/agent_tests.blood` |  |
+| agent: a step with no ref checks the receiver before each key | done | `btui/tests/agent_tests.blood` |  |
+| agent: a focus step refuses an app.focus redirect to a visible component | partial | `a focus step refuses an app.focus redirect to a visible component` | There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing |
+| agent: a focus step refuses an app.focus redirect to a hidden component | partial | `a focus step refuses an app.focus redirect to a hidden component` | There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing |
+| agent: a focus step follows a two-hop redirect and refuses the denied end | done | `btui/tests/agent_tests.blood` |  |
+| agent: a focus step refuses a draw-time frame.focus redirect (visible) | done | `btui/tests/agent_tests.blood` |  |
+| agent: a focus step refuses a draw-time frame.focus redirect (hidden) | done | `btui/tests/agent_tests.blood` |  |
+| agent: a focus step refuses a draw-time app.focus redirect (visible) | partial | `a focus step refuses a draw-time app.focus redirect (visible)` | There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing |
+| agent: a focus step refuses a draw-time app.focus redirect (hidden) | partial | `a focus step refuses a draw-time app.focus redirect (hidden)` | There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing |
+| agent: a focus step follows exactly eight redirect callbacks | done | `btui/tests/agent_tests.blood` |  |
+| agent: a ref'd type step refuses auto-advance via frame.focus (visible) | done | `btui/tests/agent_tests.blood` |  |
+| agent: a ref'd type step refuses auto-advance via frame.focus (hidden) | done | `btui/tests/agent_tests.blood` |  |
+| agent: a ref'd type step refuses auto-advance via app.focus (visible) | partial | `a ref'd type step refuses auto-advance via app.focus (visible)` | There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing |
+| agent: a ref'd type step refuses auto-advance via app.focus (hidden) | partial | `a ref'd type step refuses auto-advance via app.focus (hidden)` | There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing |
+| agent: a no-ref type step refuses auto-advance via frame.focus (visible) | done | `btui/tests/agent_tests.blood` |  |
+| agent: a no-ref type step refuses auto-advance via frame.focus (hidden) | done | `btui/tests/agent_tests.blood` |  |
+| agent: a no-ref type step refuses auto-advance via app.focus (visible) | partial | `a no-ref type step refuses auto-advance via app.focus (visible)` | There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing |
+| agent: a no-ref type step refuses auto-advance via app.focus (hidden) | partial | `a no-ref type step refuses auto-advance via app.focus (hidden)` | There is one way to move the focus, `f.focus`: the case runs with it, from the event or while drawing |
+| agent: restoring a pre-focused part does not fire its onFocus again | done | `btui/tests/agent_tests.blood` |  |
+| agent: Tab pressed by an agent does not fire the denied component's onFocus (visible) | done | `btui/tests/agent_tests.blood` |  |
+| agent: Tab pressed by an agent does not fire the denied component's onFocus (hidden) | done | `btui/tests/agent_tests.blood` |  |
+| agent: a refused dialog open does not fire the denied child's onFocus (visible) | done | `btui/tests/agent_tests.blood` |  |
+| agent: a refused dialog open does not fire the denied child's onFocus (hidden) | done | `btui/tests/agent_tests.blood` |  |
+| agent: an allowed action runs when an unrelated denied component keeps focus | done | `btui/tests/agent_tests.blood` |  |
+| agent: eight allowed focus moves in one press step do not exhaust a redirect chain | done | `btui/tests/agent_tests.blood` |  |
+| agent: a throwing focus callback leaves the focus gate open | not applicable |  | A view can't throw: a failure in it ends the app, so there is no step to restore |
+| agent: moving focus off a denied component does not deliver its onBlur | done | `btui/tests/agent_tests.blood` |  |
+| agent: a throwing callback after a redirect restores the pre-step focus | not applicable |  | A view can't throw: a failure in it ends the app, so there is no step to restore |
+| agent: focus callbacks keep the reason a Tab caused | done | `btui/tests/agent_tests.blood` |  |
+| agent: dialog restoration keeps the restore reason | done | `btui/tests/agent_tests.blood` |  |
+| agent: act redacts a secret change when its component hides in the change | done | `btui/tests/agent_tests.blood` |  |
+| agent: act still reports a visible component's change in plain text | done | `btui/tests/agent_tests.blood` |  |
 | anchor: anchoredOffset keeps the end's distance and clamps | done | `btui/tests/anchor_tests.blood` |  |
 | anchor: anchor end keeps the visible rows when content grows above them | done | `btui/tests/anchor_tests.blood` |  |
 | anchor: anchor top keeps the absolute first row | done | `btui/tests/anchor_tests.blood` |  |
@@ -283,7 +283,7 @@ Written by `tools/parity.py`. Don't edit it.
 | controls: a controlled select reports opening and choosing while the owner decides | missing |  |  |
 | controls: a disabled select is skipped and does not open | missing |  |  |
 | controls: a select scrolls its list to keep the highlight in view | missing |  |  |
-| controls: an agent opens and chooses in a select | missing |  |  |
+| controls: an agent opens and chooses in a select | done | `btui/tests/controls_tests.blood` |  |
 | custom-body-pointer: a text-only Slider body still takes a drag | done | `btui/tests/custom_body_pointer_tests.blood` |  |
 | custom-body-pointer: a text-only Select body still chooses a row by position | done | `btui/tests/custom_body_pointer_tests.blood` |  |
 | custom-body-pointer: a text-only Listbox body still picks a row by position | done | `btui/tests/custom_body_pointer_tests.blood` |  |
@@ -305,13 +305,13 @@ Written by `tools/parity.py`. Don't edit it.
 | dialog-keys: Tab still moves the focus inside the dialog when its keys leave Tab alone | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: an agent presses a key into an open dialog the same way, and its actions still run | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: only the topmost open dialog's keys see a key | missing |  |  |
-| dialog-keys: an agent's policy gates a dialog's own keys as well as its parts | missing |  |  |
-| dialog-keys: an agent's policy keeps a denied dialog open on Escape | missing |  |  |
-| dialog-keys: a keys handler can't forward a key onto a part the step doesn't allow | missing |  |  |
+| dialog-keys: an agent's policy gates a dialog's own keys as well as its parts | done | `btui/tests/dialog_keys_tests.blood` |  |
+| dialog-keys: an agent's policy keeps a denied dialog open on Escape | done | `btui/tests/dialog_keys_tests.blood` |  |
+| dialog-keys: a keys handler can't forward a key onto a part the step doesn't allow | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dialog-keys: only the topmost layer hears Escape | done | `btui/tests/dialog_keys_tests.blood` |  |
-| dialog-keys: an agent's policy keeps a denied layer's Escape from running | missing |  |  |
-| dialog-keys: a nested layer can't run a denied ancestor's keys for an agent | missing |  |  |
-| dialog-keys: nested dialogs keep each dialog's own policy | missing |  |  |
+| dialog-keys: an agent's policy keeps a denied layer's Escape from running | done | `btui/tests/dialog_keys_tests.blood` |  |
+| dialog-keys: a nested layer can't run a denied ancestor's keys for an agent | done | `btui/tests/dialog_keys_tests.blood` |  |
+| dialog-keys: nested dialogs keep each dialog's own policy | done | `btui/tests/dialog_keys_tests.blood` |  |
 | dismiss: Escape closes an open layer and leaves other keys alone | done | `btui/tests/dismiss_tests.blood` |  |
 | dismiss: a layer that refuses dismissal hears the attempt | done | `btui/tests/dismiss_tests.blood` |  |
 | dismiss: register adds the open layer, with its keys-first handler and outside press | done | `btui/tests/dismiss_tests.blood` |  |
@@ -402,11 +402,11 @@ Written by `tools/parity.py`. Don't edit it.
 | form: maxLength rejects an insertion that would push existing text out | missing |  |  |
 | form: maxLength truncates only the inserted text when there is room | missing |  |  |
 | form: maxLength cuts a set field value at a whole character, rounded down | done | `btui/tests/form_tests.blood` |  |
-| form: a secret form redacts its fields, and a hidden form hides them | missing |  |  |
-| form: a field's own agent setting is at least as strict as the form's | missing |  |  |
-| form: a secret field's values never reach act results or form changes | missing |  |  |
-| form: a hidden field emits no changes | missing |  |  |
-| form: a hidden field leaves no trace in an agent snapshot | missing |  |  |
+| form: a secret form redacts its fields, and a hidden form hides them | done | `btui/tests/form_tests.blood` |  |
+| form: a field's own agent setting is at least as strict as the form's | done | `btui/tests/form_tests.blood` |  |
+| form: a secret field's values never reach act results or form changes | partial | `a secret field's values never reach act results or form changes` | The field's change is listed before the form's, where upstream lists the form's first |
+| form: a hidden field emits no changes | done | `btui/tests/form_tests.blood` |  |
+| form: a hidden field leaves no trace in an agent snapshot | done | `btui/tests/form_tests.blood` |  |
 | form: a field's message stays inside Form.Content's rect | done | `btui/tests/form_tests.blood` |  |
 | form: an input's error is drawn in the destructive style, and its message replaces the description | missing |  |  |
 | form: a disabled field is drawn muted and takes no edits | missing |  |  |
@@ -1066,7 +1066,7 @@ Written by `tools/parity.py`. Don't edit it.
 | text-selection: wrapped selection keeps only real newlines across a resize | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: drag focuses a scrolled textarea and Shift-click extends across the wrap | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: a reverse drag in a scrolled pane excludes the scrollbar | done | `btui/tests/list_components_tests.blood` |  |
-| text-selection: read-only form fields allow user copy but block edits and agent clipboard writes | missing |  |  |
+| text-selection: read-only form fields allow user copy but block edits and agent clipboard writes | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: release without a drag leaves the cursor ready for word selection | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: release after horizontal scrolling doesn't replace another character | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: textarea drag reaches a wrap boundary but stops on the last row dragged to | done | `btui/tests/text_selection_tests.blood` |  |
