@@ -160,9 +160,16 @@ priv fn current_in_run<T: ListItem>(mut l: List, run: u64, rows: [T], options: L
 }
 
 /// The value the keys are on, or "" when there is none.
-pub fn List.current_value<T: ListItem>(mut l: List, rows: [T], options: ListOptions) -> view str from { rows } {
+pub fn List.current_value<T: ListItem>(mut l: List, rows: [T], options: ListOptions) -> view str from { l, rows, options } {
     let index = l.current(rows, options)
-    if index < 0 { "" } else { ListItem.value(rows[index.to_u64()]) }
+    current_value_at(l, rows, index, options)
+}
+
+/// The value the keys are on when their row is at `index`, or -1. A highlight that `resting` keeps
+/// is still what they're on after its row is gone.
+priv fn current_value_at<T: ListItem>(l: List, rows: [T], index: i64, options: ListOptions) -> view str from { l, rows, options } {
+    if index >= 0 { return ListItem.value(rows[index.to_u64()]) }
+    if options.resting is .Kept { l.wanted(options) } else { "" }
 }
 
 // The selection
@@ -266,8 +273,7 @@ pub fn List.pick<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], 
     if !choosable(rows, value, options) { return false }
     let many = options.selection_mode is .Multiple
     if many && gesture.shift {
-        let at = l.current(rows, options)
-        let current: view str = if at < 0 { "" } else { ListItem.value(rows[at.to_u64()]) }
+        let current = l.current_value(rows, options).to_owned()
         let changed = l.extend(mut f, root, rows, current, value, options, gesture)
         let _ = move_highlight(mut l, mut f, root, value, "item-press", gesture.by_key, options)
         return changed
@@ -324,7 +330,7 @@ priv fn List.move_to<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [
     // Ctrl+N and Ctrl+P are navigation keys, even though they arrive as characters.
     let typing = key.name is .Char && !key.ctrl && !key.alt
     if options.selects && many && key.shift && (options.typing_extends || !typing) {
-        let current: view str = if at < 0 { "" } else { ListItem.value(rows[at.to_u64()]) }
+        let current = current_value_at(l, rows, at, options).to_owned()
         let _ = l.extend(mut f, root, rows, current, value, options, gesture)
     }
     let moved = move_highlight(mut l, mut f, root, value, "list-navigation", gesture.by_key, options)
@@ -336,9 +342,9 @@ priv fn List.move_to<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [
 /// Picks the row the keys are on, as Enter does: toggles it when many can be picked. False when
 /// there is none.
 pub fn List.pick_current<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], key: Key, options: ListOptions) -> bool {
-    let index = l.current(rows, options)
-    if !options.selects || options.disabled || index < 0 { return false }
-    let value = ListItem.value(rows[index.to_u64()])
+    if !options.selects || options.disabled { return false }
+    let value = l.current_value(rows, options).to_owned()
+    if value.is_empty() { return false }
     let gesture = gesture_of(key)
     let _ = if options.selection_mode is .Multiple { l.toggle(mut f, root, rows, value, options, gesture) } else { l.select(mut f, root, rows, value, options, gesture) }
     true
