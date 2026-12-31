@@ -1,0 +1,161 @@
+// What a running app writes and when it waits, on a terminal in memory.
+namespace btui
+
+const SCREEN: MemoryTerminal = MemoryTerminal { columns: 20, rows: 4 }
+const TICK_MS: f64 = 100.0
+
+priv struct Typed {
+    text: str = ""
+    frames: i64 = 0
+}
+
+priv fn typed_view(mut app: Typed, mut f: Frame) {
+    f.text(0, 0, "> ${app.text}")
+    if f.unhandled_key() is .Some(key) {
+        match key.text {
+            "q" => { f.stop() }
+            "x" => { f.exit(3) }
+            "c" if !key.ctrl => { f.copy_text("copied") }
+            "m" => { f.mouse = !f.mouse }
+            "p" => { f.print(1) { mut p => p.text(0, 0, "above") } }
+            "r" => { f.set_rows(3) }
+            "d" => { f.send_text("ab") }
+            _ => {
+                if key.ctrl || key.name != .Char { return }
+                app.text.push(key.text)
+            }
+        }
+        f.take_event()
+    }
+}
+
+priv fn typed_session(options: AppOptions = .{}) -> Session<Typed> needs { Live } fails { TerminalError } {
+    let session = open_session(Typed {}, options)?
+    paint(mut session, typed_view)
+    session
+}
+
+priv fn send_read<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (), read: str) -> str needs { Live } {
+    s.terminal.clear_written()
+    s.terminal.send(read)
+    step(mut s, view, .Some(0.0))
+    s.terminal.written().to_vec().into_str_lossy()
+}
+
+test "a read is drawn once, with only what changed" {
+    provide { Live } {
+        let s = typed_session(streams: .Memory(SCREEN), colors: .Some(.Truecolor))?
+        let out = send_read(mut s, typed_view, "abe")
+        assert out == "\u{1b}[?2026h\u{1b}[?25l\u{1b}[1;3Habe\u{1b}[?2026l"
+        assert s.l.state.text == "abe"
+        assert send_read(mut s, typed_view, "\u{1b}[A") == ""
+        let _ = close_session(move s, typed_view)
+    }
+}
+
+test "stopping gives the code, the state and whether run returns" {
+    provide { Live } {
+        let cases: [(str, u8, bool); 3] = [("q", 0, true), ("x", 3, false), ("\u{3}", 130, false)]
+        for (key, code, returns) in cases {
+            let s = typed_session(streams: .Memory(SCREEN))?
+            let _ = send_read(mut s, typed_view, "$key")
+            assert session_over(s)
+            let ended = close_session(move s, typed_view)
+            assert (ended.code, ended.returns) == (code, returns)
+            assert ended.signal is .None
+        }
+    }
+}
+
+test "a key after the one that stops the app goes nowhere" {
+    provide { Live } {
+        let s = typed_session(streams: .Memory(SCREEN))?
+        let _ = send_read(mut s, typed_view, "aqb")
+        assert close_session(move s, typed_view).state.text == "a"
+    }
+}
+
+test "copying, the mouse and the app's own keys reach the terminal" {
+    provide { Live } {
+        let s = typed_session(streams: .Memory(SCREEN), colors: .Some(.Truecolor))?
+        assert send_read(mut s, typed_view, "c").starts_with("\u{1b}]52;c;Y29waWVk\u{7}")
+        assert send_read(mut s, typed_view, "m").contains("\u{1b}[?1003h")
+        assert send_read(mut s, typed_view, "m").contains("\u{1b}[?1003l")
+        let _ = send_read(mut s, typed_view, "d")
+        step(mut s, typed_view, .Some(0.0))
+        assert s.l.state.text == "ab"
+        let _ = close_session(move s, typed_view)
+    }
+}
+
+test "an inline app prints above its frame and changes its rows" {
+    provide { Live } {
+        let s = typed_session(streams: .Memory(SCREEN), rows: .Some(1))?
+        assert s.l.frame.rect.rows == 1
+        assert send_read(mut s, typed_view, "p").contains("above")
+        let _ = send_read(mut s, typed_view, "r")
+        step(mut s, typed_view, .Some(0.0))
+        assert s.l.frame.rect.rows == 3
+        let _ = close_session(move s, typed_view)
+    }
+}
+
+priv fn moving_view(mut app: Typed, mut f: Frame) {
+    app.frames += 1
+    f.text(0, 0, "${app.frames}")
+    if app.frames < 3 { f.animate() }
+    if app.frames == 3 { f.redraw_after(TICK_MS) }
+}
+
+test "a frame that asks for the next one gets it on time, then the app waits" {
+    provide { Live } {
+        let session = open_session(Typed {}, streams: .Memory(SCREEN))?
+        let s = session
+        paint(mut s, moving_view)
+        assert session_sleep(s, session_time(s)) is .Some(_)
+        step(mut s, moving_view, .None)
+        assert (session_time(s) * 10.0).round() == 167.0
+        step(mut s, moving_view, .None)
+        assert s.l.state.frames == 3
+        step(mut s, moving_view, .None)
+        assert (session_time(s)).round() == 133.0
+        assert s.l.state.frames == 4
+        assert session_sleep(s, session_time(s)) is .None
+        let _ = close_session(move s, moving_view)
+    }
+}
+
+test "fps draws on time whatever changes" {
+    provide { Live } {
+        let s = open_session(Typed {}, streams: .Memory(SCREEN), fps: 10.0)?
+        paint(mut s, moving_view)
+        for _ in 0..5 { step(mut s, moving_view, .None) }
+        assert s.l.state.frames == 6
+        assert session_time(s).round() == 400.0
+        let _ = close_session(move s, moving_view)
+    }
+}
+
+test "a running app that draws the same frame allocates nothing" {
+    provide { Live } {
+        let s = typed_session(streams: .Memory(SCREEN))?
+        for _ in 0..4 {
+            s.l.frame.redraw()
+            s.terminal.clear_written()
+            step(mut s, typed_view, .Some(0.0))
+        }
+        s.terminal.clear_written()
+        s.l.frame.redraw()
+        let before = std.perf.heap_allocs()
+        paint(mut s, typed_view)
+        let made = std.perf.heap_allocs() - before
+        assert made <= 1
+        let _ = close_session(move s, typed_view)
+    }
+}
+
+test "graphics escapes are wrapped one by one for tmux" {
+    let out = std.bytes.Bytes.new()
+    push_passthrough(mut out, b"\x1b_Ga=1\x1b\\\x1b_Gb\x1b\\")
+    assert out.view_of() == b"\x1bPtmux;\x1b\x1b_Ga=1\x1b\x1b\\\x1b\\\x1bPtmux;\x1b\x1b_Gb\x1b\x1b\\\x1b\\"
+}

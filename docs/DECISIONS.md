@@ -37,8 +37,19 @@ happens.
 
 ## App state is a value
 
-`btui.run(state, view, options)` owns the state and passes it to `fn(mut S, mut Frame)`. Upstream
-closes over module variables. A test reads the state back as `app.state`.
+`btui.run(state, view, options)` owns the state and passes it to the view. Upstream closes over
+module variables. A test reads the state back as `app.state()`.
+
+The view is a closure parameter, not a stored function, so it can use services: a view may read
+files when `main` provides them. `test_app` stores its view, so a tested view can't.
+
+`run` gives the state back after `f.stop()`. After an unhandled Ctrl+C, a signal or `f.exit` it ends
+the process with upstream's exit code. `run_until_done` is upstream's `done()`: it always returns,
+with the code and the signal, so there is no `onSignal` option.
+
+Upstream's `keys` and `onFocusChange` options are questions the view asks: `f.unhandled_key()` and
+`f.window_focus()`. They run last, once no part took the key. Changes from other threads reach the
+view through `f.waker()`, which ends the loop's wait.
 
 ## What is reused from Blood's packages
 

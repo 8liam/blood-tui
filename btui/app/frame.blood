@@ -32,6 +32,8 @@ pub enum Hear {
     Capture
     /// The capture ended without a release.
     CaptureEnd
+    /// A key nothing took, for the view itself: `f.unhandled_key`.
+    App
 }
 
 /// What a component or part can do for an agent, and how it is now.
@@ -325,6 +327,10 @@ pub struct Frame {
     priv copied: Vec<str> = []
     priv printed: Vec<Cells> = []
     priv wanted_rows: Option<i64> = .None
+    /// Keys the app presses itself, for after the draw.
+    priv sent: Vec<Key> = []
+    priv wakes: Option<Waker> = .None
+    priv waits_for_wake: bool = false
 
     // What the last frame registered, for keys and the mouse.
     priv parts: u32 = 0
@@ -361,6 +367,9 @@ pub struct Frame {
     priv gained: u32 = 0
     priv lost: u32 = 0
     priv told_reason: FocusReason = .Auto
+
+    /// Whether the view asked for the keys nothing else took.
+    priv keys_listened: bool = false
 
     // Changes: which were refused by the app, and which it has heard in this event.
     priv refused: Vec<ChangeRef> = []
@@ -512,14 +521,40 @@ pub fn Frame.redraw_after(mut f: Frame, ms: f64) {
     })
 }
 
-/// Stops the app: `run` puts the terminal back and returns 0.
+/// Stops the app: `run` draws once more, puts the terminal back and returns the state.
 pub fn Frame.stop(mut f: Frame) {
-    f.exit(0)
+    if f.stop_with is .None { f.stop_with = .Some(0) }
 }
 
-/// Stops the app with an exit code, which `run` returns.
+/// Stops the app and ends the process with an exit code. `run_until_done` returns it instead.
 pub fn Frame.exit(mut f: Frame, code: u8) {
-    if f.stop_with is .None { f.stop_with = .Some(code) }
+    if f.stop_with is .None {
+        f.stop_with = .Some(code)
+        f.exiting = true
+    }
+}
+
+/// Presses one key by its shortcut once this frame is drawn: `"down"`, `"enter"`, `"ctrl+k"`. For
+/// an app that drives itself, as a demo does.
+pub fn Frame.send_key(mut f: Frame, shortcut: view str) {
+    if !(f.run is .Describe) { f.sent.push(key_of(shortcut)) }
+}
+
+/// Types text, one key for each character, once this frame is drawn.
+pub fn Frame.send_text(mut f: Frame, text: view str) {
+    if f.run is .Describe { return }
+    for char in text.chars() {
+        let typed = ""
+        typed.push_char(char)
+        f.sent.push(typed_key(typed))
+    }
+}
+
+/// What ends the app's wait from another thread, so the view runs again and sees what that thread
+/// did. None in a test app, which draws when it's told to.
+pub fn Frame.waker(mut f: Frame) -> Option<Waker> {
+    f.waits_for_wake = true
+    f.wakes
 }
 
 /// Puts text on the system clipboard, through the terminal: it works over SSH too. Some terminals
@@ -705,6 +740,35 @@ pub fn Frame.focus_lost(mut f: Frame, id: view str) -> Option<FocusDetails> {
     focus_told(mut f, node, id)
 }
 
+/// A key no part took, for the app's own shortcuts. Call `f.take_event()` when it was one. The
+/// `keys` option does the same in a function of its own, which can't use services.
+///
+/// ```
+/// if f.unhandled_key() is .Some(key) && key.text == "q" { f.stop() }
+/// ```
+pub fn Frame.unhandled_key(mut f: Frame) -> Option<Key> {
+    f.keys_listened = true
+    if !hears_app(f) || f.key.name is .Focus | .Blur { return .None }
+    .Some(f.key.clone())
+}
+
+/// Whether the window just got the focus (`true`) or lost it, as a terminal reports it while the
+/// mouse is on or the app has `held_keys`. An app that shows another program's screen can pass the
+/// report on to it.
+pub fn Frame.window_focus(mut f: Frame) -> Option<bool> {
+    f.keys_listened = true
+    if !hears_app(f) { return .None }
+    match f.key.name {
+        .Focus => .Some(true)
+        .Blur => .Some(false)
+        _ => .None
+    }
+}
+
+priv fn hears_app(f: Frame) -> bool {
+    f.run is .Hear && f.hear is .App && !f.took
+}
+
 // The runs of a view
 
 priv fn begin_run(mut f: Frame, run: Run) {
@@ -730,6 +794,7 @@ priv fn begin_run(mut f: Frame, run: Run) {
         f.wake_at = .None
         f.surface_used = false
         f.focus_listened = false
+        f.keys_listened = false
     } else {
         f.cells.muted = true
     }

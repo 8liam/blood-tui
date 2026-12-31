@@ -800,6 +800,29 @@ pub fn Renderer.leave(mut renderer: Renderer) {
     renderer.pen.lose_cursor(0)
 }
 
+/// Whether the app set the cursor's shape, so the terminal's own must be given back.
+pub fn Renderer.shape_set(renderer: Renderer) -> bool {
+    renderer.pen.shape != 0
+}
+
+/// The bytes `leave` would write now, without leaving: what to write if the app ends before the
+/// next frame.
+pub fn Renderer.leave_bytes(mut renderer: Renderer) -> [u8] {
+    let pen = renderer.pen
+    let (style, link, shape) = (pen.style, pen.link, pen.shape)
+    let (x, y, placed) = (pen.cursor_x, pen.cursor_y, pen.placed)
+    let kept = renderer.kept
+    renderer.leave()
+    renderer.pen.style = style
+    renderer.pen.link = link
+    renderer.pen.shape = shape
+    renderer.pen.cursor_x = x
+    renderer.pen.cursor_y = y
+    renderer.pen.placed = placed
+    renderer.kept = kept
+    renderer.pen.out.view_of()
+}
+
 /// Draws everything next time: after the terminal was cleared, or the colors changed.
 pub fn Renderer.invalidate(mut renderer: Renderer) {
     renderer.kept = false

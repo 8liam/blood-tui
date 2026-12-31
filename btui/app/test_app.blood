@@ -37,6 +37,7 @@ pub struct TestOptions<S> {
 /// ```
 pub struct TestApp<S> {
     priv loop_: Loop<S>
+    priv view: fn(mut S, mut Frame) -> ()
     priv reader: KeyReader
     priv fps: f64
     /// When the held prefix's deadline passes, as the terminal's timer would deliver it.
@@ -72,21 +73,22 @@ pub struct Point {
 
 /// Runs an app on a screen of its own.
 pub fn test_app<S: std.Storable>(move state: S, view: fn(mut S, mut Frame) -> (), options: TestOptions<S>) -> TestApp<S> {
-    let settings = AppOptions<S> {
-        keys: options.keys
+    let settings = AppOptions {
         theme: options.theme
         glyphs: options.glyphs.clone()
         spacing: options.spacing
-        on_focus_change: options.on_focus_change
         mouse: options.mouse
         wheel_rows: options.wheel_rows
         surfaces: options.surfaces
         wheel_as_arrows: options.wheel_as_arrows
     }
-    let loop_ = new_loop(move state, view, settings, options.columns, options.rows, options.colors)
+    let loop_ = new_loop(move state, settings, options.columns, options.rows, options.colors)
+    loop_.keys = options.keys
+    loop_.on_focus_change = options.on_focus_change
     loop_.frame.graphics = options.graphics
     let app = TestApp {
         loop_
+        view
         reader: KeyReader.new(options.key_delays)
         fps: options.fps
         cell_size: options.cell_size
@@ -94,9 +96,24 @@ pub fn test_app<S: std.Storable>(move state: S, view: fn(mut S, mut Frame) -> ()
     }
     apply_pixels(mut app)
     set_background(mut app.loop_.frame, options.background)
-    draw(mut app.loop_)
+    draw_now(mut app)
     collect(mut app)
     app
+}
+
+priv fn draw_now<S: std.Storable>(mut app: TestApp<S>) {
+    let view = app.view
+    draw(mut app.loop_) { mut state, mut f => view(mut state, mut f) }
+}
+
+priv fn feed_batch<S: std.Storable>(mut app: TestApp<S>) {
+    let view = app.view
+    feed_keys(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, app.batch) { _, _ => {} }
+}
+
+priv fn TestApp.feed<S: std.Storable>(mut app: TestApp<S>, key: Key) {
+    let view = app.view
+    let _ = feed_key(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, key)
 }
 
 priv fn ratio(total: i64, count: i64) -> i64 {
@@ -148,9 +165,21 @@ pub fn TestApp.update<S: std.Storable>(mut app: TestApp<S>, change: (mut S) -> (
 
 /// Draws now what changed.
 pub fn TestApp.settle<S: std.Storable>(mut app: TestApp<S>) {
-    if app.loop_.frame.dirty { draw(mut app.loop_) }
+    if app.loop_.frame.dirty { draw_now(mut app) }
+    app.feed_sent()
     collect(mut app)
 }
+
+/// Presses the keys the view asked for with `send_key`, up to a view that never stops asking.
+priv fn TestApp.feed_sent<S: std.Storable>(mut app: TestApp<S>) {
+    for _ in 0..MOST_SENT {
+        if app.loop_.frame.sent.is_empty() { return }
+        let sent = std.mem.replace(mut app.loop_.frame.sent, [])
+        for key in sent { app.feed(key) }
+    }
+}
+
+const MOST_SENT: u64 = 32
 
 /// Marks the screen as out of date, so the next look at it draws.
 pub fn TestApp.redraw<S>(mut app: TestApp<S>) {
@@ -161,7 +190,7 @@ pub fn TestApp.redraw<S>(mut app: TestApp<S>) {
 pub fn TestApp.input<S: std.Storable>(mut app: TestApp<S>, data: view str) {
     app.batch.clear()
     app.reader.read(data, mut app.batch)
-    feed_keys(mut app.loop_, app.batch) { _, _ => {} }
+    feed_batch(mut app)
     let delay = app.reader.flush_delay()
     app.flush_at = if delay > 0 { app.loop_.now + delay.to_f64() } else { 0.0 }
     app.settle()
@@ -169,7 +198,7 @@ pub fn TestApp.input<S: std.Storable>(mut app: TestApp<S>, data: view str) {
 
 /// Presses one key by its shortcut: `"down"`, `"enter"`, `"space"`, `"ctrl+k"`, `"x"`.
 pub fn TestApp.press<S: std.Storable>(mut app: TestApp<S>, shortcut: view str) {
-    let _ = feed_key(mut app.loop_, key_of(shortcut))
+    app.feed(key_of(shortcut))
     app.settle()
 }
 
@@ -178,7 +207,7 @@ pub fn TestApp.type_text<S: std.Storable>(mut app: TestApp<S>, text: view str) {
     for char in text.chars() {
         let typed = ""
         typed.push_char(char)
-        let _ = feed_key(mut app.loop_, typed_key(typed))
+        app.feed(typed_key(typed))
     }
     app.settle()
 }
@@ -295,7 +324,7 @@ pub fn TestApp.advance<S: std.Storable>(mut app: TestApp<S>, ms: f64) {
         app.flush_at = 0.0
         app.batch.clear()
         app.reader.flush(mut app.batch)
-        feed_keys(mut app.loop_, app.batch) { _, _ => {} }
+        feed_batch(mut app)
     }
     let woken = match app.loop_.frame.wake_at {
         .Some(at) => app.loop_.now >= at

@@ -1,0 +1,419 @@
+// Ported from vercel-labs/tui packages/tui/src/app/app.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How an app ended, for a caller that cleans up before it exits.
+pub struct Ended<S> {
+    /// The app's state as it was at the end.
+    pub state: S
+    /// 0 after `f.stop()`, what `f.exit` was given, 130 after an unhandled Ctrl+C, or a signal's
+    /// code.
+    pub code: u8
+    /// The signal that ended the app. The terminal is already put back.
+    pub signal: Option<SignalName>
+    priv returns: bool
+}
+
+const MS_PER_SECOND: f64 = 1000.0
+const NS_PER_MS_F: f64 = 1000000.0
+// What an animation asks for with `f.animate()`: 60 frames a second.
+const ANIMATION_INTERVAL: f64 = 16.666666666666668
+// The most frames a second `f.fps` can count.
+const FPS_WINDOW: u64 = 240
+const INTERRUPTED: u8 = 130
+// Starts one update, so an image is never shown replaced but not yet placed. The frame ends it.
+const SYNC_START: [u8] = b"\x1b[?2026h"
+const PASSTHROUGH_START: [u8] = b"\x1bPtmux;"
+const PASSTHROUGH_END: [u8] = b"\x1b\\"
+const ESCAPE_BYTE: u8 = 0x1b
+
+/// An app in a terminal, between two waits.
+priv struct Session<S> {
+    l: Loop<S>
+    terminal: Terminal
+    renderer: Renderer
+    events: TerminalEvents
+    started_ns: u64
+    inline: bool
+    plain: bool
+    passthrough: bool
+    /// The rows an inline app takes: `set_rows` changes them while it runs.
+    wanted_rows: i64
+    /// The capture to ask for when a view turns the mouse on, and the one in force.
+    capture: MouseMode
+    captured: bool
+    /// Whether the app has asked the terminal for its background: once, and only after a frame
+    /// rests something on a surface.
+    asked: bool
+    asks: bool
+    /// In plain mode, the frame last written, to leave out one that changes nothing.
+    shown: Option<Vec<u8>> = .None
+    /// When the last frames reached the terminal, to measure `f.fps`.
+    painted: Vec<f64>
+    paints: u64 = 0
+    /// Milliseconds between frames with `fps`, or 0, and when the next is due.
+    interval: f64
+    due: f64 = 0.0
+    animate_at: Option<f64> = .None
+    interrupted: bool = false
+    signal: Option<SignalName> = .None
+    halted: bool = false
+}
+
+/// Runs an app in the terminal until the view calls `f.stop()`, and gives its state back.
+///
+/// The view draws the whole screen, and runs again for every frame that changed. Changes are drawn
+/// together: whatever one read of the terminal brings gives one frame. An unhandled Ctrl+C, a
+/// signal and `f.exit` put the terminal back and end the process with their exit code.
+///
+/// ```
+/// btui.run(App {}, view)?
+/// ```
+pub fn run<S: std.Storable>(
+    move state: S,
+    view: (mut S, mut Frame) -> (),
+    options: AppOptions = .{},
+) -> S needs { Live } fails { TerminalError } {
+    let ended = run_until_done(move state, view, options)?
+    if !ended.returns { std.sys.Process.exit(ended.code) }
+    let Ended { state, .. } = ended
+    state
+}
+
+/// Runs an app as `run` does, and always comes back: after Ctrl+C, a signal or `f.exit` the caller
+/// gets to clean up, then exits with `code`.
+pub fn run_until_done<S: std.Storable>(
+    move state: S,
+    view: (mut S, mut Frame) -> (),
+    options: AppOptions = .{},
+) -> Ended<S> needs { Live } fails { TerminalError } {
+    let session = open_session(move state, options)?
+    paint(mut session, view)
+    while !session_over(session) { step(mut session, view, .None) }
+    close_session(move session, view)
+}
+
+priv fn env_text(name: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var(name) ?? ""
+}
+
+/// Whether the terminal draws images with the kitty graphics protocol's placeholders, from its
+/// environment: kitty, Ghostty and Rex do, and nothing inside tmux or screen, which don't pass it
+/// on.
+pub fn draws_graphics(term: view str, term_program: view str, tmux: view str) -> bool {
+    if !tmux.is_empty() || term.starts_with("screen") { return false }
+    // TERM, which each terminal sets for what it runs: TERM_PROGRAM passes on to a terminal started
+    // from another, and is what tells Rex apart where it names itself xterm-256color.
+    term == "xterm-kitty" || term == "xterm-ghostty" || term == "xterm-rex" || term_program == "rex"
+}
+
+/// The graphics protocol's escapes as tmux passes them on. It drops an APC it doesn't know, so
+/// each one is wrapped in a DCS of its own, with every ESC in it doubled.
+priv fn push_passthrough(mut out: std.bytes.Bytes, bytes: [u8]) {
+    let at: u64 = 0
+    while at + 1 < bytes.len() {
+        // An escape, `ESC _ ... ESC \`, up to its end.
+        if bytes[at] != ESCAPE_BYTE || bytes[at + 1] != '_' {
+            at += 1
+            continue
+        }
+        let end = at + 2
+        while end + 1 < bytes.len() && !(bytes[end] == ESCAPE_BYTE && bytes[end + 1] == '\\') { end += 1 }
+        let stop = std.num.min(bytes.len(), end + 2)
+        out.push_bytes(PASSTHROUGH_START)
+        for i in at..stop {
+            if bytes[i] == ESCAPE_BYTE { out.push_byte(ESCAPE_BYTE) }
+            out.push_byte(bytes[i])
+        }
+        out.push_bytes(PASSTHROUGH_END)
+        at = stop
+    }
+}
+
+priv fn open_session<S: std.Storable>(move state: S, options: AppOptions) -> Session<S> needs { Live } fails { TerminalError } {
+    let inline = options.rows is .Some(_)
+    let mouse: MouseMode = if inline { .Off } else { options.mouse }
+    let terminal = Terminal.open(
+        streams: options.streams
+        inline: inline
+        key_events: options.held_keys
+        mouse: mouse
+        key_delays: options.key_delays
+    )?
+    let term = env_text("TERM")
+    let depth = options.colors
+        ?? color_depth_of(EnvView { no_color: env_text("NO_COLOR"), colorterm: env_text("COLORTERM"), term: term.clone() })
+    let plain = terminal.is_plain()
+    let size = terminal.size()
+    let wanted_rows = options.rows ?? 1
+    let rows = if inline { std.num.clamp(wanted_rows, 1, size.rows) } else { size.rows }
+    let l = new_loop(move state, options, size.columns, rows, depth)
+    l.live = true
+    // Unicode placeholders need every color, which carries an image's id. Through a multiplexer
+    // they reach the terminal only in passthrough escapes.
+    let passthrough = !plain && options.graphics_passthrough
+    let draws = passthrough || draws_graphics(term, env_text("TERM_PROGRAM"), env_text("TMUX"))
+    l.frame.graphics = !plain && depth is .Truecolor && draws
+    l.frame.wakes = .Some(terminal.waker())
+    let captured = l.frame.mouse
+    let surfaces = l.frame.surfaces
+    let started_ns = terminal.now_ns()
+    Session {
+        l
+        terminal
+        renderer: Renderer.new(colors: depth, inline: inline, plain: plain)
+        events: TerminalEvents.new()
+        started_ns
+        inline
+        plain
+        passthrough
+        wanted_rows
+        capture: if options.mouse is .Off { .Motion } else { options.mouse }
+        captured
+        asked: false
+        // The Linux console would show the question.
+        asks: !plain && surfaces && term != "linux"
+        painted: Vec.filled(FPS_WINDOW, 0.0)
+        interval: if options.fps > 0.0 { MS_PER_SECOND / options.fps } else { 0.0 }
+    }
+}
+
+priv fn session_time<S>(s: Session<S>) -> f64 {
+    (s.terminal.now_ns() - s.started_ns).to_f64() / NS_PER_MS_F
+}
+
+priv fn session_over<S>(s: Session<S>) -> bool {
+    s.halted || s.interrupted || s.l.frame.stop_with is .Some(_)
+}
+
+/// The frames drawn in the last second.
+priv fn Session.measure<S>(s: Session<S>, now: f64) -> f64 {
+    let count: u64 = 0
+    for index in 0..std.num.min(s.paints, FPS_WINDOW) {
+        if now - s.painted[index] < MS_PER_SECOND { count += 1 }
+    }
+    count.to_f64()
+}
+
+/// Draws what changed and writes it. `last` is the frame an app leaves behind.
+priv fn paint<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (), last: bool = false) needs { Live } {
+    if s.halted { return }
+    s.l.now = session_time(s)
+    if s.l.frame.dirty {
+        s.l.frame.fps = s.measure(s.l.now)
+        draw(mut s.l, view)
+    }
+    s.apply_requests()
+    if !s.l.unpainted { return }
+    s.l.unpainted = false
+    // Something in motion asked for the next frame, when no timer draws them. A plain full-screen
+    // app draws only its last frame, so there is nothing to animate.
+    if (!s.plain || s.inline) && s.l.frame.animating && s.interval == 0.0 && s.animate_at is .None {
+        s.animate_at = .Some(s.l.now + ANIMATION_INTERVAL)
+    }
+    if !s.plain { s.write_before() }
+    s.renderer.render(s.l.frame.cells, s.l.frame.styles, s.l.frame.cursor)
+    if s.plain && !s.plain_changed(last) { return }
+    s.terminal.write(s.renderer.bytes())
+    // The answer comes as a key, whenever it comes: nothing waits for it. An app that draws nothing
+    // on a surface never asks.
+    if s.asks && !s.asked && !last && s.l.frame.surface_used {
+        s.asked = true
+        s.terminal.ask_background()
+    }
+    s.painted[s.paints % FPS_WINDOW] = session_time(s)
+    s.paints += 1
+    s.keep_restore()
+}
+
+/// What the view asked of the terminal while it ran.
+priv fn Session.apply_requests<S>(mut s: Session<S>) needs { Live } {
+    if s.l.frame.mouse != s.captured {
+        s.captured = s.l.frame.mouse
+        s.terminal.set_mouse(if s.captured { s.capture } else { .Off })
+    }
+    for text in s.l.frame.copied { s.terminal.copy_text(text) }
+    s.l.frame.copied.clear()
+    if s.l.frame.wanted_rows is .Some(count) {
+        s.l.frame.wanted_rows = .None
+        if s.inline && count != s.wanted_rows {
+            s.wanted_rows = count
+            s.fit()
+        }
+    }
+    if s.l.frame.printed.is_empty() { return }
+    let printed = std.mem.replace(mut s.l.frame.printed, [])
+    if !s.inline { return }
+    for cells in move printed {
+        if s.plain {
+            // Plain output has no frame of cells: the rows go out as the lines a command writes.
+            for line in block_lines(cells) {
+                let row = std.bytes.Bytes.new()
+                row.push_str(line)
+                row.push_str("\n")
+                s.terminal.write(row.view_of())
+            }
+        } else {
+            s.renderer.print(move cells)
+            s.l.unpainted = true
+        }
+    }
+}
+
+/// Writes what goes before the frame: the images it shows and the cursor's shape.
+priv fn Session.write_before<S>(mut s: Session<S>) needs { Live } {
+    if !s.l.frame.graphics_out.is_empty() {
+        let out = std.bytes.Bytes.new()
+        out.push_bytes(SYNC_START)
+        if s.passthrough {
+            push_passthrough(mut out, s.l.frame.graphics_out.view_of())
+        } else {
+            out.push_bytes(s.l.frame.graphics_out.view_of())
+        }
+        s.l.frame.graphics_out.clear()
+        s.terminal.write(out.view_of())
+    }
+    let shape = s.renderer.shape_bytes(s.l.frame.cursor)
+    if !shape.is_empty() { s.terminal.write(std.bytes.of_str(shape)) }
+}
+
+/// Whether a plain frame is written: full screen, only the last one, and inline, each that differs
+/// from the one before.
+priv fn Session.plain_changed<S>(mut s: Session<S>, last: bool) -> bool {
+    if !s.inline && !last { return false }
+    if s.shown is .Some(before) && before[..] == s.renderer.bytes() { return false }
+    s.shown = .Some(s.renderer.bytes().to_vec())
+    true
+}
+
+/// Tells the terminal what to write as it's given back: a signal can end the app during any wait.
+priv fn Session.keep_restore<S>(mut s: Session<S>) needs { Live } {
+    if s.plain { return }
+    if s.inline {
+        s.terminal.set_restore(s.renderer.leave_bytes())
+    } else {
+        let reset = if s.renderer.shape_set() { std.bytes.of_str(CURSOR_DEFAULT) } else { [] }
+        s.terminal.set_restore(reset)
+    }
+}
+
+/// Fits the frame to the terminal, and an inline one to the rows it asks for.
+priv fn Session.fit<S>(mut s: Session<S>) {
+    let size = s.terminal.size()
+    let rows = if s.inline { std.num.clamp(s.wanted_rows, 1, std.num.max(1, size.rows)) } else { size.rows }
+    resize_frame(mut s.l.frame, size.columns, rows)
+}
+
+/// The milliseconds until something is due without the terminal: a frame that's late already gives
+/// 0, and nothing planned gives none.
+priv fn session_sleep<S>(s: Session<S>, now: f64) -> Option<f64> {
+    if s.l.frame.dirty || !s.l.frame.sent.is_empty() { return .Some(0.0) }
+    let at: Option<f64> = if s.interval > 0.0 { .Some(s.due) } else { s.animate_at }
+    if s.l.frame.wake_at is .Some(wake) {
+        at = .Some(match at {
+            .Some(sooner) => std.num.min(sooner, wake)
+            .None => wake
+        })
+    }
+    match at {
+        .Some(when) => .Some(std.num.max(0.0, when - now))
+        .None => .None
+    }
+}
+
+/// Waits for the terminal or a timer, at most `most_ms`, hands on what came, and draws.
+priv fn step<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> (), most_ms: Option<f64>) needs { Live } {
+    let sleep = session_sleep(s, session_time(s))
+    if most_ms is .Some(most) { sleep = .Some(std.num.min(sleep ?? most, most)) }
+    let timeout: Option<u64> = match sleep {
+        .Some(ms) => .Some((ms * NS_PER_MS_F).ceil().to_u64())
+        .None => .None
+    }
+    s.terminal.wait(timeout, mut s.events)
+    s.l.now = session_time(s)
+    s.l.frame.clock = s.l.now
+    if s.events.signal is .Some(signal) {
+        // The terminal is put back already, so no frame follows.
+        s.signal = .Some(signal)
+        s.halted = true
+        return
+    }
+    if s.events.closed {
+        s.signal = .Some(.Hup)
+        s.halted = true
+        return
+    }
+    if s.events.resumed {
+        // What was drawn stays behind, and the next frame starts where the cursor is now.
+        if s.inline { s.renderer.leave() }
+        s.renderer.invalidate()
+        s.l.frame.dirty = true
+    }
+    if s.events.resized {
+        s.renderer.resize(s.terminal.size().columns)
+        s.fit()
+    }
+    if s.events.pixels {
+        s.l.frame.cell_size = s.terminal.cell_size()
+        s.l.frame.pixel_size = s.terminal.pixel_size()
+        s.l.frame.dirty = true
+    }
+    if s.events.woken { s.l.frame.dirty = true }
+    s.feed(view)
+    s.run_timers()
+    // Input that isn't a terminal ended, and nothing is left that could change the app.
+    if s.events.ended && session_sleep(s, s.l.now) is .None && !s.l.frame.waits_for_wake { s.l.frame.stop() }
+    if !session_over(s) { paint(mut s, view) }
+}
+
+/// Hands on the keys the terminal sent, then the ones the app presses itself.
+priv fn Session.feed<S: std.Storable>(mut s: Session<S>, view: (mut S, mut Frame) -> ()) needs { Live } {
+    let suspends = false
+    let interrupts = false
+    let keys = std.mem.replace(mut s.events.keys, [])
+    let sent = std.mem.replace(mut s.l.frame.sent, [])
+    for batch in [keys, sent] {
+        feed_keys(mut s.l, view, batch) { _, key =>
+            if key.ctrl && !key.alt && !key.shift {
+                if key.text == "c" || key.base == "c" { interrupts = true }
+                if key.text == "z" || key.base == "z" { suspends = true }
+            }
+        }
+    }
+    if interrupts { s.interrupted = true }
+    if suspends && !interrupts { s.terminal.suspend() }
+}
+
+/// Marks the frame out of date when a timer is due. A late frame doesn't make the next come
+/// sooner.
+priv fn Session.run_timers<S>(mut s: Session<S>) {
+    let now = s.l.now
+    if s.interval > 0.0 {
+        if now >= s.due {
+            s.due = std.num.max(s.due + s.interval, now)
+            s.l.frame.dirty = true
+        }
+    } else if s.animate_at is .Some(at) && now >= at {
+        s.animate_at = .None
+        s.l.frame.dirty = true
+    }
+    if s.l.frame.wake_at is .Some(at) && now >= at {
+        s.l.frame.wake_at = .None
+        s.l.frame.dirty = true
+    }
+}
+
+/// Gives the terminal back, and leaves an inline app's last frame on screen: drawn again first, so
+/// a change made just before, like a prompt's answer, is in it.
+priv fn close_session<S: std.Storable>(move s: Session<S>, view: (mut S, mut Frame) -> ()) -> Ended<S> needs { Live } {
+    s.l.frame.dirty = true
+    paint(mut s, view, true)
+    let Session { l, terminal, signal, interrupted, .. } = s
+    terminal.restore()
+    let Loop { frame, state, .. } = l
+    close_frame(mut frame)
+    let code = match signal {
+        .Some(name) => name.exit_code()
+        .None => if interrupted { INTERRUPTED } else { frame.stop_with ?? 0 }
+    }
+    Ended { state, code, signal, returns: signal is .None && !interrupted && !frame.exiting }
+}

@@ -133,3 +133,24 @@ test "drawing a frame that didn't change allocates nothing" {
     assert made == 0
     app.close()
 }
+
+priv struct Quitting { quits: i64 = 0 }
+
+priv fn quitting_view(mut app: Quitting, mut f: Frame) {
+    let _ = button(mut f, Rect { columns: 12, rows: 1 }, label: "Go")
+    if f.unhandled_key() is .Some(key) && key.text == "q" {
+        app.quits += 1
+        f.take_event()
+        f.stop()
+    }
+}
+
+test "a view hears the keys no part took" {
+    let app = test_app(Quitting {}, quitting_view, columns: 20, rows: 2)
+    app.press("enter")
+    assert app.state().quits == 0
+    app.press("q")
+    assert app.state().quits == 1
+    assert app.stopped() == .Some(0)
+    app.close()
+}
