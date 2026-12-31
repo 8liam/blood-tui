@@ -1,0 +1,150 @@
+size 50 14
+> start
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|──────────────────────────────────────────────────
+=0 50 - - d
+|❯ Write in Markdown · shift+enter starts a line
+=0 1 i6 - b
+=2 45 - - d
+cursor 2 13
+> type hello **there**
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|──────────────────────────────────────────────────
+=0 50 - - d
+|❯ hello **there**
+=0 1 i6 - b
+cursor 17 13
+> press shift+enter ; type - a list ; press shift+enter ; type - of two
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|──────────────────────────────────────────────────
+=0 50 - - d
+|❯ hello **there**
+=0 1 i6 - b
+|  - a list
+|  - of two
+cursor 10 13
+> press enter
+|hello there
+=6 5 - - b
+|
+|• a list
+=0 2 - - d
+|• of two
+=0 2 - - d
+|
+|
+|
+|
+|
+|
+|
+|
+|──────────────────────────────────────────────────
+=0 50 - - d
+|❯ Write in Markdown · shift+enter starts a line
+=0 1 i6 - b
+=2 45 - - d
+cursor 2 13
+> type A paragraph with `code` that is long enough to wrap in this narrow terminal, twice over. ; press enter ; type draft
+|hello there
+=6 5 - - b
+|
+|• a list
+=0 2 - - d
+|• of two
+=0 2 - - d
+|
+|A paragraph with code that is long enough to wrap
+=17 4 i3 -
+|in this narrow terminal, twice over.
+|
+|
+|
+|
+|
+|──────────────────────────────────────────────────
+=0 50 - - d
+|❯ draft
+=0 1 i6 - b
+cursor 7 13
+> resize 34 8 ; press tab up
+|• a list
+=0 2 - - d
+=33 1 - - d
+|• of two                         ┃
+=0 2 - - d
+|                                 ┃
+|A paragraph with code that is    ┃
+=17 4 i3 -
+|long enough to wrap in this      ┃
+|narrow terminal, twice over.
+=33 1 - - d
+|──────────────────────────────────
+=0 34 - - d
+|❯ draft
+=0 1 i6 - b
+> press home
+|hello there                      ┃
+=6 5 - - b
+|                                 ┃
+|• a list                         ┃
+=0 2 - - d
+|• of two                         ┃
+=0 2 - - d
+|
+=33 1 - - d
+|A paragraph with code that is
+=17 4 i3 -
+=33 1 - - d
+|──────────────────────────────────
+=0 34 - - d
+|❯ draft
+=0 1 i6 - b
+> press end ; press tab ; press enter ; press enter ; advance 100
+|A paragraph with code that is
+=17 4 i3 -
+=33 1 - - d
+|long enough to wrap in this
+=33 1 - - d
+|narrow terminal, twice over.
+=33 1 - - d
+|                                 ┃
+|draft                            ┃
+|                                 ┃
+|──────────────────────────────────
+=0 34 - - d
+|❯ Write in Markdown · shift+enter
+=0 1 i6 - b
+=2 32 - - d
+cursor 2 7

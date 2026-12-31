@@ -1,0 +1,69 @@
+// Ported from vercel-labs/tui examples/chat.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.chat
+
+/// The most rows the message box grows to.
+priv const MOST_ROWS: i64 = 6
+
+priv struct App {
+    draft: str = ""
+    messages: Vec<str> = []
+    markdown: btui.Markdown
+}
+
+priv fn new_app() -> App { App { markdown: btui.Markdown.new() } }
+
+/// Each message's rows, a row apart.
+priv fn transcript_lines(mut app: App, mut f: btui.Frame, columns: i64) -> Vec<Vec<btui.Span>> {
+    let lines: Vec<Vec<btui.Span>> = []
+    for message in app.messages {
+        for line in app.markdown.lines(mut f.styles, message, columns) { lines.push(line.clone()) }
+        lines.push([])
+    }
+    lines
+}
+
+priv fn draw_transcript(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    // The bar takes a column.
+    let lines = transcript_lines(mut app, mut f, rect.columns - 1)
+    let total = lines.len().to_i64()
+    let _ = btui.ScrollArea.root(mut f, id: "transcript", label: "Transcript", total: .Some(total), stick_to_end: true) { mut f, area =>
+        area.viewport_with(mut f, rect) { mut f, part =>
+            btui.draw_lines(mut f, part.rect, lines, area.offset(mut f))
+        }
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    let columns = f.rect.columns - 2
+    // The box's body draws the transcript, which changes the app: the box gets a copy of the draft.
+    let draft = app.draft.clone()
+    let message = btui.Textarea.root(
+        mut f,
+        id: "message",
+        label: "Message",
+        value: .Some(draft),
+        placeholder: "Write in Markdown · shift+enter starts a line",
+        submits: true,
+    ) { mut f, area =>
+        // The textarea grows with its text, up to 6 rows.
+        let rows = std.num.min(MOST_ROWS, area.rows(mut f, columns))
+        let (transcript, rule, input) = btui.rows3(f.rect, -1, 1, rows)
+        f.text(0, rule.y, "─".repeat(f.rect.columns.to_u64()), f.theme.muted)
+        f.text(0, input.y, "❯", f.theme.primary)
+        area.field(mut f, btui.Rect { x: 2, y: input.y, columns, rows })
+        draw_transcript(mut app, mut f, transcript)
+    }
+    if message.changed is .Some(change) { app.draft = change.value }
+    if message.submitted is .Some(sent) {
+        let text = sent.value.trim()
+        if !text.is_empty() { app.messages.push(text) }
+        app.draft = ""
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view)?
+        ()
+    }
+}
