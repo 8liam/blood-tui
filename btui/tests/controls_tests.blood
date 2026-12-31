@@ -158,6 +158,35 @@ test "an in-place edit in the middle of a long radio group reaches the next arro
     app.close()
 }
 
+/// A row that counts how often its value is read, in a `std.hot` box.
+priv struct CountedRow {
+    value: str
+    reads: u64
+}
+
+impl ListItem for CountedRow {
+    fn value(item: CountedRow) -> view str {
+        std.hot.box_put(item.reads, std.hot.box_take<i64>(item.reads) + 1)
+        item.value
+    }
+}
+
+priv fn counted_rows(count: i64, reads: u64) -> Vec<CountedRow> {
+    [ CountedRow { value: "item-$i", reads } for i in 0..count ]
+}
+
+/// How many times typed letters that start no row's label read the rows' labels.
+priv fn reads_to_find(count: i64, letters: Vec<str>) -> i64 {
+    let reads = std.hot.box_new(0i64)
+    let rows = counted_rows(count, reads)
+    let typeahead = Typeahead {}
+    for letter in letters { assert typeahead.find(rows, 0, key_of(letter), 0.0) is .None }
+    let total = std.hot.box_take<i64>(reads)
+    std.hot.box_put(reads, 0i64)
+    std.hot.box_drop<i64>(reads)
+    total
+}
+
 test "a typeahead keystroke reads each radio item a few times, not once per candidate" {
     let app = fruit_app(FruitApp { items: numbered_items(2000, "radio", "Radio") })
     assert app.screen()[0] == "\u{25cb} Radio 0"
@@ -165,15 +194,7 @@ test "a typeahead keystroke reads each radio item a few times, not once per cand
     assert app.screen()[0] == "\u{25cb} Radio 0"
     app.close()
     // Two letters that find nothing search twice: for both, and again for the last one.
-    let typing = ChoiceTyping {}
-    let reads: u64 = 0
-    for letter in ["z", "q"] {
-        let _ = choice_find(mut typing, 2000, .Some(0), key_of(letter), 0.0) { _, _ =>
-            reads += 1
-            false
-        }
-    }
-    assert reads == 2000 * 3
+    assert reads_to_find(2000, ["z", "q"]) == 2000 * 3
 }
 
 test "a controlled radio group reports a change but keeps the owner's value" {
@@ -433,25 +454,11 @@ test "an open select reads a middle value changed in place on the next arrow" {
     app.close()
 }
 
-/// A row that counts how often its value is read, in a `std.hot` box.
-priv struct CountedRow {
-    value: str
-    reads: u64
-}
-
-impl ListItem for CountedRow {
-    fn value(item: CountedRow) -> view str {
-        std.hot.box_put(item.reads, std.hot.box_take<i64>(item.reads) + 1)
-        item.value
-    }
-}
-
 // A select's items are plain values that can't count, so this asks the list under it for the row
 // the keys are on, as each row drawn in one run of the view does.
 test "an open select reads each item's value once a frame" {
     let reads = std.hot.box_new(0i64)
-    let rows: Vec<CountedRow> = []
-    for i in 0..1000 { rows.push(CountedRow { value: "item-$i", reads }) }
+    let rows = counted_rows(1000, reads)
     let list = List.new("item-999", "item-999")
     let chosen: i64 = -1
     for run in 1u64..4 {

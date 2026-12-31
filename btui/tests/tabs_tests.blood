@@ -10,7 +10,7 @@ priv struct TabApp {
     opened: Vec<str> = []
     keys: Vec<str> = []
     /// Where the open tab was found last.
-    hint: Option<u64> = .None
+    hint: i64 = -1
 }
 
 priv fn page_items() -> Vec<ListboxItem> {
@@ -24,7 +24,7 @@ priv fn tab_view(mut app: TabApp, mut f: Frame) {
     }
     let props = TabsProps { id: "tabs", items: app.items, value, default_value: app.first, loops: app.loops }
     let row = Rect { rows: 1, ..f.rect }
-    let hint: Option<u64> = .None
+    let hint: i64 = -1
     let events = Tabs.root(mut f, props) { mut f, tabs =>
         tabs.list(mut f, row)
         let open = tabs.value(mut f)
@@ -98,13 +98,13 @@ test "a tab row keeps its hint as tabs move, and when its owner refuses the keys
     app.press("right")
     // The owner hears the key and keeps the open tab, and the hint stays on that one.
     assert app.state().opened == ["tab-1001"]
-    assert app.state().hint == .Some(1000)
+    assert app.state().hint == 1000
     app.update { mut state =>
         let items: Vec<ListboxItem> = [ListboxItem { value: "new", label: "New" }]
         items.append_move(std.mem.replace(mut state.items, []))
         state.items = items
     }
-    assert app.state().hint == .Some(1001)
+    assert app.state().hint == 1001
     app.update { mut state => state.items[1001] = ListboxItem { value: "gone", label: "Gone" } }
     app.press("right")
     // A gone open tab leaves the keys on the first tab.

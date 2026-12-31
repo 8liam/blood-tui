@@ -58,14 +58,9 @@ pub struct CheckboxGroup {
 }
 
 priv struct CheckboxState {
-    value: Value<Vec<str>>
-    highlighted: Value<str>
+    /// The checked values and the item the keys are on.
+    list: List
     submitted: Option<CheckboxSubmit> = .None
-    range: CheckedRange = .{}
-    typing: ChoiceTyping = .{}
-    rows: ChoiceView = .{}
-    /// Where the item the keys are on was found last.
-    at: Option<u64> = .None
     /// The last run of the view that drew an item.
     items_run: u64 = 0
 }
@@ -116,8 +111,8 @@ pub fn CheckboxGroup.root(mut f: Frame, props: CheckboxGroupProps, body: (mut Fr
     if f.call_for(root) is .Some(call) { group.act(mut f, call) }
     body(mut f, group)
     let state = group.take(mut f)
-    let highlighted = state.highlighted.take_change()
-    let changed = state.value.take_change()
+    let highlighted = state.list.highlighted.take_change()
+    let changed = state.list.selected_values.take_change()
     let submitted = std.mem.replace(mut state.submitted, .None)
     f.put_state(root, move state)
     CheckboxGroupEvents { highlighted, changed, submitted }
@@ -134,7 +129,7 @@ priv fn CheckboxGroup.act(group: CheckboxGroup, mut f: Frame, call: AgentCall) {
         return
     }
     let value = call.args.get_cloned(0) ?? ""
-    if choice_index(group.props.items, value, .None) is .None {
+    if hinted_index(group.props.items, value, -1) < 0 {
         f.answer_call("no item \"$value\"")
         return
     }
@@ -144,34 +139,31 @@ priv fn CheckboxGroup.act(group: CheckboxGroup, mut f: Frame, call: AgentCall) {
 
 priv fn CheckboxGroup.take(group: CheckboxGroup, mut f: Frame) -> CheckboxState {
     let props = group.props
-    f.take_state(group.root) { =>
-        CheckboxState {
-            value: Value.new(props.default_value.to_vec())
-            highlighted: Value.new(props.default_highlighted.to_owned())
-        }
+    f.take_state(group.root) { => CheckboxState { list: List.new(props.default_highlighted, "", props.default_value.to_vec()) } }
+}
+
+priv fn CheckboxGroup.options(group: CheckboxGroup) -> ListOptions {
+    let props = group.props
+    ListOptions {
+        highlighted: props.highlighted
+        selected_values: props.value
+        selected_name: "value"
+        selection_mode: .Multiple
+        // A click checks or unchecks that item and leaves the rest as they are.
+        multiple_click: .Toggle
+        // The keys start on the first item, whether or not one is checked.
+        resting: .Kept
+        loops: props.loops
+        typeahead: props.typeahead
+        space_selects: props.space_selects
+        disabled: props.disabled
     }
-}
-
-/// The value the keys are on: the highlighted one, or the first item's, whether or not one is
-/// checked.
-priv fn CheckboxGroup.keys_on(group: CheckboxGroup, state: CheckboxState) -> str {
-    let at: view str = state.highlighted.get(group.props.highlighted)
-    if !at.is_empty() { return at.to_owned() }
-    if group.props.items.is_empty() { "" } else { group.props.items[0].value.clone() }
-}
-
-priv fn CheckboxGroup.locate(group: CheckboxGroup, mut state: CheckboxState) -> Option<u64> {
-    let at: view str = state.highlighted.get(group.props.highlighted)
-    if at.is_empty() { return if group.props.items.is_empty() { .None } else { .Some(0) } }
-    let found = choice_index(group.props.items, at, state.at)
-    state.at = found
-    found
 }
 
 /// The checked items' values.
 pub fn CheckboxGroup.value(group: CheckboxGroup, mut f: Frame) -> Vec<str> {
     let state = group.take(mut f)
-    let values = state.value.get(group.props.value).to_owned()
+    let values = state.list.selected(group.options())
     f.put_state(group.root, move state)
     values
 }
@@ -179,7 +171,7 @@ pub fn CheckboxGroup.value(group: CheckboxGroup, mut f: Frame) -> Vec<str> {
 /// Whether an item is checked.
 pub fn CheckboxGroup.checked(group: CheckboxGroup, mut f: Frame, value: view str) -> bool {
     let state = group.take(mut f)
-    let on = checked_holds(state.value.get(group.props.value), value)
+    let on = state.list.is_selected(value, group.options())
     f.put_state(group.root, move state)
     on
 }
@@ -187,7 +179,7 @@ pub fn CheckboxGroup.checked(group: CheckboxGroup, mut f: Frame, value: view str
 /// The item the keys are on, or "" without items.
 pub fn CheckboxGroup.current(group: CheckboxGroup, mut f: Frame) -> str {
     let state = group.take(mut f)
-    let at = group.keys_on(state)
+    let at = state.list.current_value(group.props.items, group.options()).to_owned()
     f.put_state(group.root, move state)
     at
 }
@@ -195,17 +187,15 @@ pub fn CheckboxGroup.current(group: CheckboxGroup, mut f: Frame) -> str {
 /// Checks or unchecks an item. False when it's disabled or the change was canceled.
 pub fn CheckboxGroup.toggle(group: CheckboxGroup, mut f: Frame, value: view str) -> bool {
     let state = group.take(mut f)
-    let changed = group.flip(mut f, mut state, value, false)
+    let changed = state.list.toggle(mut f, group.root, group.props.items, value, group.options())
     f.put_state(group.root, move state)
     changed
 }
 
 /// Moves the highlight to an item. False when no item has the value or the group is disabled.
 pub fn CheckboxGroup.highlight(group: CheckboxGroup, mut f: Frame, value: view str) -> bool {
-    if group.props.disabled { return false }
-    if choice_index(group.props.items, value, .None) is .None { return false }
     let state = group.take(mut f)
-    let moved = group.point(mut f, mut state, value, "imperative", false)
+    let moved = state.list.highlight(mut f, group.root, group.props.items, value, group.options())
     f.put_state(group.root, move state)
     moved
 }
@@ -220,155 +210,26 @@ pub fn CheckboxGroup.submit(group: CheckboxGroup, mut f: Frame) -> bool {
 
 priv fn CheckboxGroup.send(group: CheckboxGroup, mut f: Frame, mut state: CheckboxState, move key: Option<Key>) -> bool {
     if group.props.disabled || !group.props.submits { return false }
-    state.submitted = .Some(CheckboxSubmit { values: state.value.get(group.props.value).to_owned(), key })
+    state.submitted = .Some(CheckboxSubmit { values: state.list.selected(group.options()), key })
     f.redraw()
-    true
-}
-
-priv fn CheckboxGroup.point(group: CheckboxGroup, mut f: Frame, mut state: CheckboxState, value: view str, reason: view str, by_key: bool) -> bool {
-    let cause = Cause { name: "highlighted", reason, by_key, controlled: group.props.highlighted is .Some(_) }
-    f.set_value(group.root, mut state.highlighted, value.to_owned(), cause)
-}
-
-priv fn CheckboxGroup.store(group: CheckboxGroup, mut f: Frame, mut state: CheckboxState, move values: Vec<str>, reason: view str, by_key: bool) -> bool {
-    let cause = Cause { name: "value", reason, by_key, controlled: group.props.value is .Some(_) }
-    f.set_value(group.root, mut state.value, move values, cause)
-}
-
-/// Checks or unchecks an item and moves the keys to it.
-priv fn CheckboxGroup.flip(group: CheckboxGroup, mut f: Frame, mut state: CheckboxState, value: view str, by_key: bool) -> bool {
-    if group.props.disabled { return false }
-    let _ = group.point(mut f, mut state, value, "item-press", by_key)
-    let was: Vec<str> = state.value.get(group.props.value).to_owned()
-    state.range.observe(was)
-    if checked_holds(was, value) { was.retain { held => held != value } } else { was.push(value.to_owned()) }
-    let next = checked_in_order(group.props.items, was)
-    group.replace(mut f, mut state, value, move next, if by_key { "item-press" } else { "imperative" }, by_key)
-}
-
-/// Stores a selection that starts a new range from `anchor`.
-priv fn CheckboxGroup.replace(
-    group: CheckboxGroup,
-    mut f: Frame,
-    mut state: CheckboxState,
-    anchor: view str,
-    move values: Vec<str>,
-    reason: view str,
-    by_key: bool,
-) -> bool {
-    let held = values.clone()
-    if !group.store(mut f, mut state, move values, reason, by_key) { return false }
-    state.range = CheckedRange { anchor: anchor.to_owned(), base: held.clone(), confirmed: .None, pending: [held] }
-    true
-}
-
-/// Checks every item, or unchecks them when they all are.
-priv fn CheckboxGroup.flip_all(group: CheckboxGroup, mut f: Frame, mut state: CheckboxState) -> bool {
-    let checked: Set<str> = []
-    for value in state.value.get(group.props.value) { checked.insert(value.clone()) }
-    let every = true
-    let all: Vec<str> = []
-    let seen: Set<str> = []
-    for item in group.props.items {
-        every = every && checked.contains(item.value)
-        if !seen.contains(item.value) {
-            seen.insert(item.value.clone())
-            all.push(item.value.clone())
-        }
-    }
-    if every { all.clear() }
-    group.replace(mut f, mut state, "", move all, "select-all", true)
-}
-
-/// Checks the items from the range's anchor to `value`, besides what was checked before the range.
-priv fn CheckboxGroup.extend(group: CheckboxGroup, mut f: Frame, mut state: CheckboxState, value: view str) -> bool {
-    let items = group.props.items
-    let from = if state.range.anchor.is_empty() { group.keys_on(state) } else { state.range.anchor.clone() }
-    if from.is_empty() { from = value.to_owned() }
-    let start = choice_index(items, from, .None)
-    let end = choice_index(items, value, .None)
-    let .Some(first) = start else { return group.replace(mut f, mut state, value, checked_in_order(items, [value.to_owned()]), "item-press", true) }
-    let .Some(last) = end else { return group.replace(mut f, mut state, value, [], "item-press", true) }
-    let now: Vec<str> = state.value.get(group.props.value).to_owned()
-    state.range.observe(now)
-    let own = state.range.confirmed is .Some(kept) && checked_same(kept, now)
-    let keep: Set<str> = []
-    if !state.range.anchor.is_empty() && own {
-        for held in state.range.base { keep.insert(held.clone()) }
-    } else {
-        for held in now { keep.insert(held.clone()) }
-    }
-    let kept: Vec<str> = []
-    let next: Vec<str> = []
-    let low = std.num.min(first, last)
-    let high = std.num.max(first, last)
-    let wanted: Set<str> = []
-    for i in low..high + 1 { wanted.insert(items[i].value.clone()) }
-    for item in items {
-        let held = keep.contains(item.value)
-        if held { kept.push(item.value.clone()) }
-        if held || wanted.contains(item.value) { next.push(item.value.clone()) }
-    }
-    let reason = if f.event_mouse() is .Some(_) { "item-press" } else { "list-navigation" }
-    let written = next.clone()
-    if !group.store(mut f, mut state, move next, reason, true) { return false }
-    state.range.anchor = from
-    state.range.base = kept
-    if own {
-        state.range.queue(move written)
-    } else {
-        state.range.pending = if checked_same(now, written) { [] } else { [written] }
-        state.range.confirmed = .Some(now)
-    }
     true
 }
 
 /// What a key does in the group, as `content` does with it. True when it did something.
 pub fn CheckboxGroup.navigate(group: CheckboxGroup, mut f: Frame, key: Key) -> bool {
-    if group.props.disabled { return false }
     let state = group.take(mut f)
-    let took = group.hear(mut f, mut state, key)
+    // Enter on its own submits what is checked, even with nothing to pick.
+    let took = is_enter(key) && group.send(mut f, mut state, .Some(key.clone()))
+    if !took { took = state.list.keys(mut f, group.root, group.props.items, key, group.options()) }
     f.put_state(group.root, move state)
     took
 }
 
-priv fn CheckboxGroup.hear(group: CheckboxGroup, mut f: Frame, mut state: CheckboxState, key: Key) -> bool {
-    let props = group.props
-    let items = props.items
-    if key.ctrl && !key.alt && !key.shift && key.name is .Char && (key.text == "a" || key.text == "A") {
-        return group.flip_all(mut f, mut state)
-    }
-    // Enter on its own submits what is checked, even with nothing to pick.
-    if key.name is .Enter && choice_picks(key, false, false) && group.send(mut f, mut state, .Some(key.clone())) { return true }
-    let at = group.locate(mut state)
-    let next = choice_move(items.len(), at, key, .Vertical, props.loops)
-    if next is .None && props.typeahead {
-        let now = f.clock
-        next = choice_find(mut state.typing, items.len(), at, key, now) { index, prefix => choice_starts(choice_label(items[index]), prefix) }
-    }
-    if next is .Some(index) {
-        let value: view str = items[index].value
-        if key.shift { let _ = group.extend(mut f, mut state, value) }
-        let _ = group.point(mut f, mut state, value, "list-navigation", true)
-        state.rows.reveal = true
-        return true
-    }
-    if !choice_picks(key, props.space_selects, true) { return false }
-    let current = group.keys_on(state)
-    if current.is_empty() { return false }
-    let _ = group.flip(mut f, mut state, current, true)
-    true
-}
-
-/// A click: it checks or unchecks that item and leaves the rest as they are; Shift checks a range.
+/// Checks or unchecks an item as a click does; Shift checks a range.
 priv fn CheckboxGroup.pick(group: CheckboxGroup, mut f: Frame, value: view str) {
     let state = group.take(mut f)
-    if f.key.shift {
-        let _ = group.extend(mut f, mut state, value)
-        let _ = group.point(mut f, mut state, value, "item-press", true)
-    } else {
-        let _ = group.flip(mut f, mut state, value, true)
-    }
+    let gesture = gesture_of(f.key)
+    let _ = state.list.pick(mut f, group.root, group.props.items, value, group.options(), gesture)
     f.put_state(group.root, move state)
 }
 
@@ -377,8 +238,7 @@ pub fn CheckboxGroup.content(group: CheckboxGroup, mut f: Frame, rect: Rect) {
     group.content_with(mut f, rect) { mut f, part =>
         let items = group.props.items
         let state = group.take(mut f)
-        let at = group.locate(mut state)
-        let offset = choice_settle(mut state.rows, items.len(), at, part.rect.rows)
+        let offset = state.list.settle(items, part.rect.rows, group.options())
         f.put_state(group.root, move state)
         let shown = std.num.min(part.rect.rows, items.len().to_i64() - offset)
         for row in 0..std.num.max(0, shown) {
@@ -397,7 +257,7 @@ pub fn CheckboxGroup.content_with(group: CheckboxGroup, mut f: Frame, rect: Rect
     // A body that draws no items keeps the click on a row by its position.
     let state = group.take(mut f)
     let drawn = state.items_run == f.runs
-    let offset = state.rows.offset
+    let offset = state.list.offset
     f.put_state(group.root, move state)
     if !drawn && choice_pressed(f, part, group.props.items.len(), offset) is .Some(index) {
         group.pick(mut f, group.props.items[index].value)
@@ -431,73 +291,13 @@ pub fn CheckboxGroup.item_with(group: CheckboxGroup, mut f: Frame, rect: Rect, i
 priv fn CheckboxGroup.row(group: CheckboxGroup, mut f: Frame, value: view str) -> ChoiceRow {
     let state = group.take(mut f)
     state.items_run = f.runs
-    let at: view str = state.highlighted.get(group.props.highlighted)
-    let items = group.props.items
-    let current = if at.is_empty() { !items.is_empty() && items[0].value == value } else { at == value }
+    let options = group.options()
+    let at = current_in_run(mut state.list, f.runs, group.props.items, options)
     let row = ChoiceRow {
-        on: checked_holds(state.value.get(group.props.value), value)
-        current: current && group.root.focus_within
+        on: state.list.is_selected(value, options)
+        current: group.root.focus_within && current_value_at(state.list, group.props.items, at, options) == value
         disabled: group.props.disabled
     }
     f.put_state(group.root, move state)
     row
-}
-
-// The range Shift extends, from upstream's behaviors/selection.ts
-
-/// What Shift extends: where the range starts and what was checked before it.
-priv struct CheckedRange {
-    anchor: str = ""
-    base: Vec<str> = []
-    /// The selection the owner gave back last. It is this range's own until another one arrives.
-    confirmed: Option<Vec<str>> = .None
-    /// Selections the owner has not given back yet, oldest first.
-    pending: Vec<Vec<str>> = []
-}
-
-/// Confirms the first pending selection that the owner gave back, and drops the ones before it.
-priv fn CheckedRange.observe(mut range: CheckedRange, now: Vec<str>) {
-    if range.confirmed is .Some(kept) && checked_same(kept, now) { return }
-    for i in 0..range.pending.len() {
-        if checked_same(range.pending[i], now) {
-            range.confirmed = .Some(range.pending[i].clone())
-            range.pending = range.pending[i + 1..].to_vec()
-            return
-        }
-    }
-}
-
-priv fn CheckedRange.queue(mut range: CheckedRange, move written: Vec<str>) {
-    let last = range.pending.len()
-    if last > 0 && checked_same(range.pending[last - 1], written) { return }
-    range.pending.push(written)
-}
-
-priv fn checked_holds(values: Vec<str>, value: view str) -> bool {
-    for held in values {
-        if held == value { return true }
-    }
-    false
-}
-
-/// The wanted values that the items have, in the items' order.
-priv fn checked_in_order(items: [ListboxItem], wanted: Vec<str>) -> Vec<str> {
-    let chosen: Set<str> = []
-    for value in wanted { chosen.insert(value.clone()) }
-    let out: Vec<str> = []
-    for item in items {
-        if chosen.contains(item.value) { out.push(item.value.clone()) }
-    }
-    out
-}
-
-/// Whether two selections hold the same values, in any order.
-priv fn checked_same(left: Vec<str>, right: Vec<str>) -> bool {
-    if left.len() != right.len() { return false }
-    if left == right { return true }
-    let a = left.clone()
-    let b = right.clone()
-    a.sort()
-    b.sort()
-    a == b
 }

@@ -48,14 +48,8 @@ pub struct RadioGroup {
 }
 
 priv struct RadioState {
-    value: Value<str>
-    highlighted: Value<str>
-    typing: ChoiceTyping = .{}
-    rows: ChoiceView = .{}
-    /// The item the keys are on, and the run of the view it was worked out in: a draw asks for it
-    /// for each row.
-    current: Option<u64> = .None
-    current_run: u64 = 0
+    /// The chosen value and the item the keys are on.
+    list: List
     /// The last run of the view that drew an item.
     items_run: u64 = 0
 }
@@ -102,8 +96,8 @@ pub fn RadioGroup.root(mut f: Frame, props: RadioGroupProps, body: (mut Frame, R
     if f.call_for(root) is .Some(call) { group.act(mut f, call) }
     body(mut f, group)
     let state = group.take(mut f)
-    let highlighted = state.highlighted.take_change()
-    let changed = state.value.take_change()
+    let highlighted = state.list.highlighted.take_change()
+    let changed = state.list.value.take_change()
     f.put_state(root, move state)
     RadioGroupEvents { highlighted, changed }
 }
@@ -115,7 +109,7 @@ priv fn RadioGroup.act(group: RadioGroup, mut f: Frame, call: AgentCall) {
         f.answer_call("it is disabled")
         return
     }
-    if choice_index(group.props.items, value, .None) is .None {
+    if hinted_index(group.props.items, value, -1) < 0 {
         f.answer_call("no item \"$value\"")
         return
     }
@@ -127,26 +121,29 @@ priv fn RadioGroup.take(group: RadioGroup, mut f: Frame) -> RadioState {
     let props = group.props
     f.take_state(group.root) { =>
         let start: view str = props.default_highlighted ?? props.default_value
-        RadioState { value: Value.new(props.default_value.to_owned()), highlighted: Value.new(start.to_owned()) }
+        RadioState { list: List.new(start, props.default_value) }
     }
 }
 
-/// Works out which item the keys are on: the highlighted one, the chosen one, or the first.
-priv fn RadioGroup.locate(group: RadioGroup, f: Frame, mut state: RadioState) -> Option<u64> {
-    if state.current_run == f.runs { return state.current }
-    let items = group.props.items
-    let at = choice_index(items, state.highlighted.get(group.props.highlighted), state.current)
-    if at is .None { at = choice_index(items, state.value.get(group.props.value), state.current) }
-    if at is .None && items.len() > 0 { at = .Some(0) }
-    state.current = at
-    state.current_run = f.runs
-    at
+priv fn RadioGroup.options(group: RadioGroup) -> ListOptions {
+    let props = group.props
+    ListOptions {
+        highlighted: props.highlighted
+        value: props.value
+        skips_same: true
+        activation: .Automatic
+        orientation: .Both
+        loops: props.loops
+        typeahead: props.typeahead
+        space_selects: props.space_selects
+        disabled: props.disabled
+    }
 }
 
 /// The chosen item's value, or "".
 pub fn RadioGroup.value(group: RadioGroup, mut f: Frame) -> str {
     let state = group.take(mut f)
-    let value = state.value.get(group.props.value).to_owned()
+    let value = state.list.value.get(group.props.value).to_owned()
     f.put_state(group.root, move state)
     value
 }
@@ -154,81 +151,35 @@ pub fn RadioGroup.value(group: RadioGroup, mut f: Frame) -> str {
 /// The item the keys are on: the highlighted one, the chosen one, or the first. "" without items.
 pub fn RadioGroup.current(group: RadioGroup, mut f: Frame) -> str {
     let state = group.take(mut f)
-    let at = group.locate(f, mut state)
+    let at = state.list.current_value(group.props.items, group.options()).to_owned()
     f.put_state(group.root, move state)
-    match at {
-        .Some(index) => group.props.items[index].value.clone()
-        .None => ""
-    }
+    at
 }
 
 /// Chooses an item. False when it's disabled, already chosen, or the change was canceled.
-pub fn RadioGroup.select(group: RadioGroup, mut f: Frame, value: view str) -> bool {
+pub fn RadioGroup.select(group: RadioGroup, mut f: Frame, value: view str) -> bool { group.choose(mut f, value, .{}) }
+
+priv fn RadioGroup.choose(group: RadioGroup, mut f: Frame, value: view str, gesture: Gesture) -> bool {
     let state = group.take(mut f)
-    let changed = group.choose(mut f, mut state, value, false)
+    let changed = state.list.select(mut f, group.root, group.props.items, value, group.options(), gesture)
     f.put_state(group.root, move state)
     changed
 }
 
 /// Moves the highlight to an item. False when no item has the value or the group is disabled.
 pub fn RadioGroup.highlight(group: RadioGroup, mut f: Frame, value: view str) -> bool {
-    if group.props.disabled { return false }
-    if choice_index(group.props.items, value, .None) is .None { return false }
     let state = group.take(mut f)
-    let moved = group.point(mut f, mut state, value, "imperative", false)
+    let moved = state.list.highlight(mut f, group.root, group.props.items, value, group.options())
     f.put_state(group.root, move state)
     moved
 }
 
-priv fn RadioGroup.point(group: RadioGroup, mut f: Frame, mut state: RadioState, value: view str, reason: view str, by_key: bool) -> bool {
-    state.current_run = 0
-    let cause = Cause { name: "highlighted", reason, by_key, controlled: group.props.highlighted is .Some(_) }
-    f.set_value(group.root, mut state.highlighted, value.to_owned(), cause)
-}
-
-/// Stores the chosen value, unless it is chosen already.
-priv fn RadioGroup.store(group: RadioGroup, mut f: Frame, mut state: RadioState, value: view str, reason: view str, by_key: bool) -> bool {
-    if state.value.get(group.props.value) == value { return false }
-    state.current_run = 0
-    let cause = Cause { name: "value", reason, by_key, controlled: group.props.value is .Some(_) }
-    f.set_value(group.root, mut state.value, value.to_owned(), cause)
-}
-
-priv fn RadioGroup.choose(group: RadioGroup, mut f: Frame, mut state: RadioState, value: view str, by_key: bool) -> bool {
-    if group.props.disabled { return false }
-    let _ = group.point(mut f, mut state, value, "item-press", by_key)
-    // A value no item has chooses nothing.
-    let known = choice_index(group.props.items, value, .None) is .Some(_)
-    let next: view str = if known { value } else { "" }
-    group.store(mut f, mut state, next, if by_key { "item-press" } else { "imperative" }, by_key)
-}
-
 /// What a key does in the group, as `content` does with it. True when it did something.
 pub fn RadioGroup.navigate(group: RadioGroup, mut f: Frame, key: Key) -> bool {
-    let props = group.props
-    if props.disabled { return false }
     // Ctrl and an arrow move by a word, or are the app's own.
     if key.ctrl && key.name is .Left | .Right { return false }
-    let items = props.items
     let state = group.take(mut f)
-    let at = group.locate(f, mut state)
-    let next = choice_move(items.len(), at, key, .Both, props.loops)
-    if next is .None && props.typeahead {
-        let now = f.clock
-        next = choice_find(mut state.typing, items.len(), at, key, now) { index, prefix => choice_starts(choice_label(items[index]), prefix) }
-    }
-    let took = true
-    if next is .Some(index) {
-        let value: view str = items[index].value
-        if group.point(mut f, mut state, value, "list-navigation", true) {
-            let _ = group.store(mut f, mut state, value, "list-navigation", true)
-        }
-        state.rows.reveal = true
-    } else if at is .Some(index) && choice_picks(key, props.space_selects, false) {
-        let _ = group.choose(mut f, mut state, items[index].value, true)
-    } else {
-        took = false
-    }
+    let took = state.list.keys(mut f, group.root, group.props.items, key, group.options())
     f.put_state(group.root, move state)
     took
 }
@@ -238,8 +189,7 @@ pub fn RadioGroup.content(group: RadioGroup, mut f: Frame, rect: Rect) {
     group.content_with(mut f, rect) { mut f, part =>
         let items = group.props.items
         let state = group.take(mut f)
-        let at = group.locate(f, mut state)
-        let offset = choice_settle(mut state.rows, items.len(), at, part.rect.rows)
+        let offset = state.list.settle(items, part.rect.rows, group.options())
         f.put_state(group.root, move state)
         let shown = std.num.min(part.rect.rows, items.len().to_i64() - offset)
         for row in 0..std.num.max(0, shown) {
@@ -259,11 +209,12 @@ pub fn RadioGroup.content_with(group: RadioGroup, mut f: Frame, rect: Rect, body
     // A body that draws no items keeps the click on a row by its position.
     let state = group.take(mut f)
     let drawn = state.items_run == f.runs
-    if !drawn && choice_pressed(f, part, group.props.items.len(), state.rows.offset) is .Some(index) {
-        let _ = group.choose(mut f, mut state, group.props.items[index].value, true)
+    let offset = state.list.offset
+    f.put_state(group.root, move state)
+    if !drawn && choice_pressed(f, part, group.props.items.len(), offset) is .Some(index) {
+        let _ = group.choose(mut f, group.props.items[index].value, gesture_of(f.key))
         f.take_event()
     }
-    f.put_state(group.root, move state)
     part.close(mut f)
 }
 
@@ -282,9 +233,7 @@ pub fn RadioGroup.item_with(group: RadioGroup, mut f: Frame, rect: Rect, item: L
     let style = choice_style(f.theme_of(group.root), row)
     let part = f.open_part(group.root, rect, name: "item", press: !row.disabled, style: style)
     if part.hears is .Press {
-        let state = group.take(mut f)
-        let _ = group.choose(mut f, mut state, item.value, true)
-        f.put_state(group.root, move state)
+        let _ = group.choose(mut f, item.value, gesture_of(f.key))
         f.take_event()
     }
     body(mut f, part)
@@ -294,11 +243,11 @@ pub fn RadioGroup.item_with(group: RadioGroup, mut f: Frame, rect: Rect, item: L
 priv fn RadioGroup.row(group: RadioGroup, mut f: Frame, value: view str) -> ChoiceRow {
     let state = group.take(mut f)
     state.items_run = f.runs
-    let at = group.locate(f, mut state)
-    let current = at is .Some(index) && group.props.items[index].value == value
+    let options = group.options()
+    let at = current_in_run(mut state.list, f.runs, group.props.items, options)
     let row = ChoiceRow {
-        on: state.value.get(group.props.value) == value
-        current: current && group.root.focus_within
+        on: state.list.value.get(group.props.value) == value
+        current: group.root.focus_within && current_value_at(state.list, group.props.items, at, options) == value
         disabled: group.props.disabled
     }
     f.put_state(group.root, move state)

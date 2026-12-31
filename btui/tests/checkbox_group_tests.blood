@@ -118,15 +118,8 @@ test "a typeahead keystroke reads each checkbox item a few times, not once per c
     app.press("z")
     assert app.screen()[0] == "\u{25fb} Check 0"
     app.close()
-    // A search asks about an item once: nothing starts with z, so it goes through them all.
-    let typing = ChoiceTyping {}
-    let reads: u64 = 0
-    let found = choice_find(mut typing, 2000, .Some(0), key_of("z"), 0.0) { _, _ =>
-        reads += 1
-        false
-    }
-    assert found is .None
-    assert reads == 2000
+    // A search reads an item once: nothing starts with z, so it goes through them all.
+    assert reads_to_find(2000, ["z"]) == 2000
 }
 
 test "an in-place edit in the middle of a long checkbox group reaches the next arrow" {
@@ -136,6 +129,17 @@ test "an in-place edit in the middle of a long checkbox group reaches the next a
     app.update { mut state => state.items[1002] = ListboxItem { value: "changed", label: "Changed" } }
     app.press("down")
     assert app.state().highlighted == "changed"
+    app.close()
+}
+
+test "the keys stay on a highlighted item that is gone, and Space is still the group's" {
+    let app = steps_app(StepsApp { start: "gone" })
+    app.press("space")
+    assert app.state().keys.is_empty()
+    assert app.state().highlighted == "gone"
+    assert app.screen() == ["\u{25fb} Lint", "\u{25fb} Test", "\u{25fb} Build"]
+    app.press("down")
+    assert app.state().highlighted == "lint"
     app.close()
 }
 

@@ -39,7 +39,7 @@ priv struct TabsState {
     value: Value<str>
     /// Where the open tab was found last. Each read checks that the tab there is still the open
     /// one.
-    at: Option<u64> = .None
+    at: i64 = -1
     /// The last run of the view that drew a tab.
     items_run: u64 = 0
 }
@@ -78,7 +78,7 @@ pub fn Tabs.root(mut f: Frame, props: TabsProps, body: (mut Frame, Tabs) -> ()) 
     if f.call_for(root) is .Some(call) {
         if call.action == "open" {
             let next = call.args.get_cloned(0) ?? ""
-            if choice_index(props.items, next, .None) is .None {
+            if hinted_index(props.items, next, -1) < 0 {
                 f.answer_call("no tab \"$next\"")
             } else {
                 let _ = tabs.open(mut f, next)
@@ -101,8 +101,8 @@ priv fn Tabs.take(tabs: Tabs, mut f: Frame) -> TabsState {
 /// Where the open tab is: the value's, or the first when the tabs don't have it.
 priv fn Tabs.open_index(tabs: Tabs, mut state: TabsState) -> Option<u64> {
     if tabs.props.items.is_empty() { return .None }
-    state.at = choice_index(tabs.props.items, state.value.get(tabs.props.value), state.at)
-    .Some(state.at ?? 0)
+    state.at = hinted_index(tabs.props.items, state.value.get(tabs.props.value), state.at)
+    .Some(std.num.max(0, state.at).to_u64())
 }
 
 /// The open tab's value: the first tab's when none is open, and "" without tabs.
@@ -140,11 +140,13 @@ pub fn Tabs.navigate(tabs: Tabs, mut f: Frame, key: Key) -> bool {
     if key.ctrl || key.alt || key.name is .PageUp | .PageDown { return false }
     let items = tabs.props.items
     let state = tabs.take(mut f)
-    let at = tabs.open_index(mut state)
-    let next = choice_move(items.len(), at, key, .Horizontal, tabs.props.loops)
+    let _ = tabs.open_index(mut state)
+    let navigation = Navigation { loops: tabs.props.loops, orientation: .Horizontal }
+    let next = navigation.move_index(items.len().to_i64(), std.num.max(0, state.at), key, { _ => false })
     if next is .Some(index) {
-        let _ = tabs.change(mut f, mut state, items[index].value, "list-navigation", true)
-        if state.value.get(tabs.props.value) == items[index].value { state.at = next }
+        let value: view str = items[index.to_u64()].value
+        let _ = tabs.change(mut f, mut state, value, "list-navigation", true)
+        if state.value.get(tabs.props.value) == value { state.at = index }
     }
     f.put_state(tabs.root, move state)
     next is .Some(_)
