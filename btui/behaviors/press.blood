@@ -2,7 +2,12 @@
 namespace btui
 
 /// The activation shared by buttons, switches and triggers: Enter or Space, a left click, or a
-/// program.
+/// program. Ask `heard` in a part that is open, press the control, and give `settle` whether it took
+/// the press.
+///
+/// ```
+/// if press.heard(f, part) { press.settle(mut f, part, control.press(mut f)) }
+/// ```
 @derive(Copy)
 pub struct Press {
     pub disabled: bool = false
@@ -33,4 +38,10 @@ pub fn Press.heard(press: Press, f: Frame, part: Part) -> bool {
         .Mouse | .Press => press.mouse(f.event_key())
         _ => false
     }
+}
+
+/// Takes the event once the control was asked to press. A key bubbles when the control did not
+/// take the press; a click on it is spent either way.
+pub fn Press.settle(press: Press, mut f: Frame, part: Part, took: bool) {
+    if took || !(part.hears is .Keys) { f.take_event() }
 }

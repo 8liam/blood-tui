@@ -114,7 +114,7 @@ pub fn Button.content_with(button: Button, mut f: Frame, rect: Rect, body: (mut 
     if press.heard(f, part) {
         let key = f.event_key()
         button.set_pressed(mut f, .Some(key))
-        f.take_event()
+        press.settle(mut f, part, true)
     }
     body(mut f, part)
     part.close(mut f)

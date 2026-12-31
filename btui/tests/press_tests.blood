@@ -1,0 +1,95 @@
+namespace btui
+
+priv fn press_report(action: MouseAction, button: MouseButton = .Left) -> Key {
+    Key { name: .Mouse, base: "mouse", mouse: .Some(Mouse { action, button, x: 0, y: 0 }), alone: true }
+}
+
+test "Enter, Space, and a left click press a control" {
+    let press = Press {}
+    assert press.keys(key_of("enter"))
+    assert press.keys(key_of("space"))
+    assert press.mouse(press_report(.Press))
+}
+
+test "modified presses, other keys, and other mouse actions do not press" {
+    let press = Press {}
+    assert !press.keys(key_of("shift+enter"))
+    assert !press.keys(key_of("ctrl+enter"))
+    assert !press.keys(key_of("alt+space"))
+    assert !press.keys(key_of("a"))
+    assert !press.keys(Key { name: .Enter, base: "enter" })
+    assert !press.mouse(press_report(.Release))
+    assert !press.mouse(press_report(.Drag))
+    assert !press.mouse(press_report(.Press, .Right))
+}
+
+test "space can be left to the app" {
+    let press = Press { space: false }
+    assert !press.keys(key_of("space"))
+    assert press.keys(key_of("enter"))
+}
+
+@derive(Copy)
+priv struct Tapping {
+    disabled: bool = false
+    /// Whether the control takes a press.
+    takes: bool = true
+    presses: i64 = 0
+    /// Keys and clicks that reached the app.
+    left: i64 = 0
+}
+
+priv fn tapping_view(mut app: Tapping, mut f: Frame) {
+    let root = f.open_root("tap", id: "tap")
+    let part = f.open_part(root, f.rect, name: "content", focusable: true, keys: true, mouse: true)
+    let press = Press { disabled: app.disabled }
+    if press.heard(f, part) {
+        if app.takes { app.presses += 1 }
+        press.settle(mut f, part, app.takes)
+    }
+    f.text(part.rect.x, part.rect.y, "tap")
+    part.close(mut f)
+}
+
+priv fn tapping_keys(key: Key, mut app: Tapping, mut f: Frame) -> bool {
+    app.left += 1
+    true
+}
+
+priv fn tapping_app(state: Tapping) -> TestApp<Tapping> {
+    test_app(state, tapping_view, columns: 10, rows: 1, keys: .Some(tapping_keys), mouse: .Clicks)
+}
+
+test "a press the control did not take lets the key bubble" {
+    let app = tapping_app(Tapping { takes: false })
+    app.press("enter")
+    app.press("space")
+    assert app.state().left == 2
+    app.input(mouse_report(LEFT_BUTTON, 0, 0, "M"))
+    // A click is still spent.
+    assert app.state().left == 2
+    assert app.state().presses == 0
+    app.close()
+}
+
+test "a disabled control presses nothing" {
+    let press = Press { disabled: true }
+    assert !press.keys(key_of("enter"))
+    assert !press.mouse(press_report(.Press))
+    press.disabled = false
+    assert press.keys(key_of("enter"))
+}
+
+test "a primitive can wire createPress into its keys, mouse, and api" {
+    let app = tapping_app(Tapping {})
+    app.press("enter")
+    app.press("space")
+    app.click(0, 0)
+    assert app.state().presses == 3
+    app.update { mut state => state.disabled = true }
+    app.press("enter")
+    app.press("space")
+    app.click(0, 0)
+    assert app.state().presses == 3
+    app.close()
+}
