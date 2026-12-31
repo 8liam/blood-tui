@@ -144,6 +144,8 @@ fn main() fails { btui.TerminalError } {
 - `RunningApp.state<S>(app: RunningApp<S>) -> view S`<br>The app's state.
 - `RunningApp.update<S>(mut app: RunningApp<S>, change: (mut S) -> ())`<br>Changes the app's state from outside the view. The next step draws it.
 - `RunningApp.press<S>(mut app: RunningApp<S>, shortcut: view str)`<br>Presses one key by its shortcut in the next step, as `Frame.send_key` does.
+- `RunningApp.snapshot<S: std.Storable>(mut app: RunningApp<S>, view: (mut S, mut Frame) -> ()) -> AgentSnapshot`<br>The app as an agent sees it, as `TestApp.snapshot` gives it.
+- `RunningApp.act<S: std.Storable>(mut app: RunningApp<S>, view: (mut S, mut Frame) -> (), steps: [AgentStep], allow: Option<fn(AgentAction, mut S) -> bool> = .None) -> AgentResult`<br>Runs an agent's steps in order, as `TestApp.act` does: for a program that has an agent of its own. The next step of the app shows what they changed.
 - `RunningApp.leave_pipe<S>(mut app: RunningApp<S>)`<br>Leaves input that isn't a terminal unread, for whatever reads it next.
 - `RunningApp.send<S>(mut app: RunningApp<S>, bytes: [u8])`<br>Types into a memory terminal, for a test: one read for a later step.
 - `RunningApp.written<S>(app: RunningApp<S>) -> [u8] from { app }`<br>Everything written to a memory terminal, for a test.
@@ -172,6 +174,7 @@ fn main() fails { btui.TerminalError } {
 | `wheel_rows` | `i64` | `3` | Rows a wheel report scrolls a view. |
 | `surfaces` | `bool` | `true` | Whether fields, buttons and resting rows are drawn on a surface, a tint of the terminal's background, once the terminal says what that is. |
 | `wheel_as_arrows` | `bool` | `false` | Turns wheel reports into the arrow keys for every part: over a `Listbox` it moves the highlight. |
+| `agent` | `Option<AgentServer>` | `.None` | Lets AI agents use the app: `yourapp mcp` then serves an MCP server whose `snapshot` and `act` drive the app running in a terminal. |
 <!-- end -->
 
 ### Streams
@@ -277,12 +280,13 @@ assert app.state().1 == 2
 An app draws when a key, the mouse, a resize or a change of state asks for it. Changes from one read
 of the terminal share a frame. For anything else, ask:
 
-<!-- functions: Frame.is_drawing, Frame.redraw, Frame.animate, Frame.redraw_after, Frame.waker -->
+<!-- functions: Frame.is_drawing, Frame.redraw, Frame.animate, Frame.redraw_after, Frame.waker, Frame.now -->
 - `Frame.is_drawing(f: Frame) -> bool`<br>Whether this run of the view draws a frame. The view also runs, without drawing, to hear a key, a click or a change of focus, and an app that steps a simulation or draws a lot can take the event it wants first and return early then.
 - `Frame.redraw(mut f: Frame)`<br>Draws again.
 - `Frame.animate(mut f: Frame)`<br>Asks for another frame, a sixtieth of a second from now, for something in motion. An app without `fps` draws only when something changes: while a view calls this each frame, it keeps drawing, and it stops once none does.
 - `Frame.redraw_after(mut f: Frame, ms: f64)`<br>Asks for a frame `ms` milliseconds from this one, for something that changes by itself: a message that goes away, a clock. The soonest one asked for counts.
 - `Frame.waker(mut f: Frame) -> Option<Waker>`<br>What ends the app's wait from another thread, so the view runs again and sees what that thread did. None in a test app, which draws when it's told to.
+- `Frame.now(f: Frame) -> f64`<br>Milliseconds from the app's start to this moment: `f.time` that goes on while the view works, to measure what a part of it takes. A test app's clock stands still between two calls.
 <!-- end -->
 
 A thread wakes the app with a `Waker`. It can be copied.
@@ -354,13 +358,15 @@ f.text(x, 0, "docs", underline: true, link: url)
 
 ### Control the app
 
-<!-- functions: Frame.stop, Frame.exit, Frame.send_key, Frame.send_text, Frame.copy_text, Frame.paste_framed -->
+<!-- functions: Frame.stop, Frame.exit, Frame.send_key, Frame.send_text, Frame.copy_text, Frame.paste_framed, Frame.send_input, Frame.take_input -->
 - `Frame.stop(mut f: Frame)`<br>Stops the app: `run` draws once more, puts the terminal back and returns the state.
 - `Frame.exit(mut f: Frame, code: u8)`<br>Stops the app and ends the process with an exit code. `run_until_done` returns it instead.
 - `Frame.send_key(mut f: Frame, shortcut: view str)`<br>Presses one key by its shortcut once this frame is drawn: `"down"`, `"enter"`, `"ctrl+k"`. For an app that drives itself, as a demo does.
 - `Frame.send_text(mut f: Frame, text: view str)`<br>Types text, one key for each character, once this frame is drawn.
 - `Frame.copy_text(mut f: Frame, text: view str)`<br>Puts text on the system clipboard, through the terminal: it works over SSH too. Some terminals ask first, or need it turned on.
 - `Frame.paste_framed(f: Frame) -> bool`<br>Whether the terminal says where a paste starts and ends. When it can't, as with a plain output, a key on its own may have been pasted, and shouldn't approve anything alone.
+- `Frame.send_input(mut f: Frame, bytes: [u8])`<br>Hands the app bytes as if the terminal had sent them, in one read, once this frame is drawn: a click, a paste, or a key as a terminal writes it. For an app that drives itself, as a demo does.
+- `Frame.take_input(mut f: Frame) -> std.bytes.Bytes`<br>The bytes the terminal sent for the key being delivered, once: the whole read goes to the first key that asks, and the others in it get none. A key made by `send_key` has none either, nor one that only waiting gave, like a lone Escape. For an app that shows what a terminal sends.
 <!-- end -->
 
 ## Focus
@@ -569,8 +575,9 @@ A `Theme` has a [`Style`](cells.md#style) for each role.
 - `Style.is_unset(s: Style) -> bool`<br>Whether nothing in the style is set.
 <!-- end -->
 
-<!-- functions: surface_of, surface_for, background_from -->
-- `surface_of(theme: Theme, tint: Option<Style>) -> Option<Style>`<br>The surface a theme draws raised things on, or none: its own, or for `Auto` the tint of the terminal's background.
+<!-- functions: Frame.surface, surface_of, surface_for, background_from -->
+- `Frame.surface(mut f: Frame) -> Option<Style>`<br>The surface to draw something raised on, or none: the theme's own, or a tint of the terminal's background. The view is drawn again when the terminal says what its background is.
+- `surface_of(theme: Theme, tint: Option<Style>) -> Option<Style>`<br>The surface a theme draws raised things on, or none: its own, or for `Auto` the tint of the terminal's background. A view asks with `f.surface()`, so it's drawn again once the background is known.
 - `surface_for(background: u32) -> Style`<br>The surface for a background given as `0xrrggbb`: the background a step toward white when it's dark, and toward black when it's light, so text that reads on one reads on the other.
 - `background_from(reply: view str) -> Option<u32>`<br>A terminal's background as `0xrrggbb`, from its answer about it, `11;rgb:1e1e/1e1e/2e2e`. None when it isn't that answer.
 <!-- end -->
@@ -618,19 +625,18 @@ A `Theme` has a [`Style`](cells.md#style) for each role.
 <!-- end -->
 
 The `glyphs` option takes a `GlyphChanges`: the same fields, each an `Option`, so an app names only
-what it changes. To use a whole set, such as `ascii_glyphs()`, give it to the frame before drawing:
+what it changes. `changes()` turns a whole set into one:
 
-```blood view
-f.glyphs = btui.ascii_glyphs()
-let rect = f.rect
-let _ = btui.checkbox_group(mut f, rect, items: [btui.ListboxItem { value: "one" }])
+```blood
+fn options() -> btui.AppOptions { btui.AppOptions { glyphs: btui.ascii_glyphs().changes() } }
 ```
 
-<!-- functions: default_glyphs, ascii_glyphs, classic_glyphs, merge_glyphs -->
+<!-- functions: default_glyphs, ascii_glyphs, classic_glyphs, merge_glyphs, Glyphs.changes -->
 - `default_glyphs() -> Glyphs`<br>The glyphs components draw with unless they're given others.
 - `ascii_glyphs() -> Glyphs`<br>Glyphs from the characters every terminal and font has, for where the default ones don't draw.
 - `classic_glyphs() -> Glyphs`<br>The glyphs components drew with before this look, or the whole look with `classic`.
 - `merge_glyphs(glyphs: Glyphs, over: GlyphChanges) -> Glyphs`<br>Glyphs over others: each one `over` gives takes the place of `glyphs`'s.
+- `Glyphs.changes(glyphs: Glyphs) -> GlyphChanges`<br>The whole set as changes, for an app or an instance that draws with all of it: `glyphs: btui.ascii_glyphs().changes()`.
 <!-- end -->
 
 ### Spacing
@@ -819,6 +825,8 @@ assert !app.state()
 - `TestApp.stopped<S>(app: TestApp<S>) -> Option<u8>`<br>The code the app stopped with, once it did.
 - `TestApp.frame<S>(app: TestApp<S>) -> view Frame`<br>The frame as it was last drawn: its cursor, its rect, its theme.
 - `TestApp.resize<S: std.Storable>(mut app: TestApp<S>, columns: i64, rows: i64, pixels: Pixels = .{})`<br>Changes the screen's size, as a terminal would: the screen's pixel report describes the old window, so it's dropped unless given again. A cell's report still holds and gives the new screen's size.
+- `TestApp.snapshot<S: std.Storable>(mut app: TestApp<S>) -> AgentSnapshot`<br>The app as an agent sees it: its components with their state, items and actions, and the screen as text. Components drawn with `agent: .Hidden` aren't listed, and the values of ones with `agent: .Secret` read `"[redacted]"`.
+- `TestApp.act<S: std.Storable>(mut app: TestApp<S>, steps: [AgentStep], allow: Option<fn(AgentAction, mut S) -> bool> = .None) -> AgentResult`<br>Runs an agent's steps in order, through each component's own actions or its keys, up to the first that fails. Every change has the source `agent`. `allow` can refuse a step before it runs, and keeps its keys and the focus from every other component it refuses.
 - `TestApp.close<S>(mut app: TestApp<S>)`<br>Gives back what the app's components keep. A program with one test app doesn't need it.
 <!-- end -->
 

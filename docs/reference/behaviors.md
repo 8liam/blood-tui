@@ -22,27 +22,50 @@ The ones that take a `Frame` and a `Root` report changes through a
 component is close to what you need, start with its parts instead: see
 [Parts](components.md#parts).
 
-### Behaviors an app can't make yet
+### Making one
 
-`Collection`, `TreeCollection`, `TreeRows`, `Typeahead`, `Selection`, `Range` and `Resize` have
-private fields and no constructor, so code outside `btui` can't make one. They're public, and
-described here, but for now only the components use them. What works in an app:
+Those that keep state come from `new`, and an app keeps them in its own state:
 
-| Instead of | Use |
-| --- | --- |
-| `Typeahead`, `Selection` | A [`List`](#list), which has both |
-| `TreeCollection`, `TreeRows` | [`flatten_tree`](#treerows) |
-| `Range` | [`RangeOptions`](#range) and the [range functions](#range-functions) |
-| `Resize` | A [`Drag`](#drag) |
-| `Collection` | Rows of your own type with [`ListItem`](#listitem) |
+```blood
+struct App {
+    letters: btui.Typeahead
+    picked: btui.Selection
+    volume: btui.Range
+    pane: btui.Resize
+    divider: btui.Drag
+    rows: btui.Collection
+    nodes: btui.TreeCollection
+    visible: btui.TreeRows
+}
+
+fn new_app() -> App {
+    App {
+        letters: btui.Typeahead.new()
+        picked: btui.Selection.new()
+        volume: btui.Range.new()
+        pane: btui.Resize.new()
+        divider: btui.Drag.new()
+        rows: btui.Collection.new()
+        nodes: btui.TreeCollection.new()
+        visible: btui.TreeRows.new()
+    }
+}
+
+test "a collection finds its items" {
+    let app = new_app()
+    app.rows.read_items([btui.ListboxItem { value: "a", label: "Ada" }, btui.ListboxItem { value: "b", label: "Bob" }])
+    assert app.rows.count() == 2 && app.rows.label_of("b") == "Bob"
+}
+```
 
 ## Collection
 
 A `Collection` turns items, groups and separators into rows to draw. It indexes them, so a lookup by
-value doesn't walk the list. An app [can't make one yet](#behaviors-an-app-cant-make-yet). The rows can go to a
+value doesn't walk the list. The rows can go to a
 [`List`](#list), whose keys skip headings and separators.
 
 <!-- functions: Collection -->
+- `Collection.new() -> Collection`<br>No rows. Fill it with `read` or `read_items`.
 - `Collection.read<T: ListItem>(mut c: Collection, entries: Vec<CollectionEntry<T>>, generation: Option<u64> = .None)`<br>Reads items, groups and separators. With a `generation`, a counter that changes when the entries do, a second read at the same one is skipped: a frame's is enough to read once a frame.
 - `Collection.read_items<T: ListItem>(mut c: Collection, items: [T], generation: Option<u64> = .None)`<br>Reads plain items, with no groups or separators.
 - `Collection.rows(c: Collection) -> [CollectionRow]`<br>Every drawable row, including group headings and separators, in draw order.
@@ -186,8 +209,7 @@ and last cell. The closure says which cells to skip.
 
 ## Typeahead
 
-It finds an item from the letters typed. A `List` already has one, and an app
-[can't make one of its own yet](#behaviors-an-app-cant-make-yet).
+It finds an item from the letters typed. A `List` already has one.
 
 <!-- fields: Typeahead -->
 | Field | Type | Default | Meaning |
@@ -196,6 +218,7 @@ It finds an item from the letters typed. A `List` already has one, and an app
 <!-- end -->
 
 <!-- functions: Typeahead -->
+- `Typeahead.new(timeout: f64 = 500.0) -> Typeahead`<br>Nothing typed yet. `timeout` is how many milliseconds apart two letters still make one word.
 - `Typeahead.find<T: ListItem>(mut t: Typeahead, rows: [T], at: i64, key: Key, now: f64) -> Option<u64>`<br>The item whose label starts with the typed query, searching from index `at`, -1 for none. None when nothing does, or when the key types nothing. `now` is the time in milliseconds.
 - `Typeahead.is_typing(t: Typeahead, now: f64) -> bool`<br>Whether a query of more than one letter is still within the timeout.
 - `Typeahead.reset(mut t: Typeahead)`<br>Forgets the query, so the next key starts it.
@@ -203,8 +226,7 @@ It finds an item from the letters typed. A `List` already has one, and an app
 
 ## Selection
 
-The rules for picking one or many items. A `List` already has one, and an app
-[can't make one of its own yet](#behaviors-an-app-cant-make-yet).
+The rules for picking one or many items. A `List` already has one.
 
 Each operation returns a `SelectionStep` or nothing. Store its values, then give it to `accept`. A
 step that isn't accepted leaves the selection as it was.
@@ -235,6 +257,7 @@ step that isn't accepted leaves the selection as it was.
 <!-- end -->
 
 <!-- functions: Selection, SelectionMode -->
+- `Selection.new() -> Selection`<br>No range started. The selected values stay with their owner.
 - `Selection.accept(mut s: Selection, move step: SelectionStep)`<br>Keeps a step its owner took, so the next range starts from it.
 - `Selection.select_only<T: ListItem>(s: Selection, rows: [T], value: view str, gesture: Gesture) -> Option<SelectionStep>`<br>Chooses one value and drops the rest. None when it can't be chosen.
 - `Selection.clear(s: Selection, gesture: Gesture) -> Option<SelectionStep>`<br>Drops every selected value.
@@ -328,6 +351,8 @@ order: `keys` and `wheel` when the part hears them, `settle` once for the first 
 | `value` | `Option<view str>` | `.None` | The selected value in single mode, controlled. |
 | `selected_values` | `Option<view Vec<str>>` | `.None` | The selected values, controlled. In single mode the last one counts. |
 | `selects` | `bool` | `true` | Whether it selects at all. Without it Enter, Space and clicks pick nothing. |
+| `selected_name` | `view str` | `"selectedValues"` | What agents call the selected values when they change in multiple mode. |
+| `skips_same` | `bool` | `false` | Whether picking the value that is chosen already in single mode changes nothing. |
 | `selection_mode` | `SelectionMode` | `.Single` | Whether it picks one row or many. |
 | `activation` | `Activation` | `.Manual` | Whether the selection follows the highlight. |
 | `orientation` | `Orientation` | `.Vertical` | Which arrows move it. |
@@ -371,7 +396,7 @@ order: `keys` and `wheel` when the part hears them, `settle` once for the first 
 <!-- functions: List, ListOptions, is_enter -->
 - `List.new(highlighted: view str = "", value: view str = "", move selected_values: Vec<str> = []) -> List`<br>A list with these values highlighted and selected first.
 - `List.current<T: ListItem>(mut l: List, rows: [T], options: ListOptions) -> i64`<br>The index of the row the keys are on, or -1: the highlighted one, or the one `resting` names.
-- `List.current_value<T: ListItem>(mut l: List, rows: [T], options: ListOptions) -> view str from { rows }`<br>The value the keys are on, or "" when there is none.
+- `List.current_value<T: ListItem>(mut l: List, rows: [T], options: ListOptions) -> view str from { l, rows, options }`<br>The value the keys are on, or "" when there is none.
 - `List.selected(l: List, options: ListOptions) -> Vec<str>`<br>The selected values: at most one in single mode.
 - `List.is_selected(l: List, value: view str, options: ListOptions) -> bool`<br>Whether a value is selected.
 - `List.highlight<T: ListItem>(mut l: List, mut f: Frame, root: Root, rows: [T], value: view str, options: ListOptions) -> bool`<br>Moves the highlight to an enabled row, and scrolls it into view. False when it can't, or its owner canceled it.
@@ -389,13 +414,13 @@ order: `keys` and `wheel` when the part hears them, `settle` once for the first 
 
 ## TreeCollection
 
-The nodes of a tree with their parents, children and branches. An app
-[can't make one yet](#behaviors-an-app-cant-make-yet).
+The nodes of a tree with their parents, children and branches.
 
 It reads a tree and the values of the expanded nodes. The questions about nodes work inside folded
 branches too.
 
 <!-- functions: TreeCollection -->
+- `TreeCollection.new() -> TreeCollection`<br>No nodes. Fill it with `read`.
 - `TreeCollection.read<T: ListItem + Nested>(mut c: TreeCollection, items: [T], expanded: Vec<str>, generation: Option<u64> = .None)`<br>Reads the tree with these nodes expanded. With a `generation`, a counter that changes when the items or the expansion do, a second read at the same one is skipped: a frame's is enough to read once a frame.
 - `TreeCollection.rows(c: TreeCollection) -> [TreeRow]`<br>The visible rows in draw order.
 - `TreeCollection.values(c: TreeCollection) -> Vec<str>`<br>The visible values in draw order.
@@ -467,10 +492,10 @@ whose one method is `children`.
 ### TreeRows
 
 `TreeRows` reads the visible rows only, which costs less. It's what a [`Tree`](components.md#tree)
-uses. An app [can't make one yet](#behaviors-an-app-cant-make-yet), but `flatten_tree` returns the same
-rows in a new `Vec`.
+uses. `flatten_tree` returns the same rows in a new `Vec`.
 
 <!-- functions: TreeRows, flatten_tree -->
+- `TreeRows.new() -> TreeRows`<br>No rows. Fill it with `read`.
 - `TreeRows.read<T: ListItem + Nested>(mut t: TreeRows, items: [T], expanded: Vec<str>)`<br>Reads the tree with these nodes expanded.
 - `TreeRows.rows(t: TreeRows) -> [TreeRow]`<br>The visible rows, as last read.
 - `flatten_tree<T: ListItem + Nested>(items: [T], expanded: Vec<str>) -> Vec<TreeRow>`<br>The visible rows of a tree with these nodes expanded.
@@ -597,7 +622,7 @@ assert btui.range_key(2.0, btui.Key { name: .Right }, 0.0, 10.0, 0.5) == .Some(2
 
 `RangeOptions` has the rules of a range. A `Range` uses them to move one or more thumbs on a step grid. A thumb can't pass its neighbors. The owner keeps
 the values and stores those in each `RangeChange`. `commit` gives the values once when a drag or a key
-press ends. An app [can't make a `Range` yet](#behaviors-an-app-cant-make-yet).
+press ends.
 
 Page Up raises the value and Page Down lowers it. `range_key` and the [`Slider`](components.md#slider)
 have those two the other way around.
@@ -622,6 +647,7 @@ have those two the other way around.
 <!-- end -->
 
 <!-- functions: Range, RangeOptions -->
+- `Range.new() -> Range`<br>No change waiting for a commit.
 - `Range.set_thumb(mut range: Range, given: [f64], thumb: u64, value: f64, options: RangeOptions) -> Option<RangeChange>`<br>Moves one thumb, clamped between its neighbors. None when it stays where it is.
 - `Range.keys(mut range: Range, key: Key, given: [f64], options: RangeOptions, thumb: u64 = 0) -> RangeMove`<br>Moves a thumb as the arrows, Shift and Alt with them, the page keys, Home and End do.
 - `Range.refuse(mut range: Range)`<br>Forgets the change the last call gave, when its owner refused it.
@@ -843,6 +869,7 @@ The mouse must be on: `mouse: .Clicks` or more in the [options](app.md#options).
 pointer, so it goes on outside the part. Losing the terminal's focus cancels it.
 
 <!-- functions: Drag -->
+- `Drag.new() -> Drag`<br>No drag going on.
 - `Drag.hear(mut drag: Drag, mut f: Frame, part: Part, options: DragOptions = .{}) -> DragEvents`<br>Handles a press on the part and the reports that follow it. The part needs `mouse`.
 - `Drag.begin(mut drag: Drag, mut f: Frame, part: Part, x: i64, y: i64, options: DragOptions = .{}) -> DragEvents`<br>Starts a drag at a cell, as a press there does. While another capture holds the pointer, that one is canceled first, and the drag starts when `hear` hears `Hear.CaptureStart`.
 - `Drag.is_dragging(drag: Drag) -> bool`<br>Whether a drag is active.
@@ -896,9 +923,7 @@ pointer, so it goes on outside the part. Losing the terminal's focus cancels it.
 
 ## Resize
 
-It moves the edge of a box or the divider between two panes. An app
-[can't make one yet](#behaviors-an-app-cant-make-yet). A [`Drag`](#drag) over the divider's column does
-the pointer's half of it.
+It moves the edge of a box or the divider between two panes.
 
 The arrows move the edge by `step`, and with Shift by `large_step`. Home and End go to the smallest and
 largest size. `changed` comes with each move, and `committed` once when the button is released or a key
@@ -906,6 +931,7 @@ has moved the edge. `changed` has the reason `drag` or `list-navigation`, and `c
 has `pointer-release` or `keyboard-step`.
 
 <!-- functions: Resize -->
+- `Resize.new() -> Resize`<br>Nothing being resized.
 - `Resize.refuse(mut resize: Resize)`<br>Puts the rect back as it was before the last change, when its owner refuses it. A key's commit is refused with it.
 - `Resize.hear(mut resize: Resize, mut f: Frame, part: Part, options: ResizeOptions) -> ResizeEvents`<br>Handles what the part hears: a press on it, the drag that follows, and the keys. The part needs `mouse`, and `keys` for the arrows.
 - `Resize.keys(mut resize: Resize, move key: Key, options: ResizeOptions) -> Option<ResizeEvents>`<br>Arrows, Shift with them, Home and End. None when the key isn't the edge's: Ctrl and Alt with them are the app's.

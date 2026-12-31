@@ -308,12 +308,14 @@ A process can have one `Terminal` at a time. There's no Windows console support.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `keys` | `Vec<Key>` | The keys, pastes and replies one read gave, without the terminal's answers about its size. |
+| `input` | `std.bytes.Bytes` | The bytes of the read that gave the keys. None for a key that only waiting gave, like a lone Escape. |
 | `resized` | `bool` | The terminal changed size: `Terminal.size` has the new one. |
 | `resumed` | `bool` | The terminal was taken back after a suspend: draw everything again. |
 | `woken` | `bool` | Another thread asked for a turn with `Waker.wake`. |
 | `pixels` | `bool` | The terminal said its size in pixels, or a resize changed it. |
 | `signal` | `Option<SignalName>` | A signal asked the app to end. The terminal is already put back: clean up, then exit with `SignalName.exit_code`. |
 | `ended` | `bool` | Input that isn't a terminal reached its end: no more keys come. |
+| `watched` | `bool` | The descriptor `watch_terminal` got is ready. |
 | `closed` | `bool` | The terminal is gone. Nothing more is read or written: end the app. |
 <!-- end -->
 
