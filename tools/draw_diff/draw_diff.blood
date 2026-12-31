@@ -277,7 +277,7 @@ priv fn motion(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
         _ => btui.ease_in_out
     }
     let start = case.real()
-    let transition = btui.Transition.new(start, duration: case.real(), easing: .Some(easing))
+    let transition = btui.Transition.new(start, duration: case.real())
     let rate = case.real()
     let fixed = btui.FixedStep.new(rate: rate, most: case.real())
     f.time = 0.0
@@ -295,7 +295,7 @@ priv fn motion(mut case: Case, mut f: btui.Frame, mut out: std.bytes.Bytes) {
         out.push_byte(' ')
         put_flag(mut out, spring.moving)
         out.push_byte(' ')
-        put_real(mut out, transition.update(mut f))
+        put_real(mut out, transition.update(mut f, .Some(easing)))
         out.push_byte(' ')
         put_flag(mut out, transition.moving)
         out.push_byte(' ')
