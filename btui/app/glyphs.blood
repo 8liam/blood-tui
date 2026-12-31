@@ -153,6 +153,33 @@ pub fn ascii_glyphs() -> Glyphs {
     }
 }
 
+/// The whole set as changes, for an app or an instance that draws with all of it:
+/// `glyphs: btui.ascii_glyphs().changes()`.
+pub fn Glyphs.changes(glyphs: Glyphs) -> GlyphChanges {
+    GlyphChanges {
+        checked: .Some(glyphs.checked.clone())
+        unchecked: .Some(glyphs.unchecked.clone())
+        radio_on: .Some(glyphs.radio_on.clone())
+        radio_off: .Some(glyphs.radio_off.clone())
+        switch_on: .Some(glyphs.switch_on.clone())
+        switch_off: .Some(glyphs.switch_off.clone())
+        expanded: .Some(glyphs.expanded.clone())
+        collapsed: .Some(glyphs.collapsed.clone())
+        select_open: .Some(glyphs.select_open.clone())
+        select_closed: .Some(glyphs.select_closed.clone())
+        selected: .Some(glyphs.selected.clone())
+        check: .Some(glyphs.check.clone())
+        slider_filled: .Some(glyphs.slider_filled.clone())
+        slider_empty: .Some(glyphs.slider_empty.clone())
+        slider_knob: .Some(glyphs.slider_knob.clone())
+        scroll_thumb: .Some(glyphs.scroll_thumb.clone())
+        scroll_track: .Some(glyphs.scroll_track.clone())
+        button_start: .Some(glyphs.button_start.clone())
+        button_end: .Some(glyphs.button_end.clone())
+        border: .Some(glyphs.border)
+    }
+}
+
 /// Glyphs over others: each one `over` gives takes the place of `glyphs`'s.
 pub fn merge_glyphs(glyphs: Glyphs, over: GlyphChanges) -> Glyphs {
     Glyphs {
