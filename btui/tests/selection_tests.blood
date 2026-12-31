@@ -300,3 +300,302 @@ test "createSelection selects all only in multiple mode" {
     assert !r.toggle_all()
     assert r.selected.is_empty()
 }
+
+// The components' cases
+
+/// A listbox or a table that picks one row or many.
+priv struct SeveralApp {
+    as_table: bool = false
+    items: Vec<ListboxItem> = fruits()
+    columns: Vec<TableColumn> = name_column()
+    rows: Vec<TableRow> = step_rows()
+    mode: SelectionMode = .Multiple
+    activation: Activation = .Manual
+    defaults: Vec<str> = []
+    selected: Option<Vec<str>> = .None
+    /// Whether the owner passes each change back.
+    follows: bool = false
+    /// The value whose selection is canceled.
+    veto: str = ""
+    changes: Vec<Vec<str>> = []
+    reasons: Vec<str> = []
+    picked: Vec<str> = []
+}
+
+priv fn step_rows() -> Vec<TableRow> {
+    named_rows([("a", "lint"), ("b", "test"), ("c", "build"), ("d", "deploy"), ("e", "notify")])
+}
+
+priv fn several_view(mut app: SeveralApp, mut f: Frame) {
+    let rect = f.rect
+    let changed: Option<Change<Vec<str>>> = .None
+    if app.as_table {
+        let events = table(mut f, rect, id: "runs", columns: app.columns, rows: app.rows, selection_mode: app.mode)
+        changed = events.selected_values_changed
+    } else {
+        let events = listbox(
+            mut f,
+            rect,
+            id: "fruits",
+            items: app.items,
+            selection_mode: app.mode,
+            activation: app.activation,
+            selected_values: values_view(app.selected),
+            default_selected_values: app.defaults,
+        )
+        if events.changed is .Some(change) { app.picked.push(change.value.clone()) }
+        changed = events.selected_values_changed
+    }
+    if changed is .Some(change) {
+        app.changes.push(change.value.clone())
+        app.reasons.push(change.reason.clone())
+        if app.follows { app.selected = .Some(change.value.clone()) }
+        if listed(change.value, app.veto) { change.cancel(mut f) }
+    }
+}
+
+priv fn several(move app: SeveralApp) -> TestApp<SeveralApp> {
+    let rows: i64 = if app.as_table { 6 } else { 4 }
+    test_app(app, several_view, columns: 20, rows: rows, mouse: .Clicks)
+}
+
+priv fn last_change(app: TestApp<SeveralApp>) -> Vec<str> {
+    let count = app.state().changes.len()
+    if count == 0 { ["nothing changed"] } else { app.state().changes[count - 1].clone() }
+}
+
+/// A press and a release at a cell, with a button code that holds the modifiers.
+priv fn click_with(mut app: TestApp<SeveralApp>, x: i64, y: i64, code: i64 = 0) {
+    app.input(mouse_report(code, x, y, "M"))
+    app.input(mouse_report(code, x, y, "m"))
+}
+
+const SHIFT_CLICK: i64 = 4
+const CTRL_CLICK: i64 = 16
+
+test "Ctrl+A picks every item in a multiple listbox, and again clears them" {
+    let app = several(SeveralApp {})
+    app.press("ctrl+a")
+    assert last_change(app) == ["apple", "banana", "blueberry", "cherry"]
+    app.press("ctrl+a")
+    assert last_change(app).is_empty()
+    app.close()
+}
+
+test "the first Shift range keeps a default selection outside it" {
+    let app = several(SeveralApp { defaults: ["apple", "cherry"] })
+    assert app.cell(1, 0).bold && app.cell(1, 3).bold
+    app.press("shift+down")
+    assert last_change(app) == ["apple", "banana", "cherry"]
+    assert app.cell(1, 1).bold && app.cell(1, 3).bold
+    app.close()
+}
+
+test "a multiple listbox toggles with Space and Ctrl+Space" {
+    let app = several(SeveralApp {})
+    assert !app.cell(1, 0).bold
+    app.press("down")
+    app.press("space")
+    assert last_change(app) == ["banana"]
+    assert app.cell(1, 1).bold
+    app.press("down")
+    app.press("ctrl+space")
+    assert last_change(app) == ["banana", "blueberry"]
+    app.press("space")
+    assert last_change(app) == ["banana"]
+    assert !app.cell(1, 2).bold
+    app.close()
+}
+
+test "a multiple listbox extends a range with Shift and shrinks it back" {
+    let app = several(SeveralApp {})
+    app.press("shift+down")
+    assert last_change(app) == ["apple", "banana"]
+    app.press("shift+down")
+    assert last_change(app) == ["apple", "banana", "blueberry"]
+    app.press("shift+up")
+    assert last_change(app) == ["apple", "banana"]
+    assert app.cell(1, 0).bold && !app.cell(1, 2).bold
+    app.press("shift+end")
+    assert last_change(app) == ["apple", "banana", "blueberry", "cherry"]
+    app.press("shift+home")
+    assert last_change(app) == ["apple"]
+    app.close()
+}
+
+test "a multiple table toggles with Space and extends with Shift" {
+    let app = several(SeveralApp { as_table: true })
+    app.press("down")
+    app.press("space")
+    assert last_change(app) == ["b"]
+    app.press("shift+down")
+    assert last_change(app) == ["b", "c"]
+    assert app.cell(1, 3).bold
+    app.press("ctrl+space")
+    assert last_change(app) == ["b"]
+    assert !app.cell(1, 3).bold
+    app.press("enter")
+    assert last_change(app) == ["b", "c"]
+    app.close()
+}
+
+test "a multiple table toggles with Ctrl+click, extends with Shift+click, and replaces with a click" {
+    let app = several(SeveralApp { as_table: true })
+    click_with(mut app, 2, 1)
+    assert last_change(app) == ["a"]
+    click_with(mut app, 2, 3, CTRL_CLICK)
+    assert last_change(app) == ["a", "c"]
+    click_with(mut app, 2, 5, SHIFT_CLICK)
+    assert last_change(app) == ["a", "c", "d", "e"]
+    assert app.cell(1, 5).bold
+    click_with(mut app, 2, 2)
+    assert last_change(app) == ["b"]
+    assert !app.cell(1, 1).bold && app.cell(1, 2).bold
+    // The header is no row.
+    click_with(mut app, 2, 0)
+    assert app.state().changes.len() == 4
+    app.close()
+}
+
+test "a multiple listbox extends with Shift+click and toggles with Ctrl+click" {
+    let app = several(SeveralApp {})
+    click_with(mut app, 2, 1)
+    assert last_change(app) == ["banana"]
+    click_with(mut app, 2, 3, SHIFT_CLICK)
+    assert last_change(app) == ["banana", "blueberry", "cherry"]
+    click_with(mut app, 2, 0, CTRL_CLICK)
+    assert last_change(app) == ["apple", "banana", "blueberry", "cherry"]
+    click_with(mut app, 2, 3, CTRL_CLICK)
+    assert last_change(app) == ["apple", "banana", "blueberry"]
+    app.close()
+}
+
+test "a multiple listbox starts from defaultSelectedValues and follows a controlled selection" {
+    let app = several(SeveralApp { selected: .Some(["cherry"]) })
+    assert app.cell(1, 3).bold
+    app.press("home")
+    app.press("space")
+    assert last_change(app) == ["apple", "cherry"]
+    // The owner has not changed the prop, so the old selection still draws.
+    assert !app.cell(1, 0).bold && app.cell(1, 3).bold
+    app.update { mut state => state.selected = .Some(["apple"]) }
+    assert app.cell(1, 0).bold && !app.cell(1, 3).bold
+    app.close()
+}
+
+test "an uncontrolled selection starts from defaultSelectedValues and a change can be canceled" {
+    let app = several(SeveralApp { defaults: ["banana", "blueberry"], veto: "cherry" })
+    assert app.cell(1, 1).bold && app.cell(1, 2).bold
+    app.press("end")
+    app.press("space")
+    assert app.state().changes.len() == 1
+    assert !app.cell(1, 3).bold
+    app.press("home")
+    app.press("space")
+    assert app.cell(1, 0).bold
+    app.close()
+}
+
+test "a controlled selectedValues picks one value in single mode" {
+    let app = several(SeveralApp { mode: .Single, selected: .Some(["banana"]) })
+    assert app.cell(1, 1).bold
+    app.press("down")
+    app.press("down")
+    app.press("space")
+    assert last_change(app) == ["blueberry"]
+    // The owner has not changed the prop, so the old value still draws.
+    assert app.cell(1, 1).bold && !app.cell(1, 2).bold
+    app.update { mut state => state.selected = .Some(["blueberry"]) }
+    assert app.cell(1, 2).bold
+    app.close()
+}
+
+test "automatic activation reports a controlled selectedValues in single mode" {
+    let app = several(SeveralApp { mode: .Single, activation: .Automatic, selected: .Some(["apple"]), follows: true })
+    assert app.cell(1, 0).bold
+    app.press("down")
+    assert app.state().changes == [["banana"]]
+    assert app.state().reasons == ["list-navigation"]
+    assert !app.cell(1, 0).bold && app.cell(1, 1).bold
+    app.close()
+}
+
+test "single mode keeps one value and ignores the new modifiers" {
+    let app = several(SeveralApp { mode: .Single })
+    for key in ["down", "shift+down", "shift+down", "space"] { app.press(key) }
+    assert app.state().picked == ["cherry"]
+    assert !app.cell(1, 0).bold && app.cell(1, 3).bold
+    app.close()
+}
+
+priv struct OffApp {
+    disabled: bool = true
+    changes: i64 = 0
+}
+
+priv fn off_view(mut app: OffApp, mut f: Frame) {
+    let list = listbox(mut f, Rect { columns: 20, rows: 3 }, id: "fruits", items: fruits(), selection_mode: .Multiple, disabled: app.disabled)
+    if list.selected_values_changed is .Some(_) { app.changes += 1 }
+    if app.disabled {
+        let _ = table(mut f, Rect { y: 3, columns: 20, rows: 3 }, id: "off-table", columns: name_column(), rows: letter_rows(), selection_mode: .Multiple, disabled: true)
+    }
+    let _ = input(mut f, Rect { y: 6, columns: 20, rows: 1 }, id: "on")
+}
+
+test "a disabled list and table take no keys or clicks, and Tab skips them" {
+    let app = test_app(OffApp {}, off_view, columns: 20, rows: 8, mouse: .Clicks)
+    assert app.focused() == "on/field"
+    app.press("tab")
+    assert app.focused() == "on/field"
+    assert app.cell(1, 0).dim
+    app.click(2, 0)
+    app.click(2, 4)
+    app.press("space")
+    assert app.state().changes == 0
+    assert agent_state(mut app, "fruits", "disabled") == .Some(AgentValue.Flag(true))
+    assert agent_step(mut app, "fruits", "toggle", ["apple"]) == "it is disabled"
+    app.close()
+}
+
+test "selection stays while the focus moves to another part and back" {
+    let app = test_app(OffApp { disabled: false }, off_view, columns: 20, rows: 8)
+    assert app.focused() == "fruits/content"
+    app.press("space")
+    assert app.cell(1, 0).bold
+    app.press("tab")
+    assert app.focused() == "on/field"
+    app.press("tab")
+    assert app.focused() == "fruits/content"
+    assert app.cell(1, 0).bold
+    app.close()
+}
+
+test "a Shift range keeps the values a controlled owner set from outside" {
+    let app = several(SeveralApp { selected: .Some([]), follows: true })
+    app.press("down")
+    app.press("space")
+    app.update { mut state => state.selected = .Some(["cherry"]) }
+    app.settle()
+    app.press("shift+down")
+    assert last_change(app) == ["banana", "blueberry", "cherry"]
+    app.press("shift+up")
+    assert last_change(app) == ["banana", "cherry"]
+    app.close()
+}
+
+test "an agent reads selectedValues and toggles rows" {
+    let app = several(SeveralApp { as_table: true })
+    let none: Vec<str> = []
+    assert agent_state(mut app, "runs", "selectionMode") == .Some(AgentValue.Text("multiple"))
+    assert agent_state(mut app, "runs", "selectedValues") == .Some(AgentValue.List(none.clone()))
+    assert app.loop_.frame.agents[0].description.actions == ["select", "toggle", "highlight"]
+    assert agent_step(mut app, "runs", "toggle", ["b"]) == ""
+    assert agent_state(mut app, "runs", "selectedValues") == .Some(AgentValue.List(["b"]))
+    assert agent_step(mut app, "runs", "toggle", ["d"]) == ""
+    assert agent_state(mut app, "runs", "selectedValues") == .Some(AgentValue.List(["b", "d"]))
+    assert agent_step(mut app, "runs", "select", ["a"]) == ""
+    assert agent_state(mut app, "runs", "selectedValues") == .Some(AgentValue.List(["a"]))
+    assert agent_step(mut app, "runs", "toggle", ["a"]) == ""
+    assert agent_state(mut app, "runs", "selectedValues") == .Some(AgentValue.List(none))
+    app.close()
+}
