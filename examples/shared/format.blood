@@ -1,0 +1,55 @@
+/// What several examples write: numbers and keys as JavaScript gives them, and colors between two.
+namespace examples.shared
+
+/// The nearest whole number, a tie going up, as upstream's examples round.
+pub fn rounded(value: f64) -> i64 {
+    let low = value.floor()
+    (if value - low >= 0.5 { low + 1.0 } else { low }).to_i64()
+}
+
+/// A text of one-column characters, with spaces before it to make it `columns` wide.
+pub fn pad_start(value: str, columns: u64) -> str {
+    let out = ""
+    for _ in value.len()..columns { out.push(" ") }
+    out.push(value)
+    out
+}
+
+/// A whole number with a comma between its thousands, as `toLocaleString("en-US")` writes it.
+pub fn commas(value: i64) -> str {
+    let digits = "${value.abs()}"
+    let out = if value < 0 { "-" } else { "" }
+    for index in 0..digits.len() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { out.push(",") }
+        out.push(digits[index..index + 1])
+    }
+    out
+}
+
+/// A color some way between two others, each `0xrrggbb`: `share` 0 is the first, 1 the second.
+pub fn blend(from: u32, to: u32, share: f64) -> u32 {
+    let s = share.clamp(0.0, 1.0)
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let a = ((from >> shift) & 255).to_f64()
+        let b = ((to >> shift) & 255).to_f64()
+        out |= rounded(a + (b - a) * s).to_u32() << shift
+    }
+    out
+}
+
+/// How many UTF-16 units a text takes: what `.length` says of it in JavaScript.
+pub fn units_of(value: view str) -> i64 {
+    let units: i64 = 0
+    for char in value.chars() { units += if char > 0xffff { 2 } else { 1 } }
+    units
+}
+
+/// A key's modifiers as they're written before its name: `ctrl+shift+`.
+pub fn modifiers_of(key: btui.Key) -> str {
+    let out = ""
+    if key.ctrl { out.push("ctrl+") }
+    if key.alt { out.push("alt+") }
+    if key.shift { out.push("shift+") }
+    out
+}
