@@ -192,55 +192,55 @@ Written by `tools/parity.py`. Don't edit it.
 | cli: the launcher runs a chosen example and returns to the list | missing |  |  |
 | cli: the generated app runs on Node.js | missing |  |  |
 | cli: the generated app builds with npx scriptc build | missing |  |  |
-| collection: a collection reads items, groups, and separators as rows | missing |  |  |
-| collection: a collection skips a disabled first item and reports none when all are disabled | missing |  |  |
-| collection: a collection reads in-place changes when the generation changes | missing |  |  |
-| collection: a collection shrinks when its entries do | missing |  |  |
-| collection: a collection reuses its rows and values between reads | missing |  |  |
-| collection: a label falls back to the value | missing |  |  |
-| collection: a collection keeps its indexes right when items reorder | missing |  |  |
-| collection: a plain collection reads the caller's items where they are | missing |  |  |
-| collection: a plain items option is read where it is and follows the generation | missing |  |  |
-| collection: a large plain items option is read lazily and keeps its reads across frames | missing |  |  |
-| collection: a collection follows its entries from plain to grouped and back | missing |  |  |
-| collection: a collection keeps its values and rows between reads | missing |  |  |
-| collection: a fixed-size collection refreshed with fresh values keeps its indexes bounded | missing |  |  |
-| components: a listbox moves its highlight with the arrows and picks with Enter | missing |  |  |
-| components: a listbox scrolls to keep the highlight in view | missing |  |  |
-| components: letters typed one after another find an item as one query | missing |  |  |
-| components: a listbox follows its typeahead prop as it changes | missing |  |  |
-| components: typeahead finds an item by its label, and one letter again moves on | missing |  |  |
-| components: a controlled listbox keeps its value until the owner changes it | missing |  |  |
-| components: a listbox reads items changed in place on the next frame | missing |  |  |
-| components: a listbox reads a middle value changed in place on the next arrow | missing |  |  |
-| components: a listbox keeps its hint as items move, and when its owner refuses the keys | missing |  |  |
-| components: a listbox reads loop from the current props | missing |  |  |
+| collection: a collection reads items, groups, and separators as rows | done | `btui/tests/collection_tests.blood` |  |
+| collection: a collection skips a disabled first item and reports none when all are disabled | done | `btui/tests/collection_tests.blood` |  |
+| collection: a collection reads in-place changes when the generation changes | done | `btui/tests/collection_tests.blood` |  |
+| collection: a collection shrinks when its entries do | done | `btui/tests/collection_tests.blood` |  |
+| collection: a collection reuses its rows and values between reads | done | `btui/tests/collection_tests.blood` |  |
+| collection: a label falls back to the value | done | `btui/tests/collection_tests.blood` |  |
+| collection: a collection keeps its indexes right when items reorder | done | `btui/tests/collection_tests.blood` |  |
+| collection: a plain collection reads the caller's items where they are | done | `btui/tests/collection_tests.blood` |  |
+| collection: a plain items option is read where it is and follows the generation | done | `btui/tests/collection_tests.blood` |  |
+| collection: a large plain items option is read lazily and keeps its reads across frames | done | `btui/tests/collection_tests.blood` |  |
+| collection: a collection follows its entries from plain to grouped and back | done | `btui/tests/collection_tests.blood` |  |
+| collection: a collection keeps its values and rows between reads | done | `btui/tests/collection_tests.blood` |  |
+| collection: a fixed-size collection refreshed with fresh values keeps its indexes bounded | done | `btui/tests/collection_tests.blood` |  |
+| components: a listbox moves its highlight with the arrows and picks with Enter | done | `btui/tests/list_components_tests.blood` |  |
+| components: a listbox scrolls to keep the highlight in view | done | `btui/tests/list_components_tests.blood` |  |
+| components: letters typed one after another find an item as one query | done | `btui/tests/list_components_tests.blood` |  |
+| components: a listbox follows its typeahead prop as it changes | done | `btui/tests/list_components_tests.blood` |  |
+| components: typeahead finds an item by its label, and one letter again moves on | done | `btui/tests/list_components_tests.blood` |  |
+| components: a controlled listbox keeps its value until the owner changes it | done | `btui/tests/list_components_tests.blood` |  |
+| components: a listbox reads items changed in place on the next frame | done | `btui/tests/list_components_tests.blood` |  |
+| components: a listbox reads a middle value changed in place on the next arrow | done | `btui/tests/list_components_tests.blood` |  |
+| components: a listbox keeps its hint as items move, and when its owner refuses the keys | done | `btui/tests/list_components_tests.blood` |  |
+| components: a listbox reads loop from the current props | done | `btui/tests/list_components_tests.blood` |  |
 | components: a change can be canceled | done | `btui/tests/text_input_tests.blood` |  |
 | components: an input's api clears its text | done | `btui/tests/text_input_tests.blood` |  |
 | components: an input's maxLength keeps whole characters, as a textarea does | done | `btui/tests/text_input_tests.blood` |  |
-| components: a listbox wraps by default, and automatic activation picks as it moves | missing |  |  |
-| components: canceling a highlight under automatic activation leaves the selection and highlight | missing |  |  |
+| components: a listbox wraps by default, and automatic activation picks as it moves | done | `btui/tests/list_components_tests.blood` |  |
+| components: canceling a highlight under automatic activation leaves the selection and highlight | done | `btui/tests/list_components_tests.blood` |  |
 | components: an input edits like a shell and takes a paste whole | done | `btui/tests/text_input_tests.blood` |  |
 | components: an input scrolls sideways to keep the cursor in view, wide characters included | done | `btui/tests/text_input_tests.blood` |  |
 | components: a scrolled input starts at a character, so its cursor meets its text | done | `btui/tests/text_input_tests.blood` |  |
 | components: a click on a scrolled input puts the cursor before the character clicked | done | `btui/tests/text_input_tests.blood` |  |
 | components: a scrolled input keeps the cursor on a character through a long run of wide text | done | `btui/tests/text_input_tests.blood` |  |
 | components: a placeholder shows while an input is empty | done | `btui/tests/text_input_tests.blood` |  |
-| components: Tab moves the focus between parts, and Shift+Tab back | missing |  |  |
-| components: an open dialog keeps the keys and the focus, and Escape closes it | missing |  |  |
-| components: a scroll area scrolls by row, by page and to either end, with a bar | missing |  |  |
-| components: a scroll area that sticks to the end reports Home's row | missing |  |  |
+| components: Tab moves the focus between parts, and Shift+Tab back | done | `btui/tests/list_components_tests.blood` |  |
+| components: an open dialog keeps the keys and the focus, and Escape closes it | done | `btui/tests/list_components_tests.blood` |  |
+| components: a scroll area scrolls by row, by page and to either end, with a bar | done | `btui/tests/list_components_tests.blood` |  |
+| components: a scroll area that sticks to the end reports Home's row | done | `btui/tests/list_components_tests.blood` |  |
 | components: state lasts while a component is drawn, and resets after it isn't | done | `btui/tests/text_input_tests.blood` |  |
 | components: text editing moves by word and deletes by word | done | `btui/tests/text_input_tests.blood` |  |
 | components: a word move lands where a walk back over the clusters lands, at every cursor | done | `btui/tests/text_input_tests.blood` |  |
 | components: a word move over a long token lands at its start | done | `btui/tests/text_input_tests.blood` |  |
-| components: typeahead matches labels whatever the case of the keys | missing |  |  |
-| components: typeahead skips items that cannot be chosen | missing |  |  |
-| components: typeahead cycles through values with repeated letters | missing |  |  |
-| components: typeahead finds an index and skips the items it cannot choose | missing |  |  |
-| components: typeahead reports a multi-letter query within its timeout | missing |  |  |
-| components: typeahead starts over after a pause | missing |  |  |
-| components: a scroll area scrolls to either end and says where it is | missing |  |  |
+| components: typeahead matches labels whatever the case of the keys | done | `btui/tests/list_components_tests.blood` |  |
+| components: typeahead skips items that cannot be chosen | done | `btui/tests/list_components_tests.blood` |  |
+| components: typeahead cycles through values with repeated letters | done | `btui/tests/list_components_tests.blood` |  |
+| components: typeahead finds an index and skips the items it cannot choose | done | `btui/tests/list_components_tests.blood` |  |
+| components: typeahead reports a multi-letter query within its timeout | done | `btui/tests/list_components_tests.blood` |  |
+| components: typeahead starts over after a pause | done | `btui/tests/list_components_tests.blood` |  |
+| components: a scroll area scrolls to either end and says where it is | done | `btui/tests/list_components_tests.blood` |  |
 | components: a controlled input keeps every key of a burst, its owner's value in between | done | `btui/tests/text_input_tests.blood` |  |
 | compose: ten wheel reports in one read draw once and land where one at a time lands | missing |  |  |
 | compose: a burst of arrows in one read draws once and lands where one at a time lands | missing |  |  |
@@ -312,12 +312,12 @@ Written by `tools/parity.py`. Don't edit it.
 | dialog-keys: an agent's policy keeps a denied layer's Escape from running | missing |  |  |
 | dialog-keys: a nested layer can't run a denied ancestor's keys for an agent | missing |  |  |
 | dialog-keys: nested dialogs keep each dialog's own policy | missing |  |  |
-| dismiss: Escape closes an open layer and leaves other keys alone | missing |  |  |
-| dismiss: a layer that refuses dismissal hears the attempt | missing |  |  |
-| dismiss: register adds the open layer, with its keys-first handler and outside press | missing |  |  |
-| dismiss: a closed layer registers nothing | missing |  |  |
-| dismiss: an outside press reports a refusal only when it was asked to stay open | missing |  |  |
-| dismiss: an app routes Escape and outside presses to the top layer | missing |  |  |
+| dismiss: Escape closes an open layer and leaves other keys alone | done | `btui/tests/dismiss_tests.blood` |  |
+| dismiss: a layer that refuses dismissal hears the attempt | done | `btui/tests/dismiss_tests.blood` |  |
+| dismiss: register adds the open layer, with its keys-first handler and outside press | done | `btui/tests/dismiss_tests.blood` |  |
+| dismiss: a closed layer registers nothing | done | `btui/tests/dismiss_tests.blood` |  |
+| dismiss: an outside press reports a refusal only when it was asked to stay open | done | `btui/tests/dismiss_tests.blood` |  |
+| dismiss: an app routes Escape and outside presses to the top layer | done | `btui/tests/dismiss_tests.blood` |  |
 | drag: a press starts a drag and a release ends it | done | `btui/tests/drag_tests.blood` |  |
 | drag: a threshold delays the start and the moves until it is passed | done | `btui/tests/drag_tests.blood` |  |
 | drag: a refused start ends the drag canceled | done | `btui/tests/drag_tests.blood` |  |
@@ -453,14 +453,14 @@ Written by `tools/parity.py`. Don't edit it.
 | glyphs: mergeGlyphs keeps the base when it's given nothing | missing |  |  |
 | glyphs: the classic look draws as components did before the new defaults | missing |  |  |
 | glyphs: a chosen listbox row ends with a check, and the highlight is the accent | missing |  |  |
-| grid-navigation: the arrows move one cell and stop at the edges | missing |  |  |
-| grid-navigation: columns and rows wrap only when asked, and a wrap stays in its row or enters the next | missing |  |  |
-| grid-navigation: disabled cells are skipped in the direction of travel | missing |  |  |
-| grid-navigation: the page keys move by pages and clamp at the ends | missing |  |  |
-| grid-navigation: Home and End move to a row's ends, and Ctrl with them to the grid's corners | missing |  |  |
-| grid-navigation: Ctrl+Home and Ctrl+End skip a fully disabled edge row | missing |  |  |
-| grid-navigation: page keys skip a disabled page row and prefer the direction | missing |  |  |
-| grid-navigation: an empty or fully disabled grid reports no move | missing |  |  |
+| grid-navigation: the arrows move one cell and stop at the edges | done | `btui/tests/grid_navigation_tests.blood` |  |
+| grid-navigation: columns and rows wrap only when asked, and a wrap stays in its row or enters the next | done | `btui/tests/grid_navigation_tests.blood` |  |
+| grid-navigation: disabled cells are skipped in the direction of travel | done | `btui/tests/grid_navigation_tests.blood` |  |
+| grid-navigation: the page keys move by pages and clamp at the ends | done | `btui/tests/grid_navigation_tests.blood` |  |
+| grid-navigation: Home and End move to a row's ends, and Ctrl with them to the grid's corners | done | `btui/tests/grid_navigation_tests.blood` |  |
+| grid-navigation: Ctrl+Home and Ctrl+End skip a fully disabled edge row | done | `btui/tests/grid_navigation_tests.blood` |  |
+| grid-navigation: page keys skip a disabled page row and prefer the direction | done | `btui/tests/grid_navigation_tests.blood` |  |
+| grid-navigation: an empty or fully disabled grid reports no move | done | `btui/tests/grid_navigation_tests.blood` |  |
 | held: a held key lasts a moment after each press until the terminal says it lets keys go | missing |  |  |
 | held: releases, modifiers and the focus never reach components or the app's keys | missing |  |  |
 | held: an app copies to the clipboard through the terminal, in base64 of its UTF-8 | missing |  |  |
@@ -579,44 +579,44 @@ Written by `tools/parity.py`. Don't edit it.
 | launcher: a wide character on a one-column screen keeps the cluster below it | missing |  |  |
 | launcher: a screen moves, erases, wraps and scrolls as a terminal does | missing |  |  |
 | launcher: the preview pane shows the selected example running | missing |  |  |
-| list-keys: a listbox leaves typed letters and Space to the app | missing |  |  |
-| list-keys: a listbox can leave only Space to the app | missing |  |  |
-| list-keys: a table leaves typed letters and Space to the app | missing |  |  |
-| list-keys: a tree leaves typed letters and Space to the app | missing |  |  |
-| list-keys: a select leaves typed letters and Space to the app, closed and open | missing |  |  |
-| list-keys: a checkbox group leaves typed letters and Space to the app | missing |  |  |
-| list-keys: a radio group leaves typed letters and Space to the app | missing |  |  |
-| list-keys: typeahead and Space are the list's unless set false | missing |  |  |
-| list-navigation: a vertical list moves with Up and Down, Home and End, and the page keys | missing |  |  |
-| list-navigation: a horizontal list moves with Left and Right | missing |  |  |
-| list-navigation: a both-way list moves with every arrow | missing |  |  |
-| list-navigation: a list skips disabled items in the direction it moves | missing |  |  |
-| list-navigation: Home and End land on enabled items, and an all-disabled list does not move | missing |  |  |
-| list-navigation: a looping list wraps past its ends to enabled items | missing |  |  |
-| list-navigation: a page key skips disabled items after its jump | missing |  |  |
-| list-navigation: a page key stops at the last enabled item before disabled ones | missing |  |  |
-| list-navigation: loop, page, and orientation functions are read per key | missing |  |  |
-| list-navigation: move reads values and skips disabled ones | missing |  |  |
-| list-navigation: the index hint is read first, and a stale one still finds the value | missing |  |  |
-| list-navigation: an Alt-modified key does not move | missing |  |  |
-| list: current takes the selected value, the highlight, then the first enabled item | missing |  |  |
-| list: the arrows follow the orientation its owner returns after the list is created | missing |  |  |
-| list: navigation skips disabled items and loops when asked | missing |  |  |
-| list: automatic activation selects the item the keys move to | missing |  |  |
-| list: manual activation moves the highlight and Enter selects | missing |  |  |
-| list: typeahead skips disabled labels | missing |  |  |
-| list: multiple picks toggle, Shift extends, and Ctrl+A toggles every enabled item | missing |  |  |
-| list: a canceled highlight does not select under automatic activation | missing |  |  |
-| list: Enter and Space are handled even when the selection does not change | missing |  |  |
-| list: onEnter runs only for a standalone Enter, before selection | missing |  |  |
-| list: a plain click replaces a multiple selection unless toggle is asked for | missing |  |  |
-| list: the wheel scrolls the view, or moves the highlight as arrows | missing |  |  |
-| list: Home reveals the highlighted row after the wheel scrolled it away | missing |  |  |
-| list: settle reveals the highlighted row | missing |  |  |
-| list: a primitive can compose createList for keys, wheel, and drawing | missing |  |  |
-| list: a plain list without a selection or typeahead only moves the highlight | missing |  |  |
-| list: a typeahead without a selection moves the highlight only | missing |  |  |
-| list: an item source reads a row by its index and sees an edit made in place | missing |  |  |
+| list-keys: a listbox leaves typed letters and Space to the app | done | `btui/tests/list_keys_tests.blood` |  |
+| list-keys: a listbox can leave only Space to the app | done | `btui/tests/list_keys_tests.blood` |  |
+| list-keys: a table leaves typed letters and Space to the app | done | `btui/tests/list_keys_tests.blood` |  |
+| list-keys: a tree leaves typed letters and Space to the app | done | `btui/tests/list_keys_tests.blood` |  |
+| list-keys: a select leaves typed letters and Space to the app, closed and open | done | `btui/tests/list_keys_tests.blood` |  |
+| list-keys: a checkbox group leaves typed letters and Space to the app | done | `btui/tests/list_keys_tests.blood` |  |
+| list-keys: a radio group leaves typed letters and Space to the app | done | `btui/tests/list_keys_tests.blood` |  |
+| list-keys: typeahead and Space are the list's unless set false | done | `btui/tests/list_keys_tests.blood` |  |
+| list-navigation: a vertical list moves with Up and Down, Home and End, and the page keys | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: a horizontal list moves with Left and Right | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: a both-way list moves with every arrow | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: a list skips disabled items in the direction it moves | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: Home and End land on enabled items, and an all-disabled list does not move | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: a looping list wraps past its ends to enabled items | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: a page key skips disabled items after its jump | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: a page key stops at the last enabled item before disabled ones | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: loop, page, and orientation functions are read per key | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: move reads values and skips disabled ones | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: the index hint is read first, and a stale one still finds the value | done | `btui/tests/list_navigation_tests.blood` |  |
+| list-navigation: an Alt-modified key does not move | done | `btui/tests/list_navigation_tests.blood` |  |
+| list: current takes the selected value, the highlight, then the first enabled item | done | `btui/tests/list_tests.blood` |  |
+| list: the arrows follow the orientation its owner returns after the list is created | done | `btui/tests/list_tests.blood` |  |
+| list: navigation skips disabled items and loops when asked | done | `btui/tests/list_tests.blood` |  |
+| list: automatic activation selects the item the keys move to | done | `btui/tests/list_tests.blood` |  |
+| list: manual activation moves the highlight and Enter selects | done | `btui/tests/list_tests.blood` |  |
+| list: typeahead skips disabled labels | done | `btui/tests/list_tests.blood` |  |
+| list: multiple picks toggle, Shift extends, and Ctrl+A toggles every enabled item | done | `btui/tests/list_tests.blood` |  |
+| list: a canceled highlight does not select under automatic activation | done | `btui/tests/list_tests.blood` |  |
+| list: Enter and Space are handled even when the selection does not change | done | `btui/tests/list_tests.blood` |  |
+| list: onEnter runs only for a standalone Enter, before selection | done | `btui/tests/list_tests.blood` |  |
+| list: a plain click replaces a multiple selection unless toggle is asked for | done | `btui/tests/list_tests.blood` |  |
+| list: the wheel scrolls the view, or moves the highlight as arrows | done | `btui/tests/list_tests.blood` |  |
+| list: Home reveals the highlighted row after the wheel scrolled it away | done | `btui/tests/list_tests.blood` |  |
+| list: settle reveals the highlighted row | done | `btui/tests/list_tests.blood` |  |
+| list: a primitive can compose createList for keys, wheel, and drawing | done | `btui/tests/list_tests.blood` |  |
+| list: a plain list without a selection or typeahead only moves the highlight | done | `btui/tests/list_tests.blood` |  |
+| list: a typeahead without a selection moves the highlight only | done | `btui/tests/list_tests.blood` |  |
+| list: an item source reads a row by its index and sees an edit made in place | done | `btui/tests/list_tests.blood` |  |
 | markdown-html: an HTML block shows its text without the tags | done | `btui/tests/markdown_html_tests.blood` |  |
 | markdown-html: inline HTML drops its tags and keeps the text around it | done | `btui/tests/markdown_html_tests.blood` |  |
 | markdown-html: a <br> starts a new line | done | `btui/tests/markdown_html_tests.blood` |  |
@@ -747,31 +747,31 @@ Written by `tools/parity.py`. Don't edit it.
 | plain: a select takes numeric labels and values before the index | done | `btui/tests/prompt_tests.blood` |  |
 | plain: a closed stdin is a clear error, not a canceled prompt | done | `tools/pty_check.py#a closed stdin is a clear error, not a canceled prompt` |  |
 | plain: a select answer that names nothing is asked again | done | `btui/tests/prompt_tests.blood` |  |
-| popup: a popup opens, closes, and toggles its controllable state | missing |  |  |
-| popup: placing uses the popup's preferred side and bounds | missing |  |  |
-| popup: a closed popup registers no layer | missing |  |  |
-| popup: a registered popup carries dismissal and focus settings | missing |  |  |
-| popup: a non-modal popup leaves the background keys and clicks working | missing |  |  |
-| popup: keysFirst sees every key before the popup's parts and Escape | missing |  |  |
-| popup: changing modal() after the slot is created updates the layer | missing |  |  |
-| popup: changing initialFocus() before opening uses the new target | missing |  |  |
-| popup: changing finalFocus() before closing uses the new target | missing |  |  |
-| popup: changing restoreFocus() before closing follows it | missing |  |  |
-| popup: changing dismissible() before Escape follows it | missing |  |  |
-| popup: changing closeOnOutsidePress() follows it | missing |  |  |
-| popup: Escape and an outside press close an app's popup and restore focus | missing |  |  |
-| position: a popup opens below its anchor, lined up at the start | missing |  |  |
-| position: center and end align along the anchor's edge | missing |  |  |
-| position: it flips to the top when the bottom has no room | missing |  |  |
-| position: the side offset is the gap from the anchor | missing |  |  |
-| position: it shifts along the edge to stay inside the bounds | missing |  |  |
-| position: it keeps padding from the bounds | missing |  |  |
-| position: a popup larger than the room shrinks to fit and says so | missing |  |  |
-| position: shrink false keeps the requested size | missing |  |  |
-| position: flip false keeps the preferred side | missing |  |  |
-| position: an anchor inside the padding does not let a large popup cross the far padding | missing |  |  |
-| position: shrink and shift off keep the requested side and gap when the popup is oversized | missing |  |  |
-| position: a point anchor has no size of its own | missing |  |  |
+| popup: a popup opens, closes, and toggles its controllable state | done | `btui/tests/popup_tests.blood` |  |
+| popup: placing uses the popup's preferred side and bounds | done | `btui/tests/popup_tests.blood` |  |
+| popup: a closed popup registers no layer | done | `btui/tests/popup_tests.blood` |  |
+| popup: a registered popup carries dismissal and focus settings | done | `btui/tests/popup_tests.blood` |  |
+| popup: a non-modal popup leaves the background keys and clicks working | done | `btui/tests/popup_tests.blood` |  |
+| popup: keysFirst sees every key before the popup's parts and Escape | done | `btui/tests/popup_tests.blood` |  |
+| popup: changing modal() after the slot is created updates the layer | done | `btui/tests/popup_tests.blood` |  |
+| popup: changing initialFocus() before opening uses the new target | done | `btui/tests/popup_tests.blood` |  |
+| popup: changing finalFocus() before closing uses the new target | done | `btui/tests/popup_tests.blood` |  |
+| popup: changing restoreFocus() before closing follows it | done | `btui/tests/popup_tests.blood` |  |
+| popup: changing dismissible() before Escape follows it | done | `btui/tests/popup_tests.blood` |  |
+| popup: changing closeOnOutsidePress() follows it | done | `btui/tests/popup_tests.blood` |  |
+| popup: Escape and an outside press close an app's popup and restore focus | done | `btui/tests/popup_tests.blood` |  |
+| position: a popup opens below its anchor, lined up at the start | done | `btui/tests/position_tests.blood` |  |
+| position: center and end align along the anchor's edge | done | `btui/tests/position_tests.blood` |  |
+| position: it flips to the top when the bottom has no room | done | `btui/tests/position_tests.blood` |  |
+| position: the side offset is the gap from the anchor | done | `btui/tests/position_tests.blood` |  |
+| position: it shifts along the edge to stay inside the bounds | done | `btui/tests/position_tests.blood` |  |
+| position: it keeps padding from the bounds | done | `btui/tests/position_tests.blood` |  |
+| position: a popup larger than the room shrinks to fit and says so | done | `btui/tests/position_tests.blood` |  |
+| position: shrink false keeps the requested size | done | `btui/tests/position_tests.blood` |  |
+| position: flip false keeps the preferred side | done | `btui/tests/position_tests.blood` |  |
+| position: an anchor inside the padding does not let a large popup cross the far padding | done | `btui/tests/position_tests.blood` |  |
+| position: shrink and shift off keep the requested side and gap when the popup is oversized | done | `btui/tests/position_tests.blood` |  |
+| position: a point anchor has no size of its own | done | `btui/tests/position_tests.blood` |  |
 | press: Enter, Space, and a left click press a control | done | `btui/tests/press_tests.blood` |  |
 | press: modified presses, other keys, and other mouse actions do not press | done | `btui/tests/press_tests.blood` |  |
 | press: space can be left to the app | done | `btui/tests/press_tests.blood` |  |
@@ -780,7 +780,7 @@ Written by `tools/parity.py`. Don't edit it.
 | press: a primitive can wire createPress into its keys, mouse, and api | done | `btui/tests/press_tests.blood` |  |
 | prompt: a text prompt takes a line, checks it, and leaves the answer | done | `btui/tests/prompt_tests.blood` |  |
 | prompt: Enter on an empty text prompt takes its default; Escape cancels | done | `btui/tests/prompt_tests.blood` |  |
-| prompt: a select prompt shows its items, moves, and picks | missing |  |  |
+| prompt: a select prompt shows its items, moves, and picks | done | `btui/tests/prompt_tests.blood` |  |
 | prompt: a burst of keys with Enter doesn't answer a confirm; a lone Enter does | done | `btui/tests/prompt_tests.blood` |  |
 | prompt: a confirm prompt takes y, n, or Enter, and never a y inside a paste | done | `btui/tests/prompt_tests.blood` |  |
 | prompt: a prompt given `input` reads its keys from it, and stops listening once answered | done | `btui/tests/prompt_tests.blood` |  |
@@ -855,58 +855,58 @@ Written by `tools/parity.py`. Don't edit it.
 | resize: a change that onChange cancels is not kept as the draft | done | `btui/tests/resize_tests.blood` |  |
 | resize: a canceled drag restores the rect without a commit | done | `btui/tests/resize_tests.blood` |  |
 | resize: bounds keep a growing edge inside the frame | done | `btui/tests/resize_tests.blood` |  |
-| scroll: a view settles its offset and clamps it to the content | missing |  |  |
-| scroll: stickToEnd follows new rows while the view is at the end | missing |  |  |
-| scroll: scrolling away from the end reports the row stickToEnd drew | missing |  |  |
-| scroll: scrollToStart takes the row stickToEnd drew when its owner accepts it | missing |  |  |
-| scroll: a vetoed scrollToStart leaves the row stickToEnd drew in view | missing |  |  |
-| scroll: scrollToStart follows the row its owner answers with | missing |  |  |
-| scroll: reveal and scrollToIndex show an item | missing |  |  |
-| scroll: the keys scroll by a row, a page, and to the ends | missing |  |  |
-| scroll: the wheel scrolls by its step and bubbles at an end | missing |  |  |
-| scroll: the wheel as arrows moves one row and its own step wins | missing |  |  |
-| scroll: the thumb is the share of the content in view | missing |  |  |
-| scroll: a controlled offset follows its owner and waits for it | missing |  |  |
-| scroll: an end anchor keeps the distance to the end as rows arrive | missing |  |  |
-| select-items: a select moves past a hole in its items, and chooses the item after it | missing |  |  |
-| select-items: Home and End stop on an item, not on a hole at either end | missing |  |  |
-| select-items: the keys read a hole before the current item without throwing | missing |  |  |
-| select-items: a select whose first entry is a hole opens on the first item it holds | missing |  |  |
-| select-items: a hole with nothing chosen draws no chosen mark | missing |  |  |
-| select-items: an entry that holds no item is a hole, as the mouse handler reads it | missing |  |  |
-| select-items: drawing an open select reads the items a few times, not once per row | missing |  |  |
-| selection: Ctrl+A picks every item in a multiple listbox, and again clears them | missing |  |  |
-| selection: createSelection keeps the values outside a range and shrinks the range | missing |  |  |
-| selection: createSelection skips values it cannot select | missing |  |  |
-| selection: createSelection keeps a selected value outside a range that it cannot select | missing |  |  |
-| selection: createSelection draws a repeated value once for each time the values hold it | missing |  |  |
-| selection: createSelection shrinks a range whose owner echoes it in another order | missing |  |  |
-| selection: createSelection treats an owner's new values as external to a range | missing |  |  |
-| selection: createSelection keeps its base when an owner ignores or refuses a write | missing |  |  |
-| selection: createSelection keeps the base when an owner echoes an earlier range proposal | missing |  |  |
-| selection: createSelection consumes pending range proposals oldest first | missing |  |  |
-| selection: createSelection keeps pending proposals while the owner echoes the confirmed selection | missing |  |  |
-| selection: createSelection keeps pending proposals from the first async range extend | missing |  |  |
-| selection: createSelection treats an owner's edit of the values it was handed as external | missing |  |  |
-| selection: createSelection notices in-place additions made to selected inside set | missing |  |  |
-| selection: createSelection draws a long range in its own order with one read | missing |  |  |
-| selection: createSelection selects and toggles every selectable value | missing |  |  |
-| selection: createSelection selects all only in multiple mode | missing |  |  |
-| selection: the first Shift range keeps a default selection outside it | missing |  |  |
-| selection: a multiple listbox toggles with Space and Ctrl+Space | missing |  |  |
-| selection: a multiple listbox extends a range with Shift and shrinks it back | missing |  |  |
-| selection: a multiple table toggles with Space and extends with Shift | missing |  |  |
-| selection: a multiple table toggles with Ctrl+click, extends with Shift+click, and replaces with a click | missing |  |  |
-| selection: a multiple listbox extends with Shift+click and toggles with Ctrl+click | missing |  |  |
-| selection: a multiple listbox starts from defaultSelectedValues and follows a controlled selection | missing |  |  |
-| selection: an uncontrolled selection starts from defaultSelectedValues and a change can be canceled | missing |  |  |
-| selection: a controlled selectedValues picks one value in single mode | missing |  |  |
-| selection: automatic activation reports a controlled selectedValues in single mode | missing |  |  |
-| selection: single mode keeps one value and ignores the new modifiers | missing |  |  |
-| selection: a disabled list and table take no keys or clicks, and Tab skips them | missing |  |  |
-| selection: selection stays while the focus moves to another part and back | missing |  |  |
-| selection: a Shift range keeps the values a controlled owner set from outside | missing |  |  |
-| selection: an agent reads selectedValues and toggles rows | missing |  |  |
+| scroll: a view settles its offset and clamps it to the content | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: stickToEnd follows new rows while the view is at the end | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: scrolling away from the end reports the row stickToEnd drew | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: scrollToStart takes the row stickToEnd drew when its owner accepts it | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: a vetoed scrollToStart leaves the row stickToEnd drew in view | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: scrollToStart follows the row its owner answers with | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: reveal and scrollToIndex show an item | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: the keys scroll by a row, a page, and to the ends | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: the wheel scrolls by its step and bubbles at an end | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: the wheel as arrows moves one row and its own step wins | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: the thumb is the share of the content in view | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: a controlled offset follows its owner and waits for it | done | `btui/tests/scroll_tests.blood` |  |
+| scroll: an end anchor keeps the distance to the end as rows arrive | done | `btui/tests/scroll_tests.blood` |  |
+| select-items: a select moves past a hole in its items, and chooses the item after it | done | `btui/tests/select_items_tests.blood` |  |
+| select-items: Home and End stop on an item, not on a hole at either end | done | `btui/tests/select_items_tests.blood` |  |
+| select-items: the keys read a hole before the current item without throwing | done | `btui/tests/select_items_tests.blood` |  |
+| select-items: a select whose first entry is a hole opens on the first item it holds | done | `btui/tests/select_items_tests.blood` |  |
+| select-items: a hole with nothing chosen draws no chosen mark | done | `btui/tests/select_items_tests.blood` |  |
+| select-items: an entry that holds no item is a hole, as the mouse handler reads it | done | `btui/tests/select_items_tests.blood` |  |
+| select-items: drawing an open select reads the items a few times, not once per row | done | `btui/tests/select_items_tests.blood` |  |
+| selection: Ctrl+A picks every item in a multiple listbox, and again clears them | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection keeps the values outside a range and shrinks the range | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection skips values it cannot select | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection keeps a selected value outside a range that it cannot select | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection draws a repeated value once for each time the values hold it | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection shrinks a range whose owner echoes it in another order | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection treats an owner's new values as external to a range | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection keeps its base when an owner ignores or refuses a write | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection keeps the base when an owner echoes an earlier range proposal | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection consumes pending range proposals oldest first | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection keeps pending proposals while the owner echoes the confirmed selection | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection keeps pending proposals from the first async range extend | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection treats an owner's edit of the values it was handed as external | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection notices in-place additions made to selected inside set | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection draws a long range in its own order with one read | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection selects and toggles every selectable value | done | `btui/tests/selection_tests.blood` |  |
+| selection: createSelection selects all only in multiple mode | done | `btui/tests/selection_tests.blood` |  |
+| selection: the first Shift range keeps a default selection outside it | done | `btui/tests/selection_tests.blood` |  |
+| selection: a multiple listbox toggles with Space and Ctrl+Space | done | `btui/tests/selection_tests.blood` |  |
+| selection: a multiple listbox extends a range with Shift and shrinks it back | done | `btui/tests/selection_tests.blood` |  |
+| selection: a multiple table toggles with Space and extends with Shift | done | `btui/tests/selection_tests.blood` |  |
+| selection: a multiple table toggles with Ctrl+click, extends with Shift+click, and replaces with a click | done | `btui/tests/selection_tests.blood` |  |
+| selection: a multiple listbox extends with Shift+click and toggles with Ctrl+click | done | `btui/tests/selection_tests.blood` |  |
+| selection: a multiple listbox starts from defaultSelectedValues and follows a controlled selection | done | `btui/tests/selection_tests.blood` |  |
+| selection: an uncontrolled selection starts from defaultSelectedValues and a change can be canceled | done | `btui/tests/selection_tests.blood` |  |
+| selection: a controlled selectedValues picks one value in single mode | done | `btui/tests/selection_tests.blood` |  |
+| selection: automatic activation reports a controlled selectedValues in single mode | done | `btui/tests/selection_tests.blood` |  |
+| selection: single mode keeps one value and ignores the new modifiers | done | `btui/tests/selection_tests.blood` |  |
+| selection: a disabled list and table take no keys or clicks, and Tab skips them | done | `btui/tests/selection_tests.blood` |  |
+| selection: selection stays while the focus moves to another part and back | done | `btui/tests/selection_tests.blood` |  |
+| selection: a Shift range keeps the values a controlled owner set from outside | done | `btui/tests/selection_tests.blood` |  |
+| selection: an agent reads selectedValues and toggles rows | done | `btui/tests/selection_tests.blood` |  |
 | shader: rgb makes a color from channels of 0 to 1, clamped | done | `btui/tests/shader_tests.blood` |  |
 | shader: a packed style keeps its colors in its id, and adds no style | done | `btui/tests/shader_tests.blood` |  |
 | shader: the renderer writes a packed style's colors, and after another only the one that changed | done | `btui/tests/shader_tests.blood` |  |
@@ -988,19 +988,19 @@ Written by `tools/parity.py`. Don't edit it.
 | surface: a view that asks for the surface asks for the background | missing |  |  |
 | surface: a surface that appears later asks then | missing |  |  |
 | surface: an app doesn't ask when it couldn't use the answer | missing |  |  |
-| table: a table lays its columns out in its width, scrolls, and picks a row | missing |  |  |
-| table: an agent picks a row by its value | missing |  |  |
-| table: a table fits its cells at the frame's ambiguous character width | missing |  |  |
-| table: typeahead reads each row's label once, so a miss on a large table stays quick | missing |  |  |
-| table: Shift with a typed letter moves the highlight without extending the selection | missing |  |  |
-| table: rows added or removed in place are reached by the keys | missing |  |  |
-| table: Shift with Ctrl+N extends the selection, because it is still a navigation key | missing |  |  |
-| table: typeahead matches a row's first cell, and its value when it has none | missing |  |  |
-| table: typeahead tells duplicate row values apart by their first cell | missing |  |  |
-| table: a table finds the highlight again after its rows move in place | missing |  |  |
-| table: a table's selection reads rows changed in place | missing |  |  |
-| table: a large table moves from its last row without walking it | missing |  |  |
-| table: a large table's typeahead reads only the labels it searches | missing |  |  |
+| table: a table lays its columns out in its width, scrolls, and picks a row | done | `btui/tests/table_tests.blood` |  |
+| table: an agent picks a row by its value | done | `btui/tests/table_tests.blood` |  |
+| table: a table fits its cells at the frame's ambiguous character width | done | `btui/tests/table_tests.blood` |  |
+| table: typeahead reads each row's label once, so a miss on a large table stays quick | done | `btui/tests/table_tests.blood` |  |
+| table: Shift with a typed letter moves the highlight without extending the selection | done | `btui/tests/table_tests.blood` |  |
+| table: rows added or removed in place are reached by the keys | done | `btui/tests/table_tests.blood` |  |
+| table: Shift with Ctrl+N extends the selection, because it is still a navigation key | done | `btui/tests/table_tests.blood` |  |
+| table: typeahead matches a row's first cell, and its value when it has none | done | `btui/tests/table_tests.blood` |  |
+| table: typeahead tells duplicate row values apart by their first cell | done | `btui/tests/table_tests.blood` |  |
+| table: a table finds the highlight again after its rows move in place | done | `btui/tests/table_tests.blood` |  |
+| table: a table's selection reads rows changed in place | done | `btui/tests/table_tests.blood` |  |
+| table: a large table moves from its last row without walking it | done | `btui/tests/table_tests.blood` |  |
+| table: a large table's typeahead reads only the labels it searches | done | `btui/tests/table_tests.blood` |  |
 | tabs: tabs open with Left, Right, Home and End, and the view draws the open one | done | `btui/tests/tabs_tests.blood` |  |
 | tabs: Page Up and Page Down are left to the app | done | `btui/tests/tabs_tests.blood` |  |
 | tabs: in-place item changes reach keyboard navigation after a redraw | done | `btui/tests/tabs_tests.blood` |  |
@@ -1065,7 +1065,7 @@ Written by `tools/parity.py`. Don't edit it.
 | text-selection: a canceled deletion keeps the range, a limited paste keeps the suffix | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: wrapped selection keeps only real newlines across a resize | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: drag focuses a scrolled textarea and Shift-click extends across the wrap | done | `btui/tests/text_selection_tests.blood` |  |
-| text-selection: a reverse drag in a scrolled pane excludes the scrollbar | missing |  |  |
+| text-selection: a reverse drag in a scrolled pane excludes the scrollbar | done | `btui/tests/list_components_tests.blood` |  |
 | text-selection: read-only form fields allow user copy but block edits and agent clipboard writes | missing |  |  |
 | text-selection: release without a drag leaves the cursor ready for word selection | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: release after horizontal scrolling doesn't replace another character | done | `btui/tests/text_selection_tests.blood` |  |
@@ -1077,8 +1077,8 @@ Written by `tools/parity.py`. Don't edit it.
 | text-selection: a pane never highlights a clipped character, space, or offscreen newline | missing |  |  |
 | text-selection: shift+click on an unfocused part and foreign-button releases do not create or move selections | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: pane selection scrolls with the keyboard and tracks edits between endpoints | missing |  |  |
-| text-selection: removing a blank line clears the range that ended on it | missing |  |  |
-| text-selection: a custom viewport never selects the lines its body replaced | missing |  |  |
+| text-selection: removing a blank line clears the range that ended on it | done | `btui/tests/list_components_tests.blood` |  |
+| text-selection: a custom viewport never selects the lines its body replaced | done | `btui/tests/list_components_tests.blood` |  |
 | text-selection: Escape cancels a live press but reaches the app after the target disappears | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: wrapping and vertical selection use the terminal's ambiguous character width | done | `btui/tests/text_selection_tests.blood` |  |
 | text-suggestion: an input draws a suggestion dimmed after the caret, and Tab takes it | done | `btui/tests/text_suggestion_tests.blood` |  |
@@ -1121,7 +1121,7 @@ Written by `tools/parity.py`. Don't edit it.
 | textarea: maxLength keeps the whole characters a paste leaves room for | done | `btui/tests/textarea_tests.blood` |  |
 | textarea: maxLength counts an insertion that joins the text as one character | done | `btui/tests/textarea_tests.blood` |  |
 | textarea: maxLength cuts a set textarea value at a whole character | done | `btui/tests/textarea_tests.blood` |  |
-| theme: components and prompts draw with the app's theme | missing |  |  |
+| theme: components and prompts draw with the app's theme | done | `btui/tests/theme_tests.blood` |  |
 | theme: Markdown draws with the theme it's given | missing |  |  |
 | theme: a merged style takes each setting from the style over it | missing |  |  |
 | theme: a style is the same id however it's asked for, and a malformed color is the default | done | `btui/tests/theme_tests.blood` |  |
@@ -1140,36 +1140,36 @@ Written by `tools/parity.py`. Don't edit it.
 | theme: every cell of a disabled slider, and a disabled field's placeholder, is the disabled role | missing |  |  |
 | theme: a dialog's border and a scroll bar are drawn on the instance's style | missing |  |  |
 | theme: a select with nothing chosen draws its placeholder muted | missing |  |  |
-| tree-collection: a collection reads the visible rows and values | missing |  |  |
-| tree-collection: every node is found, including inside a folded branch | missing |  |  |
-| tree-collection: a value inside a folded branch points at its nearest visible ancestor | missing |  |  |
-| tree-collection: branch values cover the whole tree, a parent's children, and a subtree | missing |  |  |
-| tree-collection: a cycle does not repeat a branch or loop | missing |  |  |
-| tree-collection: flattenTree keeps the old shape and adds disabled | missing |  |  |
-| tree-collection: the rows are cached until the items, expansion, or generation change | missing |  |  |
-| tree-collection: treeFromPaths nests paths, folds empty folders, and puts folders first | missing |  |  |
-| tree-collection: a chain twenty thousand levels deep flattens, and its indexes read | missing |  |  |
-| tree-collection: treeFromPaths builds a path ten thousand levels deep | missing |  |  |
-| tree-collection: subtree branches read a branch with two hundred thousand children | missing |  |  |
-| tree-collection: a label getter that throws leaves nothing behind for the next walk | missing |  |  |
-| tree-collection: a children getter that walks another tree leaves the outer rows alone | missing |  |  |
-| tree-collection: a node that contains itself is drawn once | missing |  |  |
-| tree-collection: a test app can draw the rows the collection reads | missing |  |  |
-| tree: the keys expand, collapse and move through the visible rows | missing |  |  |
-| tree: a controlled expanded prop wins, and its callback reports the reason | missing |  |  |
-| tree: a controlled selected value wins, and its callback reports the reason | missing |  |  |
-| tree: typeahead and the page keys follow the visible rows | missing |  |  |
-| tree: a click on the marker toggles, and a click on the row selects | missing |  |  |
-| tree: a thousand nodes draw only the rows in view, and scroll to the selection | missing |  |  |
-| tree: a tree keeps its hint as rows move, and when its owner refuses the keys | missing |  |  |
-| tree: rows follow items, labels, children and controlled expansion changed in place | missing |  |  |
-| tree: an agent selects and expands nodes by value | missing |  |  |
-| tree: folding a branch over the highlighted row leaves the highlight on the branch | missing |  |  |
-| tree: a tree expanded twenty thousand levels deep draws, and End reaches the last row | missing |  |  |
-| tree: an agent selects a node in a branch with two hundred thousand children | missing |  |  |
-| tree: a controlled tree folded by its owner highlights the branch its row is inside | missing |  |  |
-| tree: the keys and typeahead skip a disabled node | missing |  |  |
-| tree: the keys stop at a disabled node below the fold | missing |  |  |
+| tree-collection: a collection reads the visible rows and values | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: every node is found, including inside a folded branch | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: a value inside a folded branch points at its nearest visible ancestor | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: branch values cover the whole tree, a parent's children, and a subtree | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: a cycle does not repeat a branch or loop | not applicable |  | A node owns its children, so a tree can't hold itself |
+| tree-collection: flattenTree keeps the old shape and adds disabled | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: the rows are cached until the items, expansion, or generation change | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: treeFromPaths nests paths, folds empty folders, and puts folders first | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: a chain twenty thousand levels deep flattens, and its indexes read | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: treeFromPaths builds a path ten thousand levels deep | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: subtree branches read a branch with two hundred thousand children | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree-collection: a label getter that throws leaves nothing behind for the next walk | not applicable |  | `ListItem.label` declares no failure, so it can't throw in a walk |
+| tree-collection: a children getter that walks another tree leaves the outer rows alone | not applicable |  | A walk keeps its place on its own stack; there is no shared one for another walk to change |
+| tree-collection: a node that contains itself is drawn once | not applicable |  | A node owns its children, so a tree can't hold itself |
+| tree-collection: a test app can draw the rows the collection reads | done | `btui/tests/tree_collection_tests.blood` |  |
+| tree: the keys expand, collapse and move through the visible rows | done | `btui/tests/tree_tests.blood` |  |
+| tree: a controlled expanded prop wins, and its callback reports the reason | done | `btui/tests/tree_tests.blood` |  |
+| tree: a controlled selected value wins, and its callback reports the reason | done | `btui/tests/tree_tests.blood` |  |
+| tree: typeahead and the page keys follow the visible rows | done | `btui/tests/tree_tests.blood` |  |
+| tree: a click on the marker toggles, and a click on the row selects | done | `btui/tests/tree_tests.blood` |  |
+| tree: a thousand nodes draw only the rows in view, and scroll to the selection | done | `btui/tests/tree_tests.blood` |  |
+| tree: a tree keeps its hint as rows move, and when its owner refuses the keys | done | `btui/tests/tree_tests.blood` |  |
+| tree: rows follow items, labels, children and controlled expansion changed in place | done | `btui/tests/tree_tests.blood` |  |
+| tree: an agent selects and expands nodes by value | done | `btui/tests/tree_tests.blood` |  |
+| tree: folding a branch over the highlighted row leaves the highlight on the branch | done | `btui/tests/tree_tests.blood` |  |
+| tree: a tree expanded twenty thousand levels deep draws, and End reaches the last row | done | `btui/tests/tree_tests.blood` |  |
+| tree: an agent selects a node in a branch with two hundred thousand children | done | `btui/tests/tree_tests.blood` |  |
+| tree: a controlled tree folded by its owner highlights the branch its row is inside | done | `btui/tests/tree_tests.blood` |  |
+| tree: the keys and typeahead skip a disabled node | done | `btui/tests/tree_tests.blood` |  |
+| tree: the keys stop at a disabled node below the fold | done | `btui/tests/tree_tests.blood` |  |
 | wheel: the wheel scrolls a listbox's view and leaves the highlight alone | missing |  |  |
 | wheel: the wheel scrolls a table and a tree without picking anything | missing |  |  |
 | wheel: a wheel report scrolls the app's rows, and a scroll area's own count wins | missing |  |  |

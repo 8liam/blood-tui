@@ -298,15 +298,15 @@ Written by `tools/parity.py`. Don't edit it.
 | CollectionGroup.type | missing |  |  |
 | CollectionGroup.label | missing |  |  |
 | CollectionGroup.items | missing |  |  |
-| CollectionItem.value | missing |  |  |
-| CollectionItem.label | missing |  |  |
-| CollectionItem.disabled | missing |  |  |
-| CollectionItem.keywords | missing |  |  |
-| CollectionRow.kind | missing |  |  |
-| CollectionRow.value | missing |  |  |
-| CollectionRow.label | missing |  |  |
-| CollectionRow.disabled | missing |  |  |
-| CollectionRow.itemIndex | missing |  |  |
+| CollectionItem.value | done | `btui.CollectionItem.value` |  |
+| CollectionItem.label | done | `btui.CollectionItem.label` |  |
+| CollectionItem.disabled | done | `btui.CollectionItem.disabled` |  |
+| CollectionItem.keywords | done | `btui.CollectionItem.keywords` |  |
+| CollectionRow.kind | done | `btui.CollectionRow.kind` |  |
+| CollectionRow.value | done | `btui.CollectionRow.value` |  |
+| CollectionRow.label | done | `btui.CollectionRow.label` |  |
+| CollectionRow.disabled | done | `btui.CollectionRow.disabled` |  |
+| CollectionRow.itemIndex | done | `btui.CollectionRow.item_index` |  |
 | CollectionRow.item | missing |  |  |
 | CollectionSeparator.type | missing |  |  |
 | DismissAttempt.reason | missing |  |  |
@@ -340,8 +340,8 @@ Written by `tools/parity.py`. Don't edit it.
 | FocusTrapOptions.finalFocus | done | `btui.FocusTrap` |  |
 | FocusTrapOptions.restoreFocus | done | `btui.FocusTrap` |  |
 | FocusTrapOptions.modal | done | `btui.FocusTrap` |  |
-| GridCell.row | missing |  |  |
-| GridCell.column | missing |  |  |
+| GridCell.row | done | `btui.GridCell.row` |  |
+| GridCell.column | done | `btui.GridCell.column` |  |
 | GridNavigationOptions.rows | missing |  |  |
 | GridNavigationOptions.columns | missing |  |  |
 | GridNavigationOptions.loopRows | missing |  |  |
@@ -402,28 +402,28 @@ Written by `tools/parity.py`. Don't edit it.
 | ListNavigationOptions.loop | missing |  |  |
 | ListNavigationOptions.page | missing |  |  |
 | ListNavigationOptions.orientation | missing |  |  |
-| PopupOptions.open | missing |  |  |
-| PopupOptions.modal | missing |  |  |
-| PopupOptions.dismissible | missing |  |  |
-| PopupOptions.closeOnOutsidePress | missing |  |  |
+| PopupOptions.open | done | `btui.PopupOptions.open` |  |
+| PopupOptions.modal | done | `btui.PopupOptions.modal` |  |
+| PopupOptions.dismissible | done | `btui.PopupOptions.dismissible` |  |
+| PopupOptions.closeOnOutsidePress | done | `btui.PopupOptions.close_on_outside_press` |  |
 | PopupOptions.onDismissAttempt | missing |  |  |
-| PopupOptions.keysFirst | missing |  |  |
-| PopupOptions.initialFocus | missing |  |  |
-| PopupOptions.finalFocus | missing |  |  |
-| PopupOptions.restoreFocus | missing |  |  |
-| PopupOptions.placement | missing |  |  |
-| PositionOptions.side | missing |  |  |
-| PositionOptions.align | missing |  |  |
-| PositionOptions.sideOffset | missing |  |  |
-| PositionOptions.alignOffset | missing |  |  |
-| PositionOptions.padding | missing |  |  |
-| PositionOptions.flip | missing |  |  |
-| PositionOptions.shift | missing |  |  |
-| PositionOptions.shrink | missing |  |  |
-| PositionedRect.rect | missing |  |  |
-| PositionedRect.side | missing |  |  |
-| PositionedRect.align | missing |  |  |
-| PositionedRect.clipped | missing |  |  |
+| PopupOptions.keysFirst | done | `btui.PopupOptions.keys_first` |  |
+| PopupOptions.initialFocus | done | `btui.PopupOptions.initial_focus` |  |
+| PopupOptions.finalFocus | done | `btui.PopupOptions.final_focus` |  |
+| PopupOptions.restoreFocus | done | `btui.PopupOptions.restore_focus` |  |
+| PopupOptions.placement | done | `btui.PopupOptions.placement` |  |
+| PositionOptions.side | done | `btui.PositionOptions.side` |  |
+| PositionOptions.align | done | `btui.PositionOptions.align` |  |
+| PositionOptions.sideOffset | done | `btui.PositionOptions.side_offset` |  |
+| PositionOptions.alignOffset | done | `btui.PositionOptions.align_offset` |  |
+| PositionOptions.padding | done | `btui.PositionOptions.padding` |  |
+| PositionOptions.flip | done | `btui.PositionOptions.flip` |  |
+| PositionOptions.shift | done | `btui.PositionOptions.shift` |  |
+| PositionOptions.shrink | done | `btui.PositionOptions.shrink` |  |
+| PositionedRect.rect | done | `btui.PositionedRect.rect` |  |
+| PositionedRect.side | done | `btui.PositionedRect.side` |  |
+| PositionedRect.align | done | `btui.PositionedRect.align` |  |
+| PositionedRect.clipped | done | `btui.PositionedRect.clipped` |  |
 | PressOptions.disabled | done | `btui.Press` |  |
 | PressOptions.onPress | done | `btui.Press.keys` | it returns whether the key pressed |
 | PressOptions.space | done | `btui.Press` |  |
@@ -448,23 +448,23 @@ Written by `tools/parity.py`. Don't edit it.
 | ResizeOptions.cancelOnEscape | done | `btui.ResizeOptions.cancel_on_escape` |  |
 | ResizeOptions.onChange | missing |  |  |
 | ResizeOptions.onCommit | missing |  |  |
-| ScrollOptions.total | missing |  |  |
-| ScrollOptions.offset | missing |  |  |
-| ScrollOptions.anchor | missing |  |  |
-| ScrollOptions.stickToEnd | missing |  |  |
-| ScrollOptions.wheelRows | missing |  |  |
-| ScrollOptions.wheelAsArrows | missing |  |  |
-| ScrollThumb.top | missing |  |  |
-| ScrollThumb.height | missing |  |  |
+| ScrollOptions.total | done | `btui.ScrollOptions.total` |  |
+| ScrollOptions.offset | done | `btui.ScrollOptions.offset` |  |
+| ScrollOptions.anchor | done | `btui.ScrollOptions.anchor` |  |
+| ScrollOptions.stickToEnd | done | `btui.ScrollOptions.stick_to_end` |  |
+| ScrollOptions.wheelRows | done | `btui.ScrollOptions.wheel_rows` |  |
+| ScrollOptions.wheelAsArrows | done | `btui.ScrollOptions.wheel_as_arrows` |  |
+| ScrollThumb.top | done | `btui.ScrollThumb.top` |  |
+| ScrollThumb.height | done | `btui.ScrollThumb.height` |  |
 | Selection.selected | missing |  |  |
 | Selection.has | missing |  |  |
-| Selection.selectOnly | missing |  |  |
-| Selection.toggle | missing |  |  |
-| Selection.extendTo | missing |  |  |
-| Selection.pick | missing |  |  |
-| Selection.selectAll | missing |  |  |
-| Selection.toggleAll | missing |  |  |
-| Selection.clear | missing |  |  |
+| Selection.selectOnly | done | `btui.Selection.select_only` |  |
+| Selection.toggle | done | `btui.Selection.toggle` |  |
+| Selection.extendTo | done | `btui.Selection.extend_to` |  |
+| Selection.pick | done | `btui.Selection.pick` |  |
+| Selection.selectAll | done | `btui.Selection.select_all` |  |
+| Selection.toggleAll | done | `btui.Selection.toggle_all` |  |
+| Selection.clear | done | `btui.Selection.clear` |  |
 | SelectionOptions.mode | missing |  |  |
 | SelectionOptions.values | missing |  |  |
 | SelectionOptions.selected | missing |  |  |
@@ -478,10 +478,10 @@ Written by `tools/parity.py`. Don't edit it.
 | TextEditingState.anchor | done | `btui.TextEditingState.anchor` |  |
 | TextRow.start | done | `btui.TextRow.start` |  |
 | TextRow.end | done | `btui.TextRow.end` |  |
-| Typeahead.find | missing |  |  |
+| Typeahead.find | done | `btui.Typeahead.find` |  |
 | Typeahead.findIndex | missing |  |  |
-| Typeahead.isTyping | missing |  |  |
-| Typeahead.reset | missing |  |  |
+| Typeahead.isTyping | done | `btui.Typeahead.is_typing` |  |
+| Typeahead.reset | done | `btui.Typeahead.reset` |  |
 | TypeaheadOptions.timeout | missing |  |  |
 | TypeaheadOptions.now | missing |  |  |
 | TypeaheadState.timeout | missing |  |  |
@@ -536,32 +536,32 @@ Written by `tools/parity.py`. Don't edit it.
 | InputProps.onKey | done | `btui.InputEvents.key` |  |
 | ListboxItem.value | done | `btui.ListboxItem.value` |  |
 | ListboxItem.label | done | `btui.ListboxItem.label` |  |
-| ListboxProps.items | missing |  |  |
-| ListboxProps.value | missing |  |  |
-| ListboxProps.defaultValue | missing |  |  |
-| ListboxProps.onValueChange | missing |  |  |
-| ListboxProps.highlighted | missing |  |  |
-| ListboxProps.defaultHighlighted | missing |  |  |
-| ListboxProps.onHighlight | missing |  |  |
-| ListboxProps.loop | missing |  |  |
-| ListboxProps.activation | missing |  |  |
-| ListboxProps.selectionMode | missing |  |  |
-| ListboxProps.selectedValues | missing |  |  |
-| ListboxProps.defaultSelectedValues | missing |  |  |
+| ListboxProps.items | done | `btui.ListboxProps.items` |  |
+| ListboxProps.value | done | `btui.ListboxProps.value` |  |
+| ListboxProps.defaultValue | done | `btui.ListboxProps.default_value` |  |
+| ListboxProps.onValueChange | done | `btui.ListboxEvents.changed` |  |
+| ListboxProps.highlighted | done | `btui.ListboxProps.highlighted` |  |
+| ListboxProps.defaultHighlighted | done | `btui.ListboxProps.default_highlighted` |  |
+| ListboxProps.onHighlight | done | `btui.ListboxEvents.highlighted` |  |
+| ListboxProps.loop | done | `btui.ListboxProps.loops` |  |
+| ListboxProps.activation | done | `btui.ListboxProps.activation` |  |
+| ListboxProps.selectionMode | done | `btui.ListboxProps.selection_mode` |  |
+| ListboxProps.selectedValues | done | `btui.ListboxProps.selected_values` |  |
+| ListboxProps.defaultSelectedValues | done | `btui.ListboxProps.default_selected_values` |  |
 | ListboxProps.onSelectedValuesChange | missing |  |  |
-| ListboxProps.wheelAsArrows | missing |  |  |
-| ListboxProps.anchor | missing |  |  |
-| ScrollAreaProps.lines | missing |  |  |
-| ScrollAreaProps.selectable | missing |  |  |
-| ScrollAreaProps.total | missing |  |  |
-| ScrollAreaProps.scrollbar | missing |  |  |
-| ScrollAreaProps.offset | missing |  |  |
-| ScrollAreaProps.defaultOffset | missing |  |  |
+| ListboxProps.wheelAsArrows | done | `btui.ListboxProps.wheel_as_arrows` |  |
+| ListboxProps.anchor | done | `btui.ListboxProps.anchor` |  |
+| ScrollAreaProps.lines | done | `btui.ScrollAreaProps.lines` |  |
+| ScrollAreaProps.selectable | done | `btui.ScrollAreaProps.selectable` |  |
+| ScrollAreaProps.total | done | `btui.ScrollAreaProps.total` |  |
+| ScrollAreaProps.scrollbar | done | `btui.ScrollAreaProps.scrollbar` |  |
+| ScrollAreaProps.offset | done | `btui.ScrollAreaProps.offset` |  |
+| ScrollAreaProps.defaultOffset | done | `btui.ScrollAreaProps.default_offset` |  |
 | ScrollAreaProps.onOffsetChange | missing |  |  |
-| ScrollAreaProps.anchor | missing |  |  |
-| ScrollAreaProps.stickToEnd | missing |  |  |
-| ScrollAreaProps.wheelRows | missing |  |  |
-| ScrollAreaProps.wheelAsArrows | missing |  |  |
+| ScrollAreaProps.anchor | done | `btui.ScrollAreaProps.anchor` |  |
+| ScrollAreaProps.stickToEnd | done | `btui.ScrollAreaProps.stick_to_end` |  |
+| ScrollAreaProps.wheelRows | done | `btui.ScrollAreaProps.wheel_rows` |  |
+| ScrollAreaProps.wheelAsArrows | done | `btui.ScrollAreaProps.wheel_as_arrows` |  |
 | TextareaProps.onSubmit | done | `btui.InputEvents.submitted` |  |
 | TextareaProps.submitShortcut | done | `btui.TextareaProps.submit_shortcut` |  |
 | TextMark.start | done | `btui.TextMark.start` |  |
@@ -585,50 +585,50 @@ Written by `tools/parity.py`. Don't edit it.
 | TabsProps.defaultValue | done | `btui.TabsProps.default_value` |  |
 | TabsProps.onValueChange | done | `btui.TabsEvents.changed` |  |
 | TabsProps.loop | done | `btui.TabsProps.loops` |  |
-| TableColumn.label | missing |  |  |
-| TableColumn.width | missing |  |  |
-| TableColumn.align | missing |  |  |
-| TableProps.columns | missing |  |  |
-| TableProps.rows | missing |  |  |
-| TableProps.value | missing |  |  |
-| TableProps.defaultValue | missing |  |  |
-| TableProps.onValueChange | missing |  |  |
-| TableProps.highlighted | missing |  |  |
-| TableProps.defaultHighlighted | missing |  |  |
-| TableProps.onHighlight | missing |  |  |
-| TableProps.loop | missing |  |  |
-| TableProps.selectionMode | missing |  |  |
-| TableProps.selectedValues | missing |  |  |
-| TableProps.defaultSelectedValues | missing |  |  |
+| TableColumn.label | done | `btui.TableColumn.label` |  |
+| TableColumn.width | done | `btui.TableColumn.width` |  |
+| TableColumn.align | done | `btui.TableColumn.align` |  |
+| TableProps.columns | done | `btui.TableProps.columns` |  |
+| TableProps.rows | done | `btui.TableProps.rows` |  |
+| TableProps.value | done | `btui.TableProps.value` |  |
+| TableProps.defaultValue | done | `btui.TableProps.default_value` |  |
+| TableProps.onValueChange | done | `btui.TableEvents.changed` |  |
+| TableProps.highlighted | done | `btui.TableProps.highlighted` |  |
+| TableProps.defaultHighlighted | done | `btui.TableProps.default_highlighted` |  |
+| TableProps.onHighlight | done | `btui.TableEvents.highlighted` |  |
+| TableProps.loop | done | `btui.TableProps.loops` |  |
+| TableProps.selectionMode | done | `btui.TableProps.selection_mode` |  |
+| TableProps.selectedValues | done | `btui.TableProps.selected_values` |  |
+| TableProps.defaultSelectedValues | done | `btui.TableProps.default_selected_values` |  |
 | TableProps.onSelectedValuesChange | missing |  |  |
-| TableProps.wheelAsArrows | missing |  |  |
-| TableProps.anchor | missing |  |  |
-| TableRow.value | missing |  |  |
-| TableRow.cells | missing |  |  |
-| TreeItem.value | missing |  |  |
-| TreeItem.label | missing |  |  |
-| TreeItem.children | missing |  |  |
-| TreeItem.disabled | missing |  |  |
-| TreeProps.items | missing |  |  |
-| TreeProps.expanded | missing |  |  |
-| TreeProps.defaultExpanded | missing |  |  |
-| TreeProps.onExpandedChange | missing |  |  |
-| TreeProps.value | missing |  |  |
-| TreeProps.defaultValue | missing |  |  |
-| TreeProps.onValueChange | missing |  |  |
-| TreeProps.highlighted | missing |  |  |
-| TreeProps.defaultHighlighted | missing |  |  |
-| TreeProps.onHighlight | missing |  |  |
-| TreeProps.loop | missing |  |  |
-| TreeProps.wheelAsArrows | missing |  |  |
-| TreeProps.anchor | missing |  |  |
-| TreeRow.value | missing |  |  |
-| TreeRow.label | missing |  |  |
-| TreeRow.depth | missing |  |  |
-| TreeRow.parent | missing |  |  |
-| TreeRow.hasChildren | missing |  |  |
-| TreeRow.expanded | missing |  |  |
-| TreeRow.disabled | missing |  |  |
+| TableProps.wheelAsArrows | done | `btui.TableProps.wheel_as_arrows` |  |
+| TableProps.anchor | done | `btui.TableProps.anchor` |  |
+| TableRow.value | done | `btui.TableRow.value` |  |
+| TableRow.cells | done | `btui.TableRow.cells` |  |
+| TreeItem.value | done | `btui.TreeItem.value` |  |
+| TreeItem.label | done | `btui.TreeItem.label` |  |
+| TreeItem.children | done | `btui.TreeItem.children` |  |
+| TreeItem.disabled | done | `btui.TreeItem.disabled` |  |
+| TreeProps.items | done | `btui.TreeProps.items` |  |
+| TreeProps.expanded | done | `btui.TreeProps.expanded` |  |
+| TreeProps.defaultExpanded | done | `btui.TreeProps.default_expanded` |  |
+| TreeProps.onExpandedChange | done | `btui.TreeEvents.expanded_changed` |  |
+| TreeProps.value | done | `btui.TreeProps.value` |  |
+| TreeProps.defaultValue | done | `btui.TreeProps.default_value` |  |
+| TreeProps.onValueChange | done | `btui.TreeEvents.changed` |  |
+| TreeProps.highlighted | done | `btui.TreeProps.highlighted` |  |
+| TreeProps.defaultHighlighted | done | `btui.TreeProps.default_highlighted` |  |
+| TreeProps.onHighlight | done | `btui.TreeEvents.highlighted` |  |
+| TreeProps.loop | done | `btui.TreeProps.loops` |  |
+| TreeProps.wheelAsArrows | done | `btui.TreeProps.wheel_as_arrows` |  |
+| TreeProps.anchor | done | `btui.TreeProps.anchor` |  |
+| TreeRow.value | done | `btui.TreeRow.value` |  |
+| TreeRow.label | done | `btui.TreeRow.label` |  |
+| TreeRow.depth | done | `btui.TreeRow.depth` |  |
+| TreeRow.parent | done | `btui.TreeRow.parent` |  |
+| TreeRow.hasChildren | done | `btui.TreeRow.has_children` |  |
+| TreeRow.expanded | done | `btui.TreeRow.expanded` |  |
+| TreeRow.disabled | done | `btui.TreeRow.disabled` |  |
 | ButtonProps.disabled | done | `btui.ButtonProps.disabled` |  |
 | ButtonProps.onPress | done | `btui.ButtonEvents.pressed` |  |
 | RadioGroupProps.items | done | `btui.RadioGroupProps.items` |  |
@@ -640,19 +640,19 @@ Written by `tools/parity.py`. Don't edit it.
 | RadioGroupProps.onHighlight | done | `btui.RadioGroupEvents.highlighted` |  |
 | RadioGroupProps.loop | done | `btui.RadioGroupProps.loops` |  |
 | RadioGroupProps.disabled | done | `btui.RadioGroupProps.disabled` |  |
-| SelectProps.items | missing |  |  |
-| SelectProps.value | missing |  |  |
-| SelectProps.defaultValue | missing |  |  |
-| SelectProps.onValueChange | missing |  |  |
-| SelectProps.open | missing |  |  |
-| SelectProps.defaultOpen | missing |  |  |
-| SelectProps.onOpenChange | missing |  |  |
-| SelectProps.highlighted | missing |  |  |
-| SelectProps.defaultHighlighted | missing |  |  |
-| SelectProps.onHighlight | missing |  |  |
-| SelectProps.placeholder | missing |  |  |
-| SelectProps.loop | missing |  |  |
-| SelectProps.disabled | missing |  |  |
+| SelectProps.items | done | `btui.SelectProps.items` |  |
+| SelectProps.value | done | `btui.SelectProps.value` |  |
+| SelectProps.defaultValue | done | `btui.SelectProps.default_value` |  |
+| SelectProps.onValueChange | done | `btui.SelectEvents.changed` |  |
+| SelectProps.open | done | `btui.SelectProps.open` |  |
+| SelectProps.defaultOpen | done | `btui.SelectProps.default_open` |  |
+| SelectProps.onOpenChange | done | `btui.SelectEvents.open_changed` |  |
+| SelectProps.highlighted | done | `btui.SelectProps.highlighted` |  |
+| SelectProps.defaultHighlighted | done | `btui.SelectProps.default_highlighted` |  |
+| SelectProps.onHighlight | done | `btui.SelectEvents.highlighted` |  |
+| SelectProps.placeholder | done | `btui.SelectProps.placeholder` |  |
+| SelectProps.loop | done | `btui.SelectProps.loops` |  |
+| SelectProps.disabled | done | `btui.SelectProps.disabled` |  |
 | SliderProps.value | done | `btui.SliderProps.value` |  |
 | SliderProps.defaultValue | done | `btui.SliderProps.default_value` |  |
 | SliderProps.onValueChange | done | `btui.SliderEvents.changed` |  |
@@ -708,9 +708,9 @@ Written by `tools/parity.py`. Don't edit it.
 | ProgressOptions.max | done | `btui/prompt/live_line.blood#progress` | the second argument |
 | PromptOptions.theme | done | `btui.prompt.TextOptions.theme` | each prompt's options have it, and `LineOptions` for the spinner and progress |
 | PromptOptions.output | done | `btui.prompt.TextOptions.streams` | `.Stderr` keeps stdout for data |
-| PromptOptions.input | partial | `btui.prompt.TextOptions.streams` | Keys and lines come from stdin, or from `.Memory` in a test. An app that types for itself runs the prompt's app form with `btui.start` |
-| SelectOptions.message | missing |  |  |
-| SelectOptions.items | missing |  |  |
+| PromptOptions.input | partial | `btui.prompt.TextOptions.streams` | Keys and lines come from stdin, or from `.Memory` in a test. An app that types for itself runs the prompt's app form with `btui.start`, as examples/prompts.blood does |
+| SelectOptions.message | done | `btui/prompt/select_prompt.blood#select` | the first argument |
+| SelectOptions.items | done | `btui/prompt/select_prompt.blood#select` | the second argument |
 | SelectOptions.defaultValue | done | `btui.SelectOptions.default_value` |  |
 | SelectOptions.visible | done | `btui.SelectOptions.visible` |  |
 | SpinnerOptions.message | done | `btui/prompt/live_line.blood#spinner` | the first argument |

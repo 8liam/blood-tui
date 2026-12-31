@@ -1,0 +1,71 @@
+size 40 6
+> start
+|
+|
+|
+|
+|
+|Type a message
+=0 14 - - d
+cursor 0 5
+> type hello there
+|
+|
+|
+|
+|
+|hello there
+cursor 11 5
+> press enter
+|hello there
+|
+|
+|
+|
+|Type a message
+=0 14 - - d
+cursor 0 5
+> type  日本 ; press enter ; type three ; press enter ; type four ; press enter
+|hello there
+|日本
+|three
+|four
+|
+|Type a message
+=0 14 - - d
+cursor 0 5
+> type five ; press enter ; type six ; press enter
+|日本
+=39 1 - - d
+|three                                  ┃
+|four                                   ┃
+|five                                   ┃
+|six                                    ┃
+|Type a message
+=0 14 - - d
+cursor 0 5
+> press tab ; press up up
+|hello there                            ┃
+|日本                                   ┃
+|three                                  ┃
+|four                                   ┃
+|five
+=39 1 - - d
+|Type a message
+=0 14 - - d
+> press end ; press tab ; type x
+|日本
+=39 1 - - d
+|three                                  ┃
+|four                                   ┃
+|five                                   ┃
+|six                                    ┃
+|x
+cursor 1 5
+> resize 24 4
+|four
+=23 1 - - d
+|five                   ┃
+|six                    ┃
+|x
+cursor 1 3

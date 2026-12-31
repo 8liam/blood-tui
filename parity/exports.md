@@ -163,15 +163,15 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: installPointerCapture | not applicable |  | the loop always has the pointer capture |
 | btui: releasePointer | done | `btui.Frame.release_pointer` |  |
 | btui: createCollection | missing |  |  |
-| btui: CollectionEntry | missing |  |  |
+| btui: CollectionEntry | done | `btui.CollectionEntry` |  |
 | btui: CollectionGroup | missing |  |  |
-| btui: CollectionItem | missing |  |  |
-| btui: CollectionRow | missing |  |  |
+| btui: CollectionItem | done | `btui.CollectionItem` |  |
+| btui: CollectionRow | done | `btui.CollectionRow` |  |
 | btui: CollectionSeparator | missing |  |  |
 | btui: createDismiss | missing |  |  |
 | btui: DismissAttempt | missing |  |  |
 | btui: DismissOptions | missing |  |  |
-| btui: DismissReason | missing |  |  |
+| btui: DismissReason | done | `btui.DismissReason` |  |
 | btui: createDrag | done | `btui.Drag` |  |
 | btui: DragOptions | done | `btui.DragOptions` |  |
 | btui: DragSample | done | `btui.DragSample` |  |
@@ -180,11 +180,11 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: FocusTrapLayerOptions | done | `btui.FocusTrap.layer` |  |
 | btui: FocusTrapOptions | done | `btui.FocusTrap` |  |
 | btui: createGridNavigation | missing |  |  |
-| btui: GridCell | missing |  |  |
+| btui: GridCell | done | `btui.GridCell` |  |
 | btui: GridNavigationOptions | missing |  |  |
 | btui: createInputHistory | done | `btui.InputHistory.new` |  |
 | btui: InputHistoryOptions | done | `btui.InputHistory.keys` | its arguments |
-| btui: createList | missing |  |  |
+| btui: createList | done | `btui.List.new` |  |
 | btui: createListSource | missing |  |  |
 | btui: createListViewState | missing |  |  |
 | btui: listCurrent | missing |  |  |
@@ -201,12 +201,12 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: createListNavigation | missing |  |  |
 | btui: ListNavigationOptions | missing |  |  |
 | btui: NavigationOrientation | missing |  |  |
-| btui: createPopup | missing |  |  |
-| btui: PopupOptions | missing |  |  |
-| btui: positionRect | missing |  |  |
-| btui: PositionOptions | missing |  |  |
-| btui: PositionedRect | missing |  |  |
-| btui: Side | missing |  |  |
+| btui: createPopup | done | `btui.Popup.new` |  |
+| btui: PopupOptions | done | `btui.PopupOptions` |  |
+| btui: positionRect | done | `btui.position_rect` |  |
+| btui: PositionOptions | done | `btui.PositionOptions` |  |
+| btui: PositionedRect | done | `btui.PositionedRect` |  |
+| btui: Side | done | `btui.Side` |  |
 | btui: createPress | done | `btui.Press` |  |
 | btui: PressOptions | done | `btui.Press` |  |
 | btui: cellOfValue | done | `btui.cell_of_value` |  |
@@ -221,17 +221,17 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: createResize | done | `btui.Resize` |  |
 | btui: ResizeEdge | done | `btui.ResizeEdge` |  |
 | btui: ResizeOptions | done | `btui.ResizeOptions` |  |
-| btui: anchoredOffset | missing |  |  |
-| btui: createScroll | missing |  |  |
-| btui: ScrollAnchor | missing |  |  |
-| btui: ScrollOptions | missing |  |  |
-| btui: ScrollThumb | missing |  |  |
-| btui: scrollByKey | missing |  |  |
-| btui: scrollIntoView | missing |  |  |
-| btui: wheelOffset | missing |  |  |
+| btui: anchoredOffset | done | `btui.anchored_offset` |  |
+| btui: createScroll | done | `btui.Scroll.new` |  |
+| btui: ScrollAnchor | done | `btui.ScrollAnchor` |  |
+| btui: ScrollOptions | done | `btui.ScrollOptions` |  |
+| btui: ScrollThumb | done | `btui.ScrollThumb` |  |
+| btui: scrollByKey | done | `btui.scroll_by_key` |  |
+| btui: scrollIntoView | done | `btui.scroll_into_view` |  |
+| btui: wheelOffset | done | `btui.wheel_offset` |  |
 | btui: createSelection | missing |  |  |
-| btui: Selection | missing |  |  |
-| btui: SelectionMode | missing |  |  |
+| btui: Selection | done | `btui.Selection` |  |
+| btui: SelectionMode | done | `btui.SelectionMode` |  |
 | btui: SelectionOptions | missing |  |  |
 | btui: createMultilineEditing | done | `btui.edit_multiline` |  |
 | btui: createTextEditing | done | `btui.edit_text` |  |
@@ -244,11 +244,11 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: wrapTextRows | done | `btui.wrap_text_rows` |  |
 | btui: createTypeahead | missing |  |  |
 | btui: createTypeaheadState | missing |  |  |
-| btui: Typeahead | missing |  |  |
+| btui: Typeahead | done | `btui.Typeahead` |  |
 | btui: TypeaheadOptions | missing |  |  |
 | btui: TypeaheadState | missing |  |  |
 | btui: createTreeCollection | missing |  |  |
-| btui: treeFromPaths | missing |  |  |
+| btui: treeFromPaths | done | `btui.tree_from_paths` |  |
 | btui: TreeCollectionOptions | missing |  |  |
 | btui: Dialog | done | `btui.Dialog` |  |
 | btui: DialogProps | done | `btui.DialogProps` |  |
@@ -257,11 +257,11 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: FormProps | done | `btui.FormProps` |  |
 | btui: Input | done | `btui.Input` |  |
 | btui: InputProps | done | `btui.InputProps` |  |
-| btui: Listbox | missing |  |  |
+| btui: Listbox | done | `btui.Listbox` |  |
 | btui: ListboxItem | done | `btui.ListboxItem` |  |
-| btui: ListboxProps | missing |  |  |
-| btui: ScrollArea | missing |  |  |
-| btui: ScrollAreaProps | missing |  |  |
+| btui: ListboxProps | done | `btui.ListboxProps` |  |
+| btui: ScrollArea | done | `btui.ScrollArea` |  |
+| btui: ScrollAreaProps | done | `btui.ScrollAreaProps` |  |
 | btui: Textarea | done | `btui.Textarea` |  |
 | btui: TextareaProps | done | `btui.TextareaProps` |  |
 | btui: TextMark | done | `btui.TextMark` |  |
@@ -275,21 +275,21 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: CheckboxGroupProps | done | `btui.CheckboxGroupProps` |  |
 | btui: Tabs | done | `btui.Tabs` |  |
 | btui: TabsProps | done | `btui.TabsProps` |  |
-| btui: Table | missing |  |  |
-| btui: TableColumn | missing |  |  |
-| btui: TableProps | missing |  |  |
-| btui: TableRow | missing |  |  |
-| btui: flattenTree | missing |  |  |
-| btui: Tree | missing |  |  |
-| btui: TreeItem | missing |  |  |
-| btui: TreeProps | missing |  |  |
-| btui: TreeRow | missing |  |  |
+| btui: Table | done | `btui.Table` |  |
+| btui: TableColumn | done | `btui.TableColumn` |  |
+| btui: TableProps | done | `btui.TableProps` |  |
+| btui: TableRow | done | `btui.TableRow` |  |
+| btui: flattenTree | done | `btui.flatten_tree` |  |
+| btui: Tree | done | `btui.Tree` |  |
+| btui: TreeItem | done | `btui.TreeItem` |  |
+| btui: TreeProps | done | `btui.TreeProps` |  |
+| btui: TreeRow | done | `btui.TreeRow` |  |
 | btui: Button | done | `btui.Button` |  |
 | btui: ButtonProps | done | `btui.ButtonProps` |  |
 | btui: RadioGroup | done | `btui.RadioGroup` |  |
 | btui: RadioGroupProps | done | `btui.RadioGroupProps` |  |
-| btui: Select | missing |  |  |
-| btui: SelectProps | missing |  |  |
+| btui: Select | done | `btui.Select` |  |
+| btui: SelectProps | done | `btui.SelectProps` |  |
 | btui: Slider | done | `btui.Slider` |  |
 | btui: SliderProps | done | `btui.SliderProps` |  |
 | btui: Switch | done | `btui.Switch` |  |
@@ -314,9 +314,9 @@ Written by `tools/parity.py`. Don't edit it.
 | btui.prompt: progress | done | `btui.prompt.progress` |  |
 | btui.prompt: ProgressOptions | done | `btui.LineOptions` | the message, and progress's max, are arguments |
 | btui.prompt: PromptOptions | done | `btui.TextOptions` | each prompt has its own struct of options |
-| btui.prompt: select | missing |  |  |
+| btui.prompt: select | done | `btui.prompt.select` |  |
 | btui.prompt: SelectOptions | done | `btui.prompt.SelectOptions` |  |
-| btui.prompt: selectPrompt | missing |  |  |
+| btui.prompt: selectPrompt | done | `btui.prompt.select_prompt` |  |
 | btui.prompt: spinner | done | `btui.prompt.spinner` |  |
 | btui.prompt: SpinnerOptions | done | `btui.LineOptions` | the message, and progress's max, are arguments |
 | btui.prompt: text | done | `btui.prompt.text` |  |

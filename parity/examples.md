@@ -23,7 +23,7 @@ Written by `tools/parity.py`. Don't edit it.
 | glide | done | `examples/glide.blood` |  |
 | globe | done | `examples/globe.blood` |  |
 | graph | done | `examples/graph.blood` |  |
-| hello | missing |  |  |
+| hello | done | `examples/hello.blood` |  |
 | image | done | `examples/image.blood` |  |
 | ink | missing |  |  |
 | keys | missing |  |  |
@@ -35,8 +35,8 @@ Written by `tools/parity.py`. Don't edit it.
 | million | missing |  |  |
 | motion | done | `examples/motion.blood` |  |
 | picker | missing |  |  |
-| prompt | missing |  |  |
-| prompts | missing |  |  |
+| prompt | done | `examples/prompt.blood` | compared under a pseudo-terminal and on a pipe by tools/prompt_diff.py |
+| prompts | done | `examples/prompts.blood` | compared under a pseudo-terminal and on a pipe by tools/prompt_diff.py. When a pipe ends before its last answer, the port says so and exits with 1, as prompts on standard input do; upstream's example reads through a stream of its own, which can't tell, and exits with 0. Keys pressed during a spinner don't hold its script back |
 | radar | missing |  |  |
 | regions | missing |  |  |
 | rendering | done | `examples/rendering.blood` |  |

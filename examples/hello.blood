@@ -1,0 +1,30 @@
+// Ported from vercel-labs/tui examples/hello.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.hello
+
+struct App {
+    messages: Vec<str> = []
+    draft: str = ""
+    /// The start-time benchmarks draw one frame, then quit.
+    once: bool = false
+}
+
+fn view(mut app: App, mut f: btui.Frame) {
+    let (log, entry) = btui.rows2(f.rect, -1, 1)
+    let input = btui.input(mut f, entry, id: "message", label: "Message", value: .Some(app.draft), placeholder: "Type a message", submits: true)
+    if input.changed is .Some(change) { app.draft = change.value }
+    if input.submitted is .Some(sent) {
+        let text = sent.value.trim()
+        if !text.is_empty() { app.messages.push(text) }
+        app.draft = ""
+    }
+    btui.scroll_area(mut f, log, id: "log", label: "Log", lines: app.messages, stick_to_end: true)
+    if app.once { f.exit(0) }
+}
+
+fn main() needs { std.sys.Env } fails { btui.TerminalError } {
+    let once = std.sys.Env.var("BTUI_FIRST_FRAME") is .Some(_)
+    provide { btui.Live } {
+        btui.run(App { once }, view)?
+        ()
+    }
+}

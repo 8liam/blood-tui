@@ -1,0 +1,9 @@
+namespace examples.hello
+
+test "hello draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("hello")?
+        let app = btui.test_app(App {}, view, columns: recording.columns, rows: recording.rows)
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}

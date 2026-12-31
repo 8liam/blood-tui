@@ -20,31 +20,31 @@ Written by `tools/parity.py`. Don't edit it.
 | Input.Root | done | `btui.Input.root` |  |
 | Input.Field | done | `btui.Input.field` |  |
 | Input.Message | done | `btui.Input.message` |  |
-| Listbox.Root | missing |  |  |
-| Listbox.Content | missing |  |  |
-| Listbox.Item | missing |  |  |
+| Listbox.Root | done | `btui.Listbox.root` |  |
+| Listbox.Content | done | `btui.Listbox.content` |  |
+| Listbox.Item | done | `btui.Listbox.item` |  |
 | RadioGroup.Root | done | `btui.RadioGroup.root` |  |
 | RadioGroup.Content | done | `btui.RadioGroup.content` |  |
 | RadioGroup.Item | done | `btui.RadioGroup.item` |  |
-| ScrollArea.Root | missing |  |  |
-| ScrollArea.Viewport | missing |  |  |
-| Select.Root | missing |  |  |
-| Select.Content | missing |  |  |
-| Select.Item | missing |  |  |
+| ScrollArea.Root | done | `btui.ScrollArea.root` |  |
+| ScrollArea.Viewport | done | `btui.ScrollArea.viewport` |  |
+| Select.Root | done | `btui.Select.root` |  |
+| Select.Content | done | `btui.Select.content` |  |
+| Select.Item | done | `btui.Select.item` |  |
 | Slider.Root | done | `btui.Slider.root` |  |
 | Slider.Content | done | `btui.Slider.content` |  |
 | Slider.Track | done | `btui.Slider.track` |  |
 | Switch.Root | done | `btui.Switch.root` |  |
 | Switch.Content | done | `btui.Switch.content` |  |
-| Table.Root | missing |  |  |
-| Table.Content | missing |  |  |
-| Table.Item | missing |  |  |
+| Table.Root | done | `btui.Table.root` |  |
+| Table.Content | done | `btui.Table.content` |  |
+| Table.Item | done | `btui.Table.item` |  |
 | Tabs.Root | done | `btui.Tabs.root` |  |
 | Tabs.List | done | `btui.Tabs.list` |  |
 | Tabs.Item | done | `btui.Tabs.item` |  |
 | Textarea.Root | done | `btui.Textarea.root` |  |
 | Textarea.Field | done | `btui.Textarea.field` |  |
 | Textarea.Message | done | `btui.Textarea.message` |  |
-| Tree.Root | missing |  |  |
-| Tree.Content | missing |  |  |
-| Tree.Item | missing |  |  |
+| Tree.Root | done | `btui.Tree.root` |  |
+| Tree.Content | done | `btui.Tree.content` |  |
+| Tree.Item | done | `btui.Tree.item` |  |
