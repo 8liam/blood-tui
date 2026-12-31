@@ -68,3 +68,100 @@ test "typeahead starts over after a pause" {
     assert typed_at(mut t, values, 0, "p", 100.0) == 0
     assert typed_at(mut t, values, 0, "b", 2000.0) == 2
 }
+
+// Scroll areas
+
+priv struct AreaApp {
+    lines: Vec<str>
+    stick_to_end: bool = false
+    selectable: bool = false
+    default_offset: i64 = 0
+    rect: Option<Rect> = .None
+    changes: Vec<str> = []
+}
+
+priv fn area_view(mut app: AreaApp, mut f: Frame) {
+    let rect = app.rect ?? f.rect
+    let events = scroll_area(
+        mut f,
+        rect,
+        id: "log",
+        lines: app.lines,
+        stick_to_end: app.stick_to_end,
+        selectable: app.selectable,
+        default_offset: app.default_offset,
+    )
+    if events.offset_changed is .Some(change) { app.changes.push("${change.value} ${change.reason}") }
+}
+
+priv fn numbered_lines(count: i64, first: i64 = 0) -> Vec<str> {
+    let lines: Vec<str> = []
+    for i in first..first + count { lines.push("line $i") }
+    lines
+}
+
+test "a scroll area scrolls by row, by page and to either end, with a bar" {
+    let app = test_app(AreaApp { lines: numbered_lines(20, 1) }, area_view, columns: 10, rows: 4)
+    assert app.screen() == ["line 1   ┃", "line 2", "line 3", "line 4"]
+    app.press("down")
+    assert app.screen()[0] == "line 2   ┃"
+    app.press("pagedown")
+    assert app.screen()[0] == "line 5"
+    app.press("end")
+    assert app.screen() == ["line 17", "line 18", "line 19", "line 20  ┃"]
+    app.press("home")
+    assert app.screen()[0] == "line 1   ┃"
+    app.close()
+}
+
+test "a scroll area that sticks to the end reports Home's row" {
+    let app = test_app(AreaApp { lines: numbered_lines(20), stick_to_end: true }, area_view, columns: 10, rows: 4)
+    assert app.screen() == ["line 16", "line 17", "line 18", "line 19  ┃"]
+    app.press("home")
+    assert app.state().changes == ["0 keyboard"]
+    assert app.screen() == ["line 0   ┃", "line 1", "line 2", "line 3"]
+    app.press("home")
+    assert app.state().changes == ["0 keyboard"]
+    app.close()
+}
+
+@derive(Copy, Eq)
+priv enum AreaAsk {
+    Look
+    End
+    Start
+}
+
+priv struct AskedArea {
+    ask: AreaAsk = .Look
+    at_start: bool = false
+    at_end: bool = false
+}
+
+priv fn asked_area_view(mut app: AskedArea, mut f: Frame) {
+    let ask = app.ask
+    app.ask = .Look
+    let _ = ScrollArea.root(mut f, id: "log", lines: ["one", "two", "three", "four"]) { mut f, area =>
+        area.viewport(mut f, Rect { columns: 10, rows: 2 })
+        let _ = match ask {
+            .Look => false
+            .End => area.scroll_to_end(mut f)
+            .Start => area.scroll_to_start(mut f)
+        }
+        app.at_start = area.is_at_start(mut f)
+        app.at_end = area.is_at_end(mut f)
+    }
+}
+
+test "a scroll area scrolls to either end and says where it is" {
+    let app = test_app(AskedArea {}, asked_area_view, columns: 10, rows: 2)
+    app.settle()
+    assert app.state().at_start && !app.state().at_end
+    app.update { mut state => state.ask = .End }
+    app.settle()
+    assert app.state().at_end && !app.state().at_start
+    app.update { mut state => state.ask = .Start }
+    app.settle()
+    assert app.state().at_start
+    app.close()
+}

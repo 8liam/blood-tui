@@ -1,0 +1,367 @@
+// Ported from vercel-labs/tui packages/tui/src/components/scroll-area.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy)
+pub struct ScrollAreaProps {
+    pub id: view str = ""
+    pub label: view str = ""
+    /// The lines, drawn by `viewport`.
+    pub lines: [str] = []
+    /// Lets the user select and copy text drawn from `lines`.
+    pub selectable: bool = false
+    /// How many rows the content has, when a body draws it: the number of lines unless it's set.
+    pub total: Option<i64> = .None
+    /// Whether a bar on the right shows where the view is.
+    pub scrollbar: bool = true
+    /// The first row in view, controlled.
+    pub offset: Option<i64> = .None
+    pub default_offset: i64 = 0
+    /// What the view keeps in place as its content changes: the first row, or with `.End` the
+    /// distance from the last row, so a log stays where it was read while rows arrive above it.
+    pub anchor: ScrollAnchor = .Top
+    /// Keeps the end in view as more arrives, while it's scrolled to the end: a log's or a chat's.
+    /// Scrolling up stops it until the view is back at the end.
+    pub stick_to_end: bool = false
+    /// Rows a wheel report scrolls it. The app's `wheel_rows` unless it's set.
+    pub wheel_rows: Option<i64> = .None
+    /// Turns the wheel into the arrow keys for this view, one row a report.
+    pub wheel_as_arrows: bool = false
+    /// Whether it leaves keys, clicks and the wheel alone.
+    pub disabled: bool = false
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// What happened to a scroll area in this run of the view.
+pub struct ScrollAreaEvents {
+    /// Reasons: `keyboard`, `wheel`, `imperative` or `follow`.
+    pub offset_changed: Option<Change<i64>> = .None
+}
+
+/// Content taller than its view. The arrows scroll by a row, the page keys and Space by a page,
+/// Home and End to either end, and the wheel by `wheel_rows` rows. A bar on the right shows where
+/// the view is.
+@derive(Copy)
+pub struct ScrollArea {
+    pub root: Root
+    pub props: ScrollAreaProps
+}
+
+priv struct ScrollAreaState {
+    scroll: Scroll
+    text: TextCursor = .{}
+}
+
+/// Columns a view needs before its bar takes one.
+const BAR_ROOM: i64 = 2
+
+/// Draws lines in `rect`, scrolled.
+///
+/// ```
+/// let _ = btui.scroll_area(mut f, rect, id: "log", lines: app.log, stick_to_end: true)
+/// ```
+pub fn scroll_area(mut f: Frame, rect: Rect, props: ScrollAreaProps) -> ScrollAreaEvents {
+    ScrollArea.root(mut f, props) { mut f, area => area.viewport(mut f, rect) }
+}
+
+/// Starts a scroll area whose parts `body` draws.
+pub fn ScrollArea.root(mut f: Frame, props: ScrollAreaProps, body: (mut Frame, ScrollArea) -> ()) -> ScrollAreaEvents {
+    let root = f.open_root(
+        "scroll-area",
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            auto_focus: props.auto_focus
+            tab_index: props.tab_index
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+    )
+    let area = ScrollArea { root, props }
+    if f.describes(root) {
+        let offset = area.offset(mut f)
+        let state = area.take(mut f)
+        let rows = state.scroll.rows
+        f.put_state(root, move state)
+        f.describe(
+            root,
+            "scroll-area",
+            props.label,
+            state: [
+                state_number("offset", offset.to_f64()),
+                state_number("rows", rows.to_f64()),
+                state_number("total", area.total().to_f64()),
+            ],
+            actions: ["scrollTo", "scrollToEnd"],
+        )
+    }
+    if f.call_for(root) is .Some(call) { area.act(mut f, call) }
+    body(mut f, area)
+    let state = area.take(mut f)
+    let offset_changed = state.scroll.offset.take_change()
+    f.put_state(root, move state)
+    ScrollAreaEvents { offset_changed }
+}
+
+priv fn ScrollArea.act(area: ScrollArea, mut f: Frame, call: AgentCall) {
+    if call.action == "scrollToEnd" {
+        let _ = area.scroll_to_end(mut f)
+        f.answer_call("")
+    } else if call.action == "scrollTo" {
+        let given = call.args.get_cloned(0) ?? "none"
+        let .Some(row) = slider_number(given) else {
+            f.answer_call("\"${call.args.get_cloned(0) ?? ""}\" isn't a row")
+            return
+        }
+        let _ = area.scroll_to(mut f, row.to_i64())
+        f.answer_call("")
+    }
+}
+
+priv fn ScrollArea.take(area: ScrollArea, mut f: Frame) -> ScrollAreaState {
+    let first = area.props.default_offset
+    f.take_state(area.root) { => ScrollAreaState { scroll: Scroll.new(first) } }
+}
+
+priv fn ScrollArea.options(area: ScrollArea) -> ScrollOptions {
+    let props = area.props
+    ScrollOptions {
+        total: area.total()
+        offset: props.offset
+        anchor: props.anchor
+        stick_to_end: props.stick_to_end
+        wheel_rows: props.wheel_rows
+        reports_stored: false
+    }
+}
+
+/// How many rows the content has.
+pub fn ScrollArea.total(area: ScrollArea) -> i64 {
+    area.props.total ?? area.props.lines.len().to_i64()
+}
+
+/// The first row in view.
+pub fn ScrollArea.offset(area: ScrollArea, mut f: Frame) -> i64 {
+    let state = area.take(mut f)
+    let at = state.scroll.current(mut f, area.root, area.options())
+    f.put_state(area.root, move state)
+    at
+}
+
+/// Scrolls so `offset` is the first row in view. False when the view didn't move.
+pub fn ScrollArea.scroll_to(area: ScrollArea, mut f: Frame, offset: i64) -> bool {
+    let state = area.take(mut f)
+    let moved = state.scroll.scroll_to(mut f, area.root, offset, area.options())
+    f.put_state(area.root, move state)
+    moved
+}
+
+/// Scrolls to the end: the newest line of a log.
+pub fn ScrollArea.scroll_to_end(area: ScrollArea, mut f: Frame) -> bool {
+    area.scroll_to(mut f, area.total())
+}
+
+/// Scrolls to the first row.
+pub fn ScrollArea.scroll_to_start(area: ScrollArea, mut f: Frame) -> bool {
+    area.scroll_to(mut f, 0)
+}
+
+/// Whether the first row is in view.
+pub fn ScrollArea.is_at_start(area: ScrollArea, mut f: Frame) -> bool {
+    area.offset(mut f) == 0
+}
+
+/// Whether the last row is in view.
+pub fn ScrollArea.is_at_end(area: ScrollArea, mut f: Frame) -> bool {
+    let state = area.take(mut f)
+    let at_end = state.scroll.is_at_end(mut f, area.root, area.options())
+    f.put_state(area.root, move state)
+    at_end
+}
+
+/// Whether there's text to copy, without reading it.
+pub fn ScrollArea.has_selection(area: ScrollArea, mut f: Frame) -> bool {
+    let state = area.take(mut f)
+    let selected = active_anchor(f, state.text) is .Some(_)
+    f.put_state(area.root, move state)
+    selected
+}
+
+/// The selected text, with a newline between lines, or "" when there's no selection.
+pub fn ScrollArea.selected_text(area: ScrollArea, mut f: Frame) -> str {
+    let state = area.take(mut f)
+    let text = selected_text(f, state.text, .Lines(area.props.lines))
+    f.put_state(area.root, move state)
+    text
+}
+
+/// What a key does to the view, as `viewport` does with it. True when it took the key.
+pub fn ScrollArea.scroll(area: ScrollArea, mut f: Frame, key: Key) -> bool {
+    let state = area.take(mut f)
+    let took = area.hear(mut f, mut state, key)
+    f.put_state(area.root, move state)
+    took
+}
+
+priv fn ScrollArea.hear(area: ScrollArea, mut f: Frame, mut state: ScrollAreaState, key: Key) -> bool {
+    let lines = area.props.lines
+    let options = area.options()
+    if selection_live(f, state.text) {
+        if selection_key(mut f, area.root, mut state.text, .Lines(lines), key) { return true }
+        if extend_by_key(mut f, area.root, mut state.text, lines, key) {
+            let offset = state.scroll.current(mut f, area.root, options)
+            let next = scroll_into_view(offset, state.text.line.to_i64(), state.scroll.rows, options.total)
+            if next != offset { let _ = scroll_view(mut state.scroll, mut f, area.root, options, next, "keyboard", true) }
+            f.redraw()
+            return true
+        }
+    }
+    state.scroll.keys(mut f, area.root, key, options)
+}
+
+priv fn ScrollArea.turn(area: ScrollArea, mut f: Frame, mut state: ScrollAreaState, key: Key) -> bool {
+    if area.props.wheel_as_arrows && wheel_key(key) is .Some(arrow) { return area.hear(mut f, mut state, arrow) }
+    let step = f.wheel_rows
+    state.scroll.wheel(mut f, area.root, key, step, area.options())
+}
+
+/// Moves the selection's end with Shift and an arrow, Home or End. True when the key was for it.
+priv fn extend_by_key(mut f: Frame, root: Root, mut text: TextCursor, lines: [str], key: Key) -> bool {
+    if !key.shift || lines.is_empty() { return false }
+    let line = text.line
+    let source = TextSource.Lines(lines)
+    let value: view str = source_line(source, line)
+    if key.name is .Up | .Down && !key.ctrl && !key.alt {
+        let up = key.name is .Up
+        if up && line == 0 || !up && line + 1 >= lines.len() { return true }
+        let target = if up { line - 1 } else { line + 1 }
+        let ambiguous = f.cells.ambiguous_width
+        let goal = if text.goal < 0 { width_of(value[..text_offset(value, text.cursor)], ambiguous) } else { text.goal }
+        let at = index_at_column(lines[target], whole_row(lines[target]), goal, ambiguous, false)
+        move_cursor(mut f, root, mut text, source, at, true, target, goal)
+        return true
+    }
+    if !(key.name is .Left | .Right | .Home | .End) { return false }
+    if key.name is .Left && text.cursor == 0 && line > 0 {
+        move_cursor(mut f, root, mut text, source, lines[line - 1].len(), true, line - 1)
+    } else if key.name is .Right && text.cursor == value.len() && line + 1 < lines.len() {
+        move_cursor(mut f, root, mut text, source, 0, true, line + 1)
+    } else if line_step(TextEditingState { value, cursor: text_offset(value, text.cursor) }, key, false) is .Some(.Move { to, .. }) {
+        move_cursor(mut f, root, mut text, source, to, true, line)
+    }
+    true
+}
+
+/// What the mouse does to the text in view: a drag past an edge scrolls.
+priv fn ScrollArea.point(area: ScrollArea, mut f: Frame, part: Part, mut state: ScrollAreaState) -> bool {
+    let lines = area.props.lines
+    if lines.is_empty() || part.hears is .Mouse && !selection_live(f, state.text) { return false }
+    let options = area.options()
+    let ambiguous = f.cells.ambiguous_width
+    let scroll = state.scroll.clone()
+    let took = select_with_pointer(mut f, part, mut state.text) { mut f, mut text, column, y, extend =>
+        let row = std.num.max(0, std.num.min(part.rect.rows - 1, y))
+        let offset = scroll.current(mut f, area.root, options)
+        if y != row {
+            let _ = scroll.scroll_to(mut f, area.root, offset + y - row, options)
+            offset = scroll.current(mut f, area.root, options)
+        }
+        let line = std.num.min(lines.len().to_i64() - 1, offset + row).to_u64()
+        let across = std.num.max(0, std.num.min(part.rect.columns, column))
+        let at = index_at_column(lines[line], whole_row(lines[line]), across, ambiguous, false)
+        move_cursor(mut f, area.root, mut text, .Lines(lines), at, extend, line)
+    }
+    state.scroll = scroll
+    took
+}
+
+/// The part that scrolls, drawn as the lines.
+pub fn ScrollArea.viewport(area: ScrollArea, mut f: Frame, rect: Rect) {
+    area.viewport_with(mut f, rect) { mut f, part => area.draw_lines(mut f, part) }
+}
+
+/// The part that scrolls, drawn by `body` in the part's rect, which leaves the bar's column out.
+/// `offset` is the first row to draw.
+pub fn ScrollArea.viewport_with(area: ScrollArea, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let whole = f.open_part(area.root, rect, name: "viewport", focusable: true, keys: true, mouse: area.props.selectable, wheel: true)
+    let total = area.total()
+    let bar = total > rect.rows && rect.columns >= BAR_ROOM && area.props.scrollbar
+    let part = if bar { Part { rect: Rect { columns: rect.columns - 1, ..rect }, ..whole } } else { whole }
+    let state = area.take(mut f)
+    let took = match part.hears {
+        .Nothing => false
+        .Keys => {
+            let key = f.event_key()
+            area.hear(mut f, mut state, key)
+        }
+        .Wheel => {
+            let key = f.event_key()
+            area.turn(mut f, mut state, key)
+        }
+        _ => area.point(mut f, part, mut state)
+    }
+    if took { f.take_event() }
+    let offset = state.scroll.settle(mut f, area.root, rect.rows, area.options())
+    f.put_state(area.root, move state)
+    if bar { area.draw_bar(mut f, rect, offset, total) }
+    body(mut f, part)
+    whole.close(mut f)
+}
+
+/// Writes one of a component's glyphs as `write_in` does, without a copy of it.
+priv fn Frame.glyph_in(mut f: Frame, root: Root, clip: Rect, x: i64, y: i64, pick: fn(view Glyphs) -> view str, move style: Style) -> i64 {
+    if y < clip.y || y >= clip.y + clip.rows { return x }
+    let id = f.styles.style(style)
+    let glyph: view str = if root.look == 0 { pick(f.glyphs) } else { pick(f.looks[root.look.to_u64() - 1].glyphs) }
+    f.cells.write(x, y, glyph, id, clip.x + clip.columns, clip.x)
+}
+
+/// A style of the theme under the instance's own.
+priv fn part_style(root: Root, style: Style) -> Style {
+    if root.style.is_unset() { style } else { instance_style(style, root.style) }
+}
+
+/// The bar: a track, and a thumb as tall as the share in view.
+priv fn ScrollArea.draw_bar(area: ScrollArea, mut f: Frame, rect: Rect, offset: i64, total: i64) {
+    let .Some(thumb) = scroll_thumb(offset, rect.rows, total) else { return }
+    let track = part_style(area.root, f.theme_of(area.root).muted)
+    let x = rect.x + rect.columns - 1
+    for row in 0..rect.rows {
+        let on = row >= thumb.top && row < thumb.top + thumb.height
+        if on {
+            let _ = f.glyph_in(area.root, rect, x, rect.y + row, { glyphs => glyphs.scroll_thumb }, area.root.style)
+        } else {
+            let _ = f.glyph_in(area.root, rect, x, rect.y + row, { glyphs => glyphs.scroll_track }, track)
+        }
+    }
+}
+
+priv fn ScrollArea.draw_lines(area: ScrollArea, mut f: Frame, part: Part) {
+    if !(f.run is .Draw) { return }
+    let lines = area.props.lines
+    let rect = part.rect
+    let state = area.take(mut f)
+    let offset = state.scroll.shown
+    prepare_selection(mut f, part, mut state.text, .Lines(lines), area.props.selectable, area.root.style)
+    let end = std.num.min(offset + rect.rows, lines.len().to_i64())
+    if state.text.selectable && active_anchor(f, state.text) is .None {
+        let line = state.text.line.to_i64()
+        if line < offset || line >= end {
+            let first = std.num.min(offset, lines.len().to_i64() - 1).to_u64()
+            move_cursor(mut f, area.root, mut state.text, .Lines(lines), 0, false, first)
+        }
+    }
+    let candidates: Vec<u64> = []
+    for line in offset..std.num.max(offset, end) {
+        let index = line.to_u64()
+        draw_text_row(mut f, part, state.text, .Lines(lines), index, whole_row(lines[index]), rect.y + line - offset, part.style, [], mut candidates)
+    }
+    f.put_state(area.root, move state)
+}
