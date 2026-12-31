@@ -1,0 +1,276 @@
+// Ported from vercel-labs/tui packages/tui/src/prompt/prompt.ts (Apache-2.0). Rewritten in Blood.
+namespace btui.prompt
+
+/// How a spinner or a progress bar draws.
+@derive(Copy)
+pub struct LineOptions {
+    /// The styles it draws with.
+    pub theme: btui.Theme = btui.default_theme()
+    /// Where it draws: stdout, or stderr to keep stdout for data.
+    pub streams: btui.TerminalStreams = .Stdout
+}
+
+priv const LINE_ROWS: i64 = 1
+priv const INTERRUPTED: u8 = 130
+priv const NO_FD: i32 = -1
+priv const NS_PER_MS: f64 = 1000000.0
+priv const MS_PER_SECOND: f64 = 1000.0
+/// The longest a single system wait can be told to be, in milliseconds.
+priv const MOST_WAIT_MS: f64 = 1000000000.0
+
+priv const SPINNER: [str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+/// Milliseconds a spinner's frame shows.
+priv const SPINNER_STEP: f64 = 80.0
+
+priv const BAR: str = "━"
+priv const MOST_BAR: i64 = 30
+/// What a bar leaves of its row for the message, besides the percentage.
+priv const BAR_ROOM: i64 = 12
+priv const PERCENT_COLUMNS: u64 = 4
+
+/// What the row shows while the work goes on.
+@derive(Copy)
+priv enum LineKind {
+    Spinner
+    Progress { value: f64, max: f64 }
+}
+
+priv struct LineState {
+    kind: LineKind
+    label: str
+    status: PromptStatus = .Asking
+}
+
+priv fn line_view(mut line: LineState, mut f: btui.Frame) {
+    if line.status != .Asking {
+        if line.label.is_empty() { return }
+        let x = draw_mark(mut f, line.status)
+        f.text(x + 1, 0, line.label)
+        return
+    }
+    match line.kind {
+        .Spinner => { draw_spinner(mut f, line.label) }
+        .Progress { value, max } => { draw_progress(mut f, line.label, value, max) }
+    }
+    // Ctrl+C ends the program as a shell's interrupt does. Every other key goes nowhere.
+    let .Some(key) = f.unhandled_key() else { return }
+    if btui.matches_shortcut(key, "ctrl+c") { f.exit(INTERRUPTED) }
+    f.take_event()
+}
+
+priv fn draw_spinner(mut f: btui.Frame, label: view str) {
+    let step = (f.time / SPINNER_STEP).to_u64() % SPINNER.len()
+    let x = f.write(0, 0, SPINNER[step], f.theme.primary)
+    f.text(x + 1, 0, label)
+}
+
+priv fn draw_progress(mut f: btui.Frame, label: view str, value: f64, max: f64) {
+    let share = if max > 0.0 { std.num.clamp(value / max, 0.0, 1.0) } else { 0.0 }
+    let percent = "${(share * 100.0).floor().to_i64()}%"
+    let columns = f.rect.columns
+    let width = std.num.clamp(columns - percent.len().to_i64() - BAR_ROOM, 0, MOST_BAR)
+    let filled = (share * width.to_f64() + 0.5).floor().to_i64()
+    let x = f.write(0, 0, BAR.repeat(filled.to_u64()), f.theme.primary)
+    x = f.write(x, 0, BAR.repeat((width - filled).to_u64()), f.theme.muted)
+    let padded = ""
+    padded.push_pad_start(percent, PERCENT_COLUMNS, std.text.Char(' '))
+    x = f.write(x + 1, 0, padded)
+    f.text(x + 1, 0, btui.truncate(label, std.num.max(0, columns - x - 1)))
+}
+
+/// A line below the cursor that shows work going on until it ends. Without a terminal to draw on,
+/// only the line it ends with is written.
+priv struct LiveLine {
+    app: Option<btui.RunningApp<LineState>>
+    streams: btui.TerminalStreams
+    /// Whether it showed how the work ended, or was left without a word.
+    ended: bool = false
+}
+
+priv fn open_line(kind: LineKind, label: view str, fps: f64, options: LineOptions) -> LiveLine needs { btui.Live } fails { btui.TerminalError } {
+    let streams = options.streams
+    if streams.is_plain() { return LiveLine { app: .None, streams } }
+    let state = LineState { kind, label: label.to_owned() }
+    let app = btui.start(move state, line_view, rows: .Some(LINE_ROWS), fps: fps, theme: options.theme, streams: streams)?
+    // A script's answers are for the next prompt.
+    app.leave_pipe()
+    LiveLine { app: .Some(move app), streams }
+}
+
+/// Changes what the row shows, and draws it.
+priv fn LiveLine.change(mut line: LiveLine, change: (mut LineState) -> ()) needs { btui.Live } {
+    match move line.app {
+        .Some(app) => {
+            app.update(change)
+            line.app = .Some(move app)
+            line.wait(0.0)
+        }
+        .None => { line.app = .None }
+    }
+}
+
+/// Lets the row draw for `ms` milliseconds: the time this takes is the caller's, not the processor's.
+priv fn LiveLine.wait(mut line: LiveLine, ms: f64) needs { btui.Live } {
+    match move line.app {
+        .Some(app) => {
+            run_for(mut app, ms)
+            if app.is_running() {
+                line.app = .Some(move app)
+            } else {
+                line.app = .None
+                // Ctrl+C or a signal: the program ends with its code, once the terminal is back.
+                let _ = btui.Ended.state_or_exit(move btui.RunningApp.finish(move app, line_view))
+            }
+        }
+        .None => {
+            line.app = .None
+            if !(line.streams is .Memory(_)) { sleep(ms) }
+        }
+    }
+}
+
+priv fn run_for(mut app: btui.RunningApp<LineState>, ms: f64) needs { btui.Live } {
+    let end = app.time() + std.num.max(0.0, ms)
+    loop {
+        let _ = app.step(line_view, .Some(std.num.max(0.0, end - app.time())))
+        if !app.is_running() || app.time() >= end { return }
+    }
+}
+
+priv fn sleep(ms: f64) needs { btui.Live } {
+    let end = std.perf.now_ns().to_f64() + ms * NS_PER_MS
+    loop {
+        let left = (end - std.perf.now_ns().to_f64()) / NS_PER_MS
+        if !(left > 0.0) { return }
+        let _ = std.os.term_poll(NO_FD, 0, std.num.min(left, MOST_WAIT_MS).ceil().to_i32())
+    }
+}
+
+/// Leaves how the work ended on screen, once, and gives the terminal back.
+priv fn LiveLine.end(mut line: LiveLine, status: PromptStatus, message: view str) needs { btui.Live } {
+    if line.ended { return }
+    line.ended = true
+    match move line.app {
+        .Some(app) => {
+            line.app = .None
+            finish_app(move app, status, message)
+        }
+        .None => {
+            line.app = .None
+            if message.is_empty() { return }
+            let lines = open_lines(line.streams)
+            write_line(mut lines, "${mark_of(status)} $message") ?? ()
+        }
+    }
+}
+
+priv fn finish_app(move app: btui.RunningApp<LineState>, status: PromptStatus, message: view str) needs { btui.Live } {
+    app.update() { mut state =>
+        state.status = status
+        state.label = message.to_owned()
+    }
+    let _ = btui.RunningApp.finish(move app, line_view)
+}
+
+/// Gives the terminal back, without a word when nothing said how the work ended.
+priv fn close_line(move line: LiveLine) needs { btui.Live } {
+    let LiveLine { app, .. } = line
+    if move app is .Some(running) { finish_app(move running, .Done, "") }
+}
+
+/// A spinner while its body works.
+pub struct Spinner {
+    priv line: LiveLine
+}
+
+/// Draws the spinner if its next frame is due. Call it between two pieces of work.
+pub fn Spinner.tick(mut spin: Spinner) needs { btui.Live } { spin.line.wait(0.0) }
+
+/// Waits `ms` milliseconds while the spinner turns.
+pub fn Spinner.wait(mut spin: Spinner, ms: f64) needs { btui.Live } { spin.line.wait(ms) }
+
+/// Changes the message.
+pub fn Spinner.update(mut spin: Spinner, message: view str) needs { btui.Live } {
+    spin.line.change() { mut state => state.label = message.to_owned() }
+}
+
+/// Ends with ✔ and `message`, or without a line when it's empty.
+pub fn Spinner.stop(mut spin: Spinner, message: view str = "") needs { btui.Live } { spin.line.end(.Done, message) }
+
+/// Ends with ✖ and `message`.
+pub fn Spinner.fail_with(mut spin: Spinner, message: view str) needs { btui.Live } { spin.line.end(.Canceled, message) }
+
+priv fn Spinner.close(move spin: Spinner) needs { btui.Live } {
+    let Spinner { line } = spin
+    close_line(move line)
+}
+
+/// Shows a spinner and a message below the cursor while `body` works, and gives what `body` gives.
+/// The spinner turns when the body calls `tick` or `wait`. It ends with `stop` or `fail_with`, and
+/// without a line when the body returns or fails first. Ctrl+C meanwhile ends the program with 130.
+///
+/// ```
+/// btui.prompt.spinner("Installing") { mut spin =>
+///     for step in steps {
+///         run(step)
+///         spin.tick()
+///     }
+///     spin.stop("Installed")
+/// }?
+/// ```
+pub fn spinner<T>(
+    message: view str,
+    options: LineOptions = .{},
+    body: (mut Spinner) -> T fails E,
+) -> T needs { btui.Live } fails { btui.TerminalError, E } {
+    let spin = Spinner { line: open_line(.Spinner, message, MS_PER_SECOND / SPINNER_STEP, options)? }
+    defer Spinner.close(move spin)
+    body(mut spin)?
+}
+
+/// A progress bar while its body works.
+pub struct Progress {
+    priv line: LiveLine
+}
+
+/// How much is done, out of `max`, and a new message unless it's empty.
+pub fn Progress.update(mut bar: Progress, value: f64, message: view str = "") needs { btui.Live } {
+    bar.line.change() { mut state =>
+        if state.kind is .Progress { max, .. } { state.kind = .Progress { value, max } }
+        if !message.is_empty() { state.label = message.to_owned() }
+    }
+}
+
+/// Waits `ms` milliseconds, and hears Ctrl+C and a resize meanwhile.
+pub fn Progress.wait(mut bar: Progress, ms: f64) needs { btui.Live } { bar.line.wait(ms) }
+
+/// Ends with ✔ and `message`, or without a line when it's empty.
+pub fn Progress.stop(mut bar: Progress, message: view str = "") needs { btui.Live } { bar.line.end(.Done, message) }
+
+/// Ends with ✖ and `message`.
+pub fn Progress.fail_with(mut bar: Progress, message: view str) needs { btui.Live } { bar.line.end(.Canceled, message) }
+
+priv fn Progress.close(move bar: Progress) needs { btui.Live } {
+    let Progress { line } = bar
+    close_line(move line)
+}
+
+/// Shows a progress bar and a message below the cursor while `body` works towards `max`, and gives
+/// what `body` gives. It ends as `spinner` does.
+///
+/// ```
+/// btui.prompt.progress("Uploading", 36.0) { mut bar =>
+///     for i in 0..36 { upload(i); bar.update((i + 1).to_f64()) }
+///     bar.stop("Uploaded 36 files")
+/// }?
+/// ```
+pub fn progress<T>(
+    message: view str,
+    max: f64,
+    options: LineOptions = .{},
+    body: (mut Progress) -> T fails E,
+) -> T needs { btui.Live } fails { btui.TerminalError, E } {
+    let bar = Progress { line: open_line(.Progress { value: 0.0, max }, message, 0.0, options)? }
+    defer Progress.close(move bar)
+    body(mut bar)?
+}

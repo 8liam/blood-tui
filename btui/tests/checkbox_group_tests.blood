@@ -176,3 +176,21 @@ test "an agent checks items and submits" {
     assert agent_step(mut plain, "steps", "submit", []) == "it has no onSubmit"
     plain.close()
 }
+
+test "a multiselect prompt waits for one when it's required, and leaves the labels" {
+    let prompt = btui.prompt.multiselect_prompt("Run", step_items(), required: true)
+    let app = test_app(move prompt, { mut p, mut f => p.draw(mut f) }, columns: 40, rows: 4)
+    assert app.state().rows() == 4
+    assert app.screen()[0] == "? Run space checks · enter submits"
+    app.press("enter")
+    assert app.screen()[0] == "? Run check one at least"
+    assert app.state().answer() is .None
+    app.press("space")
+    app.press("end")
+    app.press("space")
+    app.press("enter")
+    let values: Vec<str> = app.state().answer() ?? []
+    assert values == ["lint", "build"]
+    assert app.screen() == ["✔ Run Lint, Build", "", "", ""]
+    app.close()
+}

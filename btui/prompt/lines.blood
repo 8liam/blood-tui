@@ -1,0 +1,245 @@
+// Ported from vercel-labs/tui packages/tui/src/prompt/prompt.ts (Apache-2.0). Rewritten in Blood.
+namespace btui.prompt
+
+// Prompts whose input isn't a terminal: a script's answers, one line each.
+
+priv const STDIN: i32 = 0
+priv const STDOUT: i32 = 1
+priv const STDERR: i32 = 2
+priv const NO_ANSWER_CODE: u8 = 1
+priv const WAIT_FOREVER: i32 = -1
+
+/// Where answers are read and lines are written. Standard input is read a byte at a time, so a prompt
+/// takes its own line and leaves the rest where it is: for the next prompt, or for a program this one
+/// starts.
+priv struct Lines {
+    output: i32 = STDOUT
+    /// A test's input, how much of it was read, and what was written, with no system under them.
+    memory: bool = false
+    input: std.bytes.Bytes = std.bytes.Bytes.new()
+    at: u64 = 0
+    written: str = ""
+}
+
+priv fn open_lines(streams: btui.TerminalStreams) -> Lines {
+    match streams {
+        .Stdout => Lines {}
+        .Stderr => Lines { output: STDERR }
+        .Memory(_) => Lines { memory: true }
+    }
+}
+
+/// The next byte of the input, or none at its end.
+priv fn Lines.next_byte(mut lines: Lines) -> Option<u8> needs { btui.Live } {
+    if lines.memory {
+        if lines.at >= lines.input.len() { return .None }
+        lines.at += 1
+        return .Some(lines.input.view_of()[lines.at - 1])
+    }
+    let byte: [u8; 1] = [0]
+    loop {
+        let got = std.os.term_read_once(STDIN, mut byte)
+        if got > 0 { return .Some(byte[0]) }
+        if got == -std.os.EAGAIN.to_i64() {
+            // Whoever gave this input made it non-blocking.
+            let _ = std.os.term_poll(STDIN, std.os.POLLIN, WAIT_FOREVER)
+        } else if got != -std.os.EINTR.to_i64() {
+            return .None
+        }
+    }
+}
+
+/// The next line, without its line break, or none once there is no more. A last line may have no break.
+priv fn read_line(mut lines: Lines) -> Option<str> needs { btui.Live } {
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        let .Some(byte) = lines.next_byte() else {
+            if bytes.is_empty() { return .None }
+            break
+        }
+        if byte == '\n' { break }
+        bytes.push_byte(byte)
+    }
+    let line = bytes.view_of()
+    if line.len() > 0 && line[line.len() - 1] == '\r' { line = line[..line.len() - 1] }
+    .Some(std.text.from_utf8_lossy(line))
+}
+
+/// Writes a line, its control characters as the pictures a cell draws them as.
+priv fn write_line(mut lines: Lines, line: view str) needs { btui.Live } fails { btui.TerminalError } {
+    let out = shown_text(line)
+    out.push("\n")
+    if lines.memory {
+        lines.written.push(out)
+        return
+    }
+    try { std.os.write_raw_all(lines.output, out)? } catch {
+        std.os.Errno { code } => fail btui.TerminalError.System(code)
+    }
+}
+
+/// Text as cells draw it, so a line never carries a command to the terminal.
+priv fn shown_text(value: view str) -> str {
+    let out = std.text.with_capacity(value.len())
+    for char in value.chars() {
+        out.push_char(if btui.is_control(char) { std.text.Char(btui.picture_of(char)) } else { char })
+    }
+    out
+}
+
+/// The next answer. Without one the program can't go on: it says so and ends.
+priv fn Lines.answer(mut lines: Lines, message: view str) -> str needs { btui.Live } {
+    if read_line(mut lines) is .Some(answer) { return answer }
+    let error = "No answer to \"${shown_text(message)}\": standard input is closed.\n"
+    std.os.write_raw_all(STDERR, error) ?? ()
+    std.sys.Process.exit(NO_ANSWER_CODE)
+    ""
+}
+
+/// Writes what a prompt was answered with.
+priv fn Lines.done(mut lines: Lines, message: view str, answer: view str) needs { btui.Live } fails { btui.TerminalError } {
+    write_line(mut lines, if answer.is_empty() { "$DONE_MARK $message" } else { "$DONE_MARK $message $answer" })?
+}
+
+priv fn text_lines(mut lines: Lines, message: view str, options: TextOptions) -> Option<str> needs { btui.Live } fails { btui.TerminalError } {
+    write_line(mut lines, "$ASKING_MARK $message")?
+    loop {
+        let typed = lines.answer(message)
+        let value = if typed.is_empty() { options.default_value.to_owned() } else { typed }
+        let problem = problem_with(options.validate, value)
+        if problem.is_empty() {
+            lines.done(message, value)?
+            return .Some(value)
+        }
+        write_line(mut lines, problem)?
+    }
+}
+
+priv fn confirm_lines(mut lines: Lines, message: view str, fallback: bool) -> bool needs { btui.Live } fails { btui.TerminalError } {
+    write_line(mut lines, "$ASKING_MARK $message (${choices_text(fallback)})")?
+    loop {
+        let found: Option<bool> = match lines.answer(message).trim().lower() {
+            "" => .Some(fallback)
+            "y" | "yes" => .Some(true)
+            "n" | "no" => .Some(false)
+            _ => .None
+        }
+        if found is .Some(yes) {
+            lines.done(message, yes_text(yes))?
+            return yes
+        }
+        write_line(mut lines, "Answer y or n.")?
+    }
+}
+
+/// The question, and its items with the numbers they can be picked by.
+priv fn Lines.ask_items(mut lines: Lines, message: view str, items: [btui.ListboxItem]) needs { btui.Live } fails { btui.TerminalError } {
+    write_line(mut lines, "$ASKING_MARK $message")?
+    for i in 0..items.len() { write_line(mut lines, "  ${i + 1}) ${item_text(items[i])}")? }
+}
+
+priv fn item_text(item: btui.ListboxItem) -> view str {
+    if item.label.is_empty() { item.value } else { item.label }
+}
+
+/// The item a line names: its label or value, ignoring case, then its number from 1.
+priv fn item_of(items: [btui.ListboxItem], answer: view str) -> Option<u64> {
+    let word = answer.trim()
+    if word.is_empty() { return .None }
+    let lower = word.lower()
+    for i in 0..items.len() {
+        if item_text(items[i]).lower() == lower || items[i].value.lower() == lower { return .Some(i) }
+    }
+    for char in word.chars() {
+        if char < '0' || char > '9' { return .None }
+    }
+    let number: u64 = std.num.parse_u64(word) ?? 0
+    if number >= 1 && number <= items.len() { .Some(number - 1) } else { .None }
+}
+
+/// The item an empty line picks: the default, or the first.
+priv fn default_item(items: [btui.ListboxItem], default_value: view str) -> Option<u64> {
+    for i in 0..items.len() {
+        if items[i].value == default_value { return .Some(i) }
+    }
+    if items.is_empty() { .None } else { .Some(0) }
+}
+
+/// Says that no item matches what was answered.
+priv fn Lines.no_match(mut lines: Lines, answer: str) needs { btui.Live } fails { btui.TerminalError } {
+    write_line(mut lines, "No item matches \"${answer.trim()}\".")?
+}
+
+priv fn select_lines(
+    mut lines: Lines,
+    message: view str,
+    items: [btui.ListboxItem],
+    default_value: view str,
+) -> str needs { btui.Live } fails { btui.TerminalError } {
+    lines.ask_items(message, items)?
+    loop {
+        let answer = lines.answer(message)
+        let picked = if answer.trim().is_empty() { default_item(items, default_value) } else { item_of(items, answer) }
+        if picked is .Some(index) {
+            lines.done(message, item_text(items[index]))?
+            return items[index].value.clone()
+        }
+        lines.no_match(answer)?
+    }
+}
+
+/// The values a line picks, from numbers and labels separated by commas or spaces.
+priv fn values_of(items: [btui.ListboxItem], answer: view str) -> Option<Vec<str>> {
+    // A label may hold spaces, so a whole answer that names one item wins over splitting it.
+    if item_of(items, answer) is .Some(whole) { return .Some([items[whole].value.clone()]) }
+    let parts = answer.to_owned().split(",")
+    let found = values_of_parts(items, parts)
+    if found is .Some(_) { return found }
+    let words: Vec<str> = []
+    for part in parts {
+        for word in part.split_whitespace() { words.push(word.clone()) }
+    }
+    values_of_parts(items, words)
+}
+
+/// The values every part names, or none when one names an item that doesn't exist.
+priv fn values_of_parts(items: [btui.ListboxItem], parts: Vec<str>) -> Option<Vec<str>> {
+    let values: Vec<str> = []
+    for part in parts {
+        if part.trim().is_empty() { continue }
+        let .Some(index) = item_of(items, part) else { return .None }
+        values.push(items[index].value.clone())
+    }
+    if values.is_empty() { .None } else { .Some(values) }
+}
+
+/// The labels of the picked items, in the items' order.
+priv fn labels_of(items: [btui.ListboxItem], values: Vec<str>) -> str {
+    let labels: Vec<str> = []
+    for item in items {
+        if values.contains(item.value) { labels.push(item_text(item).to_owned()) }
+    }
+    std.text.join(labels, ", ")
+}
+
+priv fn multiselect_lines(
+    mut lines: Lines,
+    message: view str,
+    items: [btui.ListboxItem],
+    options: MultiselectOptions,
+) -> Vec<str> needs { btui.Live } fails { btui.TerminalError } {
+    lines.ask_items(message, items)?
+    loop {
+        let answer = lines.answer(message)
+        let picked: Option<Vec<str>> = if answer.trim().is_empty() { .Some(options.default_values.to_vec()) } else { values_of(items, answer) }
+        if picked is .Some(values) {
+            if !values.is_empty() || !options.required {
+                lines.done(message, labels_of(items, values))?
+                return values
+            }
+            write_line(mut lines, "Check one at least.")?
+        } else {
+            lines.no_match(answer)?
+        }
+    }
+}

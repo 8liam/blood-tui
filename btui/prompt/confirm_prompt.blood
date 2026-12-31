@@ -1,0 +1,103 @@
+// Ported from vercel-labs/tui packages/tui/src/prompt/prompt.ts (Apache-2.0). Rewritten in Blood.
+namespace btui.prompt
+
+/// How a yes or no question asks.
+@derive(Copy)
+pub struct ConfirmOptions {
+    /// The answer when Enter is pressed.
+    pub default_value: bool = true
+    /// The styles it draws with.
+    pub theme: btui.Theme = btui.default_theme()
+    /// Where it draws: stdout, or stderr to keep stdout for data.
+    pub streams: btui.TerminalStreams = .Stdout
+}
+
+priv const CONFIRM_ROWS: i64 = 1
+
+/// The app a yes or no question runs, for an app or a test that draws it itself.
+pub struct ConfirmPrompt {
+    priv message: str
+    priv status: PromptStatus
+    priv yes: bool
+    /// A letter seen while pastes aren't framed: only an Enter of its own takes it.
+    priv typed: Option<bool>
+}
+
+pub fn confirm_prompt(message: view str, options: ConfirmOptions = .{}) -> ConfirmPrompt {
+    ConfirmPrompt { message: message.to_owned(), status: .Asking, yes: options.default_value, typed: .None }
+}
+
+/// The rows it takes.
+pub fn ConfirmPrompt.rows(_p: ConfirmPrompt) -> i64 { CONFIRM_ROWS }
+
+pub fn ConfirmPrompt.status(p: ConfirmPrompt) -> PromptStatus { p.status }
+
+/// The answer, once there is one.
+pub fn ConfirmPrompt.answer(p: ConfirmPrompt) -> Option<bool> {
+    if p.status is .Done { .Some(p.yes) } else { .None }
+}
+
+/// Draws it, and takes its keys. It stops the app once it's answered or canceled.
+pub fn ConfirmPrompt.draw(mut p: ConfirmPrompt, mut f: btui.Frame) {
+    let x = heading(mut f, p.status, p.message)
+    match p.status {
+        .Asking => { f.text(x, 0, "(${choices_text(p.yes)})", f.theme.muted) }
+        .Done => { f.text(x, 0, yes_text(p.yes), f.theme.muted) }
+        .Canceled => {}
+    }
+    if p.status != .Asking { return }
+    if takes_cancel(mut f) {
+        p.status = .Canceled
+        return
+    }
+    let .Some(key) = f.unhandled_key() else { return }
+    if !p.hear(key, f.paste_framed()) { return }
+    f.take_event()
+    if p.status is .Done { f.stop() }
+}
+
+/// What a key says. True when it was for the question. A key inside a paste or a burst of input never
+/// answers, Enter included. Where pastes aren't framed, a letter on its own may be pasted too, so it
+/// counts only once an Enter of its own follows.
+priv fn ConfirmPrompt.hear(mut p: ConfirmPrompt, key: btui.Key, framed: bool) -> bool {
+    if !key.alone || key.ctrl || key.alt { return false }
+    let letter = letter_answer(key)
+    if letter is .Some(_) && !framed {
+        p.typed = letter
+        return true
+    }
+    if letter is .None && key.name != .Enter { return false }
+    if letter is .None && !framed && p.typed is .None { return false }
+    p.yes = letter ?? p.typed ?? p.yes
+    p.status = .Done
+    true
+}
+
+priv fn letter_answer(key: btui.Key) -> Option<bool> {
+    if key.name != .Char { return .None }
+    match key.text {
+        "y" | "Y" => .Some(true)
+        "n" | "N" => .Some(false)
+        _ => .None
+    }
+}
+
+priv fn yes_text(yes: bool) -> str { if yes { "Yes" } else { "No" } }
+
+/// The letters to answer with, the default's in upper case.
+priv fn choices_text(yes: bool) -> str { if yes { "Y/n" } else { "y/N" } }
+
+/// Asks a yes or no question below the cursor: y, n, or Enter for the default. Gives the answer, or
+/// `None` when it's canceled with Ctrl+C or Escape.
+///
+/// ```
+/// if btui.prompt.confirm("Install dependencies?")? ?? false { install() }
+/// ```
+pub fn confirm(message: view str, options: ConfirmOptions = .{}) -> Option<bool> needs { btui.Live } fails { btui.TerminalError } {
+    if !options.streams.input_is_terminal() {
+        let lines = open_lines(options.streams)
+        return .Some(confirm_lines(mut lines, message, options.default_value)?)
+    }
+    let prompt = confirm_prompt(message, options)
+    ask(move prompt, CONFIRM_ROWS, options.theme, options.streams) { mut p, mut f => p.draw(mut f) }?.answer()
+}

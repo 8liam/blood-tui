@@ -1,0 +1,65 @@
+// Ported from vercel-labs/tui packages/tui/src/prompt/prompt.ts (Apache-2.0). Rewritten in Blood.
+/// Questions asked in the rows below the cursor, as a command does: `btui.prompt.text`, `confirm`
+/// and `multiselect`, with `spinner` and `progress` for the work in between. The answers stay in the
+/// terminal's scrollback.
+///
+/// A question gives `None` when it's canceled with Ctrl+C or Escape. When the input isn't a terminal,
+/// it takes a line of it instead, and ends the program with 1 once there is none left.
+namespace btui.prompt
+
+/// Where a prompt is.
+@derive(Copy, Eq, Show)
+pub enum PromptStatus {
+    Asking
+    Done
+    Canceled
+}
+
+priv const QUESTION: btui.Style = btui.Style { bold: true }
+priv const ASKING_MARK: str = "?"
+priv const DONE_MARK: str = "✔"
+priv const CANCELED_MARK: str = "✖"
+
+priv fn mark_of(status: PromptStatus) -> str {
+    match status {
+        .Asking => ASKING_MARK
+        .Done => DONE_MARK
+        .Canceled => CANCELED_MARK
+    }
+}
+
+priv fn draw_mark(mut f: btui.Frame, status: PromptStatus) -> i64 {
+    let style = match status {
+        .Asking => f.theme.primary
+        .Done => f.theme.success
+        .Canceled => f.theme.destructive
+    }
+    f.write(0, 0, mark_of(status), style)
+}
+
+/// A prompt's first line: its mark and question. Gives the column its answer starts at.
+priv fn heading(mut f: btui.Frame, status: PromptStatus, message: view str) -> i64 {
+    let x = draw_mark(mut f, status)
+    f.write(x + 1, 0, message, QUESTION) + 1
+}
+
+/// Takes Ctrl+C or Escape, which cancel a prompt, when no part took it. True when one came.
+priv fn takes_cancel(mut f: btui.Frame) -> bool {
+    let .Some(key) = f.unhandled_key() else { return false }
+    if !btui.matches_shortcut(key, "ctrl+c") && key.name != .Escape { return false }
+    f.take_event()
+    f.stop()
+    true
+}
+
+/// Runs a prompt inline until it's answered or canceled, and leaves its answer on screen. A signal
+/// ends the process, as it ends an app that `btui.run` runs.
+priv fn ask<P: std.Storable>(
+    move prompt: P,
+    rows: i64,
+    theme: btui.Theme,
+    streams: btui.TerminalStreams,
+    view: (mut P, mut btui.Frame) -> (),
+) -> P needs { btui.Live } fails { btui.TerminalError } {
+    btui.run(move prompt, view, rows: .Some(rows), theme: theme, streams: streams)?
+}

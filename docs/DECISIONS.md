@@ -82,3 +82,26 @@ nothing. The copy that `cancel` restores is made only while an event is delivere
 
 `cancel` on a change that a program makes while drawing has nothing to restore, since no event is
 being delivered. Upstream's `cancel` works there.
+
+## Prompts take one line of a pipe, and the spinner is ticked
+
+`btui.prompt.text`, `confirm`, `select` and `multiselect` are functions of the namespace
+`btui.prompt`, and give `None` where upstream resolves to `null`. Each runs an inline app. The app
+forms (`text_prompt` and the others) are values with `draw`, `rows`, `status` and `answer`, so
+`test_app` or an app of your own can hold one. An app's state can't hold a function, so
+`TextPrompt.draw` is given `validate`.
+
+Off a terminal, upstream reads all of standard input into memory and hands out its lines. A prompt
+here reads one byte at a time up to the end of its own line. No line is kept in the program between
+two prompts, and a program started after a prompt still finds the rest. On a terminal, giving an
+inline app's screen back no longer drops unread input: what's typed ahead answers the next prompt,
+as upstream has it.
+
+`spinner` and `progress` take a body and give it a handle, because Blood has no event loop to draw
+from while the caller works, and the services that hold the terminal can't be used from another
+thread. `tick`, `wait` and `update` draw what is due, which is when upstream draws too: when the
+caller awaits. `wait` sleeps until the next frame, a key or a signal, and the terminal is given back
+however the body ends. `fail` is a keyword, so upstream's `fail` is `fail_with`. A spinner on a
+terminal leaves a pipe on standard input alone, so the next prompt loses no line.
+
+`btui.start` runs an app a step at a time for this. It is what upstream's `runApp` returns.

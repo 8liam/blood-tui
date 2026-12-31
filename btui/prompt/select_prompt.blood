@@ -1,0 +1,15 @@
+// Ported from vercel-labs/tui packages/tui/src/prompt/prompt.ts (Apache-2.0). Rewritten in Blood.
+namespace btui.prompt
+
+/// How a prompt for one item of a list asks.
+@derive(Copy)
+pub struct SelectOptions {
+    /// The value of the item highlighted first.
+    pub default_value: view str = ""
+    /// How many items show at once. The list scrolls past them.
+    pub visible: i64 = DEFAULT_VISIBLE
+    /// The styles it draws with.
+    pub theme: btui.Theme = btui.default_theme()
+    /// Where it draws: stdout, or stderr to keep stdout for data.
+    pub streams: btui.TerminalStreams = .Stdout
+}

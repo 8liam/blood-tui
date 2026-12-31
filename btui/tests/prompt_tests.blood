@@ -1,0 +1,285 @@
+// Ported from vercel-labs/tui packages/tui/test/prompt.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui.prompt
+
+priv fn no_spaces(value: view str) -> Option<str> {
+    if value.contains(" ") { .Some("No spaces") } else { .None }
+}
+
+test "a text prompt takes a line, checks it, and leaves the answer" {
+    let prompt = text_prompt("Name", placeholder: "my-app")
+    assert prompt.rows() == 2
+    let app = btui.test_app(move prompt, { mut p, mut f => p.draw(mut f, .Some(no_spaces)) }, columns: 40, rows: 2)
+    assert app.screen() == ["? Name my-app", ""]
+    app.type_text("my app")
+    app.press("enter")
+    assert app.screen() == ["? Name my app", "  No spaces"]
+    assert app.state().status() == .Asking
+    app.press("ctrl+w")
+    app.press("backspace")
+    app.type_text("-app")
+    app.press("enter")
+    assert app.state().answer() == .Some("my-app")
+    assert app.screen() == ["✔ Name my-app", ""]
+    app.close()
+}
+
+test "Enter on an empty text prompt takes its default; Escape cancels" {
+    let app = btui.test_app(text_prompt("Dir", default_value: "."), { mut p, mut f => p.draw(mut f) }, rows: 2)
+    app.press("enter")
+    assert app.state().answer() == .Some(".")
+    app.close()
+    let other = btui.test_app(text_prompt("Dir"), { mut p, mut f => p.draw(mut f) }, rows: 2)
+    other.type_text("x")
+    other.press("escape")
+    assert other.state().status() == .Canceled
+    assert other.state().answer() is .None
+    assert other.screen() == ["✖ Dir", ""]
+    other.close()
+}
+
+priv fn confirm_app(move prompt: ConfirmPrompt) -> btui.TestApp<ConfirmPrompt> {
+    btui.test_app(move prompt, { mut p, mut f => p.draw(mut f) }, rows: 1)
+}
+
+test "a burst of keys with Enter doesn't answer a confirm; a lone Enter does" {
+    let app = confirm_app(confirm_prompt("Install?"))
+    app.input("abc\r")
+    assert app.state().status() == .Asking
+    assert app.screen() == ["? Install? (Y/n)"]
+    app.press("enter")
+    assert app.state().answer() == .Some(true)
+    assert app.screen() == ["✔ Install? Yes"]
+    app.close()
+}
+
+test "a confirm prompt takes y, n, or Enter, and never a y inside a paste" {
+    let yes = confirm_app(confirm_prompt("Install?"))
+    assert yes.screen() == ["? Install? (Y/n)"]
+    yes.input("\u{1b}[200~y\u{1b}[201~")
+    yes.input("yy")
+    assert yes.state().status() == .Asking
+    yes.press("enter")
+    assert yes.state().answer() == .Some(true)
+    yes.close()
+    let no = confirm_app(confirm_prompt("Deploy?", default_value: false))
+    assert no.screen() == ["? Deploy? (y/N)"]
+    no.press("y")
+    assert no.state().answer() == .Some(true)
+    assert no.screen() == ["✔ Deploy? Yes"]
+    no.close()
+}
+
+/// Sends each read to a prompt on a terminal in memory, until it ends the app.
+priv fn answered<P: std.Storable>(move prompt: P, view: (mut P, mut btui.Frame) -> (), reads: Vec<str>) -> P needs { btui.Live } fails { btui.TerminalError } {
+    let app = btui.start(move prompt, view, rows: .Some(2), streams: .Memory(LINE_SCREEN))?
+    for read in reads {
+        app.send(read)
+        let _ = app.step(view, .Some(0.0))
+    }
+    assert !app.is_running()
+    btui.Ended.state_or_exit(move btui.RunningApp.finish(move app, view))
+}
+
+test "a prompt given `input` reads its keys from it, and stops listening once answered" {
+    provide { btui.Live } {
+        // What comes in one read after the answer goes nowhere, and each prompt has a terminal of its
+        // own: the first gave its back.
+        let name = answered(text_prompt("Name"), { mut p, mut f => p.draw(mut f) }, ["tui", "\r"])?
+        assert name.answer() == .Some("tui")
+        let sure = answered(confirm_prompt("Sure?"), { mut p, mut f => p.draw(mut f) }, ["n"])?
+        assert sure.answer() == .Some(false)
+    }
+}
+
+priv fn lines_from(input: view str) -> Lines {
+    let lines = Lines { memory: true }
+    lines.input.push_str(input)
+    lines
+}
+
+test "a prompt given an `input` that isn't a terminal reads lines from it, not from stdin" {
+    provide { btui.Live } {
+        let lines = lines_from("tui\r\nyes\n")
+        assert text_lines(mut lines, "Name", .{})? == .Some("tui")
+        // The line that came with the first answer waits for the next prompt.
+        assert confirm_lines(mut lines, "Sure?", true)?
+        assert lines.written == "? Name\n✔ Name tui\n? Sure? (Y/n)\n✔ Sure? Yes\n"
+    }
+}
+
+// From plain.test.ts, whose prompts read a pipe. tools/pty_check.py runs them in a process too.
+
+priv fn item(value: view str, label: view str) -> btui.ListboxItem {
+    btui.ListboxItem { value: value.to_owned(), label: label.to_owned() }
+}
+
+priv fn templates() -> Vec<btui.ListboxItem> { [item("app", "App"), item("api", "API"), item("library", "Library")] }
+
+test "piped answers reach text, select, multiselect and confirm" {
+    provide { btui.Live } {
+        let checks = [item("lint", "Lint"), item("test", "Test"), item("types", "Types")]
+        let lines = lines_from("Ada\n2\nLibrary\n1, test\n\nno\n")
+        assert text_lines(mut lines, "Name", .{})? == .Some("Ada")
+        assert select_lines(mut lines, "First", templates(), "")? == "api"
+        assert select_lines(mut lines, "Second", templates(), "")? == "library"
+        assert multiselect_lines(mut lines, "Checks", checks, .{ default_values: ["test"] })? == ["lint", "test"]
+        assert confirm_lines(mut lines, "Install?", true)?
+        assert !confirm_lines(mut lines, "Deploy?", true)?
+        for shown in ["Name Ada", "First API", "Second Library", "Checks Lint, Test", "Install? Yes", "Deploy? No"] {
+            assert lines.written.contains("✔ $shown\n")
+        }
+        assert !lines.written.contains("\u{1b}")
+    }
+}
+
+test "a select takes numeric labels and values before the index" {
+    provide { btui.Live } {
+        let items = [item("10", "10"), item("200", "200")]
+        let lines = lines_from("10\n200\n2\n")
+        assert select_lines(mut lines, "Pick", items, "")? == "10"
+        assert select_lines(mut lines, "Pick", items, "")? == "200"
+        assert select_lines(mut lines, "Pick", items, "")? == "200"
+    }
+}
+
+test "a select answer that names nothing is asked again" {
+    provide { btui.Live } {
+        let lines = lines_from("Nonesuch\n3\n")
+        assert select_lines(mut lines, "Template", templates(), "")? == "library"
+        assert lines.written.contains("No item matches \"Nonesuch\".\n")
+    }
+}
+
+test "C1 controls in piped text and answers are drawn as pictures on a tty output" {
+    provide { btui.Live } {
+        let lines = lines_from("a\u{9b}31mb\n1\n")
+        assert text_lines(mut lines, "Name\u{9b}31m", .{})? == .Some("a\u{9b}31mb")
+        assert select_lines(mut lines, "Pick", [item("v", "A\u{9b}31m")], "")? == "v"
+        for char in lines.written.chars() { assert char == '\n' || !btui.is_control(char) }
+        for shown in ["Name\u{fffd}31m", "A\u{fffd}31m", "a\u{fffd}31mb"] { assert lines.written.contains(shown) }
+    }
+}
+
+test "an empty line picks the default item, or the first" {
+    provide { btui.Live } {
+        let lines = lines_from("\n\n")
+        assert select_lines(mut lines, "Pick", templates(), "api")? == "api"
+        assert select_lines(mut lines, "Pick", templates(), "gone")? == "app"
+    }
+}
+
+test "a piped multiselect answer takes whole labels that have spaces" {
+    provide { btui.Live } {
+        let items = [item("ny", "New York"), item("la", "Los Angeles"), item("sf", "San Francisco")]
+        let lines = lines_from("New York\nNew York, Los Angeles\n")
+        assert multiselect_lines(mut lines, "City", items, .{})? == ["ny"]
+        assert multiselect_lines(mut lines, "Cities", items, .{})? == ["ny", "la"]
+        assert !lines.written.contains("No item matches")
+        assert lines.written.contains("✔ City New York\n")
+        assert lines.written.contains("✔ Cities New York, Los Angeles\n")
+    }
+}
+
+test "a piped answer may take a default, and text checks it before taking it" {
+    provide { btui.Live } {
+        let lines = lines_from("\nmy app\nmy-app\n")
+        assert text_lines(mut lines, "Name", .{ default_value: "anon" })? == .Some("anon")
+        assert text_lines(mut lines, "Slug", .{ validate: .Some(no_spaces) })? == .Some("my-app")
+        assert lines.written == "? Name\n✔ Name anon\n? Slug\nNo spaces\n✔ Slug my-app\n"
+    }
+}
+
+test "an answer with control codes is drawn as pictures, never sent as commands" {
+    provide { btui.Live } {
+        let answer = "bad\u{1b}[31m red\u{7}"
+        let lines = lines_from("$answer\n")
+        assert text_lines(mut lines, "Name", .{})? == .Some(answer)
+        assert !lines.written.contains("\u{1b}")
+        assert lines.written.contains("␛[31m red␇")
+    }
+}
+
+// What the port adds
+
+test "a piped multiselect asks again for what it can't take" {
+    provide { btui.Live } {
+        let items = [item("lint", "Lint"), item("test", "Test")]
+        let lines = lines_from("Nonesuch\n\n 9\n1 test\n")
+        assert multiselect_lines(mut lines, "Checks", items, .{ required: true })? == ["lint", "test"]
+        assert lines.written ==
+            "? Checks\n  1) Lint\n  2) Test\nNo item matches \"Nonesuch\".\nCheck one at least.\nNo item matches \"9\".\n✔ Checks Lint, Test\n"
+    }
+}
+
+test "a huge number names no item" {
+    let items = [item("a", "A")]
+    assert item_of(items, "99999999999999999999999999") is .None
+    assert item_of(items, "0") is .None
+    assert item_of(items, "1") == .Some(0)
+}
+
+test "a last line may have no break, and broken UTF-8 is replaced" {
+    provide { btui.Live } {
+        let lines = Lines { memory: true }
+        lines.input.push_bytes(b"a\xffb\n\nlast")
+        assert read_line(mut lines) == .Some("a\u{fffd}b")
+        assert read_line(mut lines) == .Some("")
+        assert read_line(mut lines) == .Some("last")
+        assert read_line(mut lines) is .None
+    }
+}
+
+priv const LINE_SCREEN: btui.MemoryTerminal = btui.MemoryTerminal { columns: 60, rows: 4 }
+
+@derive(Show)
+priv struct Broken {}
+
+priv fn written_by(line: LiveLine) -> str {
+    match line.app {
+        .Some(app) => std.text.from_utf8_lossy(app.written())
+        .None => ""
+    }
+}
+
+test "a spinner turns while its body waits, and shows the message it was given last" {
+    provide { btui.Live } {
+        let shown = spinner("Working", streams: .Memory(LINE_SCREEN)) { mut spin =>
+            let first = written_by(spin.line)
+            spin.wait(SPINNER_STEP)
+            spin.update("Almost")
+            (first, written_by(spin.line))
+        }?
+        assert shown.0.contains("⠋") && shown.0.contains("Working")
+        assert !shown.0.contains("⠙")
+        assert shown.1.contains("⠙") && shown.1.contains("Almost")
+    }
+}
+
+test "a spinner whose body fails passes the failure on" {
+    provide { btui.Live } {
+        let failed = try {
+            spinner("Working", streams: .Memory(LINE_SCREEN)) { mut _spin => fail Broken {} }?
+            false
+        } catch {
+            Broken {} => true
+            _ => ?
+        }
+        assert failed
+    }
+}
+
+priv fn progress_row(value: f64, max: f64, columns: i64) -> str {
+    let state = LineState { kind: .Progress { value, max }, label: "Installing" }
+    let app = btui.test_app(move state, line_view, columns: columns, rows: 1)
+    let row = app.screen()[0].clone()
+    app.close()
+    row
+}
+
+test "a progress bar fills up to its max, and fits a narrow terminal" {
+    assert progress_row(0.0, 20.0, 80) == "${"━".repeat(30)}   0% Installing"
+    assert progress_row(5.0, 20.0, 80) == "${"━".repeat(30)}  25% Installing"
+    assert progress_row(99.0, 20.0, 80) == "${"━".repeat(30)} 100% Installing"
+    assert progress_row(1.0, 0.0, 80) == "${"━".repeat(30)}   0% Installing"
+    assert progress_row(0.0, 20.0, 12) == "   0% Insta…"
+}

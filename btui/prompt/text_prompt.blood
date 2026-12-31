@@ -1,0 +1,119 @@
+// Ported from vercel-labs/tui packages/tui/src/prompt/prompt.ts (Apache-2.0). Rewritten in Blood.
+namespace btui.prompt
+
+/// How a text prompt asks.
+@derive(Copy)
+pub struct TextOptions {
+    /// Drawn dimmed while nothing is typed. The default when it's empty.
+    pub placeholder: view str = ""
+    /// The answer when Enter is pressed on nothing.
+    pub default_value: view str = ""
+    /// A problem with the answer, shown under it until it changes, or `None` when it's fine.
+    pub validate: Option<fn(view str) -> Option<str>> = .None
+    /// The styles it draws with.
+    pub theme: btui.Theme = btui.default_theme()
+    /// Where it draws: stdout, or stderr to keep stdout for data.
+    pub streams: btui.TerminalStreams = .Stdout
+}
+
+priv const TEXT_ROWS: i64 = 2
+priv const PROBLEM_COLUMN: i64 = 2
+
+/// The app a text prompt runs, for an app or a test that draws it itself.
+///
+/// ```
+/// let app = btui.test_app(btui.prompt.text_prompt("Name"), { mut p, mut f => p.draw(mut f) }, rows: 2)
+/// ```
+pub struct TextPrompt {
+    priv message: str
+    priv placeholder: str
+    priv default_value: str
+    priv status: PromptStatus
+    priv value: str
+    priv problem: str
+}
+
+pub fn text_prompt(message: view str, options: TextOptions = .{}) -> TextPrompt {
+    let hint: view str = if options.placeholder.is_empty() { options.default_value } else { options.placeholder }
+    TextPrompt {
+        message: message.to_owned()
+        placeholder: hint.to_owned()
+        default_value: options.default_value.to_owned()
+        status: .Asking
+        value: ""
+        problem: ""
+    }
+}
+
+/// The rows it takes.
+pub fn TextPrompt.rows(_p: TextPrompt) -> i64 { TEXT_ROWS }
+
+pub fn TextPrompt.status(p: TextPrompt) -> PromptStatus { p.status }
+
+/// The answer, once there is one.
+pub fn TextPrompt.answer(p: TextPrompt) -> Option<str> {
+    if p.status is .Done { .Some(p.value.clone()) } else { .None }
+}
+
+/// Draws it, and takes its keys. It stops the app once it's answered or canceled. `validate` is
+/// `TextOptions.validate`: an app's state can't hold a function.
+pub fn TextPrompt.draw(mut p: TextPrompt, mut f: btui.Frame, validate: Option<fn(view str) -> Option<str>> = .None) {
+    let x = heading(mut f, p.status, p.message)
+    if p.status != .Asking {
+        f.text(x, 0, p.value, f.theme.muted)
+        return
+    }
+    let field = btui.Rect { x, y: 0, columns: std.num.max(1, f.rect.columns - x), rows: 1 }
+    let events = btui.input(
+        mut f,
+        field,
+        id: "answer",
+        label: p.message,
+        value: .Some(p.value),
+        placeholder: p.placeholder,
+        submits: true,
+    )
+    if events.changed is .Some(change) {
+        p.value = change.value.clone()
+        p.problem = ""
+    }
+    if events.submitted is .Some(sent) && p.submit(sent.value, validate) { f.stop() }
+    if !p.problem.is_empty() { f.text(PROBLEM_COLUMN, 1, p.problem, f.theme.destructive) }
+    if takes_cancel(mut f) {
+        p.status = .Canceled
+        p.value = ""
+    }
+}
+
+/// Takes an answer, unless something is wrong with it.
+priv fn TextPrompt.submit(mut p: TextPrompt, typed: view str, validate: Option<fn(view str) -> Option<str>>) -> bool {
+    let answer: view str = if typed.is_empty() { p.default_value } else { typed }
+    p.problem = problem_with(validate, answer)
+    if !p.problem.is_empty() { return false }
+    p.value = answer.to_owned()
+    p.status = .Done
+    true
+}
+
+/// What `validate` says of an answer, or "" when it's fine.
+priv fn problem_with(validate: Option<fn(view str) -> Option<str>>, answer: view str) -> str {
+    match validate {
+        .Some(find) => find(answer) ?? ""
+        .None => ""
+    }
+}
+
+/// Asks for a line of text below the cursor. Gives the answer, or `None` when it's canceled with
+/// Ctrl+C or Escape.
+///
+/// ```
+/// let name = btui.prompt.text("Project name", placeholder: "my-app")?
+/// ```
+pub fn text(message: view str, options: TextOptions = .{}) -> Option<str> needs { btui.Live } fails { btui.TerminalError } {
+    if !options.streams.input_is_terminal() {
+        let lines = open_lines(options.streams)
+        return text_lines(mut lines, message, options)?
+    }
+    let prompt = text_prompt(message, options)
+    ask(move prompt, TEXT_ROWS, options.theme, options.streams) { mut p, mut f => p.draw(mut f, options.validate) }?.answer()
+}

@@ -1,0 +1,117 @@
+// Ported from vercel-labs/tui packages/tui/src/prompt/prompt.ts (Apache-2.0). Rewritten in Blood.
+namespace btui.prompt
+
+/// How a prompt for any number of items asks.
+@derive(Copy)
+pub struct MultiselectOptions {
+    /// The items checked first, by their values.
+    pub default_values: [str] = []
+    /// How many items show at once. The list scrolls past them.
+    pub visible: i64 = DEFAULT_VISIBLE
+    /// Whether Enter waits for at least one item.
+    pub required: bool = false
+    /// The styles it draws with.
+    pub theme: btui.Theme = btui.default_theme()
+    /// Where it draws: stdout, or stderr to keep stdout for data.
+    pub streams: btui.TerminalStreams = .Stdout
+}
+
+/// How many items a list shows at once unless it's told.
+pub const DEFAULT_VISIBLE: i64 = 7
+priv const CHECKS_COLUMN: i64 = 2
+
+/// The app a multiselect prompt runs, for an app or a test that draws it itself.
+pub struct MultiselectPrompt {
+    priv message: str
+    priv items: Vec<btui.ListboxItem>
+    priv default_values: Vec<str>
+    priv required: bool
+    priv shown: i64
+    priv status: PromptStatus
+    priv chosen: Vec<str>
+    /// Whether Enter came with nothing checked.
+    priv refused: bool
+}
+
+pub fn multiselect_prompt(message: view str, items: [btui.ListboxItem], options: MultiselectOptions = .{}) -> MultiselectPrompt {
+    MultiselectPrompt {
+        message: message.to_owned()
+        items: items.to_vec()
+        default_values: options.default_values.to_vec()
+        required: options.required
+        shown: shown_rows(items.len(), options.visible)
+        status: .Asking
+        chosen: []
+        refused: false
+    }
+}
+
+/// The rows a list of `count` items takes.
+priv fn shown_rows(count: u64, visible: i64) -> i64 {
+    std.num.max(1, std.num.min(count.to_i64(), visible))
+}
+
+/// The rows it takes: the question's, and one for each item shown.
+pub fn MultiselectPrompt.rows(p: MultiselectPrompt) -> i64 { 1 + p.shown }
+
+pub fn MultiselectPrompt.status(p: MultiselectPrompt) -> PromptStatus { p.status }
+
+/// The checked items' values, once it's answered.
+pub fn MultiselectPrompt.answer(p: MultiselectPrompt) -> Option<Vec<str>> {
+    if p.status is .Done { .Some(p.chosen.clone()) } else { .None }
+}
+
+/// Draws it, and takes its keys. It stops the app once it's answered or canceled.
+pub fn MultiselectPrompt.draw(mut p: MultiselectPrompt, mut f: btui.Frame) {
+    let x = heading(mut f, p.status, p.message)
+    if p.status != .Asking {
+        f.text(x, 0, labels_of(p.items, p.chosen), f.theme.muted)
+        return
+    }
+    if p.refused {
+        f.text(x, 0, "check one at least", f.theme.destructive)
+    } else {
+        f.text(x, 0, "space checks · enter submits", f.theme.muted)
+    }
+    let list = btui.Rect { x: CHECKS_COLUMN, y: 1, columns: std.num.max(1, f.rect.columns - CHECKS_COLUMN), rows: p.shown }
+    let events = btui.checkbox_group(
+        mut f,
+        list,
+        id: "choices",
+        label: p.message,
+        items: p.items,
+        default_value: p.default_values,
+        submits: true,
+    )
+    if events.changed is .Some(_) { p.refused = false }
+    if move events.submitted is .Some(sent) {
+        if p.required && sent.values.is_empty() {
+            p.refused = true
+        } else {
+            p.chosen = sent.values
+            p.status = .Done
+            f.stop()
+        }
+    }
+    if takes_cancel(mut f) { p.status = .Canceled }
+}
+
+/// Asks for any number of a list of items below the cursor: Space checks one, Enter submits. Gives the
+/// checked items' values, or `None` when it's canceled with Ctrl+C or Escape.
+///
+/// ```
+/// let checks = btui.prompt.multiselect("Checks", items, default_values: ["test"])?
+/// ```
+pub fn multiselect(
+    message: view str,
+    items: [btui.ListboxItem],
+    options: MultiselectOptions = .{},
+) -> Option<Vec<str>> needs { btui.Live } fails { btui.TerminalError } {
+    if !options.streams.input_is_terminal() {
+        let lines = open_lines(options.streams)
+        return .Some(multiselect_lines(mut lines, message, items, options)?)
+    }
+    let prompt = multiselect_prompt(message, items, options)
+    let rows = prompt.rows()
+    ask(move prompt, rows, options.theme, options.streams) { mut p, mut f => p.draw(mut f) }?.answer()
+}
