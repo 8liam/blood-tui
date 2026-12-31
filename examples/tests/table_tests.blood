@@ -1,0 +1,20 @@
+namespace examples.table
+
+test "table draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("table")?
+        let app = btui.test_app(new_app(), view, columns: recording.columns, rows: recording.rows)
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}
+
+test "table copies the name of the run it opened" {
+    let app = btui.test_app(new_app(), view, columns: 60, rows: 10)
+    app.press("y")
+    assert app.copied().is_empty()
+    app.press("down")
+    app.press("enter")
+    app.press("y")
+    assert app.copied()[0] == "unit tests"
+    app.close()
+}

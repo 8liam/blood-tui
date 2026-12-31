@@ -1,0 +1,51 @@
+// Ported from vercel-labs/tui examples/table.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.table
+
+priv const DOCS: str = "https://github.com/vercel-labs/tui"
+
+priv struct App {
+    columns: Vec<btui.TableColumn>
+    runs: Vec<btui.TableRow>
+    /// The name of the run that was opened last.
+    opened: str = ""
+}
+
+priv fn new_app() -> App {
+    App {
+        columns: [
+            btui.TableColumn { label: "Step" },
+            btui.TableColumn { label: "Status", width: .Some(8) },
+            btui.TableColumn { label: "Took", width: .Some(7), align: .Right },
+        ]
+        runs: [
+            btui.TableRow { value: "1", cells: ["lint", "passed", "3s"] },
+            btui.TableRow { value: "2", cells: ["unit tests", "failed", "41s"] },
+            btui.TableRow { value: "3", cells: ["native build", "running", "1m 12s"] },
+            btui.TableRow { value: "4", cells: ["coverage", "queued", ""] },
+        ]
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    let (body, footer) = btui.rows2(f.rect, -1, 1)
+    let table = btui.table(mut f, body, id: "runs", label: "Runs", columns: app.columns, rows: app.runs)
+    if table.changed is .Some(change) {
+        for run in app.runs {
+            if run.value == change.value { app.opened = run.cells[0].clone() }
+        }
+    }
+    let hint = if app.opened.is_empty() { "enter opens a run · " } else { "Opened ${app.opened} · y copies its name · " }
+    let x = f.write(0, footer.y, hint, f.theme.muted)
+    f.text(x, footer.y, "docs", btui.Style { link: f.link(DOCS), ..f.theme.link })
+    if f.unhandled_key() is .Some(key) && !app.opened.is_empty() && key.alone && btui.matches_shortcut(key, "y") {
+        f.copy_text(app.opened)
+        f.take_event()
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view)?
+        ()
+    }
+}

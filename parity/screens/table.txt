@@ -1,0 +1,77 @@
+size 60 10
+> start
+|Step                                        Status      Took
+=0 60 - - bd
+|lint                                        passed        3s
+=0 60 i6 - v
+|unit tests                                  failed       41s
+|native build                                running   1m 12s
+|coverage                                    queued
+|
+|
+|
+|
+|enter opens a run · docs
+=0 20 - - d
+=20 4 i4 - u@https://github.com/vercel-labs/tui
+> press down down
+|Step                                        Status      Took
+=0 60 - - bd
+|lint                                        passed        3s
+|unit tests                                  failed       41s
+|native build                                running   1m 12s
+=0 60 i6 - v
+|coverage                                    queued
+|
+|
+|
+|
+|enter opens a run · docs
+=0 20 - - d
+=20 4 i4 - u@https://github.com/vercel-labs/tui
+> press enter ; press y
+|Step                                        Status      Took
+=0 60 - - bd
+|lint                                        passed        3s
+|unit tests                                  failed       41s
+|native build                                running   1m 12s
+=0 60 i6 - bv
+|coverage                                    queued
+|
+|
+|
+|
+|Opened native build · y copies its name · docs
+=0 42 - - d
+=42 4 i4 - u@https://github.com/vercel-labs/tui
+> type u ; press space
+|Step                                        Status      Took
+=0 60 - - bd
+|lint                                        passed        3s
+|unit tests                                  failed       41s
+=0 60 i6 - bv
+|native build                                running   1m 12s
+|coverage                                    queued
+|
+|
+|
+|
+|Opened unit tests · y copies its name · docs
+=0 40 - - d
+=40 4 i4 - u@https://github.com/vercel-labs/tui
+> resize 32 4
+|Step            Status      Took
+=0 32 - - bd
+|lint            passed        3s
+|unit tests      failed       41s
+=0 32 i6 - bv
+|Opened unit tests · y copies its
+=0 32 - - d
+> press end ; press enter ; advance 100
+|Step            Status      Took
+=0 32 - - bd
+|native build    running   1m 12s
+|coverage        queued
+=0 32 i6 - bv
+|Opened coverage · y copies its n
+=0 32 - - d
