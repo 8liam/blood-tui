@@ -1,0 +1,180 @@
+// Ported from vercel-labs/tui packages/tui/src/motion/motion.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+// The longest step a spring takes at once, in milliseconds, and the most time one frame moves it:
+// a frame that comes late doesn't make it jump.
+priv const SPRING_STEP: f64 = 4.0
+priv const SPRING_MOST: f64 = 64.0
+priv const LEAST_MASS: f64 = 0.0001
+/// The frame time of something that starts again from the next frame.
+priv const NOT_STARTED: f64 = -1.0
+
+/// The same speed all the way. An easing says how far along a transition is, 0 to 1, from how much
+/// of its time has passed, 0 to 1. Upstream's `linear`, a keyword in Blood.
+pub fn ease_linear(progress: f64) -> f64 {
+    progress
+}
+
+/// Starts slowly and speeds up.
+pub fn ease_in(progress: f64) -> f64 {
+    progress * progress * progress
+}
+
+/// Starts quickly and slows down: what most things that move in an interface use.
+pub fn ease_out(progress: f64) -> f64 {
+    let left = 1.0 - progress
+    1.0 - left * left * left
+}
+
+/// Speeds up, then slows down.
+pub fn ease_in_out(progress: f64) -> f64 {
+    if progress < 0.5 { return 4.0 * progress * progress * progress }
+    let left = -2.0 * progress + 2.0
+    1.0 - left * left * left / 2.0
+}
+
+@derive(Copy)
+pub struct SpringOptions {
+    /// How hard it pulls toward its target: higher is faster.
+    pub stiffness: f64 = 170.0
+    /// How much it resists moving: lower overshoots and bounces.
+    pub damping: f64 = 26.0
+    /// How heavy it is: higher is slower to start and stop.
+    pub mass: f64 = 1.0
+    /// How close to its target, and how slow, it is when it stops.
+    pub precision: f64 = 0.01
+}
+
+/// A number that springs toward a target: set where it goes with `to`, and call `update` in the
+/// view each frame for where it is now. It keeps its speed when the target changes on the way, so
+/// it never jumps. While it moves, `update` asks for the next frame, so an app without `fps` draws
+/// until it rests.
+@derive(Copy)
+pub struct Spring {
+    /// Where it is, as of the last `update`.
+    pub value: f64
+    /// Where it's going.
+    pub target: f64
+    /// How fast it moves, in units a second.
+    pub velocity: f64 = 0.0
+    /// Whether it's on its way, rather than at rest at its target.
+    pub moving: bool = false
+    priv options: SpringOptions
+    /// The frame time it was last moved to.
+    priv last: f64 = NOT_STARTED
+}
+
+pub fn Spring.new(value: f64 = 0.0, options: SpringOptions = .{}) -> Spring {
+    Spring { value, target: value, options }
+}
+
+/// Sends it toward `target`, from where it is, at the speed it has.
+pub fn Spring.to(mut spring: Spring, target: f64) {
+    if target == spring.target { return }
+    spring.target = target
+    if !spring.moving {
+        spring.moving = true
+        spring.last = NOT_STARTED
+    }
+}
+
+/// Puts it at `value` at once, at rest.
+pub fn Spring.set(mut spring: Spring, value: f64) {
+    spring.value = value
+    spring.target = value
+    spring.velocity = 0.0
+    spring.moving = false
+}
+
+/// Moves it to the frame's time, and returns where it is.
+pub fn Spring.update(mut spring: Spring, mut f: Frame) -> f64 {
+    if !spring.moving { return spring.value }
+    let options = spring.options
+    let mass = std.f64.maximum(LEAST_MASS, options.mass)
+    let left: f64 = if spring.last < 0.0 {
+        0.0
+    } else {
+        std.f64.minimum(SPRING_MOST, std.f64.maximum(0.0, f.time - spring.last))
+    }
+    spring.last = f.time
+    while left > 0.0 {
+        let step = std.f64.min(SPRING_STEP, left) / MS_IN_SECOND
+        let force = -options.stiffness * (spring.value - spring.target) - options.damping * spring.velocity
+        spring.velocity += force / mass * step
+        spring.value += spring.velocity * step
+        left -= SPRING_STEP
+    }
+    if spring.velocity.abs() < options.precision && (spring.value - spring.target).abs() < options.precision {
+        spring.set(spring.target)
+        return spring.value
+    }
+    f.animate()
+    spring.value
+}
+
+@derive(Copy)
+pub struct TransitionOptions {
+    /// How long it takes, in milliseconds.
+    pub duration: f64 = 250.0
+    /// How it moves over that time. `ease_out` by default.
+    pub easing: Option<fn(f64) -> f64> = .None
+}
+
+/// A number that moves to a target over a set time, on a curve: set where it goes with `to`, and
+/// call `update` in the view each frame for where it is now. A new target starts again from where
+/// it is. While it moves, `update` asks for the next frame, so an app without `fps` draws until
+/// it's there.
+@derive(Copy)
+pub struct Transition {
+    /// Where it is, as of the last `update`.
+    pub value: f64
+    /// Where it's going.
+    pub target: f64
+    /// Whether it's on its way.
+    pub moving: bool = false
+    priv options: TransitionOptions
+    priv from: f64
+    /// When it started, in frame time.
+    priv started: f64 = NOT_STARTED
+}
+
+pub fn Transition.new(value: f64 = 0.0, options: TransitionOptions = .{}) -> Transition {
+    Transition { value, target: value, from: value, options }
+}
+
+/// Sends it toward `target`, from where it is now.
+pub fn Transition.to(mut transition: Transition, target: f64) {
+    if target == transition.target { return }
+    transition.from = transition.value
+    transition.target = target
+    transition.moving = true
+    transition.started = NOT_STARTED
+}
+
+/// Puts it at `value` at once.
+pub fn Transition.set(mut transition: Transition, value: f64) {
+    transition.value = value
+    transition.target = value
+    transition.moving = false
+}
+
+/// Moves it to the frame's time, and returns where it is.
+pub fn Transition.update(mut transition: Transition, mut f: Frame) -> f64 {
+    if !transition.moving { return transition.value }
+    if transition.started < 0.0 { transition.started = f.time }
+    let duration = std.f64.maximum(0.0, transition.options.duration)
+    let progress: f64 = if duration > 0.0 {
+        std.f64.minimum(1.0, (f.time - transition.started) / duration)
+    } else {
+        1.0
+    }
+    if progress >= 1.0 {
+        transition.set(transition.target)
+        return transition.value
+    }
+    let easing: fn(f64) -> f64 = transition.options.easing ?? ease_out
+    let share = easing(std.f64.maximum(0.0, progress))
+    transition.value = transition.from + (transition.target - transition.from) * share
+    f.animate()
+    transition.value
+}

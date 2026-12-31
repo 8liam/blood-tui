@@ -1,0 +1,106 @@
+// Ported from vercel-labs/tui packages/tui/test/motion.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+test "easings start at 0 and end at 1" {
+    let easings: [fn(f64) -> f64; 4] = [ease_linear, ease_in, ease_out, ease_in_out]
+    for at in 0..easings.len() {
+        let easing = easings[at]
+        assert easing(0.0) == 0.0
+        assert easing(1.0) == 1.0
+    }
+    assert ease_out(0.25) > 0.25 && ease_in(0.25) < 0.25
+    assert ease_in_out(0.5) == 0.5
+}
+
+priv struct Sprung {
+    spring: Spring
+    draws: u64 = 0
+}
+
+test "a spring moves an app without fps until it rests, and then stops drawing" {
+    let view: fn(mut Sprung, mut Frame) -> () = { mut app, mut f =>
+        // A key runs the view too, and draws nothing then.
+        if f.run is .Draw { app.draws += 1 }
+        f.text(round_half_up(app.spring.update(mut f)).to_i64(), 0, "■")
+    }
+    let keys: fn(Key, mut Sprung, mut Frame) -> bool = { _, mut app, mut _ =>
+        app.spring.to(10.0)
+        true
+    }
+    let app = test_app(Sprung { spring: Spring.new(0.0) }, view, columns: 20, rows: 1, keys: .Some(keys))
+    app.press("x")
+    let seen: Vec<f64> = []
+    while seen.len() < 120 && app.state().spring.moving {
+        app.advance(16.0)
+        seen.push(app.state().spring.value)
+    }
+    assert !app.state().spring.moving
+    assert app.state().spring.value == 10.0
+    assert seen.len() > 10 && seen.len() < 90
+    // It went up all the way, without jumping there.
+    assert seen[0] < 2.0
+    for at in 1..seen.len() { assert seen[at] >= seen[at - 1] - 0.05 }
+    assert app.find("■") == .Some(Point { x: 10, y: 0 })
+    let before = app.state().draws
+    app.advance(16.0)
+    app.advance(16.0)
+    // At rest, it asks for no frames.
+    assert app.state().draws == before
+}
+
+/// A frame of its own, whose clock a test moves.
+priv fn clock_frame() -> Frame {
+    new_frame(Cells.new(4, 1), Styles.new(), default_theme(), default_glyphs(), default_spacing())
+}
+
+test "a spring keeps its speed when its target changes, and a bouncy one overshoots" {
+    let frame = clock_frame()
+    let spring = Spring.new(0.0, damping: 8.0)
+    spring.to(10.0)
+    let most = 0.0
+    while frame.time <= 3000.0 {
+        most = std.f64.max(most, spring.update(mut frame))
+        frame.time += 16.0
+    }
+    // Upstream's loop leaves the frame at the last time it drew.
+    frame.time -= 16.0
+    assert most > 10.5
+    spring.to(0.0)
+    frame.time += 16.0
+    let _ = spring.update(mut frame)
+    frame.time += 16.0
+    let moving = spring.update(mut frame)
+    spring.to(20.0)
+    frame.time += 16.0
+    // Still on its way down, from the speed it had: it turns, rather than jumping.
+    assert spring.update(mut frame) <= moving + 0.5
+    spring.set(3.0)
+    assert spring.value == 3.0 && !spring.moving && spring.velocity == 0.0
+    // A frame that comes late moves it no more than 64 ms.
+    spring.to(100.0)
+    frame.time += 16.0
+    let _ = spring.update(mut frame)
+    frame.time += 10_000.0
+    assert spring.update(mut frame) < 50.0
+}
+
+test "a transition takes its duration on its curve, and starts again from where it is" {
+    let frame = clock_frame()
+    let count = Transition.new(0.0, duration: 100.0, easing: .Some(ease_linear))
+    count.to(1000.0)
+    frame.time = 500.0
+    assert count.update(mut frame) == 0.0
+    frame.time = 550.0
+    assert count.update(mut frame) == 500.0
+    count.to(0.0)
+    frame.time = 560.0
+    assert count.update(mut frame) == 500.0
+    frame.time = 610.0
+    assert count.update(mut frame) == 250.0
+    frame.time = 700.0
+    assert count.update(mut frame) == 0.0
+    assert !count.moving
+    let now = Transition.new(0.0, duration: 0.0)
+    now.to(5.0)
+    assert now.update(mut frame) == 5.0
+}
