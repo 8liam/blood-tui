@@ -17,9 +17,9 @@ Written by `tools/parity.py`. Don't edit it.
 | Hit.right | missing |  |  |
 | Hit.top | missing |  |  |
 | Hit.bottom | missing |  |  |
-| Input.Root | missing |  |  |
-| Input.Field | missing |  |  |
-| Input.Message | missing |  |  |
+| Input.Root | done | `btui.Input.root` |  |
+| Input.Field | done | `btui.Input.field` |  |
+| Input.Message | done | `btui.Input.message` |  |
 | Listbox.Root | missing |  |  |
 | Listbox.Content | missing |  |  |
 | Listbox.Item | missing |  |  |
@@ -42,9 +42,9 @@ Written by `tools/parity.py`. Don't edit it.
 | Tabs.Root | missing |  |  |
 | Tabs.List | missing |  |  |
 | Tabs.Item | missing |  |  |
-| Textarea.Root | missing |  |  |
-| Textarea.Field | missing |  |  |
-| Textarea.Message | missing |  |  |
+| Textarea.Root | done | `btui.Textarea.root` |  |
+| Textarea.Field | done | `btui.Textarea.field` |  |
+| Textarea.Message | done | `btui.Textarea.message` |  |
 | Tree.Root | missing |  |  |
 | Tree.Content | missing |  |  |
 | Tree.Item | missing |  |  |

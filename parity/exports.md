@@ -182,7 +182,7 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: createGridNavigation | missing |  |  |
 | btui: GridCell | missing |  |  |
 | btui: GridNavigationOptions | missing |  |  |
-| btui: createInputHistory | missing |  |  |
+| btui: createInputHistory | done | `btui.InputHistory.new` |  |
 | btui: InputHistoryOptions | missing |  |  |
 | btui: createList | missing |  |  |
 | btui: createListSource | missing |  |  |
@@ -236,12 +236,12 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: createMultilineEditing | missing |  |  |
 | btui: createTextEditing | missing |  |  |
 | btui: MultilineEditingState | missing |  |  |
-| btui: textIndexAt | missing |  |  |
-| btui: textRowOf | missing |  |  |
-| btui: TextEditReason | missing |  |  |
-| btui: TextEditingState | missing |  |  |
-| btui: TextRow | missing |  |  |
-| btui: wrapTextRows | missing |  |  |
+| btui: textIndexAt | done | `btui.text_index_at` |  |
+| btui: textRowOf | done | `btui.text_row_of` |  |
+| btui: TextEditReason | done | `btui.TextEditReason` |  |
+| btui: TextEditingState | done | `btui.TextEditingState` |  |
+| btui: TextRow | done | `btui.TextRow` |  |
+| btui: wrapTextRows | done | `btui.wrap_text_rows` |  |
 | btui: createTypeahead | missing |  |  |
 | btui: createTypeaheadState | missing |  |  |
 | btui: Typeahead | missing |  |  |
@@ -255,16 +255,16 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: Form | missing |  |  |
 | btui: FormField | missing |  |  |
 | btui: FormProps | missing |  |  |
-| btui: Input | missing |  |  |
-| btui: InputProps | missing |  |  |
+| btui: Input | done | `btui.Input` |  |
+| btui: InputProps | done | `btui.InputProps` |  |
 | btui: Listbox | missing |  |  |
 | btui: ListboxItem | missing |  |  |
 | btui: ListboxProps | missing |  |  |
 | btui: ScrollArea | missing |  |  |
 | btui: ScrollAreaProps | missing |  |  |
-| btui: Textarea | missing |  |  |
-| btui: TextareaProps | missing |  |  |
-| btui: TextMark | missing |  |  |
+| btui: Textarea | done | `btui.Textarea` |  |
+| btui: TextareaProps | done | `btui.TextareaProps` |  |
+| btui: TextMark | done | `btui.TextMark` |  |
 | btui: createMarkdown | missing |  |  |
 | btui: drawLines | missing |  |  |
 | btui: Line | missing |  |  |

@@ -20,7 +20,7 @@ priv fn act_on(mut l: Loop<FieldApp>, id: view str, action: view str, args: Vec<
     l.frame.answer = .None
     l.frame.as_agent = true
     l.frame.target_root = l.frame.ids.get_cloned(id) ?? 0
-    run_view(mut l, .Act)
+    run_view(mut l, field_view, .Act)
     drop_undo(mut l.frame)
     l.frame.target_root = 0
     l.frame.as_agent = false

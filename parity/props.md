@@ -512,11 +512,11 @@ Written by `tools/parity.py`. Don't edit it.
 | SelectionOptions.current | missing |  |  |
 | SelectionOptions.selectable | missing |  |  |
 | MultilineEditingState.goal | missing |  |  |
-| TextEditingState.value | missing |  |  |
-| TextEditingState.cursor | missing |  |  |
-| TextEditingState.anchor | missing |  |  |
-| TextRow.start | missing |  |  |
-| TextRow.end | missing |  |  |
+| TextEditingState.value | done | `btui.TextEditingState.value` |  |
+| TextEditingState.cursor | done | `btui.TextEditingState.cursor` |  |
+| TextEditingState.anchor | done | `btui.TextEditingState.anchor` |  |
+| TextRow.start | done | `btui.TextRow.start` |  |
+| TextRow.end | done | `btui.TextRow.end` |  |
 | Typeahead.find | missing |  |  |
 | Typeahead.findIndex | missing |  |  |
 | Typeahead.isTyping | missing |  |  |
@@ -557,21 +557,21 @@ Written by `tools/parity.py`. Don't edit it.
 | FormProps.onValuesChange | missing |  |  |
 | FormProps.onSubmit | missing |  |  |
 | FormProps.onCancel | missing |  |  |
-| InputProps.value | missing |  |  |
-| InputProps.defaultValue | missing |  |  |
+| InputProps.value | done | `btui.InputProps.value` |  |
+| InputProps.defaultValue | done | `btui.InputProps.default_value` |  |
 | InputProps.onValueChange | missing |  |  |
-| InputProps.placeholder | missing |  |  |
+| InputProps.placeholder | done | `btui.InputProps.placeholder` |  |
 | InputProps.onSubmit | missing |  |  |
-| InputProps.disabled | missing |  |  |
-| InputProps.readOnly | missing |  |  |
-| InputProps.selectable | missing |  |  |
-| InputProps.error | missing |  |  |
-| InputProps.description | missing |  |  |
-| InputProps.required | missing |  |  |
-| InputProps.maxLength | missing |  |  |
-| InputProps.marks | missing |  |  |
-| InputProps.suggestion | missing |  |  |
-| InputProps.history | missing |  |  |
+| InputProps.disabled | done | `btui.InputProps.disabled` |  |
+| InputProps.readOnly | done | `btui.InputProps.read_only` |  |
+| InputProps.selectable | done | `btui.InputProps.selectable` |  |
+| InputProps.error | done | `btui.InputProps.error` |  |
+| InputProps.description | done | `btui.InputProps.description` |  |
+| InputProps.required | done | `btui.InputProps.required` |  |
+| InputProps.maxLength | done | `btui.InputProps.max_length` |  |
+| InputProps.marks | done | `btui.InputProps.marks` |  |
+| InputProps.suggestion | done | `btui.InputProps.suggestion` |  |
+| InputProps.history | done | `btui.InputProps.history` |  |
 | InputProps.onKey | missing |  |  |
 | ListboxItem.value | missing |  |  |
 | ListboxItem.label | missing |  |  |
@@ -602,10 +602,10 @@ Written by `tools/parity.py`. Don't edit it.
 | ScrollAreaProps.wheelRows | missing |  |  |
 | ScrollAreaProps.wheelAsArrows | missing |  |  |
 | TextareaProps.onSubmit | missing |  |  |
-| TextareaProps.submitShortcut | missing |  |  |
-| TextMark.start | missing |  |  |
-| TextMark.end | missing |  |  |
-| TextMark.style | missing |  |  |
+| TextareaProps.submitShortcut | done | `btui.TextareaProps.submit_shortcut` |  |
+| TextMark.start | done | `btui.TextMark.start` |  |
+| TextMark.end | done | `btui.TextMark.end` |  |
+| TextMark.style | done | `btui.TextMark.style` |  |
 | MarkdownOptions.tables | missing |  |  |
 | MarkdownTableOptions.border | missing |  |  |
 | Span.text | missing |  |  |

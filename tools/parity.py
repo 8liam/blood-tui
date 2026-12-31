@@ -191,6 +191,7 @@ class Matcher:
     def __init__(self) -> None:
         self.passed = passed_tests()
         self.titles = {title for _, title in self.passed}
+        self.shared = Counter(line.split("\t")[1] for line in (LISTS / "test.tsv").read_text().splitlines())
         self.symbols = blood_symbols()
         self.notes = notes()
         self.used: set[tuple[str, str]] = set()
@@ -214,7 +215,11 @@ class Matcher:
 
     def match_test(self, key: str) -> str:
         file, title = key.split("\t")
-        return f"btui/tests/{file.replace('-', '_')}_tests.blood" if (file, title) in self.passed else ""
+        if (file, title) in self.passed:
+            return f"btui/tests/{file.replace('-', '_')}_tests.blood"
+        # A big test file is split here, so a title only one of upstream's files has counts anywhere.
+        moved = sorted(here for here, passed in self.passed if passed == title) if self.shared[title] == 1 else []
+        return f"btui/tests/{moved[0].replace('-', '_')}_tests.blood" if moved else ""
 
     def match_export(self, key: str) -> str:
         space, name = key.split("\t")

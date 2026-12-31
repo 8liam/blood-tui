@@ -102,7 +102,7 @@ Written by `tools/parity.py`. Don't edit it.
 | checkbox-group: an agent checks items and submits | missing |  |  |
 | cjk-line-breaks: wrap breaks a run of Chinese text beside its characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: markdown breaks a paragraph beside Chinese characters | missing |  |  |
-| cjk-line-breaks: a textarea wraps its rows beside Chinese characters | missing |  |  |
+| cjk-line-breaks: a textarea wraps its rows beside Chinese characters | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: closing punctuation does not start a row and an opening bracket does not end one | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: Latin and Korean words stay whole | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: halfwidth kana small forms, voiced marks and prolonged marks do not start a row | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
@@ -215,25 +215,25 @@ Written by `tools/parity.py`. Don't edit it.
 | components: a listbox reads a middle value changed in place on the next arrow | missing |  |  |
 | components: a listbox keeps its hint as items move, and when its owner refuses the keys | missing |  |  |
 | components: a listbox reads loop from the current props | missing |  |  |
-| components: a change can be canceled | missing |  |  |
-| components: an input's api clears its text | missing |  |  |
-| components: an input's maxLength keeps whole characters, as a textarea does | missing |  |  |
+| components: a change can be canceled | done | `btui/tests/text_input_tests.blood` |  |
+| components: an input's api clears its text | done | `btui/tests/text_input_tests.blood` |  |
+| components: an input's maxLength keeps whole characters, as a textarea does | done | `btui/tests/text_input_tests.blood` |  |
 | components: a listbox wraps by default, and automatic activation picks as it moves | missing |  |  |
 | components: canceling a highlight under automatic activation leaves the selection and highlight | missing |  |  |
-| components: an input edits like a shell and takes a paste whole | missing |  |  |
-| components: an input scrolls sideways to keep the cursor in view, wide characters included | missing |  |  |
-| components: a scrolled input starts at a character, so its cursor meets its text | missing |  |  |
-| components: a click on a scrolled input puts the cursor before the character clicked | missing |  |  |
-| components: a scrolled input keeps the cursor on a character through a long run of wide text | missing |  |  |
-| components: a placeholder shows while an input is empty | missing |  |  |
+| components: an input edits like a shell and takes a paste whole | done | `btui/tests/text_input_tests.blood` |  |
+| components: an input scrolls sideways to keep the cursor in view, wide characters included | done | `btui/tests/text_input_tests.blood` |  |
+| components: a scrolled input starts at a character, so its cursor meets its text | done | `btui/tests/text_input_tests.blood` |  |
+| components: a click on a scrolled input puts the cursor before the character clicked | done | `btui/tests/text_input_tests.blood` |  |
+| components: a scrolled input keeps the cursor on a character through a long run of wide text | done | `btui/tests/text_input_tests.blood` |  |
+| components: a placeholder shows while an input is empty | done | `btui/tests/text_input_tests.blood` |  |
 | components: Tab moves the focus between parts, and Shift+Tab back | missing |  |  |
 | components: an open dialog keeps the keys and the focus, and Escape closes it | missing |  |  |
 | components: a scroll area scrolls by row, by page and to either end, with a bar | missing |  |  |
 | components: a scroll area that sticks to the end reports Home's row | missing |  |  |
-| components: state lasts while a component is drawn, and resets after it isn't | missing |  |  |
-| components: text editing moves by word and deletes by word | missing |  |  |
-| components: a word move lands where a walk back over the clusters lands, at every cursor | missing |  |  |
-| components: a word move over a long token lands at its start | missing |  |  |
+| components: state lasts while a component is drawn, and resets after it isn't | done | `btui/tests/text_input_tests.blood` |  |
+| components: text editing moves by word and deletes by word | done | `btui/tests/text_input_tests.blood` |  |
+| components: a word move lands where a walk back over the clusters lands, at every cursor | done | `btui/tests/text_input_tests.blood` |  |
+| components: a word move over a long token lands at its start | done | `btui/tests/text_input_tests.blood` |  |
 | components: typeahead matches labels whatever the case of the keys | missing |  |  |
 | components: typeahead skips items that cannot be chosen | missing |  |  |
 | components: typeahead cycles through values with repeated letters | missing |  |  |
@@ -241,7 +241,7 @@ Written by `tools/parity.py`. Don't edit it.
 | components: typeahead reports a multi-letter query within its timeout | missing |  |  |
 | components: typeahead starts over after a pause | missing |  |  |
 | components: a scroll area scrolls to either end and says where it is | missing |  |  |
-| components: a controlled input keeps every key of a burst, its owner's value in between | missing |  |  |
+| components: a controlled input keeps every key of a burst, its owner's value in between | done | `btui/tests/text_input_tests.blood` |  |
 | compose: ten wheel reports in one read draw once and land where one at a time lands | missing |  |  |
 | compose: a burst of arrows in one read draws once and lands where one at a time lands | missing |  |  |
 | compose: every movement key in one read keeps its order | missing |  |  |
@@ -485,17 +485,17 @@ Written by `tools/parity.py`. Don't edit it.
 | inline-print: a printed component draws on the app's surface, as the frame does | missing |  |  |
 | inline-print: printing a component over and over does not keep its frames | missing |  |  |
 | inline-print: the test app keeps what it printed as its scrollback | missing |  |  |
-| input-history: Up walks back through the entries and Down walks forward to the draft | missing |  |  |
-| input-history: it only takes a plain Up or Down | missing |  |  |
-| input-history: it leaves the key to a multiline field that is not at the edge | missing |  |  |
-| input-history: an empty history and a refused write take nothing | missing |  |  |
-| input-history: reset forgets the position and keeps a new draft | missing |  |  |
-| input-history: an input walks its history with Up and Down, and keeps the draft after the newest | missing |  |  |
-| input-history: a textarea takes Up for its own rows and recalls only at the first one | missing |  |  |
-| input-history: a range selected in the field keeps Up and Down, and Enter starts the walk over | missing |  |  |
-| input-history: submitting through the api starts the next walk at the newest entry | missing |  |  |
-| input-history: a recalled entry is cut to the field's maxLength | missing |  |  |
-| input-history: a recall reports the key that asked for it | missing |  |  |
+| input-history: Up walks back through the entries and Down walks forward to the draft | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: it only takes a plain Up or Down | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: it leaves the key to a multiline field that is not at the edge | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: an empty history and a refused write take nothing | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: reset forgets the position and keeps a new draft | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: an input walks its history with Up and Down, and keeps the draft after the newest | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: a textarea takes Up for its own rows and recalls only at the first one | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: a range selected in the field keeps Up and Down, and Enter starts the walk over | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: submitting through the api starts the next walk at the newest entry | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: a recalled entry is cut to the field's maxLength | done | `btui/tests/input_history_tests.blood` |  |
+| input-history: a recall reports the key that asked for it | done | `btui/tests/input_history_tests.blood` |  |
 | keymap: a focused scope wins over a global binding, and a false when falls through | missing |  |  |
 | keymap: every key in a binding runs its action, and scopes nest innermost first | missing |  |  |
 | keymap: a disabled scope is skipped, by option and while the app runs | missing |  |  |
@@ -690,22 +690,22 @@ Written by `tools/parity.py`. Don't edit it.
 | mouse: a press on a second part cancels the capture the first holds | missing |  |  |
 | mouse: a slider follows a drag past its own rect until the release | missing |  |  |
 | mouse: a slider disabled partway through a drag stops following the pointer | missing |  |  |
-| multiline-editing: wrapTextRows breaks at spaces and keeps every index on a row | missing |  |  |
-| multiline-editing: a run of spaces wraps, so no row draws past the room | missing |  |  |
-| multiline-editing: textRowOf and textIndexAt map between cursors and rows | missing |  |  |
-| multiline-editing: Up and Down stay on the wrapped row they target | missing |  |  |
-| multiline-editing: multiline editing moves across rows with a sticky goal column | missing |  |  |
-| multiline-editing: the arrows and Backspace and Delete cross a line break | missing |  |  |
-| multiline-editing: Enter and a paste keep their line breaks | missing |  |  |
-| multiline-editing: atEdge says whether history may leave the field | missing |  |  |
+| multiline-editing: wrapTextRows breaks at spaces and keeps every index on a row | done | `btui/tests/multiline_editing_tests.blood` |  |
+| multiline-editing: a run of spaces wraps, so no row draws past the room | done | `btui/tests/multiline_editing_tests.blood` |  |
+| multiline-editing: textRowOf and textIndexAt map between cursors and rows | done | `btui/tests/multiline_editing_tests.blood` |  |
+| multiline-editing: Up and Down stay on the wrapped row they target | done | `btui/tests/multiline_editing_tests.blood` |  |
+| multiline-editing: multiline editing moves across rows with a sticky goal column | done | `btui/tests/multiline_editing_tests.blood` |  |
+| multiline-editing: the arrows and Backspace and Delete cross a line break | done | `btui/tests/multiline_editing_tests.blood` |  |
+| multiline-editing: Enter and a paste keep their line breaks | done | `btui/tests/multiline_editing_tests.blood` |  |
+| multiline-editing: atEdge says whether history may leave the field | done | `btui/tests/multiline_editing_tests.blood` |  |
 | native-startup: native startup builds a drag and a resize | missing |  |  |
 | no-break-space: markdown keeps a no-break space inside its word | missing |  |  |
 | no-break-space: markdown still breaks at the next real space | missing |  |  |
 | no-break-space: wrap keeps a no-break space in its word | done | `btui/tests/no_break_space_tests.blood` |  |
 | no-break-space: wrap keeps a trailing no-break space | done | `btui/tests/no_break_space_tests.blood` |  |
 | no-break-space: wrap drops the ASCII spaces at the end of a line | done | `btui/tests/no_break_space_tests.blood` |  |
-| no-break-space: textarea keeps a no-break space in its word | missing |  |  |
-| no-break-space: textarea breaks at a tab | missing |  |  |
+| no-break-space: textarea keeps a no-break space in its word | done | `btui/tests/no_break_space_tests.blood` |  |
+| no-break-space: textarea breaks at a tab | done | `btui/tests/no_break_space_tests.blood` |  |
 | parts: a checkbox group's items take clicks where a body puts them | missing |  |  |
 | parts: a radio group's items take clicks where a body puts them | missing |  |  |
 | parts: tabs take clicks where a body puts them | missing |  |  |
@@ -1044,62 +1044,62 @@ Written by `tools/parity.py`. Don't edit it.
 | test-app: a test app's cells say how they're drawn | missing |  |  |
 | test-app: a test app reports a cell's pixel size, follows a resize, and falls back to unknown | missing |  |  |
 | test-app: a view that fills the style table is drawn again from the table that's left | missing |  |  |
-| text-marks: a mark draws its own color over the field's and keeps what its style leaves out | missing |  |  |
-| text-marks: a mark over a style of its own, such as a truecolor one, keeps that style | missing |  |  |
-| text-marks: a mark covers whole characters, and one that starts inside a character starts after it | missing |  |  |
-| text-marks: a wrapped textarea carries each mark across its rows, and scrolling moves it | missing |  |  |
-| text-marks: the selection draws over a mark and keeps its own style | missing |  |  |
-| text-marks: a later mark draws over an earlier one, and no mark draws outside its field | missing |  |  |
-| text-marks: a mark scrolled out of an input draws nothing, and a partly seen one draws its columns | missing |  |  |
-| text-marks: marks that make no sense draw nothing and never break the field | missing |  |  |
-| text-marks: a field without marks, one with none, and a disabled one draw the same | missing |  |  |
-| text-marks: marks rebuilt each frame with the same ranges keep their styles, and changed ones do not | missing |  |  |
-| text-marks: a style changed in place draws again, without a new marks array | missing |  |  |
+| text-marks: a mark draws its own color over the field's and keeps what its style leaves out | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: a mark over a style of its own, such as a truecolor one, keeps that style | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: a mark covers whole characters, and one that starts inside a character starts after it | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: a wrapped textarea carries each mark across its rows, and scrolling moves it | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: the selection draws over a mark and keeps its own style | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: a later mark draws over an earlier one, and no mark draws outside its field | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: a mark scrolled out of an input draws nothing, and a partly seen one draws its columns | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: marks that make no sense draw nothing and never break the field | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: a field without marks, one with none, and a disabled one draw the same | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: marks rebuilt each frame with the same ranges keep their styles, and changed ones do not | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: a style changed in place draws again, without a new marks array | done | `btui/tests/text_marks_tests.blood` |  |
 | text-marks: a field at a fractional cell draws its marks on the row it was drawn on | missing |  |  |
-| text-marks: a character the writer left out at the left edge keeps its style | missing |  |  |
-| text-marks: marks past the text add no styles, however many there are | missing |  |  |
+| text-marks: a character the writer left out at the left edge keeps its style | done | `btui/tests/text_marks_tests.blood` |  |
+| text-marks: marks past the text add no styles, however many there are | done | `btui/tests/text_marks_tests.blood` |  |
 | text-marks: a mark whose range is not a number draws nothing | missing |  |  |
-| text-marks: a field of no height paints nothing over what is behind it | missing |  |  |
+| text-marks: a field of no height paints nothing over what is behind it | done | `btui/tests/text_marks_tests.blood` |  |
 | text-marks: a field whose height truncates to its own row still draws its marks | missing |  |  |
-| text-selection: selection is opt-in per field and never intercepts Ctrl+C | missing |  |  |
-| text-selection: a canceled deletion keeps the range, a limited paste keeps the suffix | missing |  |  |
-| text-selection: wrapped selection keeps only real newlines across a resize | missing |  |  |
-| text-selection: drag focuses a scrolled textarea and Shift-click extends across the wrap | missing |  |  |
+| text-selection: selection is opt-in per field and never intercepts Ctrl+C | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: a canceled deletion keeps the range, a limited paste keeps the suffix | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: wrapped selection keeps only real newlines across a resize | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: drag focuses a scrolled textarea and Shift-click extends across the wrap | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: a reverse drag in a scrolled pane excludes the scrollbar | missing |  |  |
 | text-selection: read-only form fields allow user copy but block edits and agent clipboard writes | missing |  |  |
-| text-selection: release without a drag leaves the cursor ready for word selection | missing |  |  |
-| text-selection: release after horizontal scrolling doesn't replace another character | missing |  |  |
-| text-selection: textarea drag reaches a wrap boundary but stops on the last row dragged to | missing |  |  |
-| text-selection: a drag uses visible graphemes and ends on blur or disable | missing |  |  |
-| text-selection: external and ignored changes keep the cursor between graphemes | missing |  |  |
-| text-selection: a paste replaces only whole clusters and keeps the range if none fit | missing |  |  |
-| text-selection: newline markers paint empty rows and never spill onto unselected characters at a clip edge | missing |  |  |
+| text-selection: release without a drag leaves the cursor ready for word selection | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: release after horizontal scrolling doesn't replace another character | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: textarea drag reaches a wrap boundary but stops on the last row dragged to | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: a drag uses visible graphemes and ends on blur or disable | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: external and ignored changes keep the cursor between graphemes | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: a paste replaces only whole clusters and keeps the range if none fit | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: newline markers paint empty rows and never spill onto unselected characters at a clip edge | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: a pane never highlights a clipped character, space, or offscreen newline | missing |  |  |
-| text-selection: shift+click on an unfocused part and foreign-button releases do not create or move selections | missing |  |  |
+| text-selection: shift+click on an unfocused part and foreign-button releases do not create or move selections | done | `btui/tests/text_selection_tests.blood` |  |
 | text-selection: pane selection scrolls with the keyboard and tracks edits between endpoints | missing |  |  |
 | text-selection: removing a blank line clears the range that ended on it | missing |  |  |
 | text-selection: a custom viewport never selects the lines its body replaced | missing |  |  |
-| text-selection: Escape cancels a live press but reaches the app after the target disappears | missing |  |  |
-| text-selection: wrapping and vertical selection use the terminal's ambiguous character width | missing |  |  |
-| text-suggestion: an input draws a suggestion dimmed after the caret, and Tab takes it | missing |  |  |
-| text-suggestion: Right at the end takes a suggestion; Right elsewhere just moves | missing |  |  |
-| text-suggestion: Tab moves the focus when the caret is not at the end | missing |  |  |
-| text-suggestion: a selection hides a suggestion, and Right collapses it before taking it | missing |  |  |
-| text-suggestion: read-only and disabled fields neither draw nor take a suggestion | missing |  |  |
-| text-suggestion: a suggestion shows and takes only the room maxLength leaves | missing |  |  |
-| text-suggestion: a suggestion takes the placeholder's place while it is drawn | missing |  |  |
-| text-suggestion: a textarea draws a suggestion from the caret and wraps it at the edge | missing |  |  |
-| text-suggestion: a textarea draws its suggestion on the caret's row | missing |  |  |
-| text-suggestion: only a suggestion's first line draws, and a wide character starts the next row | missing |  |  |
-| text-suggestion: Tab takes a suggestion after the caret reaches the end in the same read | missing |  |  |
-| text-suggestion: Tab moves the focus when maxLength leaves no room for the suggestion | missing |  |  |
-| text-suggestion: a canceled suggestion leaves the text and the caret | missing |  |  |
-| text-suggestion: a textarea ghost starts past a full row instead of over its characters | missing |  |  |
-| text-suggestion: Tab and Shift+Tab reach the focus when a suggestion cannot be taken | missing |  |  |
-| text-suggestion: an input previews and takes a suggestion the way it takes a paste | missing |  |  |
-| text-suggestion: a suggestion is not cut inside a character at maxLength | missing |  |  |
-| text-suggestion: an input draws its ghost on its first row only | missing |  |  |
-| text-suggestion: a glyph wider than a textarea row does not hide the rest of the suggestion | missing |  |  |
+| text-selection: Escape cancels a live press but reaches the app after the target disappears | done | `btui/tests/text_selection_tests.blood` |  |
+| text-selection: wrapping and vertical selection use the terminal's ambiguous character width | done | `btui/tests/text_selection_tests.blood` |  |
+| text-suggestion: an input draws a suggestion dimmed after the caret, and Tab takes it | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: Right at the end takes a suggestion; Right elsewhere just moves | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: Tab moves the focus when the caret is not at the end | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a selection hides a suggestion, and Right collapses it before taking it | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: read-only and disabled fields neither draw nor take a suggestion | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a suggestion shows and takes only the room maxLength leaves | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a suggestion takes the placeholder's place while it is drawn | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a textarea draws a suggestion from the caret and wraps it at the edge | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a textarea draws its suggestion on the caret's row | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: only a suggestion's first line draws, and a wide character starts the next row | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: Tab takes a suggestion after the caret reaches the end in the same read | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: Tab moves the focus when maxLength leaves no room for the suggestion | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a canceled suggestion leaves the text and the caret | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a textarea ghost starts past a full row instead of over its characters | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: Tab and Shift+Tab reach the focus when a suggestion cannot be taken | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: an input previews and takes a suggestion the way it takes a paste | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a suggestion is not cut inside a character at maxLength | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: an input draws its ghost on its first row only | done | `btui/tests/text_suggestion_tests.blood` |  |
+| text-suggestion: a glyph wider than a textarea row does not hide the rest of the suggestion | done | `btui/tests/text_suggestion_tests.blood` |  |
 | text: widths follow Unicode: narrow, wide, zero, and ambiguous at one unless asked | done | `btui/tests/text_tests.blood` |  |
 | text: emoji sequences are one cluster | done | `btui/tests/text_tests.blood` |  |
 | text: wrap breaks at spaces, inside words only when it must, and always moves on | done | `btui/tests/text_tests.blood` |  |
@@ -1108,19 +1108,19 @@ Written by `tools/parity.py`. Don't edit it.
 | text: a joined BMP pictograph is two columns wide | done | `btui/tests/text_tests.blood` |  |
 | text: truncate has nothing to show without a count of columns, and keeps what fits | done | `btui/tests/text_tests.blood` |  |
 | text: clusterBoundary matches a full scan and stays linear | done | `btui/tests/text_tests.blood` |  |
-| textarea: text wraps after the last space that fits, and a long word anywhere | missing |  |  |
-| textarea: Enter submits; Shift+Enter, Alt+Enter and Ctrl+J start a line; a paste keeps its lines | missing |  |  |
-| textarea: a line's edits stay on it, and the arrows and Backspace cross line breaks | missing |  |  |
-| textarea: typing at the start of text that begins with a line break goes before it | missing |  |  |
-| textarea: Up and Down keep their column across rows, and leave the first and last row to the app | missing |  |  |
-| textarea: it scrolls to keep the cursor in view, and an agent can set and submit it | missing |  |  |
-| textarea: Ctrl+J starts a line as the kitty keyboard protocol sends it too | missing |  |  |
-| textarea: mod+enter waits for Ctrl+Enter to submit, and clear empties the text | missing |  |  |
-| textarea: an empty focused textarea draws at a width of -1, 0 and 1 | missing |  |  |
-| textarea: maxLength keeps a textarea to whole characters | missing |  |  |
-| textarea: maxLength keeps the whole characters a paste leaves room for | missing |  |  |
-| textarea: maxLength counts an insertion that joins the text as one character | missing |  |  |
-| textarea: maxLength cuts a set textarea value at a whole character | missing |  |  |
+| textarea: text wraps after the last space that fits, and a long word anywhere | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: Enter submits; Shift+Enter, Alt+Enter and Ctrl+J start a line; a paste keeps its lines | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: a line's edits stay on it, and the arrows and Backspace cross line breaks | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: typing at the start of text that begins with a line break goes before it | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: Up and Down keep their column across rows, and leave the first and last row to the app | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: it scrolls to keep the cursor in view, and an agent can set and submit it | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: Ctrl+J starts a line as the kitty keyboard protocol sends it too | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: mod+enter waits for Ctrl+Enter to submit, and clear empties the text | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: an empty focused textarea draws at a width of -1, 0 and 1 | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: maxLength keeps a textarea to whole characters | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: maxLength keeps the whole characters a paste leaves room for | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: maxLength counts an insertion that joins the text as one character | done | `btui/tests/textarea_tests.blood` |  |
+| textarea: maxLength cuts a set textarea value at a whole character | done | `btui/tests/textarea_tests.blood` |  |
 | theme: components and prompts draw with the app's theme | missing |  |  |
 | theme: Markdown draws with the theme it's given | missing |  |  |
 | theme: a merged style takes each setting from the style over it | missing |  |  |
