@@ -4,6 +4,7 @@ namespace btui
 
 /// Runs one agent action and gives what it answered: "" when it ran.
 priv fn agent_step<S: std.Storable>(mut app: TestApp<S>, id: view str, action: view str, move args: Vec<str>) -> str {
+    let view = app.view
     let root = intern(mut app.loop_.frame, id)
     app.loop_.frame.told.clear()
     app.loop_.frame.heard.clear()
@@ -13,7 +14,7 @@ priv fn agent_step<S: std.Storable>(mut app: TestApp<S>, id: view str, action: v
     app.loop_.frame.answer = .None
     app.loop_.frame.target_root = root
     app.loop_.frame.as_agent = true
-    run_view(mut app.loop_, .Act)
+    run_view(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, .Act)
     app.loop_.frame.as_agent = false
     app.loop_.frame.target_root = 0
     app.loop_.frame.call = .None
@@ -25,8 +26,9 @@ priv fn agent_step<S: std.Storable>(mut app: TestApp<S>, id: view str, action: v
 
 /// What a component tells agents about one part of its state.
 priv fn agent_state<S: std.Storable>(mut app: TestApp<S>, id: view str, name: view str) -> Option<AgentValue> {
+    let view = app.view
     app.loop_.frame.agents.clear()
-    run_view(mut app.loop_, .Describe)
+    run_view(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, .Describe)
     app.loop_.frame.dirty = true
     app.settle()
     for entry in app.loop_.frame.agents {
