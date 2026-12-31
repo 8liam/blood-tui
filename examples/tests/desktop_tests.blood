@@ -1,0 +1,9 @@
+namespace examples.desktop
+
+test "desktop draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("desktop")?
+        let app = btui.test_app(new_app(), view, columns: recording.columns, rows: recording.rows, fps: 60.0, mouse: .Motion)
+        assert examples.support.replay(mut app, recording)? == ""
+    }
+}

@@ -1,0 +1,404 @@
+// Ported from vercel-labs/tui examples/desktop.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.desktop
+
+// A small desktop in the terminal: a menu bar and four windows that overlap, each with something
+// running in it, dragged by their title bars with the mouse. The one last touched is in front.
+priv const DESK: u32 = 0xd8d2c6
+priv const DESK_DOT: u32 = 0xcbc4b6
+priv const BAR: u32 = 0xf1ede5
+priv const INK: u32 = 0x23262e
+priv const SOFT: u32 = 0x7c7a75
+priv const PAPER: u32 = 0xf8f5ef
+priv const WHITE: u32 = 0xffffff
+priv const COBALT: u32 = 0x1d4fc4
+priv const COBALT_DEEP: u32 = 0x143a94
+priv const COBALT_LIGHT: u32 = 0x4d7ae6
+priv const IDLE: u32 = 0x9aa0ad
+priv const YELLOW: u32 = 0xffcc1a
+priv const VERMILION: u32 = 0xe2533b
+priv const SHADOW: u32 = 0x1a1c22
+/// The colors to pick from in the paint window.
+priv const SWATCHES: [u32; 4] = [COBALT, YELLOW, INK, VERMILION]
+priv const MENUS: [str; 3] = ["pane", "file", "view"]
+/// How many pixels high a title bar and the menu bar are.
+priv const TITLE: i64 = examples.shared.FONT_HEIGHT + 3
+priv const MENU: i64 = examples.shared.FONT_HEIGHT + 4
+/// How much of a window stays on the desk at its sides, in pixels.
+priv const KEPT: i64 = 20
+priv const TURN: f64 = std.f64.PI * 2.0
+
+/// What runs in a window.
+@derive(Copy, Eq)
+priv enum Program {
+    Chart
+    Paint
+    Clock
+    Globe
+}
+
+priv fn Program.name(program: Program) -> str {
+    match program {
+        .Chart => "chart"
+        .Paint => "paint"
+        .Clock => "clock"
+        .Globe => "globe"
+    }
+}
+
+@derive(Copy)
+priv struct Pane {
+    program: Program
+    x: i64
+    y: i64
+    across: i64
+    down: i64
+}
+
+/// The window being dragged, and where in it the pointer took hold.
+@derive(Copy)
+priv struct Hold {
+    program: Program
+    x: i64
+    y: i64
+}
+
+priv struct App {
+    picture: examples.shared.Picture
+    /// Back to front: the last is on top. They open in a heap.
+    panes: Vec<Pane> = [
+        Pane { program: .Chart, x: 10, y: 108, across: 86, down: 62 },
+        Pane { program: .Paint, x: 6, y: 24, across: 96, down: 80 },
+        Pane { program: .Clock, x: 40, y: 84, across: 62, down: 76 },
+        Pane { program: .Globe, x: 74, y: 50, across: 68, down: 82 },
+    ]
+    dragged: Option<Hold> = .None
+}
+
+priv fn new_app() -> App { App { picture: examples.shared.Picture.new() } }
+
+/// A line from one pixel to another.
+priv fn line(mut p: examples.shared.Picture, x0: f64, y0: f64, x1: f64, y1: f64, color: u32) {
+    let count = std.f64.max(1.0, std.f64.max((x1 - x0).abs(), (y1 - y0).abs()).ceil())
+    for index in 0..=count.to_i64() {
+        let x = examples.shared.round(x0 + ((x1 - x0) * index.to_f64()) / count)
+        let y = examples.shared.round(y0 + ((y1 - y0) * index.to_f64()) / count)
+        p.plot(x, y, color)
+    }
+}
+
+/// The middle of a window's inside, and how far a circle in it reaches.
+priv fn Pane.circle(pane: Pane) -> (f64, f64, f64) {
+    let inside = (pane.down - TITLE).to_f64()
+    (
+        pane.x.to_f64() + pane.across.to_f64() / 2.0,
+        (pane.y + TITLE).to_f64() + inside / 2.0,
+        std.f64.min(pane.across.to_f64(), inside) / 2.0 - 4.0,
+    )
+}
+
+/// A clock's face, its hands where the time puts them: the second hand sweeps.
+priv fn draw_clock(mut p: examples.shared.Picture, pane: Pane, time: f64) {
+    let (cx, cy, radius) = pane.circle()
+    p.disc(cx, cy, radius, INK)
+    p.disc(cx, cy, radius - 1.5, 0xfffdf8)
+    for hour in 0i64..12 {
+        let angle = (hour.to_f64() / 12.0) * std.f64.PI * 2.0
+        let inner = radius - (if hour % 3 == 0 { 6.0 } else { 4.0 })
+        let outer = radius - 3.0
+        line(mut p, cx + angle.sin() * inner, cy - angle.cos() * inner, cx + angle.sin() * outer, cy - angle.cos() * outer, INK)
+    }
+    // 4:12 and counting, a minute of it to each second so the long hand is seen to move.
+    let minutes = 12.0 + time * 1.2
+    let hours = 4.0 + minutes / 60.0
+    thick_hand(mut p, cx, cy, hours / 12.0, radius * 0.5)
+    thick_hand(mut p, cx, cy, minutes / 60.0, radius * 0.78)
+    let (tx, ty) = hand_tip(cx, cy, time / 6.0, radius * 0.84)
+    line(mut p, cx, cy, tx, ty, COBALT)
+    p.disc(cx + 0.5, cy + 0.5, 2.2, YELLOW)
+}
+
+/// Where a hand of a length ends, by the share of the way round it points.
+priv fn hand_tip(cx: f64, cy: f64, turn: f64, length: f64) -> (f64, f64) {
+    let angle = turn * std.f64.PI * 2.0
+    (cx + angle.sin() * length, cy - angle.cos() * length)
+}
+
+priv fn thick_hand(mut p: examples.shared.Picture, cx: f64, cy: f64, turn: f64, length: f64) {
+    let (tx, ty) = hand_tip(cx, cy, turn, length)
+    line(mut p, cx, cy, tx, ty, INK)
+    line(mut p, cx + 1.0, cy, tx + 1.0, ty, INK)
+    line(mut p, cx, cy + 1.0, tx, ty + 1.0, INK)
+}
+
+/// Whether a point of the ball is land.
+priv fn is_land(east: f64, north: f64) -> bool {
+    (east * 2.0 + 0.4).sin() * (north * 3.0).cos()
+        + 0.6 * (east * 5.0 + north * 4.0).sin()
+        + 0.35 * (east * 3.0 - north * 6.0).cos() > 0.35
+}
+
+/// A turning ball with land on it, lit from the upper left.
+priv fn draw_globe(mut p: examples.shared.Picture, pane: Pane, time: f64) {
+    let (cx, cy, radius) = pane.circle()
+    let inside = (pane.down - TITLE - 1).to_f64()
+    p.box((pane.x + 1).to_f64(), (pane.y + TITLE).to_f64(), (pane.across - 2).to_f64(), inside, 0x10192e)
+    let y = -radius
+    while y <= radius {
+        let x = -radius
+        while x <= radius {
+            let far = x * x + y * y
+            if far <= radius * radius {
+                let edge = if far > (radius - 1.2) * (radius - 1.2) { 0.6 } else { 1.0 }
+                p.plot(cx + x, cy + y, ball_color(x / radius, y / radius, time * 1.1, edge))
+            }
+            x += 1.0
+        }
+        y += 1.0
+    }
+    draw_moon(mut p, cx, cy, radius + 3.0, radius, time * 2.2)
+}
+
+/// The ball's color at a point of its near side, `nx` and `ny` -1 to 1.
+priv fn ball_color(nx: f64, ny: f64, turn: f64, edge: f64) -> u32 {
+    let nz = std.f64.max(0.0, 1.0 - nx * nx - ny * ny).sqrt()
+    let light = std.f64.max(0.12, nx * -0.5 + ny * -0.55 + nz * 0.68)
+    let base = if is_land(std.f64.atan2(nx, nz) + turn, ny.asin()) { 0xf3ead2 } else { COBALT }
+    let shade = std.f64.min(1.0, light * 1.25) * edge
+    examples.shared.pack(
+        examples.shared.round(examples.shared.channel(base, 16) * shade),
+        examples.shared.round(examples.shared.channel(base, 8) * shade),
+        examples.shared.round(examples.shared.channel(base, 0) * shade),
+    )
+}
+
+/// A small moon going round the ball, in front and behind.
+priv fn draw_moon(mut p: examples.shared.Picture, cx: f64, cy: f64, reach: f64, radius: f64, orbit: f64) {
+    let depth = orbit.cos()
+    if depth > 0.0 || orbit.sin().abs() * reach > radius {
+        p.disc(cx + orbit.sin() * reach, cy - 6.0 + depth * 3.0, 2.4, YELLOW)
+    }
+}
+
+/// The canvas in the paint window.
+@derive(Copy)
+priv struct Canvas {
+    left: f64
+    top: f64
+    across: f64
+    down: f64
+}
+
+/// Where the stroke is at a time.
+priv fn Canvas.stroke_at(canvas: Canvas, t: f64) -> (f64, f64) {
+    (
+        canvas.left + canvas.across / 2.0 + (t * 2.1).sin() * (canvas.across / 2.0 - 8.0) * (t * 0.35).cos(),
+        canvas.top + canvas.down / 2.0 + (t * 3.3 + 0.6).sin() * (canvas.down / 2.0 - 7.0),
+    )
+}
+
+/// A canvas with a stroke being drawn on it, and the brush at its end.
+priv fn draw_paint(mut p: examples.shared.Picture, pane: Pane, time: f64) {
+    let side = pane.x.to_f64()
+    let canvas = Canvas {
+        left: side + 12.0
+        top: (pane.y + TITLE + 2).to_f64()
+        across: (pane.across - 15).to_f64()
+        down: (pane.down - TITLE - 5).to_f64()
+    }
+    // The colors to pick from, down the side: the one in use is ringed.
+    for index in 0..SWATCHES.len() {
+        let y = canvas.top + index.to_f64() * 9.0
+        p.box(side + 3.0, y, 7.0, 7.0, if index == 0 { INK } else { 0xb9b4aa })
+        p.box(side + 4.0, y + 1.0, 5.0, 5.0, SWATCHES[index])
+    }
+    p.box(canvas.left, canvas.top, canvas.across, canvas.down, WHITE)
+    // A yellow sun put down earlier, then the stroke so far.
+    p.disc(canvas.left + canvas.across - 14.0, canvas.top + 13.0, 7.0, YELLOW)
+    let so_far = 0.6 + (time % 9.0) * 0.62
+    let tip = canvas.stroke_at(0.0)
+    let t: f64 = 0.0
+    while t <= so_far {
+        tip = canvas.stroke_at(t)
+        p.disc(tip.0, tip.1, 1.6, COBALT)
+        t += 0.012
+    }
+    let (x, y) = tip
+    // The brush: a handle up and to the right of its tip.
+    line(mut p, x + 1.0, y - 1.0, x + 8.0, y - 8.0, INK)
+    line(mut p, x + 2.0, y - 1.0, x + 9.0, y - 8.0, INK)
+    p.disc(x, y, 1.2, COBALT_DEEP)
+}
+
+/// How high the chart's bar `n` is, about 0 to 1.
+priv fn bar_value(n: f64) -> f64 {
+    0.5 + 0.28 * (n * 0.7).sin() + 0.2 * (n * 1.9 + 1.0).sin() + 0.1 * (n * 3.1).sin()
+}
+
+/// Bars moving left as new ones come in on the right; the newest is the accent.
+priv fn draw_chart(mut p: examples.shared.Picture, pane: Pane, time: f64) {
+    let left = (pane.x + 5).to_f64()
+    let top = (pane.y + TITLE + 4).to_f64()
+    let across = (pane.across - 10).to_f64()
+    let down = (pane.down - TITLE - 9).to_f64()
+    for row in 0i64..=3 {
+        p.box(left, top + examples.shared.round((down * row.to_f64()) / 3.0), across, 1.0, 0xe2ddd2)
+    }
+    let pace = time * 3.2
+    let first = pace.floor()
+    let wide: f64 = 6.0
+    let count = (across / wide).ceil().to_i64() + 1
+    for index in 0..count {
+        let tall = std.f64.max(2.0, examples.shared.round(bar_value(first + index.to_f64()) * (down - 2.0)))
+        let x = left + examples.shared.round((index.to_f64() - (pace - first)) * wide)
+        let from = std.f64.max(left, x)
+        let to = std.f64.min(left + across, x + wide - 2.0)
+        if to > from {
+            p.box(from, top + down - tall, to - from, tall, if index >= count - 2 { YELLOW } else { COBALT })
+        }
+    }
+    p.box(left, top + down, across, 1.0, INK)
+}
+
+priv fn Pane.contains(pane: Pane, x: i64, y: i64) -> bool {
+    x >= pane.x && x < pane.x + pane.across && y >= pane.y && y < pane.y + pane.down
+}
+
+/// Puts a window's corner at a point, or as near as keeps its title bar within reach.
+priv fn Pane.move_to(mut pane: Pane, x: i64, y: i64, p: examples.shared.Picture) {
+    pane.x = std.num.max(KEPT - pane.across, std.num.min(p.width - KEPT, x))
+    pane.y = std.num.max(MENU, std.num.min(p.height - TITLE, y))
+}
+
+/// Brings the window under a press to the front, whatever part of it was pressed; its title bar
+/// drags it.
+priv fn press(mut app: App, x: i64, y: i64) {
+    let index = app.panes.len()
+    while index > 0 && !app.panes[index - 1].contains(x, y) { index -= 1 }
+    if index == 0 { return }
+    let pane = app.panes[index - 1]
+    for at in index..app.panes.len() { app.panes[at - 1] = app.panes[at] }
+    app.panes[app.panes.len() - 1] = pane
+    if y < pane.y + TITLE { app.dragged = .Some(Hold { program: pane.program, x: x - pane.x, y: y - pane.y }) }
+}
+
+priv fn drag(mut app: App, x: i64, y: i64) {
+    let .Some(hold) = app.dragged else { return }
+    for pane in mut app.panes {
+        if pane.program == hold.program { pane.move_to(x - hold.x, y - hold.y, app.picture) }
+    }
+}
+
+priv fn hear(mut app: App, mut f: btui.Frame, key: btui.Key) {
+    let .Some(mouse) = key.mouse else {
+        examples.shared.quit_on(mut f, key)
+        return
+    }
+    let x = mouse.x - app.picture.left
+    let y = (mouse.y - app.picture.top) * 2 + 1
+    match mouse.action {
+        .Press => press(mut app, x, y)
+        .Drag => drag(mut app, x, y)
+        .Release => { app.dragged = .None }
+        _ => {}
+    }
+    f.take_event()
+}
+
+/// A soft shadow down and to the right of a window, deeper under the one in front.
+priv fn draw_shadow(mut p: examples.shared.Picture, pane: Pane, front: bool) {
+    let reach: i64 = if front { 7 } else { 5 }
+    let right = pane.x + pane.across
+    let bottom = pane.y + pane.down
+    for y in pane.y + 2..bottom + reach {
+        for x in pane.x + 2..right + reach {
+            let out_x = std.num.max(0, x - right + 1).to_f64()
+            let out_y = std.num.max(0, y - bottom + 1).to_f64()
+            let out = (out_x * out_x + out_y * out_y).sqrt() / reach.to_f64()
+            if out < 1.0 { p.put(x, y, SHADOW, (if front { 0.34 } else { 0.24 }) * (1.0 - out) * (1.0 - out)) }
+        }
+    }
+}
+
+/// A window: its shadow, its frame, its title bar and what runs in it.
+priv fn draw_pane(mut p: examples.shared.Picture, pane: Pane, front: bool, time: f64) {
+    draw_shadow(mut p, pane, front)
+    let x = pane.x.to_f64()
+    let y = pane.y.to_f64()
+    let across = pane.across.to_f64()
+    let down = pane.down.to_f64()
+    let title = TITLE.to_f64()
+    p.box(x - 1.0, y - 1.0, across + 2.0, down + 2.0, INK)
+    p.box(x, y, across, down, PAPER)
+    p.box(x, y, across, title - 1.0, if front { COBALT } else { IDLE })
+    if front { p.box(x, y, across, 1.0, COBALT_LIGHT) }
+    p.box(x, y + title - 1.0, across, 1.0, INK)
+    // The button that closes it, and its name.
+    p.box(x + 3.0, y + 3.0, 9.0, 9.0, if front { COBALT_DEEP } else { 0x7c8391 })
+    p.box(x + 4.0, y + 4.0, 7.0, 7.0, if front { YELLOW } else { 0xc9ccd3 })
+    let _ = p.label(x + 16.0, y + 1.0, pane.program.name(), WHITE)
+    match pane.program {
+        .Chart => draw_chart(mut p, pane, time)
+        .Paint => draw_paint(mut p, pane, time)
+        .Clock => draw_clock(mut p, pane, time)
+        .Globe => draw_globe(mut p, pane, time)
+    }
+}
+
+/// The desk under the windows, dotted.
+priv fn draw_desk(mut p: examples.shared.Picture) {
+    p.clear(DESK)
+    let y = (MENU + 3).to_f64()
+    while y < p.height.to_f64() {
+        let x = 3.0 + ((y / 6.0) % 2.0) * 3.0
+        while x < p.width.to_f64() {
+            p.plot(x, y, DESK_DOT)
+            x += 6.0
+        }
+        y += 6.0
+    }
+}
+
+/// The menu bar over everything: a mark, the menus and the clock's time.
+priv fn draw_menu(mut p: examples.shared.Picture, time: f64) {
+    let width = p.width.to_f64()
+    p.box(0.0, 0.0, width, MENU.to_f64(), BAR)
+    p.box(0.0, MENU.to_f64(), width, 1.0, INK)
+    p.box(4.0, 4.0, 9.0, 9.0, COBALT)
+    p.box(8.0, 4.0, 5.0, 5.0, YELLOW)
+    let x: f64 = 18.0
+    for index in 0..MENUS.len() {
+        x = p.label(x, 2.0, MENUS[index], if index == 0 { INK } else { SOFT }) + 7.0
+    }
+    let minutes = 12.0 + time * 1.2
+    let minute = minutes.floor().to_i64() % 60
+    let hour = (3 + (minutes / 60.0).floor().to_i64()) % 12 + 1
+    let zero = if minute < 10 { "0" } else { "" }
+    let shown = "$hour:$zero$minute"
+    let _ = p.label(width - examples.shared.measure(shown).to_f64() - 4.0, 2.0, shown, INK)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { hear(mut app, mut f, key) }
+    if f.cells.muted { return }
+    app.picture.resize(f)
+    let time = f.time / 1000.0
+    if app.dragged is .None {
+        // Every window's title bar stays within reach, whatever size the picture is.
+        for pane in mut app.panes { pane.move_to(pane.x, pane.y, app.picture) }
+    }
+    draw_desk(mut app.picture)
+    for index in 0..app.panes.len() {
+        draw_pane(mut app.picture, app.panes[index], index == app.panes.len() - 1, time)
+    }
+    draw_menu(mut app.picture, time)
+    // A screen bigger than the picture keeps its color to the edges.
+    f.paint(f.rect, bg: .Rgb(DESK))
+    app.picture.present(mut f)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0, mouse: .Motion)?
+        ()
+    }
+}
