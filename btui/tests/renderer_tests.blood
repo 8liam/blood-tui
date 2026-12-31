@@ -1,0 +1,645 @@
+// Ported from vercel-labs/tui packages/tui/test/renderer.test.ts (Apache-2.0). Rewritten in Blood.
+//
+// Two upstream cases wait for the parts they draw with, and aren't here yet:
+// "control codes in cells, sprites, and tilemaps never reach the terminal" (sprites, tilemaps) and
+// "a style table that fills leaves the caches of styles asking again" (Markdown, sprites). The
+// first one's cells are covered by "control codes in cells never reach the terminal".
+namespace btui
+
+priv const NOTHING_CHANGED: str = "\u{1b}[?2026h\u{1b}[?25l\u{1b}[?2026l"
+priv const THUMB_CLUSTER: str = "👍🏽"
+priv const ACUTE_CLUSTER: str = "e\u{301}"
+priv const FAMILY_CLUSTER: str = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+
+/// The frame that shows `cells`, as text.
+priv fn frame_of(
+    mut renderer: Renderer,
+    cells: Cells,
+    styles: Styles,
+    cursor: Option<Cursor> = .None,
+) -> str {
+    renderer.render(cells, styles, cursor)
+    std.text.from_utf8_lossy(renderer.bytes())
+}
+
+priv fn leaving(mut renderer: Renderer) -> str {
+    renderer.leave()
+    std.text.from_utf8_lossy(renderer.bytes())
+}
+
+priv fn cursor_at(x: i64, y: i64, shape: Option<CursorShape> = .None) -> Option<Cursor> {
+    .Some(Cursor { x, y, shape })
+}
+
+/// Whether every CSI sequence in `output` holds only digits, `;` and `?` before its final letter.
+priv fn moves_are_whole(output: str) -> bool {
+    let bytes: [u8] = output
+    let at: u64 = 0
+    while at + 1 < bytes.len() {
+        if bytes[at] != 0x1b || bytes[at + 1] != '[' {
+            at += 1
+            continue
+        }
+        at += 2
+        while at < bytes.len()
+            && ((bytes[at] >= '0' && bytes[at] <= '9') || bytes[at] == ';' || bytes[at] == '?') {
+            at += 1
+        }
+        if at >= bytes.len() {
+            return false
+        }
+        let last = bytes[at] | 0x20
+        if last < 'a' || last > 'z' {
+            return false
+        }
+    }
+    true
+}
+
+/// A terminal's screen, from the bytes a fullscreen renderer writes to one: text, moves and the
+/// erase of the whole screen. Styles and links are skipped.
+priv struct TestScreen {
+    cells: Cells
+    x: i64
+    y: i64
+}
+
+priv fn screen_new(columns: i64, rows: i64) -> TestScreen {
+    TestScreen { cells: Cells.new(columns, rows), x: 0, y: 0 }
+}
+
+priv fn screen_csi(mut screen: TestScreen, params: str, final: u8) {
+    if final == 'H' {
+        let parts = params.split(";")
+        screen.y = (std.num.parse_i64(parts[0]) ?? 1) - 1
+        screen.x = (std.num.parse_i64(parts[1]) ?? 1) - 1
+    } else if final == 'J' {
+        assert params == "2"
+        screen.cells.clear()
+    } else {
+        // The rest changes nothing a row's text shows.
+        assert final == 'm' || final == 'h' || final == 'l'
+    }
+}
+
+priv fn screen_write(mut screen: TestScreen, output: str) {
+    let bytes: [u8] = output
+    let at: u64 = 0
+    while at < bytes.len() {
+        if bytes[at] != 0x1b {
+            let end = std.bytes.find_byte(bytes, at, bytes.len(), 0x1b)
+            let text: view str = output[at..end]
+            screen.x = screen.cells.write(screen.x, screen.y, text)
+            at = end
+            continue
+        }
+        let end = at + 2
+        if bytes[at + 1] == ']' {
+            // A link, up to ESC \.
+            at = std.bytes.find_byte(bytes, end, bytes.len(), 0x1b) + 2
+            continue
+        }
+        while bytes[end] < 0x40 {
+            end += 1
+        }
+        let params: view str = output[at + 2..end]
+        screen_csi(mut screen, params, bytes[end])
+        at = end + 1
+    }
+}
+
+priv fn screen_row(screen: TestScreen, y: i64) -> str {
+    std.text.trim_end(screen.cells.row_text(y))
+}
+
+/// The same numbers as upstream's `createRandom`, below `limit`.
+priv fn render_random(mut state: u32, limit: u64) -> u64 {
+    state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+    state.to_u64() * limit / 0x1_0000_0000
+}
+
+/// Asks for ever-new styles until the table starts over.
+priv fn fill_styles(mut styles: Styles) {
+    let started = styles.generation()
+    let index: u32 = 0
+    while index < 1_000_000 && styles.generation() == started {
+        let _ = styles.style(.{ fg: .Rgb(index), bold: true })
+        index += 1
+    }
+    assert styles.generation() > started
+}
+
+test "the first frame draws everything; the next only what changed" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(20, 3)
+    let _ = cells.write(0, 0, "hello")
+    let first = frame_of(mut renderer, cells, styles)
+    assert first.contains("\u{1b}[2J")
+    assert first.contains("hello")
+    let _ = cells.write(0, 0, "jello")
+    let second = frame_of(mut renderer, cells, styles)
+    assert !second.contains("\u{1b}[2J")
+    assert second.contains("\u{1b}[1;1H")
+    assert second.contains("j") && !second.contains("ello")
+    assert frame_of(mut renderer, cells, styles) == NOTHING_CHANGED
+}
+
+test "the cursor's shape is written when it changes, and given back on leave" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(10, 3)
+    let _ = cells.write(0, 0, "hi")
+    let bar = cursor_at(2, 0, .Some(.Bar))
+    assert renderer.shape_bytes(bar) == "\u{1b}[5 q"
+    assert renderer.shape_bytes(bar) == ""
+    let steady = Cursor { x: 2, y: 0, shape: .Some(.Block), blink: false }
+    assert renderer.shape_bytes(.Some(steady)) == "\u{1b}[2 q"
+    assert renderer.shape_bytes(cursor_at(2, 0)) == "\u{1b}[0 q"
+    let underline = cursor_at(2, 0, .Some(.Underline))
+    assert renderer.shape_bytes(underline) == "\u{1b}[3 q"
+    // A frame's own bytes carry no shape.
+    assert !frame_of(mut renderer, cells, styles, underline).contains(" q")
+    assert leaving(mut renderer).contains("\u{1b}[0 q")
+}
+
+test "the shape's bytes are intact after the frame that follows them" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(10, 3)
+    let _ = cells.write(0, 0, "hi")
+    let bar = cursor_at(2, 0, .Some(.Bar))
+    let shape = renderer.shape_bytes(bar)
+    renderer.render(cells, styles, bar)
+    assert shape == "\u{1b}[5 q"
+    let first = renderer.shape_bytes(cursor_at(2, 0, .Some(.Underline)))
+    let _ = renderer.shape_bytes(cursor_at(2, 0, .Some(.Block)))
+    assert first == "\u{1b}[3 q"
+}
+
+test "a hidden cursor keeps its shape for when it shows again" {
+    let renderer = Renderer.new()
+    let bar = cursor_at(2, 0, .Some(.Bar))
+    assert renderer.shape_bytes(bar) == "\u{1b}[5 q"
+    assert renderer.shape_bytes(.None) == ""
+    assert renderer.shape_bytes(bar) == ""
+}
+
+test "a renderer that never set a shape writes none on leave" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(10, 2)
+    let _ = cells.write(0, 0, "hi")
+    assert renderer.shape_bytes(cursor_at(0, 0)) == ""
+    renderer.render(cells, styles, cursor_at(0, 0))
+    assert !leaving(mut renderer).contains(" q")
+}
+
+test "styles are written where they change, in the depth the terminal has" {
+    let styles = Styles.new()
+    let accent = styles.style(.{ fg: .Rgb(0xff0000), bold: true })
+    assert styles.style(.{ fg: .Rgb(0xff0000), bold: true }) == accent
+    let cells = Cells.new(6, 1)
+    let _ = cells.write(0, 0, "ab", accent)
+    let _ = cells.write(2, 0, "cd")
+    let depths: [(ColorDepth, str); 4] = [
+        (.Truecolor, "\u{1b}[0;1;38;2;255;0;0mab\u{1b}[0mcd"),
+        (.Ansi256, "\u{1b}[0;1;38;5;196mab"),
+        (.Ansi16, "\u{1b}[0;1;91mab"),
+        (.None, "\u{1b}[0;1mab"),
+    ]
+    for (colors, expected) in depths {
+        let renderer = Renderer.new(.{ colors })
+        assert frame_of(mut renderer, cells, styles).contains(expected)
+    }
+    assert color_depth_of(.{ no_color: "1", colorterm: "truecolor" }) == .None
+    assert color_depth_of(.{ term: "xterm-256color" }) == .Ansi256
+    assert color_depth_of(.{ colorterm: "24bit", term: "xterm-256color" }) == .Truecolor
+    assert color_depth_of(.{}) == .Ansi16
+}
+
+test "a changed wide character is drawn whole, and the cursor goes where asked" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(6, 2)
+    let _ = cells.write(0, 0, "漢字")
+    renderer.render(cells, styles)
+    // Over the second half of 漢 and the first of 字: both are broken, and the row is redrawn.
+    let _ = cells.write(1, 0, "字")
+    let output = frame_of(mut renderer, cells, styles, cursor_at(3, 1))
+    // The space after 字 gets a move of its own: the terminal's width for a wide cell isn't
+    // trusted.
+    assert output.contains("\u{1b}[1;1H 字\u{1b}[1;4H ")
+    assert output.contains("\u{1b}[2;4H\u{1b}[?25h")
+}
+
+test "a cell after a wide one or a cluster is placed with a move, not after it" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let before = Cells.new(14, 1)
+    let _ = before.write(0, 0, "xx|before")
+    renderer.render(before, styles)
+    // A terminal may draw a wide cell or a cluster in another width than was measured, so what
+    // follows it is placed by its column instead of after it.
+    let wide = Cells.new(14, 1)
+    let _ = wide.write(0, 0, "漢|x")
+    assert frame_of(mut renderer, wide, styles).contains("\u{1b}[1;1H漢\u{1b}[1;3H|x")
+    renderer.render(before, styles)
+    let joined = Cells.new(14, 1)
+    let _ = joined.write(0, 0, "$FAMILY_CLUSTER|third")
+    assert frame_of(mut renderer, joined, styles).contains("\u{1b}[1;1H$FAMILY_CLUSTER\u{1b}[1;3H|third")
+}
+
+test "inline, a frame that ends on a wide cell counts the lines it wrapped" {
+    let styles = Styles.new()
+    let renderer = Renderer.new(.{ inline: true })
+    let cells = Cells.new(12, 2)
+    let _ = cells.write(0, 0, "abc")
+    let _ = cells.write(0, 1, "abcdef漢")
+    renderer.render(cells, styles)
+    // The cursor is after 漢, 8 columns into the second row. At 6 columns that row takes two lines,
+    // so the frame starts two rows up: counting from a lost column would start it one row up.
+    renderer.resize(6)
+    let next = Cells.new(6, 2)
+    let _ = next.write(0, 0, "new")
+    assert frame_of(mut renderer, next, styles)
+        .starts_with("\u{1b}[?2026h\u{1b}[?25l\u{1b}[2A\u{1b}[1G\u{1b}[0m\u{1b}[J")
+}
+
+test "inline, a frame moves only relative to where it starts, and leaves its lines when it ends" {
+    let styles = Styles.new()
+    let renderer = Renderer.new(.{ inline: true })
+    let cells = Cells.new(10, 3)
+    let _ = cells.write(0, 0, "one")
+    let _ = cells.write(0, 1, "two")
+    let first = frame_of(mut renderer, cells, styles)
+    assert !first.contains("\u{1b}[2J") && !first.contains("H")
+    // It makes room for its rows.
+    assert first.contains("\u{1b}[1G\u{1b}[0m\u{1b}[J\n\n\u{1b}[2A")
+    // A cleared screen's blank cells are left as they are, so the cursor is after "two".
+    let _ = cells.write(0, 0, "ONE")
+    assert frame_of(mut renderer, cells, styles).contains("\u{1b}[1A\u{1b}[1GONE")
+    let _ = cells.write(0, 2, "six")
+    assert frame_of(mut renderer, cells, styles).contains("\u{1b}[2B\u{1b}[1Gsix")
+    let _ = cells.write(0, 2, "   ")
+    // The last row is blank again: the cursor ends under "two", and below it is cleared.
+    renderer.render(cells, styles)
+    assert leaving(mut renderer)
+        .ends_with("\u{1b}[1A\u{1b}[1G\u{1b}[0m\r\n\u{1b}[0m\u{1b}[J\u{1b}[?25h")
+}
+
+test "characters of several code points are drawn as text, and redrawn when they change" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(10, 1)
+    let _ = cells.write(0, 0, "$THUMB_CLUSTER $ACUTE_CLUSTER")
+    let first = frame_of(mut renderer, cells, styles)
+    assert first.contains(THUMB_CLUSTER) && first.contains(ACUTE_CLUSTER)
+    // The same cluster indexes, holding each other's text now.
+    cells.clear()
+    let _ = cells.write(0, 0, "$ACUTE_CLUSTER $THUMB_CLUSTER")
+    let swapped = frame_of(mut renderer, cells, styles)
+    assert swapped.contains(ACUTE_CLUSTER) && swapped.contains(THUMB_CLUSTER)
+    let bytes: [u8] = swapped
+    assert bytes.all({ byte => byte > 0x08 })
+}
+
+test "inline, a narrower terminal's rewrapped lines are counted to find where the frame starts" {
+    let styles = Styles.new()
+    let renderer = Renderer.new(.{ inline: true })
+    let cells = Cells.new(10, 3)
+    let _ = cells.write(0, 0, "0123456789")
+    let _ = cells.write(0, 1, "abc")
+    let _ = cells.write(0, 2, "xyz")
+    renderer.render(cells, styles)
+    // The cursor is after "xyz", two rows under the first. At 4 columns, the first row takes
+    // three rows, so the frame starts four rows up.
+    renderer.resize(4)
+    let next = Cells.new(4, 3)
+    let _ = next.write(0, 0, "new")
+    assert frame_of(mut renderer, next, styles)
+        .starts_with("\u{1b}[?2026h\u{1b}[?25l\u{1b}[4A\u{1b}[1G\u{1b}[0m\u{1b}[J")
+}
+
+test "a link opens where its style starts and ends where it stops, and at the frame's end" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(12, 2)
+    let link = styles.link("https://example.com/\u{1b}]bad\u{7}")
+    let linked = styles.style(.{ underline: true, link })
+    let _ = cells.write(0, 0, "see ")
+    let _ = cells.write(4, 0, "docs", linked)
+    let _ = cells.write(8, 0, " ok")
+    let _ = cells.write(0, 1, "more", linked)
+    let output = frame_of(mut renderer, cells, styles)
+    // Control characters in the URL are left out, so they can't end its sequence early.
+    assert output.contains("\u{1b}]8;;https://example.com/]bad\u{1b}\\docs")
+    assert output.contains("docs\u{1b}[1;10H\u{1b}[0m\u{1b}]8;;\u{1b}\\ok")
+    assert output.ends_with("more\u{1b}]8;;\u{1b}\\\u{1b}[?2026l")
+    // The next frame opens it again where it's drawn.
+    let _ = cells.write(0, 1, "MORE", linked)
+    assert frame_of(mut renderer, cells, styles)
+        .contains("\u{1b}]8;;https://example.com/]bad\u{1b}\\")
+}
+
+test "control codes in cells never reach the terminal" {
+    let styles = Styles.new()
+    let cells = Cells.new(12, 2)
+    // What a terminal reads as a clipboard write (OSC 52), and codes put past `set_cell`.
+    let attack: [u8] = "\u{1b}]52;c;aGk=\u{7}"
+    for at in 0..cells.columns.to_u64() {
+        cells.chars[at] = attack[at].to_u32()
+    }
+    cells.set_cluster(0, 1, "a\u{1b}")
+    cells.set_cluster(1, 1, ACUTE_CLUSTER)
+    // A cluster whose text was changed for control codes, and then for broken UTF-8.
+    let renderer = Renderer.new()
+    for text in [b"\x1b\x9b\x07", b"\xff\xc3\x07"] {
+        cells.cluster_text.clear()
+        cells.cluster_text.push_bytes(text)
+        let output = frame_of(mut renderer, cells, styles)
+        let bytes: [u8] = output
+        for at in 0..bytes.len() {
+            // The renderer's own sequences are all CSI.
+            assert bytes[at] >= 0x20 || (bytes[at] == 0x1b && bytes[at + 1] == '[')
+        }
+        assert output.contains("\u{fffd}\u{fffd}\u{fffd}")
+        assert moves_are_whole(output)
+    }
+}
+
+test "a cursor off the screen is clamped, never written as a broken move" {
+    let styles = Styles.new()
+    let cells = Cells.new(8, 3)
+    let _ = cells.write(0, 0, "one")
+    let _ = cells.write(0, 2, "two")
+    let renderer = Renderer.new()
+    renderer.render(cells, styles)
+    for (x, y) in [(-1i64, 0i64), (-4, -2), (3, -9)] {
+        assert moves_are_whole(frame_of(mut renderer, cells, styles, cursor_at(x, y)))
+    }
+    assert frame_of(mut renderer, cells, styles, cursor_at(-2, -2))
+        .contains("\u{1b}[1;1H\u{1b}[?25h")
+    let inline = Renderer.new(.{ inline: true })
+    inline.render(cells, styles)
+    let moved = frame_of(mut inline, cells, styles, cursor_at(-2, -2))
+    assert moved.contains("\u{1b}[1G\u{1b}[?25h")
+    assert moves_are_whole(moved)
+    let shown = "\u{1b}[?2026h\u{1b}[?25l\u{1b}[?25h\u{1b}[?2026l"
+    for far in [-2_147_483_649i64, std.i64.MIN] {
+        assert frame_of(mut renderer, cells, styles, cursor_at(far, far)) == shown
+        assert frame_of(mut inline, cells, styles, cursor_at(far, far)) == shown
+    }
+    let _ = cells.write(0, 0, "two")
+    let drawn = "\u{1b}[?2026h\u{1b}[?25ltwo\u{1b}[?2026l"
+    assert frame_of(mut renderer, cells, styles) == drawn
+    assert frame_of(mut inline, cells, styles) == drawn
+}
+
+test "a lone surrogate is one replacement character wide, so what follows stays put" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(6, 2)
+    cells.set_cell(0, 0, 0xd800)
+    cells.set_cell(1, 0, 0x62)
+    cells.set_cell(2, 0, 0xc9)
+    // Text can't hold half a surrogate pair here, but a cell's number can.
+    cells.chars[6] = 0xd83d
+    cells.set_cell(1, 1, 0x79)
+    renderer.render(cells, styles)
+    assert renderer.bytes().all({ byte => byte != 0xed })
+    let screen = screen_new(6, 2)
+    screen_write(mut screen, std.text.from_utf8_slice(renderer.bytes())?)
+    assert screen_row(screen, 0) == "\u{fffd}b\u{c9}"
+    assert screen_row(screen, 1) == "\u{fffd}y"
+}
+
+test "a change at each end of a row leaves out the unchanged middle" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(18, 1)
+    let _ = cells.write(0, 0, "aaaaaaaaaaaaaaaaaa")
+    renderer.render(cells, styles)
+    cells.set_cell(0, 0, 0x62)
+    cells.set_cell(17, 0, 0x63)
+    let output = frame_of(mut renderer, cells, styles)
+    assert output.contains("\u{1b}[1;1Hb")
+    assert output.contains("\u{1b}[1;18Hc")
+    assert !output.contains("a")
+}
+
+test "a cluster that moved in the cells' list but reads the same is not drawn again" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(10, 1)
+    let _ = cells.write(0, 0, "$THUMB_CLUSTER x")
+    renderer.render(cells, styles)
+    let _ = cells.write(0, 0, "$THUMB_CLUSTER x")
+    assert cells.cluster_ends.len() > 1
+    assert frame_of(mut renderer, cells, styles) == NOTHING_CHANGED
+}
+
+test "a cell with nothing drawable in it draws one replacement character" {
+    let styles = Styles.new()
+    let cells = Cells.new(6, 2)
+    cells.set_cell(0, 0, 0x11_0000)
+    cells.set_cell(1, 0, 0x62)
+    cells.chars[2] = 0x07
+    cells.set_cell(3, 0, 0x63)
+    cells.set_cell(4, 0, 0)
+    cells.set_cell(0, 1, 0x61)
+    cells.set_cell(1, 1, 0x79)
+    let renderer = Renderer.new()
+    let screen = screen_new(6, 2)
+    let first = frame_of(mut renderer, cells, styles)
+    assert !first.contains("\0") && !first.contains("\u{7}") && !first.contains("\u{9b}")
+    screen_write(mut screen, first)
+    assert screen_row(screen, 0) == "\u{fffd}b\u{fffd}c␀"
+    assert screen_row(screen, 1) == "ay"
+    cells.set_cell(0, 1, std.u32.MAX)
+    cells.chars[6 + 2] = 0x9b
+    let next = frame_of(mut renderer, cells, styles)
+    assert !next.contains("\0") && !next.contains("\u{7}") && !next.contains("\u{9b}")
+    screen_write(mut screen, next)
+    assert screen_row(screen, 1) == "\u{fffd}y\u{fffd}"
+}
+
+test "a cluster index with nothing behind it draws one replacement character" {
+    let styles = Styles.new()
+    let cells = Cells.new(4, 1)
+    cells.set_cell(0, 0, 0x61)
+    cells.chars[1] = CLUSTER | 900
+    cells.set_cell(2, 0, 0x62)
+    let renderer = Renderer.new()
+    let screen = screen_new(4, 1)
+    let first = frame_of(mut renderer, cells, styles)
+    assert !first.contains("\0")
+    screen_write(mut screen, first)
+    assert screen_row(screen, 0) == "a\u{fffd}b"
+    cells.set_cell(1, 0, 0x63)
+    screen_write(mut screen, frame_of(mut renderer, cells, styles))
+    assert screen_row(screen, 0) == "acb"
+}
+
+test "a hole in the cluster list draws U+FFFD on the full, diff, and plain paths" {
+    let styles = Styles.new()
+    let cells = Cells.new(4, 1)
+    cells.set_cluster(0, 0, ACUTE_CLUSTER)
+    cells.set_cell(1, 0, 0x62)
+    let renderer = Renderer.new()
+    let plain = Renderer.new(.{ plain: true })
+    let screen = screen_new(4, 1)
+    screen_write(mut screen, frame_of(mut renderer, cells, styles))
+    cells.cluster_text.clear()
+    cells.cluster_ends.clear()
+    screen_write(mut screen, frame_of(mut renderer, cells, styles))
+    assert screen_row(screen, 0) == "\u{fffd}b"
+    // A hole that stays a hole is not drawn again.
+    assert frame_of(mut renderer, cells, styles) == NOTHING_CHANGED
+    assert frame_of(mut plain, cells, styles) == "\u{fffd}b\n"
+    let full = screen_new(4, 1)
+    let other = Renderer.new()
+    screen_write(mut full, frame_of(mut other, cells, styles))
+    assert screen_row(full, 0) == "\u{fffd}b"
+}
+
+test "randomized frames leave the screen the cells describe, at every color depth" {
+    let lines = ["hello", "世界", THUMB_CLUSTER, "$ACUTE_CLUSTER x", "漢字 and words", "═►", "abc"]
+    let clusters = [ACUTE_CLUSTER, "x", "n\u{303}"]
+    let points: [u32; 5] = [0x61, 0x7a, 0xe9, 0x3bb, 0x430]
+    let depths: [ColorDepth; 4] = [.Truecolor, .Ansi256, .Ansi16, .None]
+    let random: u32 = 0x5eed_1e55
+    let columns: i64 = 20
+    let rows: i64 = 5
+    let blank = "                    "
+    let frames: u64 = 0
+    for colors in depths {
+        let styles = Styles.new()
+        let renderer = Renderer.new(.{ colors })
+        let cells = Cells.new(columns, rows)
+        let screen = screen_new(columns, rows)
+        let link = styles.link("https://example.com/x")
+        let palette: [u32; 4] = [
+            0,
+            styles.style(.{ fg: .Rgb(0xff5500), bold: true }),
+            styles.style(.{ underline: true, link }),
+            styles.style(.{ bg: .Rgb(0x203040), inverse: true }),
+        ]
+        for _ in 0..60 {
+            for _ in 0..1 + render_random(mut random, 3) {
+                let kind = render_random(mut random, 8)
+                let x = render_random(mut random, 24).to_i64() - 2
+                let y = render_random(mut random, 5).to_i64()
+                let style = palette[render_random(mut random, 4)]
+                match kind {
+                    0 => {
+                        let line = lines[render_random(mut random, 7)]
+                        let _ = cells.write(x, y, line, style)
+                    }
+                    1 => cells.set_cell(x, y, points[render_random(mut random, 5)], style)
+                    2 => cells.set_cluster(x, y, clusters[render_random(mut random, 3)], style)
+                    3 => {
+                        let width = 1 + render_random(mut random, 6).to_i64()
+                        cells.fill(Rect { x, y, columns: width, rows: 1 }, style)
+                    }
+                    4 => { let _ = cells.write(0, y, blank) }
+                    5 => cells.clear()
+                    6 => { let _ = cells.write(0, y, "世界$THUMB_CLUSTER $ACUTE_CLUSTER", style) }
+                    _ => {}
+                }
+            }
+            let cursor: Option<Cursor> = .None
+            if render_random(mut random, 10) < 4 {
+                let x = render_random(mut random, 20).to_i64()
+                cursor = cursor_at(x, render_random(mut random, 5).to_i64())
+            }
+            screen_write(mut screen, frame_of(mut renderer, cells, styles, cursor))
+            for y in 0..rows {
+                assert screen_row(screen, y) == std.text.trim_end(cells.row_text(y))
+            }
+            frames += 1
+        }
+    }
+    assert frames >= 200
+}
+
+test "a style table that fills starts over, and the next frame is drawn whole" {
+    let styles = Styles.new()
+    let renderer = Renderer.new()
+    let cells = Cells.new(12, 1)
+    let red = styles.style(.{ fg: .Rgb(0xff0000), bold: true })
+    let _ = cells.write(0, 0, "hello", red)
+    renderer.render(cells, styles)
+    assert styles.generation() == 0
+    // An app that draws content in ever-new colors: the table keeps only what it can hold.
+    fill_styles(mut styles)
+    assert styles.foregrounds.len() < 200_000
+    // The cells hold ids of the table before the one that's there now: no cell is read, and the
+    // whole screen is drawn.
+    assert frame_of(mut renderer, cells, styles).contains("\u{1b}[2J")
+    // A style asked for again is still the same style.
+    let again = styles.style(.{ fg: .Rgb(0xff0000), bold: true })
+    assert styles.style(.{ fg: .Rgb(0xff0000), bold: true }) == again
+    assert styles.style(.{ fg: .Rgb(0x0000ff), bold: true }) != again
+    assert again == styles.style(.{ fg: .Rgb(0xff0000), bold: true })
+}
+
+/// Draws one frame, and counts what it took from the heap.
+priv fn heap_taken(mut renderer: Renderer, cells: Cells, styles: Styles) -> u64 {
+    let before = std.perf.heap_allocs()
+    renderer.render(cells, styles, cursor_at(3, 3))
+    std.perf.heap_allocs() - before
+}
+
+test "a warm frame takes nothing from the heap" {
+    let styles = Styles.new()
+    let link = styles.link("https://example.com/a/long/enough/url/to/be/on/the/heap")
+    let linked = styles.style(.{ fg: .Rgb(0x12ab9f), link })
+    for options in [
+        RendererOptions {},
+        RendererOptions { colors: .Ansi256 },
+        RendererOptions { inline: true, colors: .Ansi16 },
+        RendererOptions { plain: true },
+    ] {
+        let renderer = Renderer.new(options)
+        let cells = Cells.new(120, 40)
+        let other = Cells.new(120, 40)
+        for y in 0i64..40 {
+            let _ = cells.write(0, y, "plain words, 漢字 and $THUMB_CLUSTER", linked)
+            let _ = other.write(0, y, if y % 3 == 0 { "$ACUTE_CLUSTER other 漢" } else { "plain words" })
+        }
+        renderer.render(cells, styles)
+        renderer.render(other, styles)
+        // Unchanged, changed, changed back, and whole again.
+        assert heap_taken(mut renderer, other, styles) == 0
+        assert heap_taken(mut renderer, cells, styles) == 0
+        assert heap_taken(mut renderer, other, styles) == 0
+        renderer.invalidate()
+        assert heap_taken(mut renderer, cells, styles) == 0
+        assert renderer.bytes().len() > 0
+        // The counter does count.
+        let before = std.perf.heap_allocs()
+        let bigger = Cells.new(200, 50)
+        assert std.perf.heap_allocs() > before && bigger.columns == 200
+    }
+}
+
+test "a printed block goes above the inline frame once, and nowhere else" {
+    let styles = Styles.new()
+    let cells = Cells.new(6, 1)
+    let _ = cells.write(0, 0, "frame")
+    let renderer = Renderer.new(.{ inline: true })
+    renderer.render(cells, styles)
+    let block = Cells.new(6, 2)
+    let _ = block.write(0, 0, "one")
+    let _ = block.write(0, 1, "two")
+    renderer.print(block.clone())
+    let output = frame_of(mut renderer, cells, styles)
+    let one = output.find("one")?
+    let two = output.find("two")?
+    assert one < two && two < output.find("frame")?
+    assert frame_of(mut renderer, cells, styles) == NOTHING_CHANGED
+    let full = Renderer.new()
+    full.print(move block)
+    assert !frame_of(mut full, cells, styles).contains("one")
+}

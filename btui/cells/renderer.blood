@@ -1,0 +1,828 @@
+// Ported from vercel-labs/tui packages/tui/src/cells/renderer.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What a renderer writes. `colors` is how many colors the terminal shows. `inline` draws in the
+/// rows below the cursor, among what the terminal already shows, instead of on the whole screen:
+/// every move is relative to where the frame starts. `plain` writes the frame's text and nothing
+/// else: what a pipe, a file or `TERM=dumb` gets.
+@derive(Copy, Eq, Show)
+pub struct RendererOptions {
+    pub colors: ColorDepth = .Truecolor
+    pub inline: bool = false
+    pub plain: bool = false
+}
+
+/// Turns frames of cells into what the terminal needs to show them: after the first, only the
+/// cells that changed, inside synchronized output so a frame never shows half drawn.
+pub struct Renderer {
+    priv pen: RenderPen
+    priv plain: bool
+    /// The last frame drawn. Its buffers are kept while `kept` is false, to be filled again.
+    priv previous: Cells
+    /// Whether the screen still shows `previous`.
+    priv kept: bool
+    /// The blocks to print above an inline frame, with the next one.
+    priv printed: Vec<Cells>
+    /// The styles' generation the last frame was drawn from.
+    priv generation: u64
+}
+
+/// The bytes being written, and what the terminal's state is after them.
+priv struct RenderPen {
+    out: std.bytes.Bytes
+    colors: ColorDepth
+    inline: bool
+    /// The style the text written now is in, or `NO_STYLE`.
+    style: i64
+    /// The handle of the link the text written now is in, or 0.
+    link: u32
+    // Inline, the cursor starts at the frame's first row; where in it isn't known.
+    cursor_x: i64
+    cursor_y: i64
+    /// Whether the cursor is where `cursor_x` and `cursor_y` say it is: a wide cell or a cluster
+    /// may have been drawn in a width of its own.
+    placed: bool
+    columns: i64
+    rows: i64
+    /// The shape the cursor was last asked for, as a DECSCUSR number: 0 for the terminal's own.
+    shape: u8
+}
+
+// An unchanged stretch this short is rewritten rather than skipped with a cursor move.
+priv const RENDER_GAP: u64 = 4
+priv const RENDER_CAPACITY: u64 = 65_536
+priv const NO_STYLE: i64 = -1
+priv const RENDER_REPLACEMENT: u32 = 0xfffd
+priv const RENDER_LAST_POINT: u32 = 0x10_ffff
+
+priv const FRAME_START: str = "\u{1b}[?2026h\u{1b}[?25l"
+priv const FRAME_END: str = "\u{1b}[?2026l"
+priv const CURSOR_SHOW: str = "\u{1b}[?25h"
+priv const ERASE_BELOW: str = "\u{1b}[0m\u{1b}[J"
+priv const ERASE_SCREEN: str = "\u{1b}[0m\u{1b}[2J"
+priv const RENDER_LINE_END: str = "\u{1b}[0m\r\n"
+priv const LINK_START: str = "\u{1b}]8;;"
+priv const LINK_CLOSE: str = "\u{1b}\\"
+/// The cursor shapes by their DECSCUSR numbers. Odd ones from 1 blink.
+priv const CURSOR_SHAPES: [str; 7] = [
+    "\u{1b}[0 q",
+    "\u{1b}[1 q",
+    "\u{1b}[2 q",
+    "\u{1b}[3 q",
+    "\u{1b}[4 q",
+    "\u{1b}[5 q",
+    "\u{1b}[6 q",
+]
+
+/// Each attribute, and the parameter that turns it on.
+priv const ATTRIBUTE_CODES: [(u8, str); 6] = [
+    (BOLD, ";1"),
+    (DIM, ";2"),
+    (ITALIC, ";3"),
+    (UNDERLINE, ";4"),
+    (INVERSE, ";7"),
+    (STRIKETHROUGH, ";9"),
+]
+
+/// The levels of a channel in the 256 colors' cube.
+priv const COLOR_CUBE: [i64; 6] = [0, 95, 135, 175, 215, 255]
+/// The 16 basic colors, `0xrrggbb`.
+priv const BASIC_COLORS: [u32; 16] = [
+    0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0,
+    0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff,
+]
+
+/// `point` when a terminal can draw it: a control code, a surrogate, and a number no code point
+/// has become U+FFFD, so a cell never sends the terminal a command instead of a character.
+priv fn render_drawable(point: u32) -> u32 {
+    if point > 0x1f && point < 0x7f {
+        return point
+    }
+    if point > 0x9f && (point < 0xd800 || (point > 0xdfff && point <= RENDER_LAST_POINT)) {
+        return point
+    }
+    RENDER_REPLACEMENT
+}
+
+priv fn push_render_point(mut out: std.bytes.Bytes, point: u32) {
+    let _ = out.push_scalar(render_drawable(point))
+}
+
+/// The code point at byte `at` and the bytes it takes: a broken one is U+FFFD and takes one.
+priv fn render_point_at(text: [u8], at: u64) -> (u32, u64) {
+    try {
+        let decoded = std.bytes.decode_utf8_at(text, at)?
+        let point: u32 = decoded.c
+        (point, decoded.len)
+    } catch {
+        std.Malformed => (RENDER_REPLACEMENT, 1)
+    }
+}
+
+priv fn push_render_text(mut out: std.bytes.Bytes, text: [u8]) {
+    let at: u64 = 0
+    while at < text.len() {
+        let (point, taken) = render_point_at(text, at)
+        push_render_point(mut out, point)
+        at += taken
+    }
+}
+
+/// Whether JavaScript's `trimEnd` takes this code point off a line's end.
+priv fn is_trimmed(point: u32) -> bool {
+    match point {
+        0x20 | 0xa0 | 0x1680 | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff => true,
+        _ => (point >= 0x09 && point <= 0x0d) || (point >= 0x2000 && point <= 0x200a),
+    }
+}
+
+priv fn rgb_channels(rgb: u32) -> (i64, i64, i64) {
+    (((rgb >> 16) & 0xff).to_i64(), ((rgb >> 8) & 0xff).to_i64(), (rgb & 0xff).to_i64())
+}
+
+/// How far apart two colors are: the square of the distance between them.
+priv fn color_distance(a: (i64, i64, i64), b: (i64, i64, i64)) -> i64 {
+    let red = a.0 - b.0
+    let green = a.1 - b.1
+    let blue = a.2 - b.2
+    red * red + green * green + blue * blue
+}
+
+priv fn nearest_level(value: i64) -> u64 {
+    let best: u64 = 0
+    for index in 1..COLOR_CUBE.len() {
+        if (COLOR_CUBE[index] - value).abs() < (COLOR_CUBE[best] - value).abs() {
+            best = index
+        }
+    }
+    best
+}
+
+/// The palette index, 16 to 255, that looks most like `0xrrggbb`.
+pub fn rgb_to_256(rgb: u32) -> u8 {
+    let color = rgb_channels(rgb)
+    let r = nearest_level(color.0)
+    let g = nearest_level(color.1)
+    let b = nearest_level(color.2)
+    // The gray whose level, 8 + 10 * gray, is nearest to the channels' average.
+    let gray = std.num.clamp((color.0 + color.1 + color.2 - 9) / 30, 0, 23)
+    let level = 8 + gray * 10
+    if color_distance((level, level, level), color) < color_distance((COLOR_CUBE[r], COLOR_CUBE[g], COLOR_CUBE[b]), color) {
+        (232 + gray).to_u8()
+    } else {
+        (16 + 36 * r + 6 * g + b).to_u8()
+    }
+}
+
+/// The basic color, 0 to 15, that looks most like `0xrrggbb`.
+pub fn rgb_to_16(rgb: u32) -> u8 {
+    let color = rgb_channels(rgb)
+    let best: u64 = 0
+    let best_distance = color_distance(rgb_channels(BASIC_COLORS[0]), color)
+    for index in 1..BASIC_COLORS.len() {
+        let apart = color_distance(rgb_channels(BASIC_COLORS[index]), color)
+        if apart < best_distance {
+            best = index
+            best_distance = apart
+        }
+    }
+    best.to_u8()
+}
+
+/// The `0xrrggbb` of a palette index.
+priv fn rgb_of_index(index: u32) -> u32 {
+    if index < 16 {
+        return BASIC_COLORS[index.to_u64()]
+    }
+    if index >= 232 {
+        let level = 8 + (index - 232) * 10
+        return (level << 16) | (level << 8) | level
+    }
+    let value = (index - 16).to_u64()
+    let red = COLOR_CUBE[value / 36].to_u32()
+    let green = COLOR_CUBE[value / 6 % 6].to_u32()
+    let blue = COLOR_CUBE[value % 6].to_u32()
+    (red << 16) | (green << 8) | blue
+}
+
+/// The environment variables that say how many colors to use: `NO_COLOR`, `COLORTERM` and `TERM`.
+/// One that isn't set is "".
+pub struct EnvView {
+    pub no_color: str = ""
+    pub colorterm: str = ""
+    pub term: str = ""
+}
+
+/// The color depth the environment asks for.
+pub fn color_depth_of(env: EnvView) -> ColorDepth {
+    if !env.no_color.is_empty() {
+        return .None
+    }
+    if env.colorterm == "truecolor" || env.colorterm == "24bit" {
+        return .Truecolor
+    }
+    if env.term.contains("256color") { .Ansi256 } else { .Ansi16 }
+}
+
+/// The text of the cluster a cell's `char` names, or none when nothing is behind it.
+priv fn cluster_behind(cells: Cells, char: u32) -> Option<[u8]> {
+    let index = (char - CLUSTER).to_u64()
+    if index >= cells.cluster_ends.len() {
+        return .None
+    }
+    let from: u64 = if index == 0 { 0 } else { cells.cluster_ends[index - 1].to_u64() }
+    let to = cells.cluster_ends[index].to_u64()
+    if from > to || to > cells.cluster_text.len() {
+        return .None
+    }
+    .Some(cells.cluster_text.view_range(from, to))
+}
+
+priv fn same_cluster(next: Cells, char: u32, before: Cells, old: u32) -> bool {
+    match cluster_behind(next, char) {
+        .Some(text) => match cluster_behind(before, old) {
+            .Some(kept) => std.bytes.eq(text, kept),
+            .None => false,
+        },
+        .None => cluster_behind(before, old).is_none(),
+    }
+}
+
+priv fn same_cell(next: Cells, before: Cells, at: u64) -> bool {
+    if next.styles[at] != before.styles[at] || next.widths[at] != before.widths[at] {
+        return false
+    }
+    let char = next.chars[at]
+    let old = before.chars[at]
+    if char >= CLUSTER && old >= CLUSTER {
+        same_cluster(next, char, before, old)
+    } else {
+        char == old
+    }
+}
+
+/// Whether the cells from `start` to `end` are as they were: whole slices at a time, which the
+/// compiler widens, since most rows of a frame haven't changed.
+priv fn same_row(next: Cells, before: Cells, start: u64, end: u64) -> bool {
+    if !std.slice.eq(next.chars.view_of()[start..end], before.chars.view_of()[start..end])
+        || !std.slice.eq(next.styles.view_of()[start..end], before.styles.view_of()[start..end])
+        || !std.slice.eq(next.widths.view_of()[start..end], before.widths.view_of()[start..end]) {
+        return false
+    }
+    if next.cluster_ends.is_empty() && before.cluster_ends.is_empty() {
+        return true
+    }
+    for at in start..end {
+        let char = next.chars[at]
+        if char >= CLUSTER && !same_cluster(next, char, before, char) {
+            return false
+        }
+    }
+    true
+}
+
+/// Whether anything shows in the cell: a character other than a space, or a style.
+priv fn is_marked(cells: Cells, at: u64) -> bool {
+    cells.chars[at] != SPACE || cells.styles[at] != 0
+}
+
+/// How many cells of row `y` have something on them, from the left.
+priv fn marked_length(cells: Cells, y: i64) -> i64 {
+    let start = y * cells.columns
+    let x = cells.columns - 1
+    while x >= 0 {
+        let at = (start + x).to_u64()
+        if is_marked(cells, at) {
+            return x + std.num.max(cells.widths[at].to_i64(), 1)
+        }
+        x -= 1
+    }
+    0
+}
+
+/// `value` as a cursor coordinate inside `[0, limit]`.
+priv fn clamp_cursor(value: i64, limit: i64) -> i64 {
+    if value <= 0 || limit <= 0 { 0 } else { std.num.min(value, limit) }
+}
+
+/// A cursor's shape as the DECSCUSR number a terminal takes: 1 to 6, or 0 for the terminal's own.
+priv fn shape_code(cursor: Cursor) -> u8 {
+    let .Some(shape) = cursor.shape else { return 0 }
+    let blinking: u8 = match shape {
+        .Block => 1,
+        .Underline => 3,
+        .Bar => 5,
+    }
+    if cursor.blink { blinking } else { blinking + 1 }
+}
+
+/// Writes `CSI <value> <final>`.
+priv fn RenderPen.csi(mut pen: RenderPen, value: i64, final: str) {
+    pen.out.push_str("\u{1b}[")
+    pen.out.push_i64(value)
+    pen.out.push_str(final)
+}
+
+/// Writes the truecolor parameters of a color, `0xrrggbb`, after `prefix`.
+priv fn RenderPen.rgb(mut pen: RenderPen, prefix: str, rgb: u32) {
+    pen.out.push_str(prefix)
+    pen.out.push_u64(((rgb >> 16) & 0xff).to_u64())
+    pen.out.push_byte(';')
+    pen.out.push_u64(((rgb >> 8) & 0xff).to_u64())
+    pen.out.push_byte(';')
+    pen.out.push_u64((rgb & 0xff).to_u64())
+}
+
+/// Writes the parameters of a color as `Styles` keeps it, in the depth the terminal has.
+priv fn RenderPen.color(mut pen: RenderPen, value: i64, background: bool) {
+    if value == DEFAULT_COLOR || pen.colors == .None {
+        return
+    }
+    let is_rgb = (value & RGB) != 0
+    let color = (value & 0xff_ffff).to_u32()
+    if pen.colors == .Truecolor && is_rgb {
+        pen.rgb(if background { ";48;2;" } else { ";38;2;" }, color)
+        return
+    }
+    if pen.colors == .Ansi16 {
+        let index = if is_rgb {
+            rgb_to_16(color)
+        } else if color < 16 {
+            color.to_u8()
+        } else {
+            rgb_to_16(rgb_of_index(color))
+        }
+        let base: u64 = if background { 40 } else { 30 }
+        let bright: u64 = if index < 8 { 0 } else { 60 - 8 }
+        pen.out.push_byte(';')
+        pen.out.push_u64(base + bright + index.to_u64())
+        return
+    }
+    pen.out.push_str(if background { ";48;5;" } else { ";38;5;" })
+    pen.out.push_u64(if is_rgb { rgb_to_256(color).to_u64() } else { color.to_u64() })
+}
+
+priv fn RenderPen.close_link(mut pen: RenderPen) {
+    if pen.link != 0 {
+        pen.out.push_str(LINK_START)
+        pen.out.push_str(LINK_CLOSE)
+        pen.link = 0
+    }
+}
+
+/// Ends the link the text is in, so nothing written after it is in it.
+priv fn RenderPen.end_link(mut pen: RenderPen) {
+    if pen.link != 0 {
+        pen.close_link()
+        // The style written next writes its link again.
+        pen.style = NO_STYLE
+    }
+}
+
+/// A style with its colors in its id: after another, only the color that changed is written.
+priv fn RenderPen.set_packed(mut pen: RenderPen, id: u32) {
+    let fg = packed_color(id, false)
+    let bg = packed_color(id, true)
+    let last = pen.style
+    pen.style = id.to_i64()
+    if last >= PACKED.to_i64() && pen.colors == .Truecolor {
+        let last_id = last.to_u32()
+        if fg != packed_color(last_id, false) {
+            pen.rgb("\u{1b}[38;2;", fg)
+            if bg != packed_color(last_id, true) {
+                pen.rgb(";48;2;", bg)
+            }
+        } else {
+            pen.rgb("\u{1b}[48;2;", bg)
+        }
+        pen.out.push_byte('m')
+        return
+    }
+    pen.out.push_str("\u{1b}[0")
+    pen.color(RGB | fg.to_i64(), false)
+    pen.color(RGB | bg.to_i64(), true)
+    pen.out.push_byte('m')
+    pen.close_link()
+}
+
+priv fn RenderPen.set_style(mut pen: RenderPen, styles: Styles, id: u32) {
+    if id.to_i64() == pen.style {
+        return
+    }
+    if id >= PACKED {
+        pen.set_packed(id)
+        return
+    }
+    pen.style = id.to_i64()
+    // An id from before the styles started over may be past their end: it draws as the default.
+    let at = id.to_u64()
+    let known = at < styles.attributes.len()
+    pen.out.push_str("\u{1b}[0")
+    if known {
+        let attributes = styles.attributes[at]
+        for (bit, code) in ATTRIBUTE_CODES {
+            if (attributes & bit) != 0 {
+                pen.out.push_str(code)
+            }
+        }
+        pen.color(styles.foregrounds[at], false)
+        pen.color(styles.backgrounds[at], true)
+    }
+    pen.out.push_byte('m')
+    let link: u32 = if known { styles.links[at] } else { 0 }
+    if link == pen.link {
+        return
+    }
+    if link == 0 {
+        pen.close_link()
+        return
+    }
+    pen.out.push_str(LINK_START)
+    push_render_text(mut pen.out, styles.link_url(link))
+    pen.out.push_str(LINK_CLOSE)
+    pen.link = link
+}
+
+priv fn RenderPen.move_to(mut pen: RenderPen, x: i64, y: i64) {
+    let column = clamp_cursor(x, pen.columns - 1)
+    let line = clamp_cursor(y, pen.rows - 1)
+    if column == pen.cursor_x && line == pen.cursor_y && pen.placed {
+        return
+    }
+    if pen.inline {
+        // Rows up or down from where the cursor is, then the column.
+        if line < pen.cursor_y {
+            pen.csi(pen.cursor_y - line, "A")
+        } else if line > pen.cursor_y {
+            pen.csi(line - pen.cursor_y, "B")
+        }
+        pen.csi(column + 1, "G")
+    } else {
+        pen.csi(line + 1, ";")
+        pen.out.push_i64(column + 1)
+        pen.out.push_byte('H')
+    }
+    pen.cursor_x = column
+    pen.cursor_y = line
+    pen.placed = true
+}
+
+/// Forgets which column the cursor is in.
+priv fn RenderPen.lose_cursor(mut pen: RenderPen, y: i64) {
+    pen.cursor_x = -1
+    pen.cursor_y = y
+    pen.placed = false
+}
+
+/// Inline, clears the frame's rows from its first down, and makes room for `rows` of them: the
+/// terminal scrolls what's above when the frame starts too near the bottom.
+priv fn RenderPen.begin(mut pen: RenderPen, rows: i64) {
+    pen.move_to(0, 0)
+    pen.out.push_str(ERASE_BELOW)
+    if rows > 1 {
+        for _ in 1..rows {
+            pen.out.push_byte('\n')
+        }
+        pen.csi(rows - 1, "A")
+    }
+    pen.cursor_x = 0
+    pen.cursor_y = 0
+    pen.placed = true
+}
+
+/// Writes the character in the cell at `at`, wherever the cursor is.
+priv fn RenderPen.character(mut pen: RenderPen, cells: Cells, at: u64) {
+    let char = cells.chars[at]
+    if char > 0x1f && char < 0x7f {
+        pen.out.push_byte(char.to_u8())
+    } else if char < CLUSTER {
+        push_render_point(mut pen.out, char)
+    } else {
+        match cluster_behind(cells, char) {
+            .Some(text) => push_render_text(mut pen.out, text),
+            .None => push_render_point(mut pen.out, RENDER_REPLACEMENT),
+        }
+    }
+}
+
+/// Draws row `y`'s cells that differ from `before`, which the screen shows if `kept`: whether it
+/// drew any. On a cleared screen a blank cell is already there, so it is left out, which also
+/// keeps each line as long as what's on it for a terminal that wraps lines again on a resize.
+priv fn RenderPen.row(
+    mut pen: RenderPen,
+    styles: Styles,
+    next: Cells,
+    before: Cells,
+    kept: bool,
+    y: i64,
+) -> bool {
+    let columns = next.columns.to_u64()
+    let start = y.to_u64() * columns
+    if kept && same_row(next, before, start, start + columns) {
+        return false
+    }
+    let x: u64 = 0
+    // Unchanged cells are skipped here, in the walk that writes, instead of being found first: a
+    // row's changed extent isn't known without a scan that costs more than the walk it saves.
+    while x < columns {
+        if kept && same_cell(next, before, start + x) {
+            x += 1
+            continue
+        }
+        if next.widths[start + x] == 0 && x > 0 {
+            x -= 1
+        }
+        while x < columns {
+            let at = start + x
+            if !kept && !is_marked(next, at) {
+                x += 1
+                continue
+            }
+            let width = next.widths[at]
+            if width != 0 {
+                pen.move_to(x.to_i64(), y)
+                pen.set_style(styles, next.styles[at])
+                pen.character(next, at)
+                pen.cursor_x += width.to_i64()
+                if width == 2 || next.chars[at] >= CLUSTER {
+                    pen.placed = false
+                }
+            }
+            x += std.num.max(width.to_u64(), 1)
+            if !kept {
+                continue
+            }
+            let ahead: u64 = 0
+            while ahead < RENDER_GAP && x + ahead < columns
+                && same_cell(next, before, start + x + ahead) {
+                ahead += 1
+            }
+            if ahead == RENDER_GAP || x + ahead >= columns {
+                x += ahead
+                break
+            }
+        }
+    }
+    true
+}
+
+/// Writes an inline app's printed block: its rows from the cursor's line, each ending in a
+/// newline, so the terminal scrolls them into its scrollback above the frame drawn after them.
+priv fn RenderPen.block(mut pen: RenderPen, styles: Styles, block: Cells) {
+    pen.columns = block.columns
+    pen.rows = 1
+    for y in 0..block.rows {
+        pen.lose_cursor(0)
+        // The row's cells are at `y`, but it's drawn on the frame's first line: `move_to` clamps.
+        let _ = pen.row(styles, block, block, false, y)
+        pen.end_link()
+        pen.out.push_str(RENDER_LINE_END)
+        pen.style = NO_STYLE
+    }
+}
+
+/// Appends one code point of a plain frame. `end` follows what's left once the row is trimmed.
+priv fn push_plain(mut out: std.bytes.Bytes, point: u32, mut end: u64) {
+    push_render_point(mut out, point)
+    if !is_trimmed(point) {
+        end = out.len()
+    }
+}
+
+/// Writes a frame as text: its rows, each without the spaces after it, down to the last that has
+/// something on it, and a newline after each.
+priv fn RenderPen.plain_frame(mut pen: RenderPen, next: Cells) {
+    pen.out.clear()
+    let frame_end: u64 = 0
+    let columns = next.columns.to_u64()
+    for y in 0..next.rows.to_u64() {
+        let row_start = pen.out.len()
+        let row_end = row_start
+        for at in y * columns..(y + 1) * columns {
+            if next.widths[at] == 0 {
+                continue
+            }
+            let char = next.chars[at]
+            if char < CLUSTER {
+                push_plain(mut pen.out, char, mut row_end)
+                continue
+            }
+            let .Some(text) = cluster_behind(next, char) else {
+                push_plain(mut pen.out, RENDER_REPLACEMENT, mut row_end)
+                continue
+            }
+            let from: u64 = 0
+            while from < text.len() {
+                let (point, taken) = render_point_at(text, from)
+                push_plain(mut pen.out, point, mut row_end)
+                from += taken
+            }
+        }
+        pen.out.truncate(row_end)
+        pen.out.push_byte('\n')
+        if row_end > row_start {
+            frame_end = pen.out.len()
+        }
+    }
+    pen.out.truncate(frame_end)
+}
+
+/// Makes `kept` a copy of `next`, in the buffers it has.
+priv fn copy_cells(mut kept: Cells, next: Cells) {
+    kept.columns = next.columns
+    kept.rows = next.rows
+    kept.chars.clear()
+    kept.chars.append_copy(next.chars)
+    kept.styles.clear()
+    kept.styles.append_copy(next.styles)
+    kept.widths.clear()
+    kept.widths.append_copy(next.widths)
+    kept.cluster_text.clear()
+    kept.cluster_text.push_bytes(next.cluster_text)
+    kept.cluster_ends.clear()
+    kept.cluster_ends.append_copy(next.cluster_ends)
+}
+
+/// A renderer for one terminal, which has drawn nothing yet.
+pub fn Renderer.new(options: RendererOptions = .{}) -> Renderer {
+    Renderer {
+        pen: RenderPen {
+            out: std.bytes.Bytes.with_capacity(RENDER_CAPACITY),
+            colors: options.colors,
+            inline: options.inline,
+            style: NO_STYLE,
+            link: 0,
+            cursor_x: -1,
+            cursor_y: if options.inline { 0 } else { -1 },
+            placed: false,
+            columns: 0,
+            rows: 0,
+            shape: 0,
+        },
+        plain: options.plain,
+        previous: Cells.new(0, 0),
+        kept: false,
+        printed: [],
+        generation: 0,
+    }
+}
+
+/// The bytes the last `render` or `leave` wrote. They are good until the next of either.
+pub fn Renderer.bytes(renderer: Renderer) -> [u8] {
+    renderer.pen.out.view_of()
+}
+
+/// Writes the bytes that turn the terminal's screen into `next`, with the cursor at `cursor`
+/// (shown) or hidden. Read them with `bytes`.
+pub fn Renderer.render(
+    mut renderer: Renderer,
+    next: Cells,
+    styles: Styles,
+    cursor: Option<Cursor> = .None,
+) {
+    if renderer.plain {
+        renderer.pen.plain_frame(next)
+        return
+    }
+    renderer.pen.out.clear()
+    renderer.pen.out.push_str(FRAME_START)
+    renderer.pen.columns = next.columns
+    renderer.pen.rows = next.rows
+    if !renderer.printed.is_empty() {
+        // The frame's rows go blank, the printed blocks take the room above it and scroll into the
+        // terminal's own scrollback, and the frame is drawn whole below them.
+        renderer.pen.move_to(0, 0)
+        renderer.pen.out.push_str(ERASE_BELOW)
+        renderer.pen.style = NO_STYLE
+        renderer.kept = false
+        for block in renderer.printed {
+            renderer.pen.block(styles, block)
+        }
+        renderer.printed.clear()
+        renderer.pen.columns = next.columns
+        renderer.pen.rows = next.rows
+        renderer.pen.lose_cursor(0)
+    }
+    // Styles start over when their table fills: none of the ids the last frame drew is in the
+    // table now, so the screen is drawn whole rather than compared with the last frame.
+    let generation = styles.generation()
+    if generation != renderer.generation {
+        renderer.generation = generation
+        renderer.kept = false
+    }
+    if renderer.previous.columns != next.columns || renderer.previous.rows != next.rows {
+        renderer.kept = false
+    }
+    let changed = !renderer.kept
+    if changed {
+        renderer.pen.style = NO_STYLE
+        if renderer.pen.inline {
+            renderer.pen.begin(next.rows)
+        } else {
+            renderer.pen.lose_cursor(renderer.pen.cursor_y)
+            renderer.pen.out.push_str(ERASE_SCREEN)
+        }
+    }
+    for y in 0..next.rows {
+        if renderer.pen.row(styles, next, renderer.previous, renderer.kept, y) {
+            changed = true
+        }
+    }
+    renderer.pen.end_link()
+    if cursor is .Some(shown) {
+        renderer.pen.move_to(shown.x, shown.y)
+        renderer.pen.out.push_str(CURSOR_SHOW)
+    }
+    renderer.pen.out.push_str(FRAME_END)
+    if changed {
+        copy_cells(mut renderer.previous, next)
+        renderer.kept = true
+    }
+}
+
+/// The bytes that change the cursor's shape to the one `cursor` asks for, or "" when the terminal
+/// already has it. The app writes them before the frame, whose own bytes carry no shape. They are
+/// the caller's own: the frame that follows leaves them alone.
+pub fn Renderer.shape_bytes(mut renderer: Renderer, cursor: Option<Cursor>) -> str {
+    let .Some(shown) = cursor else { return "" }
+    let code = shape_code(shown)
+    if code == renderer.pen.shape {
+        return ""
+    }
+    renderer.pen.shape = code
+    CURSOR_SHAPES[code.to_u64()].clone()
+}
+
+/// The bytes that give back a cursor shape the app set, for a fullscreen screen that `leave`
+/// doesn't end itself. "" when no shape was set.
+pub fn Renderer.shape_reset(mut renderer: Renderer) -> str {
+    if renderer.pen.shape == 0 {
+        return ""
+    }
+    renderer.pen.shape = 0
+    CURSOR_SHAPES[0].clone()
+}
+
+/// Queues a block of cells to print above an inline frame, in the terminal's scrollback, with the
+/// next frame. A full-screen frame has no scrollback, and a plain app writes its own text.
+pub fn Renderer.print(mut renderer: Renderer, move block: Cells) {
+    if renderer.pen.inline && !renderer.plain {
+        renderer.printed.push(move block)
+    }
+}
+
+/// Inline, writes the bytes that leave the last frame on screen and put the cursor on the line
+/// under it, as a command's output would: the blank rows at its bottom are cleared, so a frame
+/// drawn shorter at its end, like a prompt's answer, takes only its own lines. Read them with
+/// `bytes`.
+pub fn Renderer.leave(mut renderer: Renderer) {
+    renderer.pen.out.clear()
+    if renderer.plain {
+        return
+    }
+    renderer.pen.end_link()
+    let reset = renderer.shape_reset()
+    renderer.pen.out.push_str(reset)
+    let rows: i64 = if renderer.kept { renderer.previous.rows } else { 0 }
+    while rows > 0 && marked_length(renderer.previous, rows - 1) == 0 {
+        rows -= 1
+    }
+    if rows > 0 {
+        renderer.pen.move_to(0, rows - 1)
+        renderer.pen.out.push_str(RENDER_LINE_END)
+    } else {
+        renderer.pen.move_to(0, 0)
+    }
+    renderer.pen.out.push_str(ERASE_BELOW)
+    renderer.pen.out.push_str(CURSOR_SHOW)
+    renderer.kept = false
+    renderer.pen.style = NO_STYLE
+    renderer.pen.lose_cursor(0)
+}
+
+/// Draws everything next time: after the terminal was cleared, or the colors changed.
+pub fn Renderer.invalidate(mut renderer: Renderer) {
+    renderer.kept = false
+}
+
+/// After the terminal changed size: draws everything next time. Inline, it also works out where
+/// the frame starts now, as a terminal that wraps its lines again at the new width has moved them:
+/// each row longer than the new width takes more rows.
+pub fn Renderer.resize(mut renderer: Renderer, columns: i64) {
+    let kept = renderer.kept
+    renderer.kept = false
+    if !renderer.pen.inline || !kept || columns <= 0 || columns == renderer.previous.columns {
+        return
+    }
+    let line = renderer.pen.cursor_y
+    let above: i64 = 0
+    for y in 0..std.num.min(line, renderer.previous.rows) {
+        let length = marked_length(renderer.previous, y)
+        above += if length == 0 { 1 } else { (length - 1) / columns + 1 }
+    }
+    if line < renderer.previous.rows {
+        let length = marked_length(renderer.previous, line)
+        above += std.num.clamp(renderer.pen.cursor_x, 0, length) / columns
+    }
+    renderer.pen.lose_cursor(above)
+}
