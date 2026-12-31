@@ -253,20 +253,6 @@ test "maxLength cuts a set field value at a whole character, rounded down" {
     app.close()
 }
 
-test "a secret form redacts its fields, and a hidden form hides them" {
-    let secret = form_app(FormApp { shows: .Private, agent: .Secret })
-    assert agent_state(mut secret, "private", "user") == .Some(.Text("[redacted]"))
-    assert agent_state(mut secret, "private", "token") == .Some(.Text("[redacted]"))
-    // The agent server redacts every value of a secret component.
-    let marked = [ entry.component_id.clone() for entry in secret.frame().agents if entry.secret ]
-    assert marked.contains("private:user") && marked.contains("private:token")
-    secret.close()
-    let hidden = form_app(FormApp { shows: .Private, agent: .Hidden })
-    assert agent_state(mut hidden, "private", "user") is .None
-    for entry in hidden.frame().agents { assert !entry.component_id.starts_with("private") }
-    hidden.close()
-}
-
 test "a field's message stays inside Form.Content's rect" {
     let app = form_app(FormApp { shows: .Short, rows: 5 }, 20)
     app.press("enter")

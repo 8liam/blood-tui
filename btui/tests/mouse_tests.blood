@@ -264,7 +264,7 @@ priv fn allow_scrub(action: AgentAction, mut _: ScrubApp) -> bool { action.compo
 
 /// Starts an agent's step that may reach what `allow` lets it.
 priv fn step_gate(mut app: TestApp<ScrubApp>, allow: fn(AgentAction, mut ScrubApp) -> bool) {
-    app.loop_.gate = .Some(Gate { allow: .Some(allow), action: "press", args: [] })
+    app.loop_.gate = .Some(Gate { policy: .WithState(allow), action: "press", args: [] })
 }
 
 /// Checks that `cancel` ends a capture only in a step that may reach the part that has it.
