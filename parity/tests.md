@@ -108,90 +108,90 @@ Written by `tools/parity.py`. Don't edit it.
 | cjk-line-breaks: halfwidth kana small forms, voiced marks and prolonged marks do not start a row | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: no-break spaces and word joiners keep their text together | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
 | cjk-line-breaks: ASCII closing punctuation does not start a row beside Chinese text | done | `btui/tests/cjk_line_breaks_tests.blood` |  |
-| cli-commands: build maps to scriptc build with release defaults | missing |  |  |
-| cli-commands: build names a project entry without its control characters | missing |  |  |
-| cli-commands: build keeps control characters out of the compiler's output | missing |  |  |
-| cli-commands: build --json keeps a compiler value's control characters as escapes | missing |  |  |
-| cli-commands: build on a terminal keeps a filename's escape sequences out of the output | missing |  |  |
-| cli-commands: build passes dev, speed, size, strip, defines, and json | missing |  |  |
-| cli-commands: build refuses two optimization modes | missing |  |  |
-| cli-commands: build adds .exe to an explicit output for a Windows target | missing |  |  |
-| cli-commands: build refuses --static for a non-Linux target | missing |  |  |
-| cli-commands: build finds src/index.ts when no entry is given | missing |  |  |
-| cli-commands: build explains a missing entry, and builds a project with no module type | missing |  |  |
-| cli-commands: a package.json that declares CommonJS names the one line that fixes it | missing |  |  |
-| cli-commands: run and check do not require a module type | missing |  |  |
-| cli-commands: check reports fully static coverage for tui, including unreached Select helpers | missing |  |  |
-| cli-commands: check maps to scriptc coverage | missing |  |  |
-| cli-commands: check keeps control characters out of the compiler's output | missing |  |  |
-| cli-commands: check --json keeps a compiler value's control characters as escapes | missing |  |  |
-| cli-commands: check propagates a failing coverage result | missing |  |  |
-| cli-commands: check runs the package's tsc entry, not a .bin shim | missing |  |  |
-| cli-commands: typecheckCommand never returns a shell command | missing |  |  |
-| cli-commands: init does not write through a temporary entry swapped during placement | missing |  |  |
-| cli-commands: init keeps writing inside the target when its path is replaced | missing |  |  |
-| cli-commands: init writes into a real shared directory | missing |  |  |
-| cli-commands: init refuses an existing file inside a real shared directory | missing |  |  |
-| cli-commands: init refuses an example whose shared directory leaves the project | missing |  |  |
-| cli-commands: init never writes app.ts through a link that appears before the rename | missing |  |  |
-| cli-commands: init refuses a shared link that appears before the rename | missing |  |  |
-| cli-commands: run ignores a project output symlink planted during the build | missing |  |  |
-| cli-commands: run builds a dev executable and forwards program arguments | missing |  |  |
-| cli-commands: run names the built program without its control characters | missing |  |  |
-| cli-commands: run keeps control characters out of the compiler's output | missing |  |  |
-| cli-commands: run stops before running when the build fails | missing |  |  |
-| cli-commands: doctor --json reports the compiler, toolchain, and project | missing |  |  |
-| cli-commands: doctor prints a project name without its control characters | missing |  |  |
-| cli-commands: doctor --json escapes the control characters JSON leaves raw | missing |  |  |
-| cli-commands: doctor keeps control characters out of an unknown option | missing |  |  |
-| cli-commands: doctor keeps control characters out of TERM and COLORTERM | missing |  |  |
-| cli-commands: the output writer drops escape sequences and keeps lines | missing |  |  |
-| cli-commands: doctor fails when the compiler override is missing | missing |  |  |
-| cli-commands: doctor reports a linker that SCRIPTC_LINKER names but cannot find | missing |  |  |
-| cli-commands: doctor never runs a tool planted in the project directory | missing |  |  |
-| cli-commands: doctor rejects a compiler that cannot run | missing |  |  |
-| cli-commands: zig reports its version with the version command | missing |  |  |
-| cli-commands: an unmaterialized scriptc prints the one command that fixes it, for the manager in use | missing |  |  |
-| cli-commands: a scriptc installed with only its launcher is started through the launcher | missing |  |  |
-| cli-commands: dev and test say when they arrive | missing |  |  |
-| cli-commands: a misspelled command gets a suggestion | missing |  |  |
-| cli-commands: examples lists the examples, and a name runs one | missing |  |  |
-| cli-commands: init, check, build, and run work end to end | missing |  |  |
-| cli-toolchain: the package manager comes from the process, then a lockfile, then the manifest | missing |  |  |
-| cli-toolchain: hints give each package manager its own command | missing |  |  |
-| cli-toolchain: the native package name follows the host | missing |  |  |
-| cli-toolchain: registry URLs and published hashes | missing |  |  |
-| cli-toolchain: a tarball unpacks with its modes and long names | missing |  |  |
-| cli-toolchain: a tarball that leaves its package behind is refused | missing |  |  |
-| cli-toolchain: an entry name Windows would read as a parent directory is refused | missing |  |  |
-| cli-toolchain: a link in a tarball is refused, so no entry is written through one | missing |  |  |
-| cli-toolchain: a chain of links in a tarball is refused at its first link | missing |  |  |
-| cli-toolchain: a link that points outside the package is refused as a link | missing |  |  |
-| cli-toolchain: a link already at the destination is not written through | missing |  |  |
-| cli-toolchain: a package name that carries a path of its own is refused | missing |  |  |
-| cli-toolchain: a version that is not exact is refused before it becomes a directory | missing |  |  |
-| cli-toolchain: a missing platform package is downloaded once, then reused | missing |  |  |
-| cli-toolchain: runScriptc downloads the toolchain a package manager skipped, then runs it | missing |  |  |
-| cli-toolchain: a scriptc with no launcher is reported instead of downloaded | missing |  |  |
-| cli-toolchain: a failed download says what could not be fetched | missing |  |  |
-| cli-toolchain: a dependency that fails while another is pending leaves no staging directory | missing |  |  |
-| cli-toolchain: the mac host has its own native package | missing |  |  |
-| cli: init writes app.ts and package.json | missing |  |  |
-| cli: the parent's restore gives a stopped app's cursor shape back | missing |  |  |
-| cli: init refuses to overwrite an existing file | missing |  |  |
-| cli: --help lists the commands | missing |  |  |
-| cli: a command has its own help | missing |  |  |
-| cli: --version prints the package version | missing |  |  |
-| cli: init --example copies an example | missing |  |  |
-| cli: init --example refuses an unknown name | missing |  |  |
-| cli: tui <example> runs one directly | missing |  |  |
-| cli: an unknown example name fails | missing |  |  |
-| cli: npx tui without a terminal prints the examples | missing |  |  |
-| cli: the launcher lists examples and picks one | missing |  |  |
-| cli: the launcher quits with q | missing |  |  |
-| cli: the launcher runs a chosen example and returns to the list | missing |  |  |
-| cli: the generated app runs on Node.js | missing |  |  |
-| cli: the generated app builds with npx scriptc build | missing |  |  |
+| cli-commands: build maps to scriptc build with release defaults | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build names a project entry without its control characters | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build keeps control characters out of the compiler's output | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build --json keeps a compiler value's control characters as escapes | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build on a terminal keeps a filename's escape sequences out of the output | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build passes dev, speed, size, strip, defines, and json | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build refuses two optimization modes | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build adds .exe to an explicit output for a Windows target | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build refuses --static for a non-Linux target | not applicable |  | Blood has no static flag: the target triple picks the C library |
+| cli-commands: build finds src/index.ts when no entry is given | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: build explains a missing entry, and builds a project with no module type | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: a package.json that declares CommonJS names the one line that fixes it | not applicable |  | Blood has one kind of module, so a manifest can't declare a wrong one |
+| cli-commands: run and check do not require a module type | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: check reports fully static coverage for tui, including unreached Select helpers | not applicable |  | Blood compiles every program ahead of time, so there is no coverage to report |
+| cli-commands: check maps to scriptc coverage | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: check keeps control characters out of the compiler's output | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: check --json keeps a compiler value's control characters as escapes | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: check propagates a failing coverage result | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: check runs the package's tsc entry, not a .bin shim | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: typecheckCommand never returns a shell command | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: init does not write through a temporary entry swapped during placement | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: init keeps writing inside the target when its path is replaced | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: init writes into a real shared directory | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: init refuses an existing file inside a real shared directory | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: init refuses an example whose shared directory leaves the project | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: init never writes app.ts through a link that appears before the rename | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: init refuses a shared link that appears before the rename | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: run ignores a project output symlink planted during the build | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: run builds a dev executable and forwards program arguments | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: run names the built program without its control characters | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: run keeps control characters out of the compiler's output | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: run stops before running when the build fails | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor --json reports the compiler, toolchain, and project | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor prints a project name without its control characters | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor --json escapes the control characters JSON leaves raw | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor keeps control characters out of an unknown option | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor keeps control characters out of TERM and COLORTERM | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: the output writer drops escape sequences and keeps lines | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor fails when the compiler override is missing | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor reports a linker that SCRIPTC_LINKER names but cannot find | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor never runs a tool planted in the project directory | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: doctor rejects a compiler that cannot run | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: zig reports its version with the version command | not applicable |  | Blood builds with clang and needs no zig |
+| cli-commands: an unmaterialized scriptc prints the one command that fixes it, for the manager in use | not applicable |  | the compiler is installed by Blood's own installer, not as a package's files |
+| cli-commands: a scriptc installed with only its launcher is started through the launcher | not applicable |  | the compiler is one executable with no launcher script |
+| cli-commands: dev and test say when they arrive | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: a misspelled command gets a suggestion | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: examples lists the examples, and a name runs one | done | `btui/tests/cli_commands_tests.blood` |  |
+| cli-commands: init, check, build, and run work end to end | done | `btui/tests/real_build_tests.blood` |  |
+| cli-toolchain: the package manager comes from the process, then a lockfile, then the manifest | not applicable |  | Blood has one package tool, blood pkg |
+| cli-toolchain: hints give each package manager its own command | not applicable |  | Blood has one package tool, blood pkg |
+| cli-toolchain: the native package name follows the host | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: registry URLs and published hashes | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a tarball unpacks with its modes and long names | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a tarball that leaves its package behind is refused | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: an entry name Windows would read as a parent directory is refused | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a link in a tarball is refused, so no entry is written through one | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a chain of links in a tarball is refused at its first link | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a link that points outside the package is refused as a link | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a link already at the destination is not written through | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a package name that carries a path of its own is refused | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a version that is not exact is refused before it becomes a directory | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a missing platform package is downloaded once, then reused | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: runScriptc downloads the toolchain a package manager skipped, then runs it | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a scriptc with no launcher is reported instead of downloaded | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a failed download says what could not be fetched | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: a dependency that fails while another is pending leaves no staging directory | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli-toolchain: the mac host has its own native package | not applicable |  | btui downloads no compiler: blood fetches the version a project pins, and checks it itself |
+| cli: init writes app.ts and package.json | done | `btui/tests/cli_tests.blood` |  |
+| cli: the parent's restore gives a stopped app's cursor shape back | done | `btui/tests/cli_tests.blood` |  |
+| cli: init refuses to overwrite an existing file | done | `btui/tests/cli_tests.blood` |  |
+| cli: --help lists the commands | done | `btui/tests/cli_tests.blood` |  |
+| cli: a command has its own help | done | `btui/tests/cli_tests.blood` |  |
+| cli: --version prints the package version | done | `btui/tests/cli_tests.blood` |  |
+| cli: init --example copies an example | done | `btui/tests/cli_tests.blood` |  |
+| cli: init --example refuses an unknown name | done | `btui/tests/cli_tests.blood` |  |
+| cli: tui <example> runs one directly | done | `btui/tests/cli_tests.blood` |  |
+| cli: an unknown example name fails | done | `btui/tests/cli_tests.blood` |  |
+| cli: npx tui without a terminal prints the examples | done | `btui/tests/cli_tests.blood` |  |
+| cli: the launcher lists examples and picks one | done | `btui/tests/cli_tests.blood` |  |
+| cli: the launcher quits with q | done | `btui/tests/cli_tests.blood` |  |
+| cli: the launcher runs a chosen example and returns to the list | done | `btui/tests/cli_tests.blood` |  |
+| cli: the generated app runs on Node.js | done | `btui/tests/real_build_tests.blood` |  |
+| cli: the generated app builds with npx scriptc build | done | `btui/tests/real_build_tests.blood` |  |
 | collection: a collection reads items, groups, and separators as rows | done | `btui/tests/collection_tests.blood` |  |
 | collection: a collection skips a disabled first item and reports none when all are disabled | done | `btui/tests/collection_tests.blood` |  |
 | collection: a collection reads in-place changes when the generation changes | done | `btui/tests/collection_tests.blood` |  |
@@ -347,9 +347,9 @@ Written by `tools/parity.py`. Don't edit it.
 | draw: a chart draws each series as a line, with the axis labeled by the top and bottom | done | `btui/tests/draw_tests.blood` |  |
 | draw: a chart with nothing to show, or one value, still draws its axis | done | `btui/tests/draw_tests.blood` |  |
 | draw: text skips what starts left of its clip instead of shifting it in | done | `btui/tests/draw_tests.blood` |  |
-| ember: every drone starts where it fits | missing |  |  |
-| ember: no drone is in rock, or flies on the spot for a second, in two minutes of the demo | missing |  |  |
-| ember: a bolt fired beside a wall one tile thick stops at it | missing |  |  |
+| ember: every drone starts where it fits | done | `btui/tests/ember_tests.blood` |  |
+| ember: no drone is in rock, or flies on the spot for a second, in two minutes of the demo | done | `btui/tests/ember_tests.blood` |  |
+| ember: a bolt fired beside a wall one tile thick stops at it | done | `btui/tests/ember_tests.blood` |  |
 | filter: a query without a capital ignores case; one with a capital matches it | done | `btui/tests/filter_tests.blood` |  |
 | filter: a mismatch anywhere in a long pattern leaves no match | done | `btui/tests/filter_tests.blood` |  |
 | filter: a resumed search finds what a scan restarted at every position finds | done | `btui/tests/filter_tests.blood` |  |
@@ -425,9 +425,9 @@ Written by `tools/parity.py`. Don't edit it.
 | frame: align places a rect at the start, center or end and clips it to its parent | done | `btui/tests/frame_tests.blood` |  |
 | frame: align on an odd gap keeps every cell inside the parent | done | `btui/tests/frame_tests.blood` |  |
 | frame: center clips, floors and clamps sizes the way align does | done | `btui/tests/frame_tests.blood` |  |
-| fuzzy: an empty query matches with no positions; a missing character does not match | missing |  |  |
-| fuzzy: a match is a case-insensitive subsequence, at the indexes it takes | missing |  |  |
-| fuzzy: word starts and consecutive characters score higher | missing |  |  |
+| fuzzy: an empty query matches with no positions; a missing character does not match | done | `btui/tests/fuzzy_tests.blood` |  |
+| fuzzy: a match is a case-insensitive subsequence, at the indexes it takes | done | `btui/tests/fuzzy_tests.blood` |  |
+| fuzzy: word starts and consecutive characters score higher | done | `btui/tests/fuzzy_tests.blood` |  |
 | game: a sprite draws its art at a rounded cell, and a space shows what's under it | done | `btui/tests/game_tests.blood` |  |
 | game: a sprite is clipped to its rect, and leaves out characters that aren't one cell wide | done | `btui/tests/game_tests.blood` |  |
 | game: a tilemap draws what the camera sees, and the camera stays inside the map | done | `btui/tests/game_tests.blood` |  |
@@ -549,36 +549,36 @@ Written by `tools/parity.py`. Don't edit it.
 | keys: an Alt+Escape before an ordinary key keeps both keys | done | `btui/tests/keys_tests.blood` |  |
 | keys: a burst ending in Alt+Escape marks neither key standalone | done | `btui/tests/keys_tests.blood` |  |
 | keys: a modify-other-keys sequence with no character is skipped | done | `btui/tests/keys_tests.blood` |  |
-| launcher: the examples are listed group by group, in name order within each | missing |  |  |
-| launcher: the launcher shows groups, a detail pane, and where the selection is | missing |  |  |
-| launcher: arrows, Page Down, Home and End move the selection | missing |  |  |
-| launcher: the list scrolls to keep the selection and its group's name on the screen | missing |  |  |
-| launcher: typing filters the list, and matches letters that aren't next to each other | missing |  |  |
-| launcher: a filter puts a title's match before a match in a description | missing |  |  |
-| launcher: a filter with no match says so, and Escape clears it before it quits | missing |  |  |
-| launcher: q quits only while the filter is empty | missing |  |  |
-| launcher: Ctrl+C quits with a filter typed | missing |  |  |
-| launcher: a narrow terminal gets one column with no detail pane | missing |  |  |
-| launcher: a short terminal drops the wordmark, then the filter line and the footer | missing |  |  |
-| launcher: the launcher draws at every size without leaving the screen | missing |  |  |
-| launcher: the selection's mark and fill move with it at once | missing |  |  |
-| launcher: the wordmark is Geist Pixel's letters where there are rows for them | missing |  |  |
-| launcher: the wordmark's light crosses it once, then the launcher draws only on a change | missing |  |  |
-| launcher: the colors are Geist's for a dark or a light background, once the terminal says which | missing |  |  |
-| launcher: the wheel scrolls the list and leaves the selection where it is | missing |  |  |
-| launcher: a click selects a row, and a second click soon after runs it | missing |  |  |
-| launcher: a click selects the row the wheel scrolled to | missing |  |  |
-| launcher: the launcher fits each size, and a resize while it runs | missing |  |  |
-| launcher: the launcher comes back where it was left | missing |  |  |
-| launcher: a fuzzy match takes letters in order and scores close ones higher | missing |  |  |
-| launcher: an example's header rows come from the manifest | missing |  |  |
-| launcher: a screen counts as painted once something shows on it | missing |  |  |
-| launcher: a screen keeps what a renderer writes to a terminal | missing |  |  |
-| launcher: a screen takes both halves of a wide character it writes over | missing |  |  |
-| launcher: a screen erases the styles of both halves of a wide character | missing |  |  |
-| launcher: a wide character on a one-column screen keeps the cluster below it | missing |  |  |
-| launcher: a screen moves, erases, wraps and scrolls as a terminal does | missing |  |  |
-| launcher: the preview pane shows the selected example running | missing |  |  |
+| launcher: the examples are listed group by group, in name order within each | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the launcher shows groups, a detail pane, and where the selection is | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: arrows, Page Down, Home and End move the selection | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the list scrolls to keep the selection and its group's name on the screen | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: typing filters the list, and matches letters that aren't next to each other | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a filter puts a title's match before a match in a description | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a filter with no match says so, and Escape clears it before it quits | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: q quits only while the filter is empty | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: Ctrl+C quits with a filter typed | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a narrow terminal gets one column with no detail pane | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a short terminal drops the wordmark, then the filter line and the footer | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the launcher draws at every size without leaving the screen | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the selection's mark and fill move with it at once | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the wordmark is Geist Pixel's letters where there are rows for them | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the wordmark's light crosses it once, then the launcher draws only on a change | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the colors are Geist's for a dark or a light background, once the terminal says which | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the wheel scrolls the list and leaves the selection where it is | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a click selects a row, and a second click soon after runs it | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a click selects the row the wheel scrolled to | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the launcher fits each size, and a resize while it runs | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the launcher comes back where it was left | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a fuzzy match takes letters in order and scores close ones higher | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: an example's header rows come from the manifest | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a screen counts as painted once something shows on it | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a screen keeps what a renderer writes to a terminal | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a screen takes both halves of a wide character it writes over | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a screen erases the styles of both halves of a wide character | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a wide character on a one-column screen keeps the cluster below it | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: a screen moves, erases, wraps and scrolls as a terminal does | done | `btui/tests/launcher_tests.blood` |  |
+| launcher: the preview pane shows the selected example running | done | `btui/tests/preview_tests.blood` |  |
 | list-keys: a listbox leaves typed letters and Space to the app | done | `btui/tests/list_keys_tests.blood` |  |
 | list-keys: a listbox can leave only Space to the app | done | `btui/tests/list_keys_tests.blood` |  |
 | list-keys: a table leaves typed letters and Space to the app | done | `btui/tests/list_keys_tests.blood` |  |

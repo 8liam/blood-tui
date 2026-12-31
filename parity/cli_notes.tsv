@@ -24,3 +24,14 @@ test	cli-toolchain	a scriptc with no launcher is reported instead of downloaded	
 test	cli-toolchain	a failed download says what could not be fetched	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
 test	cli-toolchain	a dependency that fails while another is pending leaves no staging directory	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
 test	cli-toolchain	the mac host has its own native package	na		btui downloads no compiler: blood fetches the version a project pins, and checks it itself
+# Commands, by the test that runs each
+command	tui	done	the launcher runs a chosen example and returns to the list	`btui`, and its preview runs in a real pseudo-terminal in `preview_tests.blood`
+command	tui <example>	done	tui <example> runs one directly	`btui <example>`
+command	tui examples [name]	done	examples lists the examples, and a name runs one	
+command	tui init [directory]	done	init, check, build, and run work end to end	writes `app.blood`, `package.blood` and a test
+command	tui build [entry]	done	init, check, build, and run work end to end	
+command	tui run [entry]	done	init, check, build, and run work end to end	
+command	tui check [entry]	done	init, check, build, and run work end to end	
+command	tui doctor	done	doctor --json reports the compiler, toolchain, and project	
+command	tui --help	done	--help lists the commands	
+command	tui --version	done	--version prints the package version	
