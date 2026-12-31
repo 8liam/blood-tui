@@ -1,0 +1,195 @@
+/// The Blood half of tools/component_diff/run.mjs: replays a script of input on btui's components and
+/// prints what each step told the app and left on the screen.
+namespace component_diff
+
+struct App {
+    kind: i64 = 0
+    items: Vec<btui.ListboxItem> = []
+    columns: Vec<btui.TableColumn> = []
+    rows: Vec<btui.TableRow> = []
+    nodes: Vec<btui.TreeItem> = []
+    lines: Vec<str> = []
+    history: Vec<str> = []
+    log: Vec<str> = []
+    open: bool = false
+}
+
+fn it(value: view str, label: view str) -> btui.ListboxItem { btui.ListboxItem { value: value.to_owned(), label: label.to_owned() } }
+fn src<T>(c: btui.Change<T>) -> str { "${c.reason}/${c.source.text()}" }
+
+fn new_app(kind: i64) -> App {
+    App {
+        kind
+        items: [it("a", "Alpha"), it("b", "Bravo"), it("zz", "gap"), it("c", "漢字 wide label"), it("d", "Delta"), it("e", "Echo"), it("f", ""), it("g", "Golf"), it("dd", "delta two"), it("h", "Hotel"), it("i", "India é"), it("j", "Juliett"), it("", "None")]
+        columns: [btui.TableColumn { label: "Name" }, btui.TableColumn { label: "N", width: .Some(4), align: .Right }, btui.TableColumn { label: "漢字col" }]
+        rows: [btui.TableRow { value: "r1", cells: ["one", "1", "x"] }, btui.TableRow { value: "r2", cells: ["two", "22222", "漢字漢字漢字"] }, btui.TableRow { value: "r3", cells: ["three"] }, btui.TableRow { value: "r4", cells: [] }, btui.TableRow { value: "r5", cells: ["five", "5", "y", "extra"] }, btui.TableRow { value: "r6", cells: ["six\tz", "6", ""] }, btui.TableRow { value: "r7", cells: ["seven", "-7", "e"] }]
+        nodes: [btui.TreeItem { value: "a", label: "Alpha", children: [btui.TreeItem { value: "a1", label: "One" }, btui.TreeItem { value: "a2", label: "Two", children: [btui.TreeItem { value: "x", label: "Deep" }] }] }, btui.TreeItem { value: "b", label: "Beta", disabled: true, children: [btui.TreeItem { value: "b1", label: "Bee" }] }, btui.TreeItem { value: "c", label: "漢字" }, btui.TreeItem { value: "d", label: "Dee", children: [btui.TreeItem { value: "d1", label: "One" }] }]
+        lines: ["line one", "second line is quite long, longer than wide", "", "漢字漢字漢字漢字漢字漢字漢字漢字", "tab\there", "e\u{301}accent", "seven", "eight \u{1b}[31m", "nine", "ten", "eleven", "twelve"]
+        history: ["old one", "older", "new\nline"]
+    }
+}
+
+fn joined(values: Vec<str>) -> str { std.text.join(values, ",") }
+fn pairs(values: Vec<btui.FormValue>) -> str {
+    let out: Vec<str> = []
+    for v in values { out.push("${v.name}=${v.value}") }
+    std.text.join(out, ";")
+}
+
+fn fuzz_view(mut app: App, mut f: btui.Frame) {
+    let r = f.rect
+    if app.kind == 0 || app.kind == 1 || app.kind == 8 {
+        let e = if app.kind == 1 {
+            btui.listbox(mut f, r, id: "l", items: app.items, selection_mode: .Multiple, anchor: .End, loops: false)
+        } else if app.kind == 8 {
+            btui.listbox(mut f, r, id: "l", items: app.items, activation: .Automatic, wheel_as_arrows: true, default_value: "e")
+        } else { btui.listbox(mut f, r, id: "l", items: app.items) }
+        if e.highlighted is .Some(c) { app.log.push("hi ${c.value} ${src(c)}") }
+        if e.changed is .Some(c) { app.log.push("ch ${c.value} ${src(c)}") }
+        if e.selected_values_changed is .Some(c) { app.log.push("sel ${joined(c.value)} ${src(c)}") }
+    }
+    if app.kind == 2 {
+        let e = btui.table(mut f, r, id: "t", columns: app.columns, rows: app.rows, selection_mode: .Multiple)
+        if e.highlighted is .Some(c) { app.log.push("hi ${c.value} ${src(c)}") }
+        if e.changed is .Some(c) { app.log.push("ch ${c.value} ${src(c)}") }
+        if e.selected_values_changed is .Some(c) { app.log.push("sel ${joined(c.value)} ${src(c)}") }
+    }
+    if app.kind == 3 {
+        let e = btui.tree(mut f, r, id: "t", items: app.nodes, default_expanded: ["a", "b"])
+        if e.expanded_changed is .Some(c) { app.log.push("ex ${joined(c.value)} ${src(c)}") }
+        if e.highlighted is .Some(c) { app.log.push("hi ${c.value} ${src(c)}") }
+        if e.changed is .Some(c) { app.log.push("ch ${c.value} ${src(c)}") }
+    }
+    if app.kind == 4 || app.kind == 5 {
+        let e = if app.kind == 4 { btui.scroll_area(mut f, r, id: "s", lines: app.lines, selectable: true) } else { btui.scroll_area(mut f, r, id: "s", lines: app.lines, stick_to_end: true, anchor: .End) }
+        if e.offset_changed is .Some(c) { app.log.push("off ${c.value} ${src(c)}") }
+    }
+    if app.kind == 6 {
+        let (one, two) = btui.rows2(r, 1, 1)
+        let e = btui.input(mut f, one, id: "i", default_value: "hello 漢字 world", submits: true, history: app.history, suggestion: "sug\tgest", selectable: true)
+        if e.changed is .Some(c) { app.log.push("ch ${c.value} ${src(c)}") }
+        if e.submitted is .Some(c) { app.log.push("sub ${c.value}") }
+        let g = btui.input(mut f, two, id: "j", placeholder: "place", max_length: .Some(9))
+        if g.changed is .Some(c) { app.log.push("ch2 ${c.value} ${src(c)}") }
+    }
+    if app.kind == 7 {
+        let e = btui.textarea(mut f, r, id: "x", max_length: .Some(66), default_value: "first line here\n\n漢字漢字漢字 mixed words wrap\nlast", submits: true, history: app.history, selectable: true)
+        if e.changed is .Some(c) { app.log.push("ch ${c.value} ${src(c)}") }
+        if e.submitted is .Some(c) { app.log.push("sub ${c.value}") }
+    }
+    if app.kind == 9 {
+        let e = btui.select(mut f, btui.Rect { x: 0, y: 0, columns: r.columns, rows: 5 }, id: "se", items: app.items, label: "Pick", placeholder: "none")
+        if e.highlighted is .Some(c) { app.log.push("hi ${c.value} ${src(c)}") }
+        if e.changed is .Some(c) { app.log.push("ch ${c.value} ${src(c)}") }
+        if e.open_changed is .Some(c) { app.log.push("op ${c.value} ${src(c)}") }
+        let s = btui.slider(mut f, one_row(1, r.columns), id: "sl", label: "V", min: -5.0, max: 5.0, step: 0.5)
+        if s.changed is .Some(c) { app.log.push("sl ${c.value} ${src(c)}") }
+        let w = btui.switch(mut f, one_row(2, r.columns), id: "sw", label: "Sw")
+        if w.changed is .Some(c) { app.log.push("sw ${c.value} ${src(c)}") }
+        let t = btui.tabs(mut f, one_row(3, r.columns), id: "ta", items: app.items)
+        if t.changed is .Some(c) { app.log.push("ta ${c.value} ${src(c)}") }
+        let b = btui.button(mut f, one_row(4, r.columns), id: "bu", label: "Go")
+        if b.pressed { app.log.push("press") }
+    }
+    if app.kind == 10 {
+        let (a, b) = btui.columns2(r, 10, -1)
+        let e = btui.checkbox_group(mut f, a, id: "c", items: app.items, submits: true)
+        if e.highlighted is .Some(c) { app.log.push("hi ${c.value} ${src(c)}") }
+        if e.changed is .Some(c) { app.log.push("ch ${joined(c.value)} ${src(c)}") }
+        if e.submitted is .Some(c) { app.log.push("sub ${joined(c.values)}") }
+        let g = btui.radio_group(mut f, b, id: "r", items: app.items)
+        if g.highlighted is .Some(c) { app.log.push("rhi ${c.value} ${src(c)}") }
+        if g.changed is .Some(c) { app.log.push("rch ${c.value} ${src(c)}") }
+    }
+    if app.kind == 11 { dialog_view(mut app, mut f) }
+    if app.kind == 12 { form_view(mut app, mut f) }
+}
+
+fn dialog_view(mut app: App, mut f: btui.Frame) {
+    let r = f.rect
+        let e = btui.listbox(mut f, r, id: "l", items: app.items, typeahead: false)
+        if e.changed is .Some(c) { app.log.push("ch ${c.value} ${src(c)}") }
+        let rect = btui.center(r, 14, 4)
+        let pressed = false
+        let d = btui.Dialog.root(mut f, id: "d", open: .Some(app.open), title: "Title 漢") { mut f, d =>
+            d.content(mut f, rect) { mut f, p =>
+                let (x, y) = btui.rows2(p.rect, 1, 1)
+                let _ = btui.input(mut f, x, id: "di")
+                if btui.button(mut f, y, id: "db", label: "OK").pressed { pressed = true }
+            }
+        }
+        if d.open_changed is .Some(c) {
+            app.log.push("op ${c.value} ${src(c)}")
+            app.open = c.value
+        }
+        if pressed { app.log.push("ok"); app.open = false }
+        if f.unhandled_key() is .Some(key) {
+            if key.mouse is .None { app.log.push("key ${key.base}") }
+            if btui.matches_shortcut(key, "o") { app.open = true; f.take_event() }
+        }
+    }
+
+fn form_view(mut app: App, mut f: btui.Frame) {
+    let r = f.rect
+        let fields: Vec<btui.FormField> = [btui.FormField { name: "n", label: .Some("Name"), required: true, max_length: .Some(5) }, btui.FormField { name: "t", label: .Some("Text"), kind: .Textarea, rows: 2, description: "some words" }, btui.FormField { name: "z", default_value: "zed" }]
+        let e = btui.Form.root(mut f, id: "f", cancels: true, fields: fields) { mut f, d => d.content(mut f, r) }
+        if e.changed is .Some(c) { app.log.push("ch ${pairs(c.value)} ${src(c)}") }
+        if e.submitted is .Some(c) { app.log.push("sub ${pairs(c.values)}") }
+        if e.canceled is .Some(_) { app.log.push("cancel") }
+    }
+
+fn one_row(y: i64, columns: i64) -> btui.Rect { btui.Rect { x: 0, y, columns, rows: 1 } }
+
+fn push_color(mut out: str, color: btui.Color) {
+    match color {
+        .Unset | .Default => out.push("-")
+        .Index(index) => out.push("i$index")
+        .Rgb(rgb) => out.push("r$rgb")
+    }
+}
+
+fn dump(mut app: btui.TestApp<App>, op: view str) -> str {
+    app.update { mut s => s.log.sort() }
+    let out = "$op | ${app.focused()} | ${std.text.join(app.state().log, "; ").replace("\n", "\\n")} |"
+    app.update { mut s => s.log = [] }
+    if app.frame().cursor is .Some(c) { out.push(" ${c.x},${c.y}") }
+    for line in app.screen() { out.push(" [$line]") }
+    let columns = app.frame().rect.columns
+    let rows = app.frame().rect.rows
+    let last = ""
+    for y in 0..rows { for x in 0..columns {
+        let c = app.cell(x, y)
+        let style = ""
+        push_color(mut style, c.fg)
+        push_color(mut style, c.bg)
+        for on in [(c.bold, "b"), (c.dim, "d"), (c.underline, "u"), (c.inverse, "v"), (c.strikethrough, "s"), (c.italic, "i")] { if on.0 { style.push(on.1) } }
+        if style != last { out.push(" $x,$y:$style"); last = style }
+    } }
+    out
+}
+
+fn num(text: view str) -> i64 { (try std.num.parse_i64(text.to_owned())).ok() ?? 0 }
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let source = std.sys.Fs.read_text(std.os.args()[0])?
+    let out = ""
+    let app = btui.test_app(new_app(0), fuzz_view, columns: 5, rows: 2, mouse: .Motion)
+    for line in source.lines() {
+        let parts = line.split(" ")
+        match parts[0] {
+            "S" => {
+                app.close()
+                app = btui.test_app(new_app(num(parts[1])), fuzz_view, columns: num(parts[2]), rows: num(parts[3]), mouse: .Motion)
+            }
+            "p" => app.press(parts[1])
+            "t" => app.type_text(parts[1])
+            "h" => app.input(std.text.from_hex(parts[1].clone()).to_str()?)
+            "r" => app.resize(num(parts[1]), num(parts[2]))
+            "a" => app.advance(num(parts[1]).to_f64())
+            _ => {}
+        }
+        out.push(dump(mut app, line))
+        out.push("\n")
+    }
+    std.sys.Stdio.write_out(std.bytes.of_str(out))?
+}

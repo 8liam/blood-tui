@@ -1,0 +1,8 @@
+/// Answers tools/component_diff/run.mjs, which compares btui's components with
+/// upstream's.
+Package {
+    name: "component_diff"
+    entry: "component_diff.main"
+    deps: [Dep { name: "btui", allow_ffi: true }]
+    caps: [.Fs, .Stdio, .Env]
+}
