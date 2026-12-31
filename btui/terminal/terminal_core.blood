@@ -38,7 +38,7 @@ priv const DEFAULT_COLUMNS: i64 = 80
 priv const DEFAULT_ROWS: i64 = 24
 /// A reported size past this is held to it, so a hostile reply can't overflow a product.
 priv const MAX_PIXELS: f64 = 1000000.0
-priv const MAX_SIDE: i64 = 65535
+priv const MAX_SCREEN_SIDE: i64 = 65535
 priv const CELL_REPORT: u8 = '6'
 priv const SCREEN_REPORT: u8 = '4'
 priv const NS_PER_MS: u64 = 1_000_000
@@ -190,8 +190,8 @@ pub fn plain_output(term: Option<str>, is_tty: bool) -> bool {
 /// The size a terminal gave, or 80 by 24 for what it doesn't say.
 priv fn known_size(size: ScreenSize) -> ScreenSize {
     ScreenSize {
-        columns: if size.columns <= 0 { DEFAULT_COLUMNS } else { std.num.min(size.columns, MAX_SIDE) }
-        rows: if size.rows <= 0 { DEFAULT_ROWS } else { std.num.min(size.rows, MAX_SIDE) }
+        columns: if size.columns <= 0 { DEFAULT_COLUMNS } else { std.num.min(size.columns, MAX_SCREEN_SIDE) }
+        rows: if size.rows <= 0 { DEFAULT_ROWS } else { std.num.min(size.rows, MAX_SCREEN_SIDE) }
     }
 }
 
