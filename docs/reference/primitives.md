@@ -103,7 +103,7 @@ A part is a rect that can take the focus and hear events. Its focus id is the co
 and its name: `rating/content`.
 
 <!-- functions: Frame.open_part, Part, Frame.part_focused -->
-- `Frame.open_part(mut f: Frame, root: Root, rect: Rect, options: PartOptions) -> Part`<br>Starts drawing a part of a component in `rect`.
+- `Frame.open_part(mut f: Frame, root: Root, asked: Rect, options: PartOptions) -> Part`<br>Starts drawing a part of a component in `rect`.
 - `Part.close(part: Part, mut f: Frame)`<br>Ends a part: what's drawn next is beside it, not in it.
 - `Frame.part_focused(f: Frame, root: Root, name: view str) -> bool`<br>Whether a part of the component has the focus, before it's opened: what its style can need.
 <!-- end -->

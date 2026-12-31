@@ -25,6 +25,8 @@ doesn't move, and only the target part sees the event. If nothing takes the key,
 in upstream's order is asked the same way. A handled event is followed by a normal frame.
 
 The order in which handlers hear a key, the number of changes and their details are upstream's.
+When one event changes two things of a component, such as a Shift click its selection and its
+highlight, the struct it returns has both and doesn't say which came first. Upstream's callbacks do.
 The cost is one extra view pass for each event. The gain is that a handler always reads current
 props, where upstream reads those of the last frame.
 
@@ -88,7 +90,8 @@ names in Blood's casing: `Listbox.Root` is `Listbox.root`, `onValueChange` is `c
 ## Offsets count bytes
 
 Upstream's cursors, marks and match ranges count UTF-16 code units. Here they count UTF-8 bytes,
-as every `str` in Blood does, and always fall between characters.
+as every `str` in Blood does, and always fall between characters. `max_length` limits what a person
+can type, so it still counts UTF-16 units: a limit of 30 takes 30 Chinese characters, as upstream.
 
 ## An unset attribute and a false one
 

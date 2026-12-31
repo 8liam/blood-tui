@@ -27,7 +27,10 @@ the counts, written by `tools/parity.py write --run`. The plan and its reasons a
 - The command line tool, `btui` (`launcher/`).
 - The benchmark programs and `bench/measure.py`: btui, upstream's scriptc build and upstream under Node, side by side.
 - The parity table and CI.
-
+- `tools/component_diff` sends the same random input to upstream's components and to btui's, and
+  compares events, focus, cursor, text and style after each step. Run it after a change to a component.
+- An audit by a reviewer who didn't write the code. What it found is fixed or in the README's list of
+  differences.
 - The tests of the mouse, focus, wheel, controls and forms.
 - The API reference (`docs/reference`). `tools/api_docs.py` writes its tables from the source, and
   `tools/check_docs.py` compiles the code in the docs.
@@ -35,8 +38,7 @@ the counts, written by `tools/parity.py write --run`. The plan and its reasons a
 
 ## Next
 
-1. A parity audit by a reviewer who didn't write the code, and fixes for what it finds.
-2. `bench/RESULTS.md` again after the last change to `btui/`, alone on an idle machine.
+`bench/RESULTS.md` again after a change to `btui/`, alone on an idle machine.
 
 ## Known gaps
 

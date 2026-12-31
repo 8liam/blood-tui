@@ -25,7 +25,7 @@ A `Dialog` has no focus props, and a `Form` only `focusable`.
 | Component | Its own props | Events |
 |---|---|---|
 | `button` | | `pressed: bool`, `key` |
-| `input` | `value`, `default_value`, `placeholder`, `submits`, `read_only`, `selectable`, `error`, `description`, `required`, `max_length` in bytes, `marks`, `suggestion`, `history` | `changed: Change<str>`, `submitted`, `key` |
+| `input` | `value`, `default_value`, `placeholder`, `submits`, `read_only`, `selectable`, `error`, `description`, `required`, `max_length` in UTF-16 units, `marks`, `suggestion`, `history` | `changed: Change<str>`, `submitted`, `key` |
 | `textarea` | As `input`, and `submit_shortcut` | As `input` |
 | `switch` | `checked`, `default_checked` | `changed: Change<bool>` |
 | `slider` | `value`, `default_value`, `min`, `max`, `step`, `format`, `show_value` | `changed: Change<f64>` |

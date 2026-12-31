@@ -74,20 +74,23 @@ $ ./btui
 
 | | Upstream has | Done | Partial | Missing | Not applicable |
 |---|---:|---:|---:|---:|---:|
-| [Test cases](parity/tests.md) | 1180 | 1128 | 12 | 0 | 40 |
+| [Test cases](parity/tests.md) | 1180 | 1127 | 13 | 0 | 40 |
 | [Exports](parity/exports.md) | 318 | 315 | 0 | 0 | 3 |
 | [Component parts and methods](parity/parts.md) | 44 | 44 | 0 | 0 | 0 |
 | [Options and props](parity/props.md) | 714 | 680 | 0 | 0 | 34 |
 | [Examples](parity/examples.md) | 45 | 45 | 0 | 0 | 0 |
 | [Commands](parity/commands.md) | 10 | 10 | 0 | 0 | 0 |
 
-`tools/parity.py` writes that table from upstream's sources and this repository's test results. Every row in [parity](parity/README.md) names the test or run that proves it, or says why it isn't done. The screens of the 45 examples are recorded from upstream and compared with the ports cell by cell. Keys, prompts, drawing, Markdown and terminal output are compared with upstream's too, by the scripts in `tools/`.
+`tools/parity.py` writes that table from upstream's sources and this repository's test results. Every row in [parity](parity/README.md) names what proves it, or says why it isn't done. A test case counts when the test of the same name passed. An export or a prop counts when the name exists: whether it behaves the same is for the tests to say. The screens of the 45 examples are recorded from upstream and compared with the ports cell by cell. `tools/component_diff` sends the same random keys, clicks and pastes to upstream's components and to these, and compares every cell, event and cursor. Other scripts in `tools/` do the same for keys, prompts, drawing, Markdown and terminal output.
 
 What differs:
 
 - Cursors and marks count UTF-8 bytes. Upstream counts UTF-16 units.
+- A view runs again for each event, so anything else it does, such as writing a file, happens more often than upstream.
+- Components return events in place of calling back. When one input causes two, such as a highlight and a selection, their order isn't told.
+- `cancel` stops a change the user makes. It does nothing for one the program makes while drawing.
 - A view that crashes puts the terminal back and exits with 101. Upstream exits with 1.
-- What exists only for npm, Node.js or scriptc has no port, such as downloading a compiler or running in a browser.
+- What exists only for npm, Node.js or scriptc has no port, such as downloading a compiler, running in a browser, or `build --static`.
 - `tree_from_paths` sorts by code point and doesn't know a locale's order.
 - Kitty graphics and passing them through tmux are tested by their bytes, and haven't been seen in a real terminal.
 
@@ -123,6 +126,7 @@ $ blood test
 $ python3 tools/pty_check.py
 $ python3 tools/run_examples.py
 $ python3 tools/parity.py write --run
+$ node tools/component_diff/run.mjs
 ```
 
 [Porting](docs/PORTING.md) has the conventions, and [Progress](docs/PROGRESS.md) what is left.
