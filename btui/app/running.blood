@@ -56,6 +56,22 @@ pub fn RunningApp.press<S>(mut app: RunningApp<S>, shortcut: view str) {
     app.session.l.frame.send_key(shortcut)
 }
 
+/// The app as an agent sees it, as `TestApp.snapshot` gives it.
+pub fn RunningApp.snapshot<S: std.Storable>(mut app: RunningApp<S>, view: (mut S, mut Frame) -> ()) -> AgentSnapshot {
+    agent_snapshot(mut app.session.l, view)
+}
+
+/// Runs an agent's steps in order, as `TestApp.act` does: for a program that has an agent of its own.
+/// The next step of the app shows what they changed.
+pub fn RunningApp.act<S: std.Storable>(
+    mut app: RunningApp<S>,
+    view: (mut S, mut Frame) -> (),
+    steps: [AgentStep],
+    allow: Option<fn(AgentAction, mut S) -> bool> = .None,
+) -> AgentResult {
+    agent_act(mut app.session.l, view, steps, policy_of(allow))
+}
+
 /// Leaves input that isn't a terminal unread, for whatever reads it next.
 pub fn RunningApp.leave_pipe<S>(mut app: RunningApp<S>) {
     if !app.session.terminal.core.input_tty { app.session.terminal.in_fd = NO_FD }

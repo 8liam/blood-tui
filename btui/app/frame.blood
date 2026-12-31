@@ -471,9 +471,9 @@ pub fn Frame.write(mut f: Frame, x: i64, y: i64, value: view str, move style: St
 
 /// Writes text as `text_in` does, and gives the column after it.
 pub fn Frame.write_in(mut f: Frame, clip: Rect, x: i64, y: i64, value: view str, move style: Style = .{}) -> i64 {
-    if y < clip.y || y >= clip.y + clip.rows { return x }
+    if y < clip.y || y >= clip.y.saturating_add(clip.rows) { return x }
     let id = f.styles.style(style)
-    f.cells.write(x, y, value, id, clip.x + clip.columns, clip.x)
+    f.cells.write(x, y, value, id, clip.x.saturating_add(clip.columns), clip.x)
 }
 
 /// Writes `count` spaces in `style`, clipped to `clip`, and gives the column after them.
@@ -489,7 +489,7 @@ pub fn Frame.spaces_in(mut f: Frame, clip: Rect, x: i64, y: i64, count: i64, mov
 
 /// Writes text cut to `columns` with an ellipsis, clipped to `clip`, and gives the column after it.
 pub fn Frame.cut_in(mut f: Frame, clip: Rect, x: i64, y: i64, value: view str, columns: i64, move style: Style = .{}) -> i64 {
-    if y < clip.y || y >= clip.y + clip.rows { return x }
+    if y < clip.y || y >= clip.y.saturating_add(clip.rows) { return x }
     let id = f.styles.style(style)
     let right = clip.x + clip.columns
     let cut = truncate_end(value, columns, ELLIPSIS, f.cells.ambiguous_width)

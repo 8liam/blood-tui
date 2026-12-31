@@ -225,3 +225,12 @@ test "center clips, floors and clamps sizes the way align does" {
         assert part.y >= parent.y && part.y + part.rows <= parent.y + parent.rows
     }
 }
+
+test "text clipped to a rect at the end of the whole numbers is not drawn" {
+    let frame = new_frame(Cells.new(4, 2), Styles.new(), default_theme(), default_glyphs(), default_spacing())
+    let far = Rect { x: 2, y: 1, columns: std.i64.MAX, rows: std.i64.MAX }
+    frame.text_in(far, 2, 1, "far")
+    frame.text_in(Rect { x: std.i64.MAX, y: std.i64.MAX, columns: 2, rows: 2 }, 0, 0, "gone")
+    assert frame.cells.row_text(1).trim_end() == "  fa"
+    assert frame.cells.row_text(0).trim().is_empty()
+}

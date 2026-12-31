@@ -421,11 +421,7 @@ pub fn TestApp.act<S: std.Storable>(
 ) -> AgentResult {
     app.settle()
     let view = app.view
-    let policy: Policy<S> = match allow {
-        .Some(asked) => .WithState(asked)
-        .None => .Everything
-    }
-    let result = agent_act(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, steps, policy)
+    let result = agent_act(mut app.loop_, { mut state, mut f => view(mut state, mut f) }, steps, policy_of(allow))
     app.settle()
     result
 }

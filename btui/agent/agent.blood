@@ -89,6 +89,13 @@ priv enum Policy<S> {
     WithState(fn(AgentAction, mut S) -> bool)
 }
 
+priv fn policy_of<S>(allow: Option<fn(AgentAction, mut S) -> bool>) -> Policy<S> {
+    match allow {
+        .Some(asked) => .WithState(asked)
+        .None => .Everything
+    }
+}
+
 /// How much of a cell an agent sees.
 priv const CELL_OPEN: u8 = 0
 priv const CELL_SECRET: u8 = 1

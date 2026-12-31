@@ -609,3 +609,16 @@ test "an agent opens and closes a dialog like a person does" {
     assert !app.state().confirming
     app.close()
 }
+
+test "a program drives the app it runs with its own agent" {
+    provide { Live } {
+        let screen = MemoryTerminal { columns: 20, rows: 2 }
+        let app = start(TokenApp {}, token_view, streams: .Memory(screen))?
+        assert app.snapshot(token_view).components[0].component_id == "token"
+        assert app.act(token_view, one_step("token", "setValue", ["driven"])).ok
+        let _ = app.step(token_view, .Some(0.0))
+        assert app.written().to_vec().into_str_lossy().contains("driven")
+        assert app.act(token_view, one_step("token", "sing")).error.starts_with("token sing: ")
+        let _ = RunningApp.finish(move app, token_view)
+    }
+}
