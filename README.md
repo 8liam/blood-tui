@@ -93,7 +93,7 @@ What differs:
 
 ## Performance
 
-Measured on an Apple silicon Mac against upstream's own native build with scriptc, and upstream under Node.js 26. The programs, the pseudo-terminal and the measuring script are upstream's. Medians:
+Measured on an Apple silicon Mac against upstream's own native build with scriptc, and upstream under Node.js 26. Each program is upstream's own and its port, measured by upstream's script in the same pseudo-terminal. Medians:
 
 | | btui | upstream, scriptc | upstream, Node.js |
 |---|---:|---:|---:|
