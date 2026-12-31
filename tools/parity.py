@@ -162,7 +162,7 @@ def blood_symbols() -> dict[str, set[str]]:
             symbols[name].add("")
             body = re.search(rf"^pub (?:linear )?{kind} {name}\b.*?\{{\n(.*?)^\}}", text, re.S | re.M)
             if body:
-                symbols[name] |= set(re.findall(r"^    (?:pub )?(\w+)", re.sub(r"///.*", "", body.group(1)), re.M))
+                symbols[name] |= set(re.findall(r"^    (?:pub |fn )?(\w+)", re.sub(r"///.*", "", body.group(1)), re.M))
     return symbols
 
 

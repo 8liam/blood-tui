@@ -1,0 +1,172 @@
+# Names and options that moved, in the form of notes.tsv.
+# Behaviors: a factory over callbacks upstream, a plain struct whose methods take the rows here.
+export	btui	createCollection	done	btui.Collection.read	`Collection {}`, then `read` or `read_items`
+export	btui	CollectionGroup	done	btui.CollectionEntry	`.Group { label, items }`
+export	btui	CollectionSeparator	done	btui.CollectionEntry	`.Separator`
+prop	CollectionGroup.type	done	btui.CollectionEntry	`.Group { label, items }`
+prop	CollectionGroup.label	done	btui.CollectionEntry	`.Group { label, items }`
+prop	CollectionGroup.items	done	btui.CollectionEntry	`.Group { label, items }`
+prop	CollectionSeparator.type	done	btui.CollectionEntry	`.Separator`
+prop	CollectionRow.item	done	btui.CollectionRow.item_index	the item's place among the items, which the app holds
+export	btui	createDismiss	done	btui.Dismiss	`Dismiss { open: .. }`
+export	btui	DismissOptions	done	btui.Dismiss	its options are its fields
+export	btui	DismissAttempt	done	btui.Dismissal	`.Refused(reason)`, returned rather than called back
+prop	DismissAttempt.reason	done	btui.Dismissal	what `.Refused` holds
+prop	DismissAttempt.key	done	btui.Part.hears	the event being heard holds the key
+prop	DismissOptions.open	done	btui.Dismiss.open
+prop	DismissOptions.close	done	btui.Dismissal	`heard` returns `.Close` or `.Refused`, and the caller acts on it
+prop	DismissOptions.onDismissAttempt	done	btui.Dismissal	`heard` returns `.Close` or `.Refused`, and the caller acts on it
+prop	DismissOptions.dismissible	done	btui.Dismiss.dismissible
+prop	DismissOptions.closeOnOutsidePress	done	btui.Dismiss.close_on_outside_press
+prop	DismissOptions.keysFirst	done	btui.Dismiss.keys_first
+export	btui	createGridNavigation	done	btui.GridNavigation.move_from	`GridNavigation { rows, columns }`
+export	btui	GridNavigationOptions	done	btui.GridNavigation	its options are its fields
+prop	GridNavigationOptions.rows	done	btui.GridNavigation.rows
+prop	GridNavigationOptions.columns	done	btui.GridNavigation.columns
+prop	GridNavigationOptions.loopRows	done	btui.GridNavigation.loop_rows
+prop	GridNavigationOptions.loopColumns	done	btui.GridNavigation.loop_columns
+prop	GridNavigationOptions.wrapRow	done	btui.GridNavigation.wrap_row
+prop	GridNavigationOptions.page	done	btui.GridNavigation.page
+prop	GridNavigationOptions.isDisabled	done	btui.GridNavigation.move_from	an argument of `move_from`
+export	btui	createListNavigation	done	btui.Navigation	`Navigation {}`
+export	btui	ListNavigationOptions	done	btui.Navigation	its options are its fields
+prop	ListNavigationOptions.loop	done	btui.Navigation.loops
+prop	ListNavigationOptions.page	done	btui.Navigation.page
+prop	ListNavigationOptions.orientation	done	btui.Navigation.orientation
+export	btui	NavigationOrientation	done	btui.Orientation
+export	btui	createListSource	done	btui.ListItem	any slice of a type with the `ListItem` trait
+export	btui	ListSource	done	btui.ListItem	any slice of a type with the `ListItem` trait
+export	btui	ListEntry	done	btui.CollectionItem	or any type with the `ListItem` trait
+prop	ListEntry.value	done	btui.ListItem.value
+prop	ListEntry.label	done	btui.ListItem.label
+prop	ListEntry.disabled	done	btui.ListItem.disabled
+prop	ListSource.rowCount	done	btui.List.keys	read from the rows it's given
+prop	ListSource.values	done	btui.List.keys	read from the rows it's given
+prop	ListSource.has	done	btui.List.keys	read from the rows it's given
+prop	ListSource.valueAt	done	btui.List.keys	read from the rows it's given
+prop	ListSource.rowIndexOf	done	btui.List.keys	read from the rows it's given
+prop	ListSource.isDisabled	done	btui.ListItem.disabled
+prop	ListSource.rowDisabled	done	btui.ListItem.disabled
+prop	ListSource.labelAt	done	btui.ListItem.label
+prop	ListSource.labelOf	done	btui.ListItem.label
+prop	ListSource.resolve	done	btui.ListOptions.stands_in	the value to use instead, worked out by the caller
+export	btui	ListBehaviorOptions	done	btui.ListOptions
+prop	ListBehaviorOptions.source	done	btui.List.keys	the rows are an argument, and the list keeps the row it's on
+prop	ListBehaviorOptions.current	done	btui.List.keys	the rows are an argument, and the list keeps the row it's on
+prop	ListBehaviorOptions.highlighted	done	btui.ListOptions.highlighted
+prop	ListBehaviorOptions.selected	done	btui.ListOptions.selected_values	or `value` in single mode
+prop	ListBehaviorOptions.hasSelected	done	btui.ListOptions.selected_values	or `value` in single mode
+prop	ListBehaviorOptions.setSelected	done	btui.List.selected_values	the list writes its own value, and the change says what it was
+prop	ListBehaviorOptions.generation	done	btui.Collection.read	an argument of the collection's `read`; a list reads the rows it's given on every call
+prop	ListBehaviorOptions.selection	done	btui.List	the list holds its own
+prop	ListBehaviorOptions.typeahead	done	btui.List	the list holds its own
+prop	ListBehaviorOptions.onItemPress	done	btui.List.pick	the caller hears the press and calls `pick`
+prop	ListBehaviorOptions.onEnter	done	btui.List.keys	the caller handles the key first and doesn't pass it on
+prop	ListBehaviorOptions.onKey	done	btui.List.keys	the caller handles the key first and doesn't pass it on
+prop	ListBehaviorOptions.selectionMode	done	btui.ListOptions.selection_mode
+prop	ListBehaviorOptions.activation	done	btui.ListOptions.activation
+prop	ListBehaviorOptions.orientation	done	btui.ListOptions.orientation
+prop	ListBehaviorOptions.loop	done	btui.ListOptions.loops
+prop	ListBehaviorOptions.typeaheadEnabled	done	btui.ListOptions.typeahead
+prop	ListBehaviorOptions.spaceSelects	done	btui.ListOptions.space_selects
+prop	ListBehaviorOptions.selectAll	done	btui.ListOptions.select_all
+prop	ListBehaviorOptions.disabled	done	btui.ListOptions.disabled
+prop	ListBehaviorOptions.anchor	done	btui.ListOptions.anchor
+prop	ListBehaviorOptions.wheelAsArrows	done	btui.ListOptions.wheel_as_arrows
+prop	ListBehaviorOptions.multipleClick	done	btui.ListOptions.multiple_click
+export	btui	ListKeyHooks	done	btui.List.moves	`moves` and `pick_current` are the two halves of `keys`, with the caller's own keys between
+prop	ListKeyHooks.disabled	done	btui.ListOptions.disabled
+prop	ListKeyHooks.onKey	done	btui.List.moves	the caller handles the key first and doesn't pass it on
+prop	ListKeyHooks.onEnter	done	btui.List.moves	the caller handles the key first and doesn't pass it on
+prop	ListKeyHooks.onPick	done	btui.List.pick_current
+prop	ListKeyHooks.onMove	done	btui.List.moves	true when the highlight moved
+export	btui	listCurrent	done	btui.List.current_value
+export	btui	listHighlight	done	btui.List.highlight
+export	btui	listKeys	done	btui.List.keys
+export	btui	listResolved	done	btui.List.current
+export	btui	listSettle	done	btui.List.settle
+export	btui	listWheel	done	btui.List.wheel
+export	btui	createListViewState	done	btui.List	the list holds its own view
+export	btui	ListViewState	done	btui.List	the list holds its own view
+prop	ListViewState.offset	done	btui.List.settle	returned by `settle`
+prop	ListViewState.shownTotal	done	btui.List.settle	private to the list, which `settle` reads and writes
+prop	ListViewState.shownRows	done	btui.List.settle	private to the list, which `settle` reads and writes
+prop	ListViewState.shownIndex	done	btui.List.settle	private to the list, which `settle` reads and writes
+prop	ListViewState.reveal	done	btui.List.settle	private to the list, which `settle` reads and writes
+export	btui	createSelection	done	btui.Selection	`Selection {}`
+export	btui	SelectionOptions	done	btui.SelectionNow
+prop	SelectionOptions.mode	done	btui.SelectionNow.mode
+prop	SelectionOptions.values	done	btui.Selection.pick	read from the rows it's given
+prop	SelectionOptions.selectable	done	btui.Selection.pick	read from the rows it's given
+prop	SelectionOptions.selected	done	btui.SelectionNow.selected
+prop	SelectionOptions.has	done	btui.SelectionNow.selected
+prop	SelectionOptions.set	done	btui.SelectionStep	returned; `Selection.accept` keeps it
+prop	SelectionOptions.current	done	btui.SelectionNow.current
+prop	Selection.selected	done	btui.SelectionNow.selected	the caller owns the selected values and passes them in
+prop	Selection.has	done	btui.SelectionNow.selected	the caller owns the selected values and passes them in
+export	btui	createTypeahead	done	btui.Typeahead	`Typeahead {}`
+export	btui	createTypeaheadState	done	btui.Typeahead	`Typeahead {}`
+export	btui	TypeaheadOptions	done	btui.Typeahead	its options are its fields
+export	btui	TypeaheadState	done	btui.Typeahead
+prop	Typeahead.findIndex	done	btui.Typeahead.find	it returns the index
+prop	TypeaheadOptions.timeout	done	btui.Typeahead.timeout
+prop	TypeaheadOptions.now	done	btui.Typeahead.find	an argument of `find`
+prop	TypeaheadState.timeout	done	btui.Typeahead.timeout
+prop	TypeaheadState.now	done	btui.Typeahead.find	an argument of `find`
+prop	TypeaheadState.query	done	btui.Typeahead.is_typing	private; `is_typing` and `reset` are what a caller needs of them
+prop	TypeaheadState.last	done	btui.Typeahead.is_typing	private; `is_typing` and `reset` are what a caller needs of them
+export	btui	createTreeCollection	done	btui.TreeCollection.read	`TreeCollection {}`, then `read`
+export	btui	TreeCollectionOptions	done	btui.TreeCollection.read	arguments of `read`
+prop	TreeCollectionOptions.items	done	btui.TreeCollection.read	an argument of `read`
+prop	TreeCollectionOptions.expanded	done	btui.TreeCollection.read	an argument of `read`
+prop	TreeCollectionOptions.generation	done	btui.TreeCollection.read	an argument of `read`
+prop	DragOptions.onStart	done	btui.DragEvents.started
+prop	DragOptions.onMove	done	btui.DragEvents.moved
+prop	DragOptions.onEnd	done	btui.DragEvents.ended
+prop	DragSample.key	done	btui.Part.hears	the event being heard holds the key
+prop	PopupOptions.onDismissAttempt	done	btui.Popup.hear	returns `.Refused(reason)`
+prop	RangeOptions.values	done	btui.Range.keys	an argument
+prop	RangeOptions.set	done	btui.RangeMove.changed
+prop	RangeOptions.onCommit	done	btui.Range.commit	returned
+prop	ResizeOptions.onChange	done	btui.ResizeEvents.changed
+prop	ResizeOptions.onCommit	done	btui.ResizeEvents.committed
+prop	ListboxProps.onSelectedValuesChange	done	btui.ListboxEvents.selected_values_changed
+prop	TableProps.onSelectedValuesChange	done	btui.TableEvents.selected_values_changed
+prop	ScrollAreaProps.onOffsetChange	done	btui.ScrollAreaEvents.offset_changed
+# The options of a layer are values read each time it's drawn, so there is no rule to call.
+prop	LayerOptions.modalRule	done	btui.LayerOptions.modal	read each time the layer is drawn
+prop	LayerOptions.initialFocusRule	done	btui.LayerOptions.initial_focus	read each time the layer is drawn
+prop	LayerOptions.finalFocusRule	done	btui.LayerOptions.final_focus	read each time the layer is drawn
+prop	LayerOptions.restoreFocusRule	done	btui.LayerOptions.restore_focus	read each time the layer is drawn
+prop	LayerOptions.contains	done	btui.LayerOptions.also	a second rect that counts as on it
+# The terminal
+part	Hit.left	done	btui.HIT_LEFT	a bit of what `move_body` returns
+part	Hit.right	done	btui.HIT_RIGHT	a bit of what `move_body` returns
+part	Hit.top	done	btui.HIT_TOP	a bit of what `move_body` returns
+part	Hit.bottom	done	btui.HIT_BOTTOM	a bit of what `move_body` returns
+prop	KeyReaderOptions.escapeDelay	done	btui.KeyReaderOptions.escape_delay_ms
+prop	KeyReaderOptions.sequenceDelay	done	btui.KeyReaderOptions.sequence_delay_ms
+prop	TerminalOptions.onKey	done	btui.TerminalEvents.keys
+prop	TerminalOptions.onKeys	done	btui.TerminalEvents.keys
+prop	TerminalOptions.input	done	btui.TerminalOptions.streams
+prop	TerminalOptions.output	done	btui.TerminalOptions.streams
+prop	TerminalOptions.onResize	done	btui.TerminalEvents.resized
+prop	TerminalOptions.onPixels	done	btui.TerminalEvents.pixels
+prop	TerminalOptions.onResume	done	btui.TerminalEvents.resumed
+prop	TerminalOptions.onRestore	done	btui.Terminal.set_restore
+prop	TerminalOptions.onSignal	done	btui.TerminalEvents.signal
+prop	TerminalInput.isTTY	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalInput.setRawMode	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalInput.on	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalInput.off	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalInput.removeListener	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalInput.write	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalInput.resume	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalInput.pause	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalOutput.isTTY	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalOutput.columns	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalOutput.rows	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalOutput.write	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalOutput.on	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalOutput.off	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`
+prop	TerminalOutput.removeListener	na		Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams`

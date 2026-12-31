@@ -13,10 +13,10 @@ Written by `tools/parity.py`. Don't edit it.
 | Dialog.Content | done | `btui.Dialog.content` |  |
 | Form.Root | done | `btui.Form.root` |  |
 | Form.Content | done | `btui.Form.content` |  |
-| Hit.left | missing |  |  |
-| Hit.right | missing |  |  |
-| Hit.top | missing |  |  |
-| Hit.bottom | missing |  |  |
+| Hit.left | done | `btui.HIT_LEFT` | a bit of what `move_body` returns |
+| Hit.right | done | `btui.HIT_RIGHT` | a bit of what `move_body` returns |
+| Hit.top | done | `btui.HIT_TOP` | a bit of what `move_body` returns |
+| Hit.bottom | done | `btui.HIT_BOTTOM` | a bit of what `move_body` returns |
 | Input.Root | done | `btui.Input.root` |  |
 | Input.Field | done | `btui.Input.field` |  |
 | Input.Message | done | `btui.Input.message` |  |

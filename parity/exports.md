@@ -162,15 +162,15 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: capturePointer | done | `btui.Frame.capture_pointer` |  |
 | btui: installPointerCapture | not applicable |  | the loop always has the pointer capture |
 | btui: releasePointer | done | `btui.Frame.release_pointer` |  |
-| btui: createCollection | missing |  |  |
+| btui: createCollection | done | `btui.Collection.read` | `Collection {}`, then `read` or `read_items` |
 | btui: CollectionEntry | done | `btui.CollectionEntry` |  |
-| btui: CollectionGroup | missing |  |  |
+| btui: CollectionGroup | done | `btui.CollectionEntry` | `.Group { label, items }` |
 | btui: CollectionItem | done | `btui.CollectionItem` |  |
 | btui: CollectionRow | done | `btui.CollectionRow` |  |
-| btui: CollectionSeparator | missing |  |  |
-| btui: createDismiss | missing |  |  |
-| btui: DismissAttempt | missing |  |  |
-| btui: DismissOptions | missing |  |  |
+| btui: CollectionSeparator | done | `btui.CollectionEntry` | `.Separator` |
+| btui: createDismiss | done | `btui.Dismiss` | `Dismiss { open: .. }` |
+| btui: DismissAttempt | done | `btui.Dismissal` | `.Refused(reason)`, returned rather than called back |
+| btui: DismissOptions | done | `btui.Dismiss` | its options are its fields |
 | btui: DismissReason | done | `btui.DismissReason` |  |
 | btui: createDrag | done | `btui.Drag` |  |
 | btui: DragOptions | done | `btui.DragOptions` |  |
@@ -179,28 +179,28 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: FocusTrapConfig | done | `btui.FocusTrap` |  |
 | btui: FocusTrapLayerOptions | done | `btui.FocusTrap.layer` |  |
 | btui: FocusTrapOptions | done | `btui.FocusTrap` |  |
-| btui: createGridNavigation | missing |  |  |
+| btui: createGridNavigation | done | `btui.GridNavigation.move_from` | `GridNavigation { rows, columns }` |
 | btui: GridCell | done | `btui.GridCell` |  |
-| btui: GridNavigationOptions | missing |  |  |
+| btui: GridNavigationOptions | done | `btui.GridNavigation` | its options are its fields |
 | btui: createInputHistory | done | `btui.InputHistory.new` |  |
 | btui: InputHistoryOptions | done | `btui.InputHistory.keys` | its arguments |
 | btui: createList | done | `btui.List.new` |  |
-| btui: createListSource | missing |  |  |
-| btui: createListViewState | missing |  |  |
-| btui: listCurrent | missing |  |  |
-| btui: listHighlight | missing |  |  |
-| btui: listKeys | missing |  |  |
-| btui: listResolved | missing |  |  |
-| btui: listSettle | missing |  |  |
-| btui: listWheel | missing |  |  |
-| btui: ListBehaviorOptions | missing |  |  |
-| btui: ListEntry | missing |  |  |
-| btui: ListKeyHooks | missing |  |  |
-| btui: ListSource | missing |  |  |
-| btui: ListViewState | missing |  |  |
-| btui: createListNavigation | missing |  |  |
-| btui: ListNavigationOptions | missing |  |  |
-| btui: NavigationOrientation | missing |  |  |
+| btui: createListSource | done | `btui.ListItem` | any slice of a type with the `ListItem` trait |
+| btui: createListViewState | done | `btui.List` | the list holds its own view |
+| btui: listCurrent | done | `btui.List.current_value` |  |
+| btui: listHighlight | done | `btui.List.highlight` |  |
+| btui: listKeys | done | `btui.List.keys` |  |
+| btui: listResolved | done | `btui.List.current` |  |
+| btui: listSettle | done | `btui.List.settle` |  |
+| btui: listWheel | done | `btui.List.wheel` |  |
+| btui: ListBehaviorOptions | done | `btui.ListOptions` |  |
+| btui: ListEntry | done | `btui.CollectionItem` | or any type with the `ListItem` trait |
+| btui: ListKeyHooks | done | `btui.List.moves` | `moves` and `pick_current` are the two halves of `keys`, with the caller's own keys between |
+| btui: ListSource | done | `btui.ListItem` | any slice of a type with the `ListItem` trait |
+| btui: ListViewState | done | `btui.List` | the list holds its own view |
+| btui: createListNavigation | done | `btui.Navigation` | `Navigation {}` |
+| btui: ListNavigationOptions | done | `btui.Navigation` | its options are its fields |
+| btui: NavigationOrientation | done | `btui.Orientation` |  |
 | btui: createPopup | done | `btui.Popup.new` |  |
 | btui: PopupOptions | done | `btui.PopupOptions` |  |
 | btui: positionRect | done | `btui.position_rect` |  |
@@ -229,10 +229,10 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: scrollByKey | done | `btui.scroll_by_key` |  |
 | btui: scrollIntoView | done | `btui.scroll_into_view` |  |
 | btui: wheelOffset | done | `btui.wheel_offset` |  |
-| btui: createSelection | missing |  |  |
+| btui: createSelection | done | `btui.Selection` | `Selection {}` |
 | btui: Selection | done | `btui.Selection` |  |
 | btui: SelectionMode | done | `btui.SelectionMode` |  |
-| btui: SelectionOptions | missing |  |  |
+| btui: SelectionOptions | done | `btui.SelectionNow` |  |
 | btui: createMultilineEditing | done | `btui.edit_multiline` |  |
 | btui: createTextEditing | done | `btui.edit_text` |  |
 | btui: MultilineEditingState | done | `btui.TextEditingState` |  |
@@ -242,14 +242,14 @@ Written by `tools/parity.py`. Don't edit it.
 | btui: TextEditingState | done | `btui.TextEditingState` |  |
 | btui: TextRow | done | `btui.TextRow` |  |
 | btui: wrapTextRows | done | `btui.wrap_text_rows` |  |
-| btui: createTypeahead | missing |  |  |
-| btui: createTypeaheadState | missing |  |  |
+| btui: createTypeahead | done | `btui.Typeahead` | `Typeahead {}` |
+| btui: createTypeaheadState | done | `btui.Typeahead` | `Typeahead {}` |
 | btui: Typeahead | done | `btui.Typeahead` |  |
-| btui: TypeaheadOptions | missing |  |  |
-| btui: TypeaheadState | missing |  |  |
-| btui: createTreeCollection | missing |  |  |
+| btui: TypeaheadOptions | done | `btui.Typeahead` | its options are its fields |
+| btui: TypeaheadState | done | `btui.Typeahead` |  |
+| btui: createTreeCollection | done | `btui.TreeCollection.read` | `TreeCollection {}`, then `read` |
 | btui: treeFromPaths | done | `btui.tree_from_paths` |  |
-| btui: TreeCollectionOptions | missing |  |  |
+| btui: TreeCollectionOptions | done | `btui.TreeCollection.read` | arguments of `read` |
 | btui: Dialog | done | `btui.Dialog` |  |
 | btui: DialogProps | done | `btui.DialogProps` |  |
 | btui: Form | done | `btui.Form` |  |

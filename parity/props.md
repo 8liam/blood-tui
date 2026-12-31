@@ -51,8 +51,8 @@ Written by `tools/parity.py`. Don't edit it.
 | Key.newline | done | `btui.Key.newline` |  |
 | Key.mouse | done | `btui.Key.mouse` |  |
 | Key.alone | done | `btui.Key.alone` |  |
-| KeyReaderOptions.escapeDelay | missing |  |  |
-| KeyReaderOptions.sequenceDelay | missing |  |  |
+| KeyReaderOptions.escapeDelay | done | `btui.KeyReaderOptions.escape_delay_ms` |  |
+| KeyReaderOptions.sequenceDelay | done | `btui.KeyReaderOptions.sequence_delay_ms` |  |
 | Mouse.action | done | `btui.Mouse.action` |  |
 | Mouse.button | done | `btui.Mouse.button` |  |
 | Mouse.x | done | `btui.Mouse.x` |  |
@@ -78,35 +78,35 @@ Written by `tools/parity.py`. Don't edit it.
 | MouseOptions.motion | done | `btui.MouseMode` |  |
 | PixelSize.width | done | `btui.PixelSize.width` |  |
 | PixelSize.height | done | `btui.PixelSize.height` |  |
-| TerminalInput.isTTY | missing |  |  |
-| TerminalInput.setRawMode | missing |  |  |
-| TerminalInput.on | missing |  |  |
-| TerminalInput.off | missing |  |  |
-| TerminalInput.removeListener | missing |  |  |
-| TerminalInput.write | missing |  |  |
-| TerminalInput.resume | missing |  |  |
-| TerminalInput.pause | missing |  |  |
-| TerminalOptions.onKey | missing |  |  |
-| TerminalOptions.onKeys | missing |  |  |
-| TerminalOptions.input | missing |  |  |
-| TerminalOptions.output | missing |  |  |
-| TerminalOptions.onResize | missing |  |  |
-| TerminalOptions.onPixels | missing |  |  |
-| TerminalOptions.onResume | missing |  |  |
+| TerminalInput.isTTY | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalInput.setRawMode | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalInput.on | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalInput.off | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalInput.removeListener | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalInput.write | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalInput.resume | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalInput.pause | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalOptions.onKey | done | `btui.TerminalEvents.keys` |  |
+| TerminalOptions.onKeys | done | `btui.TerminalEvents.keys` |  |
+| TerminalOptions.input | done | `btui.TerminalOptions.streams` |  |
+| TerminalOptions.output | done | `btui.TerminalOptions.streams` |  |
+| TerminalOptions.onResize | done | `btui.TerminalEvents.resized` |  |
+| TerminalOptions.onPixels | done | `btui.TerminalEvents.pixels` |  |
+| TerminalOptions.onResume | done | `btui.TerminalEvents.resumed` |  |
 | TerminalOptions.inline | done | `btui.TerminalOptions.inline` |  |
-| TerminalOptions.onRestore | missing |  |  |
+| TerminalOptions.onRestore | done | `btui.Terminal.set_restore` |  |
 | TerminalOptions.keyEvents | done | `btui.TerminalOptions.key_events` |  |
 | TerminalOptions.keyDelays | done | `btui.TerminalOptions.key_delays` |  |
-| TerminalOptions.onSignal | missing |  |  |
+| TerminalOptions.onSignal | done | `btui.TerminalEvents.signal` |  |
 | TerminalOptions.mouse | done | `btui.TerminalOptions.mouse` |  |
 | TerminalOptions.plain | done | `btui.TerminalOptions.plain` |  |
-| TerminalOutput.isTTY | missing |  |  |
-| TerminalOutput.columns | missing |  |  |
-| TerminalOutput.rows | missing |  |  |
-| TerminalOutput.write | missing |  |  |
-| TerminalOutput.on | missing |  |  |
-| TerminalOutput.off | missing |  |  |
-| TerminalOutput.removeListener | missing |  |  |
+| TerminalOutput.isTTY | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalOutput.columns | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalOutput.rows | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalOutput.write | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalOutput.on | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalOutput.off | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
+| TerminalOutput.removeListener | not applicable |  | Node's stream object. The terminal reads and writes file descriptors: `TerminalStreams` |
 | Cursor.x | done | `btui.Cursor.x` |  |
 | Cursor.y | done | `btui.Cursor.y` |  |
 | Cursor.shape | done | `btui.Cursor.shape` |  |
@@ -231,14 +231,14 @@ Written by `tools/parity.py`. Don't edit it.
 | Controllable.set | done | `btui.Frame.set_value` | it returns false when the change was canceled |
 | Controllable.canceled | done | `btui.Frame.set_value` | it returns false when the change was canceled |
 | LayerOptions.modal | done | `btui.LayerOptions.modal` |  |
-| LayerOptions.modalRule | missing |  |  |
+| LayerOptions.modalRule | done | `btui.LayerOptions.modal` | read each time the layer is drawn |
 | LayerOptions.initialFocus | done | `btui.LayerOptions.initial_focus` |  |
-| LayerOptions.initialFocusRule | missing |  |  |
+| LayerOptions.initialFocusRule | done | `btui.LayerOptions.initial_focus` | read each time the layer is drawn |
 | LayerOptions.finalFocus | done | `btui.LayerOptions.final_focus` |  |
-| LayerOptions.finalFocusRule | missing |  |  |
+| LayerOptions.finalFocusRule | done | `btui.LayerOptions.final_focus` | read each time the layer is drawn |
 | LayerOptions.restoreFocus | done | `btui.LayerOptions.restore_focus` |  |
-| LayerOptions.restoreFocusRule | missing |  |  |
-| LayerOptions.contains | missing |  |  |
+| LayerOptions.restoreFocusRule | done | `btui.LayerOptions.restore_focus` | read each time the layer is drawn |
+| LayerOptions.contains | done | `btui.LayerOptions.also` | a second rect that counts as on it |
 | LayerOptions.escape | done | `btui.LayerOptions.escape` |  |
 | LayerOptions.outsidePress | done | `btui.LayerOptions.outside_press` |  |
 | LayerOptions.keysFirst | done | `btui.LayerOptions.keys_first` |  |
@@ -295,9 +295,9 @@ Written by `tools/parity.py`. Don't edit it.
 | RootProps.disabled | done | `btui.RootProps.disabled` |  |
 | RootProps.onFocus | done | `btui.Frame.focus_gained` | asked for in the view |
 | RootProps.onBlur | done | `btui.Frame.focus_lost` | asked for in the view |
-| CollectionGroup.type | missing |  |  |
-| CollectionGroup.label | missing |  |  |
-| CollectionGroup.items | missing |  |  |
+| CollectionGroup.type | done | `btui.CollectionEntry` | `.Group { label, items }` |
+| CollectionGroup.label | done | `btui.CollectionEntry` | `.Group { label, items }` |
+| CollectionGroup.items | done | `btui.CollectionEntry` | `.Group { label, items }` |
 | CollectionItem.value | done | `btui.CollectionItem.value` |  |
 | CollectionItem.label | done | `btui.CollectionItem.label` |  |
 | CollectionItem.disabled | done | `btui.CollectionItem.disabled` |  |
@@ -307,22 +307,22 @@ Written by `tools/parity.py`. Don't edit it.
 | CollectionRow.label | done | `btui.CollectionRow.label` |  |
 | CollectionRow.disabled | done | `btui.CollectionRow.disabled` |  |
 | CollectionRow.itemIndex | done | `btui.CollectionRow.item_index` |  |
-| CollectionRow.item | missing |  |  |
-| CollectionSeparator.type | missing |  |  |
-| DismissAttempt.reason | missing |  |  |
-| DismissAttempt.key | missing |  |  |
-| DismissOptions.open | missing |  |  |
-| DismissOptions.close | missing |  |  |
-| DismissOptions.dismissible | missing |  |  |
-| DismissOptions.closeOnOutsidePress | missing |  |  |
-| DismissOptions.onDismissAttempt | missing |  |  |
-| DismissOptions.keysFirst | missing |  |  |
+| CollectionRow.item | done | `btui.CollectionRow.item_index` | the item's place among the items, which the app holds |
+| CollectionSeparator.type | done | `btui.CollectionEntry` | `.Separator` |
+| DismissAttempt.reason | done | `btui.Dismissal` | what `.Refused` holds |
+| DismissAttempt.key | done | `btui.Part.hears` | the event being heard holds the key |
+| DismissOptions.open | done | `btui.Dismiss.open` |  |
+| DismissOptions.close | done | `btui.Dismissal` | `heard` returns `.Close` or `.Refused`, and the caller acts on it |
+| DismissOptions.dismissible | done | `btui.Dismiss.dismissible` |  |
+| DismissOptions.closeOnOutsidePress | done | `btui.Dismiss.close_on_outside_press` |  |
+| DismissOptions.onDismissAttempt | done | `btui.Dismissal` | `heard` returns `.Close` or `.Refused`, and the caller acts on it |
+| DismissOptions.keysFirst | done | `btui.Dismiss.keys_first` |  |
 | DragOptions.threshold | done | `btui.DragOptions.threshold` |  |
 | DragOptions.cancelOnEscape | done | `btui.DragOptions.cancel_on_escape` |  |
 | DragOptions.button | done | `btui.DragOptions.button` |  |
-| DragOptions.onStart | missing |  |  |
-| DragOptions.onMove | missing |  |  |
-| DragOptions.onEnd | missing |  |  |
+| DragOptions.onStart | done | `btui.DragEvents.started` |  |
+| DragOptions.onMove | done | `btui.DragEvents.moved` |  |
+| DragOptions.onEnd | done | `btui.DragEvents.ended` |  |
 | DragSample.x | done | `btui.DragSample.x` |  |
 | DragSample.y | done | `btui.DragSample.y` |  |
 | DragSample.startX | done | `btui.DragSample.start_x` |  |
@@ -331,7 +331,7 @@ Written by `tools/parity.py`. Don't edit it.
 | DragSample.dy | done | `btui.DragSample.dy` |  |
 | DragSample.stepX | done | `btui.DragSample.step_x` |  |
 | DragSample.stepY | done | `btui.DragSample.step_y` |  |
-| DragSample.key | missing |  |  |
+| DragSample.key | done | `btui.Part.hears` | the event being heard holds the key |
 | FocusTrapConfig.modal | done | `btui.FocusTrap` |  |
 | FocusTrapConfig.initialFocus | done | `btui.FocusTrap` |  |
 | FocusTrapConfig.finalFocus | done | `btui.FocusTrap` |  |
@@ -342,71 +342,71 @@ Written by `tools/parity.py`. Don't edit it.
 | FocusTrapOptions.modal | done | `btui.FocusTrap` |  |
 | GridCell.row | done | `btui.GridCell.row` |  |
 | GridCell.column | done | `btui.GridCell.column` |  |
-| GridNavigationOptions.rows | missing |  |  |
-| GridNavigationOptions.columns | missing |  |  |
-| GridNavigationOptions.loopRows | missing |  |  |
-| GridNavigationOptions.loopColumns | missing |  |  |
-| GridNavigationOptions.wrapRow | missing |  |  |
-| GridNavigationOptions.page | missing |  |  |
-| GridNavigationOptions.isDisabled | missing |  |  |
+| GridNavigationOptions.rows | done | `btui.GridNavigation.rows` |  |
+| GridNavigationOptions.columns | done | `btui.GridNavigation.columns` |  |
+| GridNavigationOptions.loopRows | done | `btui.GridNavigation.loop_rows` |  |
+| GridNavigationOptions.loopColumns | done | `btui.GridNavigation.loop_columns` |  |
+| GridNavigationOptions.wrapRow | done | `btui.GridNavigation.wrap_row` |  |
+| GridNavigationOptions.page | done | `btui.GridNavigation.page` |  |
+| GridNavigationOptions.isDisabled | done | `btui.GridNavigation.move_from` | an argument of `move_from` |
 | InputHistoryOptions.entries | done | `btui.InputHistory.keys` | arguments and results of one call |
 | InputHistoryOptions.read | done | `btui.InputHistory.keys` | arguments and results of one call |
 | InputHistoryOptions.write | done | `btui.InputHistory.keys` | arguments and results of one call |
 | InputHistoryOptions.atEdge | done | `btui.InputHistory.keys` | arguments and results of one call |
-| ListBehaviorOptions.source | missing |  |  |
-| ListBehaviorOptions.highlighted | missing |  |  |
-| ListBehaviorOptions.selected | missing |  |  |
-| ListBehaviorOptions.hasSelected | missing |  |  |
-| ListBehaviorOptions.setSelected | missing |  |  |
-| ListBehaviorOptions.selectionMode | missing |  |  |
-| ListBehaviorOptions.activation | missing |  |  |
-| ListBehaviorOptions.orientation | missing |  |  |
-| ListBehaviorOptions.loop | missing |  |  |
-| ListBehaviorOptions.current | missing |  |  |
-| ListBehaviorOptions.generation | missing |  |  |
-| ListBehaviorOptions.selection | missing |  |  |
-| ListBehaviorOptions.typeahead | missing |  |  |
-| ListBehaviorOptions.typeaheadEnabled | missing |  |  |
-| ListBehaviorOptions.spaceSelects | missing |  |  |
-| ListBehaviorOptions.selectAll | missing |  |  |
-| ListBehaviorOptions.disabled | missing |  |  |
-| ListBehaviorOptions.anchor | missing |  |  |
-| ListBehaviorOptions.wheelAsArrows | missing |  |  |
-| ListBehaviorOptions.onItemPress | missing |  |  |
-| ListBehaviorOptions.onEnter | missing |  |  |
-| ListBehaviorOptions.onKey | missing |  |  |
-| ListBehaviorOptions.multipleClick | missing |  |  |
-| ListEntry.value | missing |  |  |
-| ListEntry.label | missing |  |  |
-| ListEntry.disabled | missing |  |  |
-| ListKeyHooks.disabled | missing |  |  |
-| ListKeyHooks.onKey | missing |  |  |
-| ListKeyHooks.onEnter | missing |  |  |
-| ListKeyHooks.onPick | missing |  |  |
-| ListKeyHooks.onMove | missing |  |  |
-| ListSource.rowCount | missing |  |  |
-| ListSource.values | missing |  |  |
-| ListSource.has | missing |  |  |
-| ListSource.isDisabled | missing |  |  |
-| ListSource.valueAt | missing |  |  |
-| ListSource.labelAt | missing |  |  |
-| ListSource.rowDisabled | missing |  |  |
-| ListSource.labelOf | missing |  |  |
-| ListSource.rowIndexOf | missing |  |  |
-| ListSource.resolve | missing |  |  |
-| ListViewState.offset | missing |  |  |
-| ListViewState.shownTotal | missing |  |  |
-| ListViewState.shownRows | missing |  |  |
-| ListViewState.shownIndex | missing |  |  |
-| ListViewState.reveal | missing |  |  |
-| ListNavigationOptions.loop | missing |  |  |
-| ListNavigationOptions.page | missing |  |  |
-| ListNavigationOptions.orientation | missing |  |  |
+| ListBehaviorOptions.source | done | `btui.List.keys` | the rows are an argument, and the list keeps the row it's on |
+| ListBehaviorOptions.highlighted | done | `btui.ListOptions.highlighted` |  |
+| ListBehaviorOptions.selected | done | `btui.ListOptions.selected_values` | or `value` in single mode |
+| ListBehaviorOptions.hasSelected | done | `btui.ListOptions.selected_values` | or `value` in single mode |
+| ListBehaviorOptions.setSelected | done | `btui.List.selected_values` | the list writes its own value, and the change says what it was |
+| ListBehaviorOptions.selectionMode | done | `btui.ListOptions.selection_mode` |  |
+| ListBehaviorOptions.activation | done | `btui.ListOptions.activation` |  |
+| ListBehaviorOptions.orientation | done | `btui.ListOptions.orientation` |  |
+| ListBehaviorOptions.loop | done | `btui.ListOptions.loops` |  |
+| ListBehaviorOptions.current | done | `btui.List.keys` | the rows are an argument, and the list keeps the row it's on |
+| ListBehaviorOptions.generation | done | `btui.Collection.read` | an argument of the collection's `read`; a list reads the rows it's given on every call |
+| ListBehaviorOptions.selection | done | `btui.List` | the list holds its own |
+| ListBehaviorOptions.typeahead | done | `btui.List` | the list holds its own |
+| ListBehaviorOptions.typeaheadEnabled | done | `btui.ListOptions.typeahead` |  |
+| ListBehaviorOptions.spaceSelects | done | `btui.ListOptions.space_selects` |  |
+| ListBehaviorOptions.selectAll | done | `btui.ListOptions.select_all` |  |
+| ListBehaviorOptions.disabled | done | `btui.ListOptions.disabled` |  |
+| ListBehaviorOptions.anchor | done | `btui.ListOptions.anchor` |  |
+| ListBehaviorOptions.wheelAsArrows | done | `btui.ListOptions.wheel_as_arrows` |  |
+| ListBehaviorOptions.onItemPress | done | `btui.List.pick` | the caller hears the press and calls `pick` |
+| ListBehaviorOptions.onEnter | done | `btui.List.keys` | the caller handles the key first and doesn't pass it on |
+| ListBehaviorOptions.onKey | done | `btui.List.keys` | the caller handles the key first and doesn't pass it on |
+| ListBehaviorOptions.multipleClick | done | `btui.ListOptions.multiple_click` |  |
+| ListEntry.value | done | `btui.ListItem.value` |  |
+| ListEntry.label | done | `btui.ListItem.label` |  |
+| ListEntry.disabled | done | `btui.ListItem.disabled` |  |
+| ListKeyHooks.disabled | done | `btui.ListOptions.disabled` |  |
+| ListKeyHooks.onKey | done | `btui.List.moves` | the caller handles the key first and doesn't pass it on |
+| ListKeyHooks.onEnter | done | `btui.List.moves` | the caller handles the key first and doesn't pass it on |
+| ListKeyHooks.onPick | done | `btui.List.pick_current` |  |
+| ListKeyHooks.onMove | done | `btui.List.moves` | true when the highlight moved |
+| ListSource.rowCount | done | `btui.List.keys` | read from the rows it's given |
+| ListSource.values | done | `btui.List.keys` | read from the rows it's given |
+| ListSource.has | done | `btui.List.keys` | read from the rows it's given |
+| ListSource.isDisabled | done | `btui.ListItem.disabled` |  |
+| ListSource.valueAt | done | `btui.List.keys` | read from the rows it's given |
+| ListSource.labelAt | done | `btui.ListItem.label` |  |
+| ListSource.rowDisabled | done | `btui.ListItem.disabled` |  |
+| ListSource.labelOf | done | `btui.ListItem.label` |  |
+| ListSource.rowIndexOf | done | `btui.List.keys` | read from the rows it's given |
+| ListSource.resolve | done | `btui.ListOptions.stands_in` | the value to use instead, worked out by the caller |
+| ListViewState.offset | done | `btui.List.settle` | returned by `settle` |
+| ListViewState.shownTotal | done | `btui.List.settle` | private to the list, which `settle` reads and writes |
+| ListViewState.shownRows | done | `btui.List.settle` | private to the list, which `settle` reads and writes |
+| ListViewState.shownIndex | done | `btui.List.settle` | private to the list, which `settle` reads and writes |
+| ListViewState.reveal | done | `btui.List.settle` | private to the list, which `settle` reads and writes |
+| ListNavigationOptions.loop | done | `btui.Navigation.loops` |  |
+| ListNavigationOptions.page | done | `btui.Navigation.page` |  |
+| ListNavigationOptions.orientation | done | `btui.Navigation.orientation` |  |
 | PopupOptions.open | done | `btui.PopupOptions.open` |  |
 | PopupOptions.modal | done | `btui.PopupOptions.modal` |  |
 | PopupOptions.dismissible | done | `btui.PopupOptions.dismissible` |  |
 | PopupOptions.closeOnOutsidePress | done | `btui.PopupOptions.close_on_outside_press` |  |
-| PopupOptions.onDismissAttempt | missing |  |  |
+| PopupOptions.onDismissAttempt | done | `btui.Popup.hear` | returns `.Refused(reason)` |
 | PopupOptions.keysFirst | done | `btui.PopupOptions.keys_first` |  |
 | PopupOptions.initialFocus | done | `btui.PopupOptions.initial_focus` |  |
 | PopupOptions.finalFocus | done | `btui.PopupOptions.final_focus` |  |
@@ -435,9 +435,9 @@ Written by `tools/parity.py`. Don't edit it.
 | RangeOptions.minStepsBetween | done | `btui.RangeOptions.min_steps_between` |  |
 | RangeOptions.orientation | done | `btui.RangeOptions.orientation` |  |
 | RangeOptions.disabled | done | `btui.RangeOptions.disabled` |  |
-| RangeOptions.values | missing |  |  |
-| RangeOptions.set | missing |  |  |
-| RangeOptions.onCommit | missing |  |  |
+| RangeOptions.values | done | `btui.Range.keys` | an argument |
+| RangeOptions.set | done | `btui.RangeMove.changed` |  |
+| RangeOptions.onCommit | done | `btui.Range.commit` | returned |
 | ResizeOptions.rect | done | `btui.ResizeOptions.rect` |  |
 | ResizeOptions.edge | done | `btui.ResizeOptions.edge` |  |
 | ResizeOptions.bounds | done | `btui.ResizeOptions.bounds` |  |
@@ -446,8 +446,8 @@ Written by `tools/parity.py`. Don't edit it.
 | ResizeOptions.step | done | `btui.ResizeOptions.step` |  |
 | ResizeOptions.largeStep | done | `btui.ResizeOptions.large_step` |  |
 | ResizeOptions.cancelOnEscape | done | `btui.ResizeOptions.cancel_on_escape` |  |
-| ResizeOptions.onChange | missing |  |  |
-| ResizeOptions.onCommit | missing |  |  |
+| ResizeOptions.onChange | done | `btui.ResizeEvents.changed` |  |
+| ResizeOptions.onCommit | done | `btui.ResizeEvents.committed` |  |
 | ScrollOptions.total | done | `btui.ScrollOptions.total` |  |
 | ScrollOptions.offset | done | `btui.ScrollOptions.offset` |  |
 | ScrollOptions.anchor | done | `btui.ScrollOptions.anchor` |  |
@@ -456,8 +456,8 @@ Written by `tools/parity.py`. Don't edit it.
 | ScrollOptions.wheelAsArrows | done | `btui.ScrollOptions.wheel_as_arrows` |  |
 | ScrollThumb.top | done | `btui.ScrollThumb.top` |  |
 | ScrollThumb.height | done | `btui.ScrollThumb.height` |  |
-| Selection.selected | missing |  |  |
-| Selection.has | missing |  |  |
+| Selection.selected | done | `btui.SelectionNow.selected` | the caller owns the selected values and passes them in |
+| Selection.has | done | `btui.SelectionNow.selected` | the caller owns the selected values and passes them in |
 | Selection.selectOnly | done | `btui.Selection.select_only` |  |
 | Selection.toggle | done | `btui.Selection.toggle` |  |
 | Selection.extendTo | done | `btui.Selection.extend_to` |  |
@@ -465,13 +465,13 @@ Written by `tools/parity.py`. Don't edit it.
 | Selection.selectAll | done | `btui.Selection.select_all` |  |
 | Selection.toggleAll | done | `btui.Selection.toggle_all` |  |
 | Selection.clear | done | `btui.Selection.clear` |  |
-| SelectionOptions.mode | missing |  |  |
-| SelectionOptions.values | missing |  |  |
-| SelectionOptions.selected | missing |  |  |
-| SelectionOptions.has | missing |  |  |
-| SelectionOptions.set | missing |  |  |
-| SelectionOptions.current | missing |  |  |
-| SelectionOptions.selectable | missing |  |  |
+| SelectionOptions.mode | done | `btui.SelectionNow.mode` |  |
+| SelectionOptions.values | done | `btui.Selection.pick` | read from the rows it's given |
+| SelectionOptions.selected | done | `btui.SelectionNow.selected` |  |
+| SelectionOptions.has | done | `btui.SelectionNow.selected` |  |
+| SelectionOptions.set | done | `btui.SelectionStep` | returned; `Selection.accept` keeps it |
+| SelectionOptions.current | done | `btui.SelectionNow.current` |  |
+| SelectionOptions.selectable | done | `btui.Selection.pick` | read from the rows it's given |
 | MultilineEditingState.goal | done | `btui.TextEditingState.goal` |  |
 | TextEditingState.value | done | `btui.TextEditingState.value` |  |
 | TextEditingState.cursor | done | `btui.TextEditingState.cursor` |  |
@@ -479,18 +479,18 @@ Written by `tools/parity.py`. Don't edit it.
 | TextRow.start | done | `btui.TextRow.start` |  |
 | TextRow.end | done | `btui.TextRow.end` |  |
 | Typeahead.find | done | `btui.Typeahead.find` |  |
-| Typeahead.findIndex | missing |  |  |
+| Typeahead.findIndex | done | `btui.Typeahead.find` | it returns the index |
 | Typeahead.isTyping | done | `btui.Typeahead.is_typing` |  |
 | Typeahead.reset | done | `btui.Typeahead.reset` |  |
-| TypeaheadOptions.timeout | missing |  |  |
-| TypeaheadOptions.now | missing |  |  |
-| TypeaheadState.timeout | missing |  |  |
-| TypeaheadState.now | missing |  |  |
-| TypeaheadState.query | missing |  |  |
-| TypeaheadState.last | missing |  |  |
-| TreeCollectionOptions.items | missing |  |  |
-| TreeCollectionOptions.expanded | missing |  |  |
-| TreeCollectionOptions.generation | missing |  |  |
+| TypeaheadOptions.timeout | done | `btui.Typeahead.timeout` |  |
+| TypeaheadOptions.now | done | `btui.Typeahead.find` | an argument of `find` |
+| TypeaheadState.timeout | done | `btui.Typeahead.timeout` |  |
+| TypeaheadState.now | done | `btui.Typeahead.find` | an argument of `find` |
+| TypeaheadState.query | done | `btui.Typeahead.is_typing` | private; `is_typing` and `reset` are what a caller needs of them |
+| TypeaheadState.last | done | `btui.Typeahead.is_typing` | private; `is_typing` and `reset` are what a caller needs of them |
+| TreeCollectionOptions.items | done | `btui.TreeCollection.read` | an argument of `read` |
+| TreeCollectionOptions.expanded | done | `btui.TreeCollection.read` | an argument of `read` |
+| TreeCollectionOptions.generation | done | `btui.TreeCollection.read` | an argument of `read` |
 | DialogProps.open | done | `btui.DialogProps.open` |  |
 | DialogProps.defaultOpen | done | `btui.DialogProps.default_open` |  |
 | DialogProps.onOpenChange | done | `btui.DialogEvents.open_changed` |  |
@@ -548,7 +548,7 @@ Written by `tools/parity.py`. Don't edit it.
 | ListboxProps.selectionMode | done | `btui.ListboxProps.selection_mode` |  |
 | ListboxProps.selectedValues | done | `btui.ListboxProps.selected_values` |  |
 | ListboxProps.defaultSelectedValues | done | `btui.ListboxProps.default_selected_values` |  |
-| ListboxProps.onSelectedValuesChange | missing |  |  |
+| ListboxProps.onSelectedValuesChange | done | `btui.ListboxEvents.selected_values_changed` |  |
 | ListboxProps.wheelAsArrows | done | `btui.ListboxProps.wheel_as_arrows` |  |
 | ListboxProps.anchor | done | `btui.ListboxProps.anchor` |  |
 | ScrollAreaProps.lines | done | `btui.ScrollAreaProps.lines` |  |
@@ -557,7 +557,7 @@ Written by `tools/parity.py`. Don't edit it.
 | ScrollAreaProps.scrollbar | done | `btui.ScrollAreaProps.scrollbar` |  |
 | ScrollAreaProps.offset | done | `btui.ScrollAreaProps.offset` |  |
 | ScrollAreaProps.defaultOffset | done | `btui.ScrollAreaProps.default_offset` |  |
-| ScrollAreaProps.onOffsetChange | missing |  |  |
+| ScrollAreaProps.onOffsetChange | done | `btui.ScrollAreaEvents.offset_changed` |  |
 | ScrollAreaProps.anchor | done | `btui.ScrollAreaProps.anchor` |  |
 | ScrollAreaProps.stickToEnd | done | `btui.ScrollAreaProps.stick_to_end` |  |
 | ScrollAreaProps.wheelRows | done | `btui.ScrollAreaProps.wheel_rows` |  |
@@ -600,7 +600,7 @@ Written by `tools/parity.py`. Don't edit it.
 | TableProps.selectionMode | done | `btui.TableProps.selection_mode` |  |
 | TableProps.selectedValues | done | `btui.TableProps.selected_values` |  |
 | TableProps.defaultSelectedValues | done | `btui.TableProps.default_selected_values` |  |
-| TableProps.onSelectedValuesChange | missing |  |  |
+| TableProps.onSelectedValuesChange | done | `btui.TableEvents.selected_values_changed` |  |
 | TableProps.wheelAsArrows | done | `btui.TableProps.wheel_as_arrows` |  |
 | TableProps.anchor | done | `btui.TableProps.anchor` |  |
 | TableRow.value | done | `btui.TableRow.value` |  |
