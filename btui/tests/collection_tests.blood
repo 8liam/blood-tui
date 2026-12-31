@@ -1,0 +1,246 @@
+// Ported from vercel-labs/tui packages/tui/test/collection.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+priv fn citem(value: view str, label: view str, disabled: bool = false) -> CollectionItem {
+    CollectionItem { value: value.to_owned(), label: label.to_owned(), disabled }
+}
+
+priv fn citems(move items: Vec<CollectionItem>) -> Vec<CollectionItem> { items }
+
+priv fn menu_entries() -> Vec<CollectionEntry<CollectionItem>> {
+    [
+        .Item(citem("new", "New file")),
+        .Separator,
+        .Group { label: "Edit", items: [citem("rename", "Rename"), citem("delete", "Delete", true)] },
+    ]
+}
+
+/// A collection's rows as text: kind, value, label, item index, disabled.
+priv fn rows_text(c: Collection) -> Vec<str> {
+    let out: Vec<str> = []
+    for row in c.rows() {
+        let kind = match row.kind {
+            .Item => "Item"
+            .Group => "Group"
+            .Separator => "Separator"
+        }
+        out.push("$kind ${row.value} ${row.label} ${row.item_index} ${row.disabled}")
+    }
+    out
+}
+
+test "a collection reads items, groups, and separators as rows" {
+    let c = Collection {}
+    c.read(menu_entries())
+    assert rows_text(c) == [
+        "Item new New file 0 false",
+        "Separator   -1 false",
+        "Group  Edit -1 false",
+        "Item rename Rename 1 false",
+        "Item delete Delete 2 true",
+    ]
+    assert c.count() == 3
+    assert c.values() == ["new", "rename", "delete"]
+    assert c.item_at(2) is .Some(row) && row.value == "delete"
+    assert c.index_of("rename") == 1
+    assert c.index_of("Edit") == -1
+    assert c.has("new")
+    assert !c.has("missing")
+    assert c.label_of("new") == "New file"
+    assert c.label_of("missing") == "missing"
+    assert c.label_at(1) == "Rename"
+    assert c.label_at(3) == ""
+    assert c.is_disabled("delete")
+    assert !c.is_disabled("rename")
+    assert c.is_disabled_at(2)
+    assert c.first_enabled() == "new"
+    assert c.row_index_of("delete") == 4
+    assert c.row_index_of("Edit") == -1
+}
+
+test "a collection skips a disabled first item and reports none when all are disabled" {
+    let c = Collection {}
+    c.read_items(citems([citem("one", "One", true), citem("two", "Two")]))
+    assert c.first_enabled() == "two"
+    c.read_items(citems([citem("one", "One", true), citem("two", "Two", true)]))
+    assert c.first_enabled() == ""
+}
+
+test "a collection reads in-place changes when the generation changes" {
+    let live: Vec<CollectionEntry<CollectionItem>> = [.Item(citem("one", "One"))]
+    let c = Collection {}
+    c.read(live, .Some(0))
+    assert c.count() == 1
+    live.push(.Item(citem("two", "Two")))
+    c.read(live, .Some(0))
+    assert c.count() == 1
+    c.read(live, .Some(1))
+    assert c.count() == 2
+    assert c.values() == ["one", "two"]
+    let _ = live.remove(0)?
+    c.read(live, .Some(2))
+    assert c.values() == ["two"]
+    assert c.index_of("one") == -1
+    assert c.rows().len() == 1 && c.rows()[0].value == "two"
+}
+
+test "a collection shrinks when its entries do" {
+    let c = Collection {}
+    c.read_items(citems([citem("a", "A"), citem("b", "B"), citem("c", "C")]), .Some(1))
+    assert c.rows().len() == 3
+    assert c.values() == ["a", "b", "c"]
+    c.read_items(citems([citem("b", "B")]), .Some(2))
+    assert c.rows().len() == 1
+    assert c.values() == ["b"]
+    assert c.count() == 1
+    assert c.index_of("a") == -1
+    assert c.index_of("b") == 0
+}
+
+test "a collection reuses its rows and values between reads" {
+    let entries = menu_entries()
+    let c = Collection {}
+    c.read(entries, .Some(0))
+    let before = std.perf.heap_allocs()
+    c.read(entries, .Some(1))
+    assert std.perf.heap_allocs() == before
+    assert c.rows()[3].value == "rename"
+    assert c.values().len() == 3
+}
+
+test "a label falls back to the value" {
+    let c = Collection {}
+    let entries: Vec<CollectionEntry<CollectionItem>> = [.Item(citem("commit", "")), .Group { label: "", items: [citem("push", "")] }]
+    c.read(entries)
+    assert c.label_of("commit") == "commit"
+    assert c.label_at(1) == "push"
+    assert c.rows()[0].label == "commit"
+}
+
+test "a collection keeps its indexes right when items reorder" {
+    let c = Collection {}
+    c.read_items(citems([citem("a", "A"), citem("b", "B"), citem("c", "C")]), .Some(0))
+    assert c.index_of("b") == 1
+    c.read_items(citems([citem("c", "C"), citem("b", "B"), citem("a", "A")]), .Some(1))
+    assert c.values() == ["c", "b", "a"]
+    assert c.index_of("a") == 2
+    assert c.index_of("c") == 0
+    assert c.row_index_of("a") == 2
+    assert c.item_at(1) is .Some(row) && row.value == "b"
+    c.read_items(citems([citem("c", "C"), citem("b", "B")]), .Some(2))
+    assert c.values() == ["c", "b"]
+    assert c.index_of("a") == -1
+    assert c.row_index_of("a") == -1
+}
+
+test "a plain collection reads the caller's items where they are" {
+    let plain: Vec<CollectionItem> = [citem("one", "One"), citem("two", ""), citem("three", "Three", true), citem("one", "Again")]
+    let c = Collection {}
+    c.read_items(plain)
+    assert c.count() == 4
+    assert c.values() == ["one", "two", "three", "one"]
+    assert c.index_of("one") == 3
+    assert c.label_at(1) == "two"
+    assert c.label_at(3) == "Again"
+    assert c.is_disabled_at(2)
+    assert c.first_enabled() == "one"
+    assert c.row_index_of("one") == 3
+    assert rows_text(c) == [
+        "Item one One 0 false",
+        "Item two two 1 false",
+        "Item three Three 2 true",
+        "Item one Again 3 false",
+    ]
+    for row in c.rows() { assert plain[row.item_index.to_u64()].value == row.value }
+}
+
+test "a plain items option is read where it is and follows the generation" {
+    let items: Vec<CollectionItem> = [citem("one", "One"), citem("two", "", true), citem("three", "Three")]
+    let c = Collection {}
+    c.read_items(items, .Some(0))
+    assert c.count() == 3
+    assert c.values() == ["one", "two", "three"]
+    assert c.label_at(1) == "two"
+    assert c.first_enabled() == "one"
+    assert c.is_disabled("two")
+    assert c.row_index_of("three") == 2
+    assert c.rows()[2].item_index == 2
+    items.push(citem("four", "Four"))
+    c.read_items(items, .Some(0))
+    assert c.count() == 3
+    c.read_items(items, .Some(1))
+    assert c.count() == 4
+    assert c.values() == ["one", "two", "three", "four"]
+    items[0] = citem("first", "First")
+    c.read_items(items, .Some(2))
+    assert c.index_of("first") == 0
+    assert c.index_of("one") == -1
+    assert c.label_of("first") == "First"
+}
+
+test "a large plain items option is read lazily and keeps its reads across frames" {
+    let items: Vec<CollectionItem> = []
+    for at in 0..12 { items.push(citem("v$at", "Value $at")) }
+    let c = Collection {}
+    c.read_items(items, .Some(0))
+    assert c.count() == 12
+    assert c.label_at(11) == "Value 11"
+    assert c.first_enabled() == "v0"
+    assert c.index_of("v11") == 11
+    assert c.row_index_of("v11") == 11
+    let before = std.perf.heap_allocs()
+    c.read_items(items, .Some(1))
+    assert std.perf.heap_allocs() == before
+    items[5] = citem("changed", "Changed")
+    c.read_items(items, .Some(2))
+    assert c.index_of("changed") == 5
+    assert c.index_of("v5") == -1
+    assert c.label_of("changed") == "Changed"
+    assert c.rows()[5].label == "Changed"
+    assert c.values()[4] == "v4" && c.values()[5] == "changed"
+}
+
+test "a collection follows its entries from plain to grouped and back" {
+    let plain: Vec<CollectionItem> = [citem("a", "A"), citem("b", "B")]
+    let c = Collection {}
+    c.read_items(plain, .Some(0))
+    assert c.count() == 2
+    assert c.row_index_of("b") == 1
+    let grouped: Vec<CollectionEntry<CollectionItem>> = [.Item(citem("a", "A")), .Group { label: "Group", items: [citem("b", "B")] }]
+    c.read(grouped, .Some(1))
+    assert c.count() == 2
+    assert rows_text(c) == ["Item a A 0 false", "Group  Group -1 false", "Item b B 1 false"]
+    assert c.row_index_of("b") == 2
+    c.read_items(plain, .Some(2))
+    assert c.count() == 2
+    assert c.row_index_of("b") == 1
+    assert c.first_enabled() == "a"
+}
+
+test "a collection keeps its values and rows between reads" {
+    let plain: Vec<CollectionItem> = [citem("a", "A"), citem("b", "B", true), citem("c", "C")]
+    let c = Collection {}
+    c.read_items(plain, .Some(0))
+    let before = std.perf.heap_allocs()
+    c.read_items(plain, .Some(1))
+    assert std.perf.heap_allocs() == before
+    plain[2] = citem("z", "Z")
+    c.read_items(plain, .Some(2))
+    assert c.values() == ["a", "b", "z"]
+    assert c.first_enabled() == "a"
+    assert c.rows()[2].label == "Z"
+}
+
+test "a fixed-size collection refreshed with fresh values keeps its indexes bounded" {
+    let size: u64 = 100
+    let c = Collection {}
+    for refresh in 0..50 {
+        let items: Vec<CollectionItem> = []
+        for at in 0..size { items.push(citem("r$refresh-$at", "Item $at")) }
+        c.read_items(items, .Some(refresh))
+    }
+    // An index per item, not one per value ever seen.
+    assert c.indexes.len() == size
+    assert c.values.len() == size && c.rows.len() == size && c.item_rows.len() == size
+    assert c.index_of("r0-1") == -1 && c.index_of("r49-1") == 1
+}

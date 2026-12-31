@@ -1,0 +1,243 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/collection.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// What the list behaviors need of an item. `ListboxItem`, `TableRow` and `TreeItem` have it, so do
+/// text and a collection's rows, and a list of your own can move through any type that does.
+///
+/// ```
+/// impl btui.ListItem for File {
+///     fn value(item: File) -> view str { item.path }
+///     fn label(item: File) -> view str { item.name }
+/// }
+/// ```
+pub trait ListItem {
+    /// What the owner stores for the item. It's unique in the list.
+    fn value(item: Self) -> view str;
+    /// What's drawn, and what typeahead matches.
+    fn label(item: Self) -> view str { ListItem.value(item) }
+    /// Whether the keys and the pointer skip it.
+    fn disabled(item: Self) -> bool { false }
+}
+
+impl ListItem for str {
+    fn value(item: str) -> view str { item }
+}
+
+/// The text to draw for an item: its label, or its value when that's empty.
+priv fn label_or(label: view str, value: view str) -> view str from { label, value } {
+    if label.is_empty() { value } else { label }
+}
+
+/// An item in a collection: the value its owner stores, the label drawn and matched by typeahead,
+/// and whether the keys and the pointer skip it.
+pub struct CollectionItem {
+    pub value: str
+    /// What's drawn, and what typeahead matches; the value when empty.
+    pub label: str = ""
+    pub disabled: bool = false
+    /// Extra words a search may match, beyond the label.
+    pub keywords: Vec<str> = []
+}
+
+impl ListItem for CollectionItem {
+    fn value(item: CollectionItem) -> view str { item.value }
+    fn label(item: CollectionItem) -> view str { label_or(item.label, item.value) }
+    fn disabled(item: CollectionItem) -> bool { item.disabled }
+}
+
+/// What a collection holds: items, groups of items, and separators, in draw order.
+pub enum CollectionEntry<T> {
+    Item(T)
+    /// A run of items under a heading.
+    Group { label: str, items: Vec<T> }
+    /// A line between items or groups.
+    Separator
+}
+
+@derive(Copy, Eq, Show)
+pub enum CollectionRowKind {
+    Item
+    Group
+    Separator
+}
+
+/// One drawable row of a collection: an item, a group heading, or a separator. The keys of a list
+/// skip headings and separators, so a list can move through a collection's rows.
+pub struct CollectionRow {
+    pub kind: CollectionRowKind
+    /// The item's value; empty for a group heading or a separator.
+    pub value: str
+    /// The item's or group's label; empty for a separator.
+    pub label: str
+    /// Whether the item is disabled; false for a group heading or a separator.
+    pub disabled: bool
+    /// The item's index among items, or -1 for a group heading or a separator.
+    pub item_index: i64
+}
+
+impl ListItem for CollectionRow {
+    fn value(item: CollectionRow) -> view str { item.value }
+    fn label(item: CollectionRow) -> view str { item.label }
+    fn disabled(item: CollectionRow) -> bool { item.disabled || !(item.kind is .Item) }
+}
+
+/// Items, groups, and separators as drawable rows, with the values, labels, and disabled items
+/// indexed once. Read the entries into it with `read` or `read_items`, once a frame. A read that
+/// finds what it found before allocates nothing.
+pub struct Collection {
+    priv rows: Vec<CollectionRow> = []
+    priv values: Vec<str> = []
+    /// Each item's row.
+    priv item_rows: Vec<u64> = []
+    priv indexes: Map<str, u64> = []
+    /// Whether a value moved, came or left since `indexes` was filled.
+    priv stale: bool = false
+    priv first_enabled: Option<u64> = .None
+    priv generation: Option<u64> = .None
+    /// Rows and items written by the read going on.
+    priv row_count: u64 = 0
+    priv item_count: u64 = 0
+}
+
+/// Whether the entries were read at this generation already.
+priv fn Collection.is_read(mut c: Collection, generation: Option<u64>) -> bool {
+    if generation is .Some(now) && c.generation is .Some(last) && now == last { return true }
+    c.generation = generation
+    c.row_count = 0
+    c.item_count = 0
+    c.first_enabled = .None
+    false
+}
+
+priv fn Collection.write_row(mut c: Collection, kind: CollectionRowKind, value: view str, label: view str, disabled: bool, item_index: i64) {
+    let at = c.row_count
+    c.row_count += 1
+    if at == c.rows.len() {
+        c.rows.push(CollectionRow { kind, value: value.to_owned(), label: label.to_owned(), disabled, item_index })
+        return
+    }
+    c.rows[at].kind = kind
+    c.rows[at].disabled = disabled
+    c.rows[at].item_index = item_index
+    if c.rows[at].value != value { c.rows[at].value = value.to_owned() }
+    if c.rows[at].label != label { c.rows[at].label = label.to_owned() }
+}
+
+priv fn Collection.write_item<T: ListItem>(mut c: Collection, item: T) {
+    let at = c.item_count
+    c.item_count += 1
+    let value = ListItem.value(item)
+    let disabled = ListItem.disabled(item)
+    if at == c.values.len() {
+        c.values.push(value.to_owned())
+        c.item_rows.push(c.row_count)
+        c.stale = true
+    } else {
+        c.item_rows[at] = c.row_count
+        if c.values[at] != value {
+            c.values[at] = value.to_owned()
+            c.stale = true
+        }
+    }
+    if !disabled && c.first_enabled is .None { c.first_enabled = .Some(at) }
+    c.write_row(.Item, value, label_or(ListItem.label(item), value), disabled, at.to_i64())
+}
+
+/// Drops what the read before had past the end of this one, and indexes the values that changed.
+priv fn Collection.finish(mut c: Collection) {
+    while c.rows.len() > c.row_count { let _ = c.rows.try_pop() }
+    while c.values.len() > c.item_count {
+        let _ = c.values.try_pop()
+        let _ = c.item_rows.try_pop()
+        c.stale = true
+    }
+    if !c.stale { return }
+    c.stale = false
+    c.indexes.clear()
+    // A repeated value answers its last item.
+    for at in 0..c.values.len() { c.indexes.insert(c.values[at].clone(), at) }
+}
+
+/// Reads items, groups and separators. With a `generation`, a counter that changes when the
+/// entries do, a second read at the same one is skipped: a frame's is enough to read once a frame.
+pub fn Collection.read<T: ListItem>(mut c: Collection, entries: Vec<CollectionEntry<T>>, generation: Option<u64> = .None) {
+    if c.is_read(generation) { return }
+    for entry in entries {
+        match entry {
+            .Item(item) => c.write_item(item)
+            .Group { label, items } => {
+                c.write_row(.Group, "", label, false, -1)
+                for item in items { c.write_item(item) }
+            }
+            .Separator => c.write_row(.Separator, "", "", false, -1)
+        }
+    }
+    c.finish()
+}
+
+/// Reads plain items, with no groups or separators.
+pub fn Collection.read_items<T: ListItem>(mut c: Collection, items: [T], generation: Option<u64> = .None) {
+    if c.is_read(generation) { return }
+    for item in items { c.write_item(item) }
+    c.finish()
+}
+
+/// Every drawable row, including group headings and separators, in draw order.
+pub fn Collection.rows(c: Collection) -> [CollectionRow] { c.rows }
+
+/// How many items there are, without group headings or separators.
+pub fn Collection.count(c: Collection) -> u64 { c.values.len() }
+
+/// The item values, in order.
+pub fn Collection.values(c: Collection) -> view Vec<str> { c.values }
+
+/// The row of the item at an item index.
+pub fn Collection.item_at(c: Collection, index: u64) -> Option<view CollectionRow> {
+    if index < c.item_rows.len() { c.rows.get_view(c.item_rows[index]) } else { .None }
+}
+
+/// An item's index among items, or -1.
+pub fn Collection.index_of(c: Collection, value: view str) -> i64 {
+    match c.indexes.get_view_str(value) {
+        .Some(at) => at.to_i64()
+        .None => -1
+    }
+}
+
+pub fn Collection.has(c: Collection, value: view str) -> bool { c.index_of(value) >= 0 }
+
+/// An item's label; the value when it has none, or when it is not in the collection.
+pub fn Collection.label_of(c: Collection, value: view str) -> view str from { c, value } {
+    let row = c.row_index_of(value)
+    if row < 0 { value } else { c.rows[row.to_u64()].label }
+}
+
+/// The label of the item at an item index; empty when there is none.
+pub fn Collection.label_at(c: Collection, index: u64) -> view str {
+    if index < c.item_rows.len() { c.rows[c.item_rows[index]].label } else { "" }
+}
+
+/// Whether an item is disabled; false when it is not in the collection.
+pub fn Collection.is_disabled(c: Collection, value: view str) -> bool {
+    let row = c.row_index_of(value)
+    row >= 0 && c.rows[row.to_u64()].disabled
+}
+
+/// Whether the item at an item index is disabled.
+pub fn Collection.is_disabled_at(c: Collection, index: u64) -> bool {
+    index < c.item_rows.len() && c.rows[c.item_rows[index]].disabled
+}
+
+/// The first item that is not disabled, or empty when every item is disabled.
+pub fn Collection.first_enabled(c: Collection) -> view str {
+    match c.first_enabled {
+        .Some(at) => c.values[at]
+        .None => ""
+    }
+}
+
+/// The visual row of an item in `rows`, for scrolling it into view, or -1.
+pub fn Collection.row_index_of(c: Collection, value: view str) -> i64 {
+    let at = c.index_of(value)
+    if at < 0 { -1 } else { c.item_rows[at.to_u64()].to_i64() }
+}
