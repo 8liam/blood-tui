@@ -1,0 +1,175 @@
+// Ported from vercel-labs/tui packages/tui/src/components/switch.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy)
+pub struct SwitchProps {
+    pub id: view str = ""
+    /// Drawn beside the mark, and what agents call it.
+    pub label: view str = ""
+    /// Whether it's on, controlled.
+    pub checked: Option<bool> = .None
+    pub default_checked: bool = false
+    /// Whether it leaves keys and clicks alone. A disabled switch draws with the `disabled` role
+    /// and Tab skips it.
+    pub disabled: bool = false
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// What happened to a switch in this run of the view.
+pub struct SwitchEvents {
+    /// It was turned on or off. Reasons: `item-press` or `imperative`.
+    pub changed: Option<Change<bool>> = .None
+}
+
+/// One setting that is on or off. Space or Enter while it has the focus, or a click, changes it.
+@derive(Copy)
+pub struct Switch {
+    pub root: Root
+    pub props: SwitchProps
+}
+
+priv struct SwitchState {
+    checked: Value<bool>
+    /// What it draws, kept so that a draw allocates nothing.
+    text: str = ""
+}
+
+/// Draws a switch in `rect` with its label.
+///
+/// ```
+/// let dark = btui.switch(mut f, rect, label: "Dark", checked: .Some(app.dark))
+/// if dark.changed is .Some(change) { app.dark = change.value }
+/// ```
+pub fn switch(mut f: Frame, rect: Rect, props: SwitchProps) -> SwitchEvents {
+    Switch.root(mut f, props) { mut f, switch => switch.content(mut f, rect) }
+}
+
+/// Starts a switch whose parts `body` draws.
+pub fn Switch.root(mut f: Frame, props: SwitchProps, body: (mut Frame, Switch) -> ()) -> SwitchEvents {
+    let root = f.open_root(
+        "switch",
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            auto_focus: props.auto_focus
+            tab_index: props.tab_index
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+    )
+    let switch = Switch { root, props }
+    if f.describes(root) {
+        let on = switch.is_on(mut f)
+        f.describe(root, "switch", props.label, state: [state_flag("checked", on), state_flag("disabled", props.disabled)], actions: ["toggle", "setChecked"])
+    }
+    if f.call_for(root) is .Some(call) { switch.act(mut f, call) }
+    body(mut f, switch)
+    let state = switch.take(mut f)
+    let changed = state.checked.take_change()
+    f.put_state(root, move state)
+    SwitchEvents { changed }
+}
+
+priv fn Switch.act(switch: Switch, mut f: Frame, call: AgentCall) {
+    if call.action != "toggle" && call.action != "setChecked" { return }
+    if switch.props.disabled {
+        f.answer_call("it is disabled")
+        return
+    }
+    if call.action == "toggle" {
+        let _ = switch.toggle(mut f)
+    } else {
+        let given = call.args.get_cloned(0) ?? ""
+        if given != "true" && given != "false" {
+            f.answer_call("expected \"true\" or \"false\"")
+            return
+        }
+        let _ = switch.set_checked(mut f, given == "true")
+    }
+    f.answer_call("")
+}
+
+priv fn Switch.take(switch: Switch, mut f: Frame) -> SwitchState {
+    let first = switch.props.default_checked
+    f.take_state(switch.root) { => SwitchState { checked: Value.new(first) } }
+}
+
+/// Whether it's on now.
+pub fn Switch.is_on(switch: Switch, mut f: Frame) -> bool {
+    if switch.props.checked is .Some(given) { return given }
+    let state = switch.take(mut f)
+    let on = state.checked.stored
+    f.put_state(switch.root, move state)
+    on
+}
+
+/// Turns it on or off. False when it's disabled or the change was canceled.
+pub fn Switch.set_checked(switch: Switch, mut f: Frame, checked: bool) -> bool {
+    if switch.props.disabled { return false }
+    switch.change(mut f, checked, "imperative", false)
+}
+
+/// Turns it on when it's off, and off when it's on.
+pub fn Switch.toggle(switch: Switch, mut f: Frame) -> bool {
+    let on = switch.is_on(mut f)
+    switch.set_checked(mut f, !on)
+}
+
+priv fn Switch.change(switch: Switch, mut f: Frame, checked: bool, reason: view str, by_key: bool) -> bool {
+    let cause = Cause { name: "checked", reason, by_key, controlled: switch.props.checked is .Some(_) }
+    let state = switch.take(mut f)
+    let changed = f.set_value(switch.root, mut state.checked, checked, cause)
+    f.put_state(switch.root, move state)
+    changed
+}
+
+/// The part that takes keys and clicks, drawn as the mark and the label.
+pub fn Switch.content(switch: Switch, mut f: Frame, rect: Rect) {
+    switch.content_with(mut f, rect) { mut f, part => switch.draw(mut f, part) }
+}
+
+/// The part that takes keys and clicks, drawn by `body`.
+pub fn Switch.content_with(switch: Switch, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let live = !switch.props.disabled
+    let on = switch.is_on(mut f)
+    let theme = f.theme_of(switch.root)
+    let role = if on { theme.primary } else { theme.muted }
+    let style = if !live {
+        theme.disabled
+    } else if f.part_focused(switch.root, "content") {
+        focus_style(role, theme.highlight)
+    } else {
+        role
+    }
+    let part = f.open_part(switch.root, rect, name: "content", focusable: live, keys: live, mouse: live, style: style)
+    let press = Press { disabled: !live }
+    if press.heard(f, part) {
+        let took = switch.change(mut f, !on, "item-press", true)
+        press.settle(mut f, part, took)
+    }
+    body(mut f, part)
+    part.close(mut f)
+}
+
+/// The mark and the label are cut as one text.
+priv fn Switch.draw(switch: Switch, mut f: Frame, part: Part) {
+    let on = switch.is_on(mut f)
+    let state = switch.take(mut f)
+    state.text.clear()
+    state.text.push(if on { f.glyphs_of(part.root).switch_on } else { f.glyphs_of(part.root).switch_off })
+    if !switch.props.label.is_empty() {
+        for _ in 0..f.spacing_of(part.root).gap { state.text.push(" ") }
+        state.text.push(switch.props.label)
+    }
+    let rect = part.rect
+    let _ = f.cut_in(rect, rect.x, rect.y, state.text, rect.columns, part.style)
+    f.put_state(switch.root, move state)
+}

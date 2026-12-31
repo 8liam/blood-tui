@@ -1,0 +1,255 @@
+// Ported from vercel-labs/tui packages/tui/src/components/control.ts (Apache-2.0). Rewritten in Blood.
+//
+// What the radio group, the checkbox group and the tabs share: moving through items, finding one by
+// typed letters, and keeping the current one in view. Upstream has these parts in
+// behaviors/list-navigation.ts, behaviors/typeahead.ts, behaviors/list.ts and behaviors/scroll.ts.
+namespace btui
+
+/// An item of a list, a radio group, a checkbox group or a row of tabs.
+@derive(Eq, Show)
+pub struct ListboxItem {
+    /// Tells the item apart: no other item of the same component has it.
+    pub value: str
+    /// What is drawn, and what typed letters match. The value when it is empty.
+    pub label: str = ""
+}
+
+/// What is drawn for an item: its label, or its value without one.
+priv fn choice_label(item: ListboxItem) -> view str {
+    if item.label.is_empty() { item.value } else { item.label }
+}
+
+priv fn choice_items(items: [ListboxItem]) -> Vec<AgentItem> {
+    let out: Vec<AgentItem> = []
+    for item in items { out.push(AgentItem { value: item.value.clone(), label: item.label.clone() }) }
+    out
+}
+
+/// Where the item with `value` is. `hint` is where it was last: that item and the one after it are
+/// looked at first, so a steady highlight in a long list costs no search.
+priv fn choice_index(items: [ListboxItem], value: view str, hint: Option<u64>) -> Option<u64> {
+    if hint is .Some(at) {
+        if at < items.len() && items[at].value == value { return hint }
+        if at + 1 < items.len() && items[at + 1].value == value { return .Some(at + 1) }
+    }
+    for i in 0..items.len() {
+        if items[i].value == value { return .Some(i) }
+    }
+    .None
+}
+
+// Moving
+
+/// Items a page key moves by.
+const CHOICE_PAGE: i64 = 10
+
+/// Which arrows move through the items.
+@derive(Copy, Eq)
+priv enum ChoiceArrows {
+    Vertical
+    Horizontal
+    Both
+}
+
+/// The item `by` items from `at`, or from outside the list when none is current. Only a single
+/// step goes around an end.
+priv fn choice_step(count: u64, at: Option<u64>, by: i64, loops: bool) -> u64 {
+    let last = count.to_i64() - 1
+    let .Some(from) = at else { return if by > 0 { 0 } else { last.to_u64() } }
+    let next = from.to_i64() + by
+    if loops && by.abs() == 1 && (next < 0 || next > last) { return if next < 0 { last.to_u64() } else { 0 } }
+    std.num.max(0, std.num.min(last, next)).to_u64()
+}
+
+/// Where a key moves from item `at` of `count`, or none when it moves nothing.
+priv fn choice_move(count: u64, at: Option<u64>, key: Key, arrows: ChoiceArrows, loops: bool) -> Option<u64> {
+    if count == 0 || key.alt { return .None }
+    let vertical = !(arrows is .Horizontal)
+    let horizontal = !(arrows is .Vertical)
+    let letter = key.ctrl && key.name is .Char
+    let by: i64 = match key.name {
+        .Down if vertical => 1
+        .Up if vertical => -1
+        .Char if vertical && letter && key.text == "n" => 1
+        .Char if vertical && letter && key.text == "p" => -1
+        .Right if horizontal => 1
+        .Left if horizontal => -1
+        .PageDown => CHOICE_PAGE
+        .PageUp => -CHOICE_PAGE
+        .Home if !key.ctrl => { return .Some(0) }
+        .End if !key.ctrl => { return .Some(count - 1) }
+        _ => { return .None }
+    }
+    .Some(choice_step(count, at, by, loops))
+}
+
+// Typed letters
+
+/// How long letters typed one after another add up, in milliseconds.
+const CHOICE_TYPING_MS: f64 = 500.0
+/// Bytes of a character past the basic plane, which upstream counts as two letters.
+const ASTRAL_BYTES: u64 = 4
+
+/// The letters typed lately.
+priv struct ChoiceTyping {
+    query: str = ""
+    at: f64 = 0.0
+}
+
+/// One letter typed again asks for the next item that starts with it.
+priv fn choice_prefix(needle: str) -> str {
+    let first = ""
+    for char in needle.chars() {
+        if first.is_empty() { first.push_char(char) }
+        break
+    }
+    if first.is_empty() || first.len() >= ASTRAL_BYTES || first.len() == needle.len() { return needle.clone() }
+    let bytes: [u8] = needle
+    let letter: [u8] = first
+    for i in 0..bytes.len() {
+        if bytes[i] != letter[i % letter.len()] { return needle.clone() }
+    }
+    if bytes.len() % letter.len() == 0 { first } else { needle.clone() }
+}
+
+priv fn is_one_letter(text: view str) -> bool {
+    let count: u64 = 0
+    for _ in text.chars() { count += 1 }
+    count == 1 && text.len() < ASTRAL_BYTES
+}
+
+/// Whether a label starts with a prefix that is in lower case, whatever the label's case.
+priv fn choice_starts(label: view str, prefix: view str) -> bool {
+    let bytes: [u8] = label
+    let wanted: [u8] = prefix
+    for i in 0..wanted.len() {
+        if i >= bytes.len() { return false }
+        // A letter outside ASCII can change its length with its case.
+        if bytes[i] >= 0x80 { return label.lower().starts_with(prefix) }
+        let byte = if bytes[i] >= 'A' && bytes[i] <= 'Z' { bytes[i] + 32 } else { bytes[i] }
+        if byte != wanted[i] { return false }
+    }
+    true
+}
+
+/// The item a typed letter finds: `starts` says whether the item at an index starts with a prefix
+/// in lower case.
+priv fn choice_find(
+    mut typing: ChoiceTyping,
+    count: u64,
+    at: Option<u64>,
+    key: Key,
+    now: f64,
+    starts: (u64, view str) -> bool,
+) -> Option<u64> {
+    if count == 0 || !(key.name is .Char) || key.ctrl || key.alt || key.text == " " { return .None }
+    if now - typing.at > CHOICE_TYPING_MS { typing.query.clear() }
+    typing.query.push(key.text)
+    typing.at = now
+    let found = choice_search(count, at, typing.query, starts)
+    if found is .Some(_) || is_one_letter(typing.query) { return found }
+    // Nothing starts with all of it: start over from the last letter.
+    typing.query.clear()
+    typing.query.push(key.text)
+    choice_search(count, at, typing.query, starts)
+}
+
+priv fn choice_search(count: u64, at: Option<u64>, needle: view str, starts: (u64, view str) -> bool) -> Option<u64> {
+    let prefix = choice_prefix(needle.lower())
+    let start = at ?? 0
+    // One letter starts after the current item, so typing it again moves on.
+    let offset: u64 = if at is .Some(_) && is_one_letter(prefix) { 1 } else { 0 }
+    for step in 0..count {
+        let index = (start + offset + step) % count
+        if starts(index, prefix) { return .Some(index) }
+    }
+    .None
+}
+
+// The rows in view
+
+/// The first row in view, and what it was settled for.
+@derive(Copy)
+priv struct ChoiceView {
+    offset: i64 = 0
+    rows: i64 = -1
+    index: i64 = -1
+    /// Whether the next settle scrolls the current row into view, even when it stayed.
+    reveal: bool = false
+}
+
+/// Settles the view for `rows` rows and gives the first one: it follows the current item when that
+/// moves or the height changes.
+priv fn choice_settle(mut view_: ChoiceView, count: u64, at: Option<u64>, rows: i64) -> i64 {
+    let room = std.num.max(0, rows)
+    let most = std.num.max(0, count.to_i64() - room)
+    let index = match at {
+        .Some(found) => found.to_i64()
+        .None => -1
+    }
+    let next = std.num.max(0, std.num.min(view_.offset, most))
+    if view_.reveal || index != view_.index || room != view_.rows {
+        if index >= 0 {
+            if index < next { next = index } else if index >= next + room { next = index - room + 1 }
+            next = std.num.max(0, std.num.min(most, next))
+        }
+        view_.reveal = false
+        view_.index = index
+        view_.rows = room
+    }
+    view_.offset = next
+    next
+}
+
+// Drawing
+
+/// How one item is drawn.
+@derive(Copy)
+priv struct ChoiceRow {
+    /// Whether it is chosen or checked.
+    on: bool
+    /// Whether the keys are on it and the component has the focus.
+    current: bool
+    disabled: bool
+}
+
+/// The style of an item's label.
+priv fn choice_style(theme: Theme, row: ChoiceRow) -> Style {
+    let chosen = if row.on { theme.selected } else { Style {} }
+    if row.disabled { return merge_styles(chosen, theme.disabled) }
+    if row.current { focus_style(chosen, theme.highlight) } else { chosen }
+}
+
+/// Draws an item: its mark, a gap, and the label cut to the room left.
+priv fn draw_choice(mut f: Frame, part: Part, mark: view str, label: view str, row: ChoiceRow) {
+    let theme = f.theme_of(part.root)
+    let role = if row.disabled { theme.disabled } else if row.on { theme.primary } else { theme.muted }
+    // The mark takes the focus highlight too, so off or muted text is never drawn dim on it.
+    let base = if row.current { focus_style(role, theme.highlight) } else { role }
+    let style = instance_style(base, part.root.style)
+    let rect = part.rect
+    let at = f.write_in(rect, rect.x, rect.y, mark, style)
+    at = f.spaces_in(rect, at, rect.y, f.spacing_of(part.root).gap, style)
+    let _ = f.cut_in(rect, at, rect.y, label, std.num.max(0, rect.x + rect.columns - at), part.style)
+}
+
+/// The item a left press on the content is on, for a body that drew no items: the one at its row.
+priv fn choice_pressed(f: Frame, part: Part, count: u64, offset: i64) -> Option<u64> {
+    if !(part.hears is .Mouse) { return .None }
+    let .Some(mouse) = f.event_mouse() else { return .None }
+    if !(mouse.action is .Press) || !(mouse.button is .Left) { return .None }
+    let index = offset + mouse.y - part.rect.y
+    if index < 0 || index >= count.to_i64() { return .None }
+    .Some(index.to_u64())
+}
+
+/// Whether a key chooses the item the keys are on: Enter, or Space when `space` says so. Ctrl with
+/// Space counts where several items can be chosen.
+priv fn choice_picks(key: Key, space: bool, ctrl_space: bool) -> bool {
+    if !key.alone { return false }
+    match key.name {
+        .Enter => !key.ctrl && !key.alt && !key.shift
+        .Char => space && key.text == " " && !key.alt && (!key.ctrl || ctrl_space)
+        _ => false
+    }
+}
