@@ -1,0 +1,135 @@
+namespace btui
+
+priv struct Probe {
+    taps: i64 = 0
+    keys: str = ""
+    open: bool = false
+    veto: bool = false
+    log: Vec<str> = []
+}
+
+priv struct TapState {
+    count: Value<i64>
+}
+
+priv fn tap(mut f: Frame, rect: Rect, id: view str) -> Option<Change<i64>> {
+    let root = f.open_root("tap", id: id)
+    let state = f.take_state(root) { => TapState { count: Value.new(0) } }
+    let part = f.open_part(root, rect, name: "content", focusable: true, keys: true, press: true)
+    if part.hears is .Press | .Keys && (part.hears is .Press || f.event_key().name is .Enter) {
+        let next = state.count.stored + 1
+        let _ = f.set_value(root, mut state.count, next, name: "count", reason: "press")
+        f.take_event()
+    }
+    let mark = if part.focused { ">" } else { " " }
+    f.text_in(rect, rect.x, rect.y, "$mark$id ${state.count.stored}", part.style)
+    part.close(mut f)
+    let change = state.count.take_change()
+    f.put_state(root, move state)
+    change
+}
+
+priv fn probe_view(mut app: Probe, mut f: Frame) {
+    let (first, second, rest) = rows3(f.rect, 1, 1, -1)
+    if tap(mut f, first, "one") is .Some(change) {
+        if app.veto { change.cancel(mut f) } else { app.taps += change.value }
+        app.log.push("${change.reason} ${change.source.text()}")
+    }
+    let _ = tap(mut f, second, "two")
+    if f.focus_gained("two") is .Some(why) { app.log.push("two ${why.reason}") }
+    f.text(rest.x, rest.y, "taps ${app.taps} ${app.keys}")
+}
+
+priv fn probe_keys(key: Key, mut app: Probe, mut f: Frame) -> bool {
+    if key.name is .Char {
+        app.keys.push(key.text)
+        return true
+    }
+    false
+}
+
+test "a key reaches the focused part once and draws after" {
+    let app = test_app(Probe {}, probe_view, columns: 20, rows: 4, keys: .Some(probe_keys), mouse: .Motion)
+    assert app.screen() == [">one 0", " two 0", "taps 0", ""]
+    app.press("enter")
+    assert app.screen() == [">one 1", " two 0", "taps 1", ""]
+    app.type_text("ab")
+    assert app.screen()[2] == "taps 1 ab"
+    app.press("tab")
+    assert app.focused() == "two/content"
+    app.press("enter")
+    assert app.screen() == [" one 1", ">two 1", "taps 1 ab", ""]
+    app.click(1, 0)
+    assert app.screen() == [">one 2", " two 1", "taps 3 ab", ""]
+    assert app.state().log == ["press keyboard", "two tab", "press mouse"]
+    app.close()
+}
+
+test "a canceled change leaves the component as it was" {
+    let app = test_app(Probe { veto: true }, probe_view, columns: 20, rows: 4)
+    app.press("enter")
+    assert app.screen()[0] == ">one 0"
+    assert app.state().log.len() == 1
+    app.close()
+}
+
+priv struct Asking {
+    open: bool = false
+    answers: Vec<str> = []
+}
+
+priv fn asking_view(mut app: Asking, mut f: Frame) {
+    let ask = button(mut f, Rect { columns: 12, rows: 1 }, id: "ask", label: "Ask")
+    if ask.pressed { app.open = true }
+    let dialog = Dialog.root(mut f, open: .Some(app.open), title: "Sure?", keys: true) { mut f, dialog =>
+        dialog.content(mut f, center(f.rect, 16, 4)) { mut f, part =>
+            if f.first_key(part) is .Some(key) && key.text == "y" {
+                app.answers.push("y")
+                f.take_event()
+            }
+            let (first, second) = rows2(part.rect, 1, 1)
+            if button(mut f, first, id: "yes", label: "Yes").pressed {
+                app.answers.push("yes")
+                app.open = false
+            }
+            if button(mut f, second, id: "no", label: "No").pressed { app.open = false }
+        }
+    }
+    if dialog.open_changed is .Some(change) {
+        app.open = change.value
+        app.answers.push(change.reason)
+    }
+}
+
+test "a dialog keeps the keys and gives the focus back" {
+    let app = test_app(Asking {}, asking_view, columns: 20, rows: 6, mouse: .Motion)
+    assert app.focused() == "ask/content"
+    app.press("space")
+    assert app.focused() == "yes/content"
+    assert app.screen() == ["[ Ask ]", "  \u{256d} Sure? \u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{256e}", "  \u{2502}[ Yes ]       \u{2502}", "  \u{2502}[ No ]        \u{2502}", "  \u{2570}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{256f}", ""]
+    app.type_text("y")
+    app.press("tab")
+    app.press("tab")
+    assert app.focused() == "yes/content"
+    app.click(1, 0)
+    assert app.focused() == "yes/content"
+    app.press("escape")
+    assert app.focused() == "ask/content"
+    app.press("enter")
+    app.press("enter")
+    assert app.state().answers == ["y", "escape-key", "yes"]
+    assert app.focused() == "ask/content"
+    app.close()
+}
+
+test "drawing a frame that didn't change allocates nothing" {
+    let app = test_app(Asking { open: true }, asking_view, columns: 20, rows: 6, mouse: .Motion)
+    for _ in 0..3 { app.redraw()
+        app.settle() }
+    let before = std.perf.heap_allocs()
+    app.redraw()
+    app.settle()
+    let made = std.perf.heap_allocs() - before
+    assert made == 0
+    app.close()
+}

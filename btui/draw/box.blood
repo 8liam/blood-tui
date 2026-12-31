@@ -1,0 +1,77 @@
+// Ported from vercel-labs/tui packages/tui/src/draw/box.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy, Eq, Show)
+pub enum Border {
+    Rounded
+    Single
+    Double
+    Heavy
+    Ascii
+}
+
+@derive(Copy)
+priv struct BorderLines {
+    top_left: u32
+    top_right: u32
+    bottom_left: u32
+    bottom_right: u32
+    across: u32
+    down: u32
+}
+
+priv fn border_lines(border: Border) -> BorderLines {
+    match border {
+        .Rounded => BorderLines { top_left: '╭', top_right: '╮', bottom_left: '╰', bottom_right: '╯', across: '─', down: '│' }
+        .Single => BorderLines { top_left: '┌', top_right: '┐', bottom_left: '└', bottom_right: '┘', across: '─', down: '│' }
+        .Double => BorderLines { top_left: '╔', top_right: '╗', bottom_left: '╚', bottom_right: '╝', across: '═', down: '║' }
+        .Heavy => BorderLines { top_left: '┏', top_right: '┓', bottom_left: '┗', bottom_right: '┛', across: '━', down: '┃' }
+        .Ascii => BorderLines { top_left: '+', top_right: '+', bottom_left: '+', bottom_right: '+', across: '-', down: '|' }
+    }
+}
+
+/// How a box is drawn: its lines, their style, and a title in its top edge.
+@derive(Copy)
+pub struct BoxOptions {
+    pub border: Border = .Rounded
+    pub style: u32 = 0
+    pub title: view str = ""
+    /// The title's style, or the border's.
+    pub title_style: Option<u32> = .None
+}
+
+// A title leaves a corner and a space on each side.
+const TITLE_ROOM: i64 = 4
+
+/// Draws a border around `rect`, with an optional title in its top edge, and returns the rect
+/// inside it.
+pub fn draw_box(mut cells: Cells, rect: Rect, options: BoxOptions = .{}) -> Rect {
+    if rect.columns < 2 || rect.rows < 2 { return Rect { x: rect.x, y: rect.y } }
+    let lines = border_lines(options.border)
+    let style = options.style
+    let last = rect.x + rect.columns - 1
+    let bottom = rect.y + rect.rows - 1
+    edge(mut cells, rect, rect.y, lines.top_left, lines.across, lines.top_right, style)
+    edge(mut cells, rect, bottom, lines.bottom_left, lines.across, lines.bottom_right, style)
+    for y in std.num.max(rect.y + 1, 0)..std.num.min(bottom, cells.rows) {
+        cells.set_cell(rect.x, y, lines.down, style)
+        cells.set_cell(last, y, lines.down, style)
+    }
+    if !options.title.is_empty() && rect.columns > TITLE_ROOM {
+        let title = options.title_style ?? style
+        let cut = truncate_end(options.title, rect.columns - TITLE_ROOM, ELLIPSIS, cells.ambiguous_width)
+        let at = cells.write(rect.x + 1, rect.y, " ", title, last)
+        at = cells.write(at, rect.y, options.title[..cut.end], title, last)
+        if cut.ellipsis { at = cells.write(at, rect.y, ELLIPSIS, title, last) }
+        let _ = cells.write(at, rect.y, " ", title, last)
+    }
+    Rect { x: rect.x + 1, y: rect.y + 1, columns: rect.columns - 2, rows: rect.rows - 2 }
+}
+
+priv fn edge(mut cells: Cells, rect: Rect, y: i64, first: u32, across: u32, last: u32, style: u32) {
+    if y < 0 || y >= cells.rows { return }
+    let end = rect.x + rect.columns - 1
+    cells.set_cell(rect.x, y, first, style)
+    for x in std.num.max(rect.x + 1, 0)..std.num.min(end, cells.columns) { cells.set_cell(x, y, across, style) }
+    cells.set_cell(end, y, last, style)
+}

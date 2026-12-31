@@ -1,0 +1,783 @@
+// Ported from vercel-labs/tui packages/tui/src/app/app.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How an app runs. `S` is the app's own state.
+pub struct AppOptions<S> {
+    /// Keys no focused part took. True when it handled one.
+    pub keys: Option<fn(Key, mut S, mut Frame) -> bool> = .None
+    /// Colors to draw in; read from the environment unless set.
+    pub colors: Option<ColorDepth> = .None
+    /// The styles components draw with.
+    pub theme: Theme = default_theme()
+    /// The glyphs components draw with, over `default_glyphs`: only the ones the app changes.
+    pub glyphs: GlyphChanges = .{}
+    /// The spacing components draw with, over `default_spacing`: only what the app changes.
+    pub spacing: SpacingChanges = .{}
+    /// Draws inline in this many rows below the cursor, under what the terminal already shows,
+    /// instead of on the alternate screen: a command's prompt or progress. Its last frame stays
+    /// when the app stops, without its blank rows at the bottom.
+    pub rows: Option<i64> = .None
+    /// Draws this many frames a second while the app runs, for animations and games. Without it,
+    /// the app draws only when something changes.
+    pub fps: f64 = 0.0
+    /// Knows which keys are held, for games: `f.is_held("w")`. In a terminal with the kitty
+    /// keyboard protocol, a key is held from its press to its release. In others it counts as held
+    /// until a moment after its last press or repeat. Releases, the modifiers alone and the focus
+    /// never reach components or `keys`.
+    pub held_keys: bool = false
+    /// Whether a multiplexer in front of the terminal passes the graphics protocol's escapes on:
+    /// images then go out wrapped for it to pass on.
+    pub graphics_passthrough: bool = false
+    /// Runs when the window gets or loses the focus, as a terminal reports it while the mouse is on.
+    pub on_focus_change: Option<fn(bool, mut S) -> ()> = .None
+    /// How long the key reader holds a partial escape sequence.
+    pub key_delays: KeyReaderOptions = .{}
+    /// How much of the mouse the app takes on the alternate screen. `Motion` takes all of it: a
+    /// click focuses the part under it and presses an item, and the wheel scrolls the nearest
+    /// scrollable part under it. `Clicks` leaves out moves and drags. `Off` keeps the terminal's
+    /// own selection on a plain drag, and the wheel arrives as arrow keys for the focused part.
+    /// A view can change it while it runs by setting `f.mouse`.
+    pub mouse: MouseMode = .Off
+    /// Rows a wheel report scrolls a view.
+    pub wheel_rows: i64 = 3
+    /// Whether fields, buttons and resting rows are drawn on a surface, a tint of the terminal's
+    /// background, once the terminal says what that is.
+    pub surfaces: bool = true
+    /// Turns wheel reports into the arrow keys for every part: over a `Listbox` it moves the
+    /// highlight.
+    pub wheel_as_arrows: bool = false
+}
+
+/// What took a key. A component part's state can wait for the batch draw; the app and its layers
+/// can change which parts are drawn, so the key after one needs a frame that shows the change.
+@derive(Copy, Eq, Show)
+priv enum Taker {
+    None
+    Component
+    App
+}
+
+/// A step an agent asks for, for its policy to decide.
+@derive(Eq, Show)
+pub struct AgentAction {
+    pub component_id: str
+    pub component: str
+    pub label: str
+    pub action: str
+    pub args: Vec<str>
+}
+
+/// While an agent's step runs, which components its keys may reach.
+priv struct Gate<S> {
+    allow: Option<fn(AgentAction, mut S) -> bool>
+    action: str
+    args: Vec<str>
+    /// What was decided for each component: it's asked once a step.
+    decided: Vec<(u32, bool)> = []
+}
+
+/// Where the focus was before a layer opened.
+@derive(Copy)
+priv struct SavedFocus {
+    layer: u32
+    focus: u32
+}
+
+/// The loop every app runs: draw, route keys to the focused part, draw again.
+priv struct Loop<S> {
+    frame: Frame
+    state: S
+    view: fn(mut S, mut Frame) -> ()
+    keys: Option<fn(Key, mut S, mut Frame) -> bool>
+    on_focus_change: Option<fn(bool, mut S) -> ()>
+    wheel_as_arrows: bool
+    /// Milliseconds since the app started.
+    now: f64 = 0.0
+    /// Drawn since the terminal last got a frame.
+    unpainted: bool = false
+    /// The layers drawn in the frame before, and the focus saved for each.
+    open_layers: Vec<Layer> = []
+    saved_focus: Vec<SavedFocus> = []
+    /// The part last told it has the focus.
+    heard: u32 = 0
+    gate: Option<Gate<S>> = .None
+}
+
+// A view that never settles on what has the focus is drawn as it is after this many tries.
+const MOST_COMPOSES: u64 = 32
+// Canceled changes can lead to other changes, which can be canceled too.
+const MOST_DELIVERIES: u64 = 8
+const MOST_ROWS_WHEEL: i64 = 3
+
+priv fn new_loop<S>(
+    move state: S,
+    view: fn(mut S, mut Frame) -> (),
+    options: AppOptions<S>,
+    columns: i64,
+    rows: i64,
+    depth: ColorDepth,
+) -> Loop<S> {
+    let glyphs = merge_glyphs(default_glyphs(), options.glyphs)
+    let spacing = merge_spacing(default_spacing(), options.spacing)
+    let frame = new_frame(Cells.new(columns, rows), Styles.new(), options.theme, glyphs, spacing)
+    frame.mouse = !(options.mouse is .Off)
+    frame.wheel_rows = if options.wheel_rows > 0 { options.wheel_rows } else { MOST_ROWS_WHEEL }
+    // A surface is a color of its own, so it needs a terminal that shows every color.
+    frame.surfaces = options.surfaces && depth is .Truecolor
+    Loop {
+        frame
+        state
+        view
+        keys: options.keys
+        on_focus_change: options.on_focus_change
+        wheel_as_arrows: options.wheel_as_arrows
+    }
+}
+
+priv fn run_view<S: std.Storable>(mut l: Loop<S>, run: Run) {
+    begin_run(mut l.frame, run)
+    let view = l.view
+    view(mut l.state, mut l.frame)
+}
+
+// Drawing
+
+priv fn draw<S: std.Storable>(mut l: Loop<S>) {
+    let generation = l.frame.styles.generation()
+    l.frame.clock = l.now
+    l.frame.delta = if l.frame.generation > 0 { std.num.max(0.0, l.now - l.frame.time) } else { 0.0 }
+    l.frame.time = l.now
+    compose(mut l)
+    if l.frame.styles.generation() != generation {
+        // A table of styles that filled while the view drew starts over, and the cells drawn
+        // before it hold ids it no longer has: the frame is drawn again, once.
+        compose(mut l)
+    }
+    l.frame.controlled_changed = false
+}
+
+/// Runs the view until the focus it ends with is the one it was drawn with.
+priv fn compose<S: std.Storable>(mut l: Loop<S>) {
+    loop (tries: u64 = 1) {
+        l.frame.dirty = false
+        l.unpainted = true
+        l.frame.cells.clear()
+        l.frame.generation += 1
+        let before = l.frame.focused
+        run_view(mut l, .Draw)
+        let settled = settle_focus(mut l, before)
+        if settled || tries >= MOST_COMPOSES { break }
+        continue(tries + 1)
+    }
+    tell_focus(mut l)
+}
+
+priv fn layer_drawn(layers: Vec<Layer>, id: u32) -> bool {
+    for layer in layers {
+        if layer.id == id { return true }
+    }
+    false
+}
+
+priv fn take_saved(mut saved: Vec<SavedFocus>, layer: u32) -> Option<u32> {
+    for i in 0..saved.len() {
+        if saved[i].layer == layer {
+            let focus = saved[i].focus
+            saved[i] = saved[saved.len() - 1]
+            saved.truncate(saved.len() - 1)
+            return .Some(focus)
+        }
+    }
+    .None
+}
+
+/// A part an id names, or a component's first part, when it can take the focus now.
+priv fn layer_target(f: Frame, id: u32) -> Option<Focusable> {
+    if id == 0 { return .None }
+    let .Some(item) = target_of(f, id) else { return .None }
+    if eligible(f, item, modal_open(f)) { .Some(item) } else { .None }
+}
+
+/// The first part a new layer gives the focus to: the one that asks for it, then the first.
+priv fn first_member(f: Frame, layer: u32) -> Option<Focusable> {
+    let modal = modal_open(f)
+    let first: Option<Focusable> = .None
+    for item in f.focusables {
+        if eligible(f, item, modal) && item.trap == layer {
+            if item.auto_focus { return .Some(item) }
+            if first is .None { first = .Some(item) }
+        }
+    }
+    first
+}
+
+priv fn move_focus(mut f: Frame, to: u32, reason: FocusReason) -> bool {
+    if f.focused == to { return false }
+    f.focused = to
+    f.focus_reason = reason
+    true
+}
+
+/// Decides where the focus is after a frame is drawn. False when the parts drawn didn't know it
+/// yet, so the view must run again.
+priv fn settle_focus<S>(mut l: Loop<S>, before: u32) -> bool {
+    // A layer that closed gives the focus back to where it was when it opened, or to the part it
+    // names. The outermost one that names a part wins.
+    let restored: u32 = 0
+    let final_focus: u32 = 0
+    let index = l.open_layers.len()
+    while index > 0 {
+        index -= 1
+        let closed = l.open_layers[index]
+        if !layer_drawn(l.frame.layers, closed.id) {
+            if closed.final_focus != 0 { final_focus = closed.final_focus }
+            let saved = take_saved(mut l.saved_focus, closed.id)
+            if closed.restore_focus { restored = saved ?? restored }
+        }
+    }
+    // A layer that opened and takes the focus remembers what had it. The last one that names a
+    // part, or that is modal, chooses where the focus goes.
+    let opened: Option<Layer> = .None
+    for layer in l.frame.layers {
+        if !layer_drawn(l.open_layers, layer.id) {
+            if layer.restore_focus && (layer.modal || layer.initial_focus != 0) {
+                let _ = take_saved(mut l.saved_focus, layer.id)
+                l.saved_focus.push(SavedFocus { layer: layer.id, focus: before })
+            }
+            if layer.modal || layer.initial_focus != 0 { opened = .Some(layer) }
+        }
+    }
+    l.open_layers.clear()
+    for layer in l.frame.layers { l.open_layers.push(layer) }
+
+    let moved = false
+    if opened is .Some(layer) {
+        let next = layer_target(l.frame, layer.initial_focus)
+        if next is .None && layer.modal { next = first_member(l.frame, layer.id) }
+        if next is .Some(item) && move_focus(mut l.frame, item.id, .Auto) { moved = true }
+    }
+    let back = layer_target(l.frame, final_focus)
+    if back is .None && restored != 0 {
+        let modal = modal_open(l.frame)
+        if focusable_by_id(l.frame, restored) is .Some(item) && eligible(l.frame, item, modal) { back = .Some(item) }
+    }
+    if back is .Some(item) && move_focus(mut l.frame, item.id, .Restore) { moved = true }
+
+    let restoring = restored != 0 || final_focus != 0
+    let modal = modal_open(l.frame)
+    let first: Option<u32> = .None
+    let asking: Option<u32> = .None
+    let held = false
+    for item in l.frame.focusables {
+        if eligible(l.frame, item, modal) {
+            if item.id == l.frame.focused { held = true }
+            if first is .None { first = .Some(item.id) }
+            if asking is .None && item.auto_focus { asking = .Some(item.id) }
+        }
+    }
+    if first is .Some(id) && !held {
+        // A layer that closed without the part it names goes to the first eligible part;
+        // otherwise the component that asked with `auto_focus`, then the first.
+        let next = if restoring { id } else { asking ?? id }
+        l.frame.focused = next
+        l.frame.focus_reason = if restoring { .Restore } else { .Auto }
+        return false
+    }
+    if first is .None && l.frame.focused != 0 {
+        // Nothing can take the focus: the part that had it, disabled or gone, loses it.
+        l.frame.focused = 0
+        l.frame.focus_reason = .Removed
+        moved = true
+    }
+    !moved
+}
+
+/// Tells the view the focus moved, once, when the view asks about it.
+priv fn tell_focus<S: std.Storable>(mut l: Loop<S>) {
+    let next = if focusable_by_id(l.frame, l.frame.focused) is .Some(item) { item.id } else { 0 }
+    let last = l.heard
+    if next == last { return }
+    l.heard = next
+    l.frame.told_reason = if next == 0 { .Removed } else { l.frame.focus_reason }
+    l.frame.focus_reason = .Auto
+    if !l.frame.focus_listened { return }
+    l.frame.gained = next
+    l.frame.lost = last
+    l.frame.focus_heard = false
+    let cursor = l.frame.cursor
+    run_view(mut l, .Focus)
+    l.frame.cursor = cursor
+    l.frame.gained = 0
+    l.frame.lost = 0
+    if l.frame.focus_heard { l.frame.dirty = true }
+}
+
+// Delivering
+
+priv fn put_back(mut f: Frame) {
+    while (try f.undo.pop()).ok() is .Some(kept) {
+        let at = kept.root.to_u64()
+        free_state(mut f, at)
+        f.nodes[at].state = kept.state
+    }
+}
+
+/// Runs the view so that one part hears something. True when the part took it. A change the app
+/// cancels puts the component back and delivers the event again with that change refused, so what
+/// else the event does still happens; the app hears no change twice.
+priv fn deliver<S: std.Storable>(mut l: Loop<S>, hear: Hear, target: u32, root: u32) -> bool {
+    if target == 0 { return false }
+    let cursor = l.frame.cursor
+    let focused = l.frame.focused
+    let reason = l.frame.focus_reason
+    let capture = l.frame.capture
+    let agent_changes = l.frame.agent_changes.len()
+    l.frame.refused.clear()
+    l.frame.heard.clear()
+    loop (tries: u64 = 1) {
+        l.frame.told.clear()
+        l.frame.canceled.clear()
+        l.frame.next_capture = .None
+        l.frame.hear = hear
+        l.frame.target = target
+        l.frame.target_root = root
+        l.frame.took = false
+        run_view(mut l, .Hear)
+        l.frame.hear = .Nothing
+        if l.frame.canceled.is_empty() || tries >= MOST_DELIVERIES { break }
+        put_back(mut l.frame)
+        l.frame.focused = focused
+        l.frame.focus_reason = reason
+        l.frame.capture = capture
+        l.frame.agent_changes.truncate(agent_changes)
+        l.frame.agent_secrets.truncate(agent_changes)
+        for i in 0..l.frame.canceled.len() { l.frame.refused.push(l.frame.canceled[i]) }
+        for i in 0..l.frame.told.len() { l.frame.heard.push(l.frame.told[i]) }
+        continue(tries + 1)
+    }
+    drop_undo(mut l.frame)
+    l.frame.refused.clear()
+    l.frame.heard.clear()
+    l.frame.target_root = 0
+    l.frame.cursor = cursor
+    let took = l.frame.took
+    l.frame.took = false
+    if took { l.frame.dirty = true }
+    change_capture(mut l)
+    took
+}
+
+/// Ends the capture in force when another was asked for, and starts that one, unless the end
+/// started one itself.
+priv fn change_capture<S: std.Storable>(mut l: Loop<S>) {
+    let .Some(next) = l.frame.next_capture else { return }
+    l.frame.next_capture = .None
+    end_capture(mut l)
+    if l.frame.capture is .None { l.frame.capture = .Some(next) }
+}
+
+priv fn end_capture<S: std.Storable>(mut l: Loop<S>) {
+    let .Some(capture) = l.frame.capture else { return }
+    l.frame.capture = .None
+    l.frame.capture_token = capture.token
+    let _ = deliver(mut l, .CaptureEnd, capture.id, capture.root)
+}
+
+/// Whether an agent's step may reach a component. The user's own keys always do.
+priv fn allowed<S: std.Storable>(mut l: Loop<S>, root: u32) -> bool {
+    if root == 0 { return true }
+    let .Some(gate) = l.gate else { return true }
+    for known in gate.decided {
+        if known.0 == root { return known.1 }
+    }
+    let .Some(allow) = gate.allow else { return true }
+    let action = AgentAction {
+        component_id: l.frame.nodes[root.to_u64()].id.clone()
+        component: ""
+        label: ""
+        action: gate.action.clone()
+        args: gate.args.clone()
+    }
+    for entry in l.frame.agents {
+        if entry.component_id == action.component_id {
+            action.component = entry.component.clone()
+            action.label = entry.label.clone()
+        }
+    }
+    let answer = allow(action, mut l.state)
+    remember(mut l.gate, root, answer)
+    answer
+}
+
+priv fn remember<S: std.Storable>(mut gate: Option<Gate<S>>, root: u32, answer: bool) {
+    match move gate {
+        .Some(held) => {
+            held.decided.push((root, answer))
+            gate = .Some(held)
+        }
+        .None => { gate = .None }
+    }
+}
+
+/// The app's own keys, once no part took one.
+priv fn app_keys<S: std.Storable>(mut l: Loop<S>, key: Key) -> Taker {
+    let .Some(keys) = l.keys else { return .None }
+    if !keys(key, mut l.state, mut l.frame) { return .None }
+    l.frame.dirty = true
+    .App
+}
+
+// Keys
+
+priv fn is_wheel(key: Key) -> bool {
+    match key.mouse {
+        .Some(mouse) => mouse.action is .ScrollUp | .ScrollDown | .ScrollLeft | .ScrollRight
+        .None => false
+    }
+}
+
+/// Whether a key only moves a cursor, a selection, or a viewport: a run of them in one read can
+/// draw once, at its end. A key that types or acts draws before the next one.
+priv fn is_navigation(key: Key) -> bool {
+    if key.mouse is .Some(_) { return is_wheel(key) }
+    key.name is .Up | .Down | .Left | .Right | .Home | .End | .PageUp | .PageDown
+}
+
+priv fn is_left_drag(key: Key) -> bool {
+    match key.mouse {
+        .Some(mouse) => mouse.action is .Drag && mouse.button is .Left
+        .None => false
+    }
+}
+
+/// Whether a drag is one of several inside the drawing's bounds, so only the last one counts.
+priv fn skips_drag(f: Frame, items: [Key], index: u64) -> bool {
+    if !is_left_drag(items[index]) || index + 1 >= items.len() || !is_left_drag(items[index + 1]) { return false }
+    let .Some(bounds) = f.drag_bounds else { return false }
+    let .Some(mouse) = items[index].mouse else { return false }
+    bounds.contains(mouse.x, mouse.y)
+}
+
+/// Routes a key, and draws what it changed before the next one. True when something took it.
+priv fn feed_key<S: std.Storable>(mut l: Loop<S>, key: Key) -> bool {
+    let taker = route(mut l, key)
+    if l.frame.dirty { draw(mut l) }
+    !(taker is .None)
+}
+
+/// Routes the keys one read from the terminal gave, in order. Keys that only move a cursor, a
+/// selection, or a viewport draw once at the end of the read, as long as a component took them;
+/// the app's own handler and a dialog can change which parts are drawn, so a movement key they
+/// took draws before the next key. A key that types or acts, or changes a controlled value, draws
+/// before the next one too. `unhandled` hears every key no part or the app took, in order.
+priv fn feed_keys<S: std.Storable>(mut l: Loop<S>, items: [Key], unhandled: (mut Loop<S>, Key) -> ()) {
+    // Whether the key before this one was a wheel report: a run of them shares one draw.
+    let wheel_before = false
+    for index in 0..items.len() {
+        let key = items[index]
+        if skips_drag(l.frame, items, index) { continue }
+        let moves = is_navigation(key)
+        let wheel = is_wheel(key)
+        // A keyboard movement can move a component's viewport while its draw brings the highlight
+        // into view, so a wheel after one starts from that offset. What moved before any other
+        // key must reach the parts it can change.
+        if l.frame.dirty && (if wheel { !wheel_before } else { !moves }) { draw(mut l) }
+        let taker = route(mut l, key)
+        if taker is .None { unhandled(mut l, key) }
+        let controlled = l.frame.controlled_changed
+        l.frame.controlled_changed = false
+        // Only a movement key a component took may share its draw with the next one.
+        let shares = moves && taker is .Component && !controlled
+        if l.frame.dirty && (!shares || index + 1 == items.len()) { draw(mut l) }
+        wheel_before = wheel
+    }
+}
+
+/// Keeps track of what's held; true when the key is only that, and goes no further.
+priv fn track<S: std.Storable>(mut l: Loop<S>, key: Key) -> bool {
+    if key.name is .Focus | .Blur {
+        let focused = key.name is .Focus
+        if !focused { l.frame.held.clear() }
+        if l.on_focus_change is .Some(tell) {
+            tell(focused, mut l.state)
+            l.frame.dirty = true
+        }
+        return true
+    }
+    if key.event is .Release {
+        l.frame.releases = true
+        l.frame.held.retain { held => held.base != key.base }
+        return true
+    }
+    if !(key.name is .Paste | .Reply | .Mouse) { hold(mut l.frame, key.base) }
+    key.name is .Shift | .Ctrl | .Alt
+}
+
+priv fn hold(mut f: Frame, base: str) {
+    for held in mut f.held {
+        if held.base == base {
+            held.at = f.clock
+            return
+        }
+    }
+    f.held.push(Held { base: base.clone(), at: f.clock })
+}
+
+/// Takes the terminal's background, and the tint an `Auto` surface is drawn in from it.
+priv fn set_background(mut f: Frame, background: Option<u32>) {
+    let .Some(color) = background else { return }
+    if background == f.background { return }
+    f.background = background
+    if !f.surfaces { return }
+    f.tint = .Some(surface_for(color))
+    if f.surface_used { f.dirty = true }
+}
+
+priv fn keep_key(mut f: Frame, key: Key) {
+    f.key = key.clone()
+}
+
+/// A pointer capture takes drags, moves and the release; a press or the wheel still reaches the
+/// part under the pointer. None when it leaves the key alone.
+priv fn route_capture<S: std.Storable>(mut l: Loop<S>, key: Key) -> Option<Taker> {
+    let .Some(capture) = l.frame.capture else { return .None }
+    let .Some(mouse) = key.mouse else {
+        let ends = key.name is .Blur || (key.name is .Escape && capture.cancel_on_escape)
+        if !ends || !allowed(mut l, capture.root) { return .None }
+        end_capture(mut l)
+        if key.name is .Blur { return .None }
+        l.frame.dirty = true
+        return .Some(.App)
+    }
+    if !(mouse.action is .Drag | .Move | .Release) { return .None }
+    l.frame.pointer_x = mouse.x
+    l.frame.pointer_y = mouse.y
+    l.frame.capture_token = capture.token
+    let took = deliver(mut l, .Capture, capture.id, capture.root)
+    let ends = match capture.button {
+        .Some(button) => mouse.button == button
+        .None => true
+    }
+    if mouse.action is .Release && ends { l.frame.capture = .None }
+    .Some(if took { .Component } else { unhandled_mouse(mut l, key) })
+}
+
+/// A mouse report no part took: to the app's keys, unless an open dialog keeps them out.
+priv fn unhandled_mouse<S: std.Storable>(mut l: Loop<S>, key: Key) -> Taker {
+    if modal_open(l.frame) { .None } else { app_keys(mut l, key) }
+}
+
+priv fn arrow_of(action: MouseAction) -> Option<KeyName> {
+    match action {
+        .ScrollUp => .Some(.Up)
+        .ScrollDown => .Some(.Down)
+        .ScrollLeft => .Some(.Left)
+        .ScrollRight => .Some(.Right)
+        _ => .None
+    }
+}
+
+/// A mouse key: to the part under it, from the top, then the app's keys.
+priv fn point<S: std.Storable>(mut l: Loop<S>, key: Key, mouse: Mouse) -> Taker {
+    l.frame.pointer_x = mouse.x
+    l.frame.pointer_y = mouse.y
+    // The top layer hears a press outside it first: closing a menu, or a dialog that opts in.
+    if l.frame.layers.get_cloned(l.frame.layers.len().saturating_sub(1)) is .Some(top) {
+        if top.outside_press && mouse.action is .Press {
+            let also = match top.also {
+                .Some(anchor) => anchor.contains(mouse.x, mouse.y)
+                .None => false
+            }
+            let on = also || top.rect.contains(mouse.x, mouse.y)
+            if !on && allowed(mut l, top.owner) && deliver(mut l, .OutsidePress, top.part, top.owner) { return .Component }
+        }
+    }
+    let trapping = modal_open(l.frame)
+    let index = l.frame.regions.len()
+    // The wheel moves a view, never a selection: it goes to the nearest part under the pointer
+    // that takes it, then outward to the scrollable parts around it, then to the app's keys.
+    let scrolls = is_wheel(key) && !l.wheel_as_arrows
+    while index > 0 {
+        index -= 1
+        let spot = l.frame.regions[index]
+        if (spot.trapped || !trapping) && spot.rect.contains(mouse.x, mouse.y) {
+            if scrolls {
+                if !spot.disabled {
+                    if spot.wheel && deliver(mut l, .Wheel, spot.part, spot.root) { return .Component }
+                    if spot.mouse && deliver(mut l, .Mouse, spot.part, spot.root) { return .Component }
+                }
+            } else if point_region(mut l, key, mouse, spot) {
+                return .Component
+            }
+        }
+    }
+    if trapping { .None } else { app_keys(mut l, key) }
+}
+
+/// A report other than the wheel's over one spot. True when it ended there.
+priv fn point_region<S: std.Storable>(mut l: Loop<S>, key: Key, mouse: Mouse, spot: Region) -> bool {
+    if spot.disabled { return false }
+    let click = mouse.action is .Press && mouse.button is .Left
+    if click && spot.owner != 0 {
+        let target = target_of(l.frame, spot.owner)
+        let _ = focus_on(mut l.frame, target, .Click)
+    }
+    if spot.mouse && deliver(mut l, .Mouse, spot.part, spot.root) { return true }
+    if click && (spot.owner != 0 || spot.press) {
+        if spot.press { let _ = deliver(mut l, .Press, spot.part, spot.root) }
+        l.frame.dirty = true
+        return true
+    }
+    let .Some(name) = arrow_of(mouse.action) else { return false }
+    // The part under the pointer first, focused or not, then the part it is drawn in. A focusable
+    // part's spot and its owner can share one handler, so it runs once.
+    keep_key(mut l.frame, arrow_key(name))
+    let took = deliver(mut l, .Keys, spot.keys, spot.keys_root)
+    if !took && spot.owner != 0 {
+        if target_of(l.frame, spot.owner) is .Some(owner) && owner.has_keys && owner.part != spot.keys {
+            took = deliver(mut l, .Keys, owner.part, owner.root)
+        }
+    }
+    keep_key(mut l.frame, key)
+    took
+}
+
+priv fn arrow_key(name: KeyName) -> Key {
+    Key { name, base: name.text().to_owned(), alone: true }
+}
+
+/// Moves the focus to the next part Tab goes to, or the one before. The parts with a `tab_index`
+/// come first, lowest first, then the rest in draw order; a negative one leaves a part out.
+priv fn tab(mut f: Frame, back: bool) -> bool {
+    let modal = modal_open(f)
+    let order: Vec<Focusable> = []
+    for item in f.focusables {
+        if eligible(f, item, modal) && (item.tab_index ?? 0) >= 0 { order.push(item) }
+    }
+    if order.is_empty() { return false }
+    // Stable, so parts with the same index stay in draw order.
+    for i in 1..order.len() {
+        let at = i
+        while at > 0 && tab_rank(order[at]) < tab_rank(order[at - 1]) {
+            let item = order[at]
+            order[at] = order[at - 1]
+            order[at - 1] = item
+            at -= 1
+        }
+    }
+    let count = order.len()
+    let next = if back { count - 1 } else { 0 }
+    for i in 0..count {
+        if order[i].id == f.focused { next = (i + (if back { count - 1 } else { 1 })) % count }
+    }
+    f.focused = order[next].id
+    f.focus_reason = if back { .ShiftTab } else { .Tab }
+    f.dirty = true
+    true
+}
+
+priv fn tab_rank(item: Focusable) -> i64 {
+    item.tab_index ?? std.i64.MAX
+}
+
+priv fn focused_part(f: Frame) -> Option<Focusable> {
+    let .Some(item) = focusable_by_id(f, f.focused) else { return .None }
+    if eligible(f, item, modal_open(f)) { .Some(item) } else { .None }
+}
+
+/// Gives a key to the first that takes it.
+priv fn route<S: std.Storable>(mut l: Loop<S>, key: Key) -> Taker {
+    l.frame.clock = l.now
+    keep_key(mut l.frame, key)
+    if key.name is .Reply {
+        // The terminal's background: kept, and passed on for an app that asked for its own use.
+        set_background(mut l.frame, background_from(key.text))
+    }
+    if route_capture(mut l, key) is .Some(taker) { return taker }
+    if track(mut l, key) { return .None }
+    if key.mouse is .Some(mouse) { return point(mut l, key, mouse) }
+    // The top layer's keys see every key first, its parts' included. A layer behind it can't take
+    // a key it left.
+    let top = l.frame.layers.get_cloned(l.frame.layers.len().saturating_sub(1))
+    if top is .Some(layer) && layer.keys_first {
+        if allowed(mut l, layer.owner) && deliver(mut l, .KeysFirst, layer.part, layer.owner) { return .App }
+    }
+    // A dialog's keys can move the focus while forwarding a key: an agent's policy must allow the
+    // part that would take it now.
+    if l.gate is .Some(_) && focusable_by_id(l.frame, l.frame.focused) is .Some(current) {
+        if !allowed(mut l, current.root) { return .None }
+    }
+    if key.name is .Tab && !key.ctrl && !key.alt {
+        // A part that takes Tab gets it first, for tab insertion or completion.
+        if focused_part(l.frame) is .Some(current) && current.accepts_tab && current.has_keys {
+            if deliver(mut l, .Keys, current.part, current.root) { return .Component }
+        }
+        if tab(mut l.frame, key.shift) { return .Component }
+    }
+    if focused_part(l.frame) is .Some(current) && current.has_keys {
+        if deliver(mut l, .Keys, current.part, current.root) { return .Component }
+    }
+    if top is .Some(layer) {
+        // The top layer's own keys, then Escape closing it.
+        if layer.keys != 0 && allowed(mut l, layer.keys_owner) && deliver(mut l, .Keys, layer.keys, layer.keys_owner) { return .App }
+        if key.name is .Escape && layer.escape && allowed(mut l, layer.owner) {
+            if deliver(mut l, .Escape, layer.part, layer.owner) { return .App }
+        }
+    }
+    // Nothing behind a modal layer takes keys, the app's included.
+    if modal_open(l.frame) { return .None }
+    app_keys(mut l, key)
+}
+
+/// The key a shortcut like `"down"`, `"space"`, `"ctrl+k"` or `"x"` names.
+priv fn key_of(shortcut: view str) -> Key {
+    let parts = shortcut.to_owned().split("+")
+    let last = parts.len() - 1
+    let name = if parts[last].is_empty() { "+" } else { parts[last].clone() }
+    let key = Key {
+        ctrl: parts.contains("ctrl")
+        alt: parts.contains("alt")
+        shift: parts.contains("shift")
+        alone: true
+    }
+    if name == "space" || name == " " {
+        key.text = " "
+        key.base = "space"
+    } else if key_name_of(name) is .Some(known) {
+        key.name = known
+        key.base = name
+    } else {
+        key.base = name.lower()
+        key.text = name
+    }
+    key
+}
+
+priv fn typed_key(char: view str) -> Key {
+    Key { text: char.to_owned(), base: if char == " " { "space" } else { char.lower() }, alone: true }
+}
+
+/// Changes the screen's size.
+priv fn resize_frame(mut f: Frame, columns: i64, rows: i64) {
+    f.cells.reset(columns, rows)
+    f.rect = Rect { columns: f.cells.columns, rows: f.cells.rows }
+    f.dirty = true
+}
+
+/// The screen as lines of text, without trailing spaces.
+priv fn screen_lines(cells: Cells) -> Vec<str> {
+    let lines: Vec<str> = []
+    for y in 0..cells.rows { lines.push(trim_end(cells.row_text(y))) }
+    lines
+}
+
+/// A printed block's rows down to the last that has something on it, as a command's output reads.
+priv fn block_lines(cells: Cells) -> Vec<str> {
+    let lines = screen_lines(cells)
+    while lines.len() > 0 && lines[lines.len() - 1].is_empty() { lines.truncate(lines.len() - 1) }
+    lines
+}
+
+priv fn trim_end(line: view str) -> str {
+    line.trim_end()
+}

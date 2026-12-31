@@ -1,0 +1,364 @@
+// Ported from vercel-labs/tui packages/tui/src/app/app.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// How a test app runs: its screen, what its terminal says, and an app's options.
+pub struct TestOptions<S> {
+    pub columns: i64 = 80
+    pub rows: i64 = 24
+    /// Draws images as a terminal with the kitty graphics protocol would get them.
+    pub graphics: bool = false
+    /// The terminal's background as `0xrrggbb`, as a terminal that says what it is would.
+    pub background: Option<u32> = .None
+    /// One cell's size in device pixels, as the terminal would report it.
+    pub cell_size: Option<PixelSize> = .None
+    /// The screen's size in device pixels, as the terminal would report it.
+    pub pixel_size: Option<PixelSize> = .None
+    pub keys: Option<fn(Key, mut S, mut Frame) -> bool> = .None
+    pub colors: ColorDepth = .Truecolor
+    pub theme: Theme = default_theme()
+    pub glyphs: GlyphChanges = .{}
+    pub spacing: SpacingChanges = .{}
+    pub fps: f64 = 0.0
+    pub on_focus_change: Option<fn(bool, mut S) -> ()> = .None
+    pub key_delays: KeyReaderOptions = .{}
+    pub mouse: MouseMode = .Off
+    pub wheel_rows: i64 = 3
+    pub surfaces: bool = true
+    pub wheel_as_arrows: bool = false
+}
+
+/// An app on a screen of its own, for tests and agents: press keys, type, and read the screen back
+/// as text. Nothing is written to the terminal.
+///
+/// ```
+/// let app = btui.test_app(App {}, view, columns: 20, rows: 3)
+/// app.press("down")
+/// assert app.screen()[0] == "> second"
+/// ```
+pub struct TestApp<S> {
+    priv loop_: Loop<S>
+    priv reader: KeyReader
+    priv fps: f64
+    /// When the held prefix's deadline passes, as the terminal's timer would deliver it.
+    priv flush_at: f64 = 0.0
+    priv cell_size: Option<PixelSize>
+    priv pixel_size: Option<PixelSize>
+    priv lines: Vec<str> = []
+    priv batch: Vec<Key> = []
+}
+
+/// One cell of a test app's screen: its text and how it's drawn.
+@derive(Eq, Show)
+pub struct TestCell {
+    /// The cell's character, or `""` for the right half of a wide one.
+    pub text: str = ""
+    pub fg: Color = .Default
+    pub bg: Color = .Default
+    pub bold: bool = false
+    pub dim: bool = false
+    pub italic: bool = false
+    pub underline: bool = false
+    pub inverse: bool = false
+    pub strikethrough: bool = false
+    /// The URL it links to, or `""`.
+    pub link: str = ""
+}
+
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64
+    pub y: i64
+}
+
+/// Runs an app on a screen of its own.
+pub fn test_app<S: std.Storable>(move state: S, view: fn(mut S, mut Frame) -> (), options: TestOptions<S>) -> TestApp<S> {
+    let settings = AppOptions<S> {
+        keys: options.keys
+        theme: options.theme
+        glyphs: options.glyphs.clone()
+        spacing: options.spacing
+        on_focus_change: options.on_focus_change
+        mouse: options.mouse
+        wheel_rows: options.wheel_rows
+        surfaces: options.surfaces
+        wheel_as_arrows: options.wheel_as_arrows
+    }
+    let loop_ = new_loop(move state, view, settings, options.columns, options.rows, options.colors)
+    loop_.frame.graphics = options.graphics
+    let app = TestApp {
+        loop_
+        reader: KeyReader.new(options.key_delays)
+        fps: options.fps
+        cell_size: options.cell_size
+        pixel_size: options.pixel_size
+    }
+    apply_pixels(mut app)
+    set_background(mut app.loop_.frame, options.background)
+    draw(mut app.loop_)
+    collect(mut app)
+    app
+}
+
+priv fn ratio(total: i64, count: i64) -> i64 {
+    let parts = std.num.max(1, count)
+    std.num.max(1, (total + parts / 2) / parts)
+}
+
+priv fn apply_pixels<S>(mut app: TestApp<S>) {
+    let rect = app.loop_.frame.rect
+    let columns = std.num.max(1, rect.columns)
+    let rows = std.num.max(1, rect.rows)
+    let cell = match app.cell_size {
+        .Some(size) => Option.Some(size)
+        .None => match app.pixel_size {
+            .Some(size) => Option.Some(PixelSize { width: ratio(size.width, columns), height: ratio(size.height, rows) })
+            .None => Option<PixelSize>.None
+        }
+    }
+    let screen = match app.pixel_size {
+        .Some(size) => Option.Some(size)
+        .None => match app.cell_size {
+            .Some(size) => Option.Some(PixelSize { width: size.width * columns, height: size.height * rows })
+            .None => Option<PixelSize>.None
+        }
+    }
+    app.loop_.frame.cell_size = cell
+    app.loop_.frame.pixel_size = screen
+}
+
+/// Keeps what the app printed above its frame, as the terminal's scrollback would.
+priv fn collect<S>(mut app: TestApp<S>) {
+    for i in 0..app.loop_.frame.printed.len() {
+        for line in block_lines(app.loop_.frame.printed[i]) { app.lines.push(line.clone()) }
+    }
+    app.loop_.frame.printed.clear()
+}
+
+/// The app's state.
+pub fn TestApp.state<S>(app: TestApp<S>) -> view S {
+    app.loop_.state
+}
+
+/// Changes the app's state from outside the view, as a finished download would, and draws again.
+pub fn TestApp.update<S: std.Storable>(mut app: TestApp<S>, change: (mut S) -> ()) {
+    change(mut app.loop_.state)
+    app.loop_.frame.dirty = true
+    app.settle()
+}
+
+/// Draws now what changed.
+pub fn TestApp.settle<S: std.Storable>(mut app: TestApp<S>) {
+    if app.loop_.frame.dirty { draw(mut app.loop_) }
+    collect(mut app)
+}
+
+/// Marks the screen as out of date, so the next look at it draws.
+pub fn TestApp.redraw<S>(mut app: TestApp<S>) {
+    app.loop_.frame.dirty = true
+}
+
+/// Sends what the terminal would: `"\r"`, `"\u{1b}[B"`, a bracketed paste.
+pub fn TestApp.input<S: std.Storable>(mut app: TestApp<S>, data: view str) {
+    app.batch.clear()
+    app.reader.read(data, mut app.batch)
+    feed_keys(mut app.loop_, app.batch) { _, _ => {} }
+    let delay = app.reader.flush_delay()
+    app.flush_at = if delay > 0 { app.loop_.now + delay.to_f64() } else { 0.0 }
+    app.settle()
+}
+
+/// Presses one key by its shortcut: `"down"`, `"enter"`, `"space"`, `"ctrl+k"`, `"x"`.
+pub fn TestApp.press<S: std.Storable>(mut app: TestApp<S>, shortcut: view str) {
+    let _ = feed_key(mut app.loop_, key_of(shortcut))
+    app.settle()
+}
+
+/// Types text one keystroke at a time.
+pub fn TestApp.type_text<S: std.Storable>(mut app: TestApp<S>, text: view str) {
+    for char in text.chars() {
+        let typed = ""
+        typed.push_char(char)
+        let _ = feed_key(mut app.loop_, typed_key(typed))
+    }
+    app.settle()
+}
+
+/// Clicks the left button on a cell, counted from 0 at the top left: a press and a release, as the
+/// terminal sends them. Parts take the mouse in an app run with `mouse`.
+pub fn TestApp.click<S: std.Storable>(mut app: TestApp<S>, x: i64, y: i64) {
+    let down = mouse_report(LEFT_BUTTON, x, y, "M")
+    let up = mouse_report(LEFT_BUTTON, x, y, "m")
+    app.input("$down$up")
+}
+
+const LEFT_BUTTON: i64 = 0
+const WHEEL_UP: i64 = 64
+const WHEEL_DOWN: i64 = 65
+
+/// A mouse report as the terminal sends it (SGR), for a cell counted from 0.
+pub fn mouse_report(code: i64, x: i64, y: i64, end: view str) -> str {
+    "\u{1b}[<$code;${std.num.max(0, x) + 1};${std.num.max(0, y) + 1}$end"
+}
+
+/// Turns the mouse wheel once over a cell: up, or down.
+pub fn TestApp.wheel<S: std.Storable>(mut app: TestApp<S>, x: i64, y: i64, down: bool) {
+    let report = mouse_report(if down { WHEEL_DOWN } else { WHEEL_UP }, x, y, "M")
+    app.input(report)
+}
+
+/// The screen as lines of text, without trailing spaces.
+pub fn TestApp.screen<S: std.Storable>(mut app: TestApp<S>) -> Vec<str> {
+    app.settle()
+    screen_lines(app.loop_.frame.cells)
+}
+
+/// Prints `count` rows above the app, drawn by `view` as `Frame.print` draws them, and keeps what
+/// they say for `scrollback`.
+pub fn TestApp.print<S: std.Storable>(mut app: TestApp<S>, count: i64, view: (mut Frame) -> ()) {
+    let cells = printed_cells(mut app.loop_.frame, count, view)
+    for line in block_lines(cells) { app.lines.push(line.clone()) }
+    app.settle()
+}
+
+/// What the app printed above its frame: every line, oldest first.
+pub fn TestApp.scrollback<S>(app: TestApp<S>) -> view Vec<str> {
+    app.lines
+}
+
+/// Where `text` first is on the screen, from the top, as the cell it starts at: what `click` takes.
+pub fn TestApp.find<S: std.Storable>(mut app: TestApp<S>, text: view str) -> Option<Point> {
+    app.settle()
+    if text.is_empty() { return .None }
+    for y in 0..app.loop_.frame.cells.rows {
+        let line = app.loop_.frame.cells.row_text(y)
+        if (try line.find(text)).ok() is .Some(at) {
+            return .Some(Point { x: column_of(app.loop_.frame.cells, y, at), y })
+        }
+    }
+    .None
+}
+
+/// The column that byte `at` of a row's text is drawn at: wide characters before it take two.
+priv fn column_of(cells: Cells, y: i64, at: u64) -> i64 {
+    let start = (y * cells.columns).to_u64()
+    let count = cells.columns.to_u64()
+    let x: u64 = 0
+    let text = ""
+    while x < count && text.len() < at {
+        cells.push_cell_text(mut text, start + x)
+        x += 1
+    }
+    while x < count && cells.widths[start + x] == 0 { x += 1 }
+    x.to_i64()
+}
+
+priv fn cell_color(value: i64) -> Color {
+    if value < 0 { return .Default }
+    if value >= RGB { .Rgb((value - RGB).to_u32()) } else { .Index(value.to_u8()) }
+}
+
+/// A cell of the screen, counted from 0 at the top left: its text and style.
+pub fn TestApp.cell<S: std.Storable>(mut app: TestApp<S>, x: i64, y: i64) -> TestCell {
+    app.settle()
+    let cells = app.loop_.frame.cells
+    if !app.loop_.frame.rect.contains(x, y) { return TestCell {} }
+    let at = (y * cells.columns + x).to_u64()
+    let text = ""
+    cells.push_cell_text(mut text, at)
+    let id = cells.styles[at]
+    if id & PACKED != 0 {
+        return TestCell { text, fg: .Rgb(packed_color(id, false)), bg: .Rgb(packed_color(id, true)) }
+    }
+    let styles = app.loop_.frame.styles
+    let index = id.to_u64()
+    let bits = styles.attributes[index]
+    TestCell {
+        text
+        fg: cell_color(styles.foregrounds[index])
+        bg: cell_color(styles.backgrounds[index])
+        bold: bits & BOLD != 0
+        dim: bits & DIM != 0
+        italic: bits & ITALIC != 0
+        underline: bits & UNDERLINE != 0
+        inverse: bits & INVERSE != 0
+        strikethrough: bits & STRIKETHROUGH != 0
+        link: styles.link_url(styles.links[index]).to_owned()
+    }
+}
+
+/// Moves the app's clock on by `ms` and draws: with `fps`, or after a frame that called `animate`
+/// or whose `redraw_after` passed, a frame as the timer would; otherwise only what changed.
+pub fn TestApp.advance<S: std.Storable>(mut app: TestApp<S>, ms: f64) {
+    app.loop_.now += std.num.max(0.0, ms)
+    app.loop_.frame.clock = app.loop_.now
+    if app.flush_at > 0.0 && app.loop_.now >= app.flush_at {
+        app.flush_at = 0.0
+        app.batch.clear()
+        app.reader.flush(mut app.batch)
+        feed_keys(mut app.loop_, app.batch) { _, _ => {} }
+    }
+    let woken = match app.loop_.frame.wake_at {
+        .Some(at) => app.loop_.now >= at
+        .None => false
+    }
+    if app.fps > 0.0 || app.loop_.frame.animating || woken { app.loop_.frame.dirty = true }
+    app.settle()
+}
+
+/// What images sent the terminal, and empties it: their data and placements.
+pub fn TestApp.graphics<S>(mut app: TestApp<S>) -> Vec<u8> {
+    let out = app.loop_.frame.graphics_out.view_of().to_vec()
+    app.loop_.frame.graphics_out.clear()
+    out
+}
+
+/// What the app put on the clipboard, oldest first.
+pub fn TestApp.copied<S>(app: TestApp<S>) -> view Vec<str> {
+    app.loop_.frame.copied
+}
+
+/// Moves the focus to a part by its id, or to a component's id for its first part that takes keys.
+/// False when it isn't drawn, takes no keys, or a dialog keeps it out.
+pub fn TestApp.focus<S: std.Storable>(mut app: TestApp<S>, id: view str) -> bool {
+    let moved = app.loop_.frame.focus(id)
+    app.settle()
+    moved
+}
+
+/// The id of the part with the focus.
+pub fn TestApp.focused<S>(app: TestApp<S>) -> view str {
+    app.loop_.frame.focused_id()
+}
+
+/// The code the app stopped with, once it did.
+pub fn TestApp.stopped<S>(app: TestApp<S>) -> Option<u8> {
+    app.loop_.frame.stop_with
+}
+
+/// The frame as it was last drawn: its cursor, its rect, its theme.
+pub fn TestApp.frame<S>(app: TestApp<S>) -> view Frame {
+    app.loop_.frame
+}
+
+/// What a resized terminal says about its pixels.
+@derive(Copy)
+pub struct Pixels {
+    pub cell_size: Option<PixelSize> = .None
+    pub pixel_size: Option<PixelSize> = .None
+}
+
+/// Changes the screen's size, as a terminal would: the screen's pixel report describes the old
+/// window, so it's dropped unless given again. A cell's report still holds and gives the new
+/// screen's size.
+pub fn TestApp.resize<S: std.Storable>(mut app: TestApp<S>, columns: i64, rows: i64, pixels: Pixels = .{}) {
+    resize_frame(mut app.loop_.frame, columns, rows)
+    app.pixel_size = pixels.pixel_size
+    if pixels.cell_size is .Some(_) { app.cell_size = pixels.cell_size }
+    apply_pixels(mut app)
+    app.settle()
+}
+
+/// Gives back what the app's components keep. A program with one test app doesn't need it.
+pub fn TestApp.close<S>(mut app: TestApp<S>) {
+    close_frame(mut app.loop_.frame)
+}

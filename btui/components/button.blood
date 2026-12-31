@@ -1,0 +1,140 @@
+// Ported from vercel-labs/tui packages/tui/src/components/button.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy)
+pub struct ButtonProps {
+    pub id: view str = ""
+    /// What's drawn on it, and what agents call it.
+    pub label: view str = ""
+    /// Whether it takes keys and clicks. A disabled button draws with the `disabled` role and Tab
+    /// skips it.
+    pub disabled: bool = false
+    pub auto_focus: bool = false
+    pub tab_index: Option<i64> = .None
+    pub focusable: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// What happened to a button in this run of the view.
+pub struct ButtonEvents {
+    /// Enter or Space while focused, a click, or a program or an agent pressed it.
+    pub pressed: bool = false
+    /// The key that pressed it. None when the program or an agent did.
+    pub key: Option<Key> = .None
+}
+
+/// An action. Enter or Space while it has the focus, or a click, presses it.
+@derive(Copy)
+pub struct Button {
+    pub root: Root
+    pub props: ButtonProps
+}
+
+priv struct ButtonState {
+    events: ButtonEvents = .{}
+}
+
+/// Draws a button in `rect` with its label.
+///
+/// ```
+/// if btui.button(mut f, rect, label: "Save").pressed { save(mut app) }
+/// ```
+pub fn button(mut f: Frame, rect: Rect, props: ButtonProps) -> ButtonEvents {
+    Button.root(mut f, props) { mut f, button => button.content(mut f, rect) }
+}
+
+/// Starts a button whose parts `body` draws.
+pub fn Button.root(mut f: Frame, props: ButtonProps, body: (mut Frame, Button) -> ()) -> ButtonEvents {
+    let root = f.open_root(
+        "button",
+        RootProps {
+            id: props.id
+            label: props.label
+            agent: props.agent
+            look: props.look
+            style: props.style
+            auto_focus: props.auto_focus
+            tab_index: props.tab_index
+            focusable: props.focusable
+            disabled: props.disabled
+        },
+        true,
+    )
+    let button = Button { root, props }
+    if f.describes(root) {
+        f.describe(root, "button", props.label, state: [state_flag("disabled", props.disabled), state_text("label", props.label)], actions: ["press"])
+    }
+    if f.call_for(root) is .Some(call) {
+        if call.action == "press" {
+            let pressed = button.press(mut f)
+            f.answer_call(if pressed { "" } else { "it is disabled" })
+        }
+    }
+    body(mut f, button)
+    let state = f.take_state(root) { => ButtonState {} }
+    let events = std.mem.replace(mut state.events, ButtonEvents {})
+    f.put_state(root, move state)
+    events
+}
+
+priv fn Button.set_pressed(button: Button, mut f: Frame, move key: Option<Key>) {
+    let state = f.take_state(button.root) { => ButtonState {} }
+    state.events = ButtonEvents { pressed: true, key }
+    f.put_state(button.root, move state)
+    f.redraw()
+}
+
+/// Presses it, as Enter does. False when it's disabled.
+pub fn Button.press(button: Button, mut f: Frame) -> bool {
+    if button.props.disabled { return false }
+    button.set_pressed(mut f, .None)
+    true
+}
+
+/// The part that takes keys and clicks, drawn as the label inside brackets.
+pub fn Button.content(button: Button, mut f: Frame, rect: Rect) {
+    button.content_with(mut f, rect) { mut f, part => draw_button(mut f, button.props.label, part) }
+}
+
+/// The part that takes keys and clicks, drawn by `body`.
+pub fn Button.content_with(button: Button, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    let live = !button.props.disabled
+    let theme = f.theme_of(button.root)
+    let style = if !live {
+        theme.disabled
+    } else if f.part_focused(button.root, "content") {
+        merge_styles(theme.primary, theme.highlight)
+    } else {
+        theme.primary
+    }
+    let part = f.open_part(button.root, rect, name: "content", focusable: live, keys: live, mouse: live, style: style)
+    let press = Press { disabled: !live }
+    if press.heard(f, part) {
+        let key = f.event_key()
+        button.set_pressed(mut f, .Some(key))
+        f.take_event()
+    }
+    body(mut f, part)
+    part.close(mut f)
+}
+
+priv fn draw_button(mut f: Frame, label: view str, part: Part) {
+    let pad = f.spacing_of(part.root).padding
+    let start = f.glyphs_of(part.root).button_start.clone()
+    let end = f.glyphs_of(part.root).button_end.clone()
+    let room = std.num.max(0, part.rect.columns - f.width(start) - f.width(end) - pad * 2)
+    let rect = part.rect
+    // On a surface the fill says it's a button: the brackets leave their room empty.
+    let x = f.glyph_or_room(rect, rect.x, start, part)
+    x = f.spaces_in(rect, x, rect.y, pad, part.style)
+    x = f.cut_in(rect, x, rect.y, label, room, part.style)
+    x = f.spaces_in(rect, x, rect.y, pad, part.style)
+    let _ = f.glyph_or_room(rect, x, end, part)
+}
+
+priv fn Frame.glyph_or_room(mut f: Frame, rect: Rect, x: i64, glyph: str, part: Part) -> i64 {
+    if part.root.raised { return f.spaces_in(rect, x, rect.y, f.width(glyph), part.style) }
+    f.write_in(rect, x, rect.y, glyph, part.style)
+}

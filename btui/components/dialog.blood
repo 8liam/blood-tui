@@ -1,0 +1,128 @@
+// Ported from vercel-labs/tui packages/tui/src/components/dialog.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+@derive(Copy)
+pub struct DialogProps {
+    pub id: view str = ""
+    pub label: view str = ""
+    /// Whether it's open, controlled.
+    pub open: Option<bool> = .None
+    pub default_open: bool = false
+    /// Drawn in its border.
+    pub title: view str = ""
+    /// Whether its content hears each key while it's open, before its parts and before Tab moves
+    /// the focus: ask with `f.first_key(part)` in the body, and call `f.take_event()` for a key it
+    /// handled. Escape closes the dialog unless the body took it.
+    pub keys: bool = false
+    /// Whether Escape closes it.
+    pub dismissible: bool = true
+    pub style: Style = .{}
+    pub agent: Privacy = .Open
+    pub look: Look = .{}
+}
+
+/// What happened to a dialog in this run of the view.
+pub struct DialogEvents {
+    /// It opened or closed. Reasons: `escape-key` or `imperative`.
+    pub open_changed: Option<Change<bool>> = .None
+}
+
+/// A box over everything else. While it's open, Tab moves only between its own parts, keys reach
+/// nothing behind it, and Escape closes it.
+@derive(Copy)
+pub struct Dialog {
+    pub root: Root
+    pub props: DialogProps
+}
+
+priv struct DialogState {
+    open: Value<bool>
+}
+
+/// Starts a dialog. `body` draws its `content` with a rect and a body of its own.
+///
+/// ```
+/// let dialog = btui.Dialog.root(mut f, open: .Some(app.asking), title: "Quit?") { mut f, dialog =>
+///     dialog.content(mut f, btui.center(f.rect, 30, 5)) { mut f, part =>
+///         if btui.button(mut f, part.rect, label: "Yes").pressed { f.stop() }
+///     }
+/// }
+/// if dialog.open_changed is .Some(change) { app.asking = change.value }
+/// ```
+pub fn Dialog.root(mut f: Frame, props: DialogProps, body: (mut Frame, Dialog) -> ()) -> DialogEvents {
+    let root = f.open_root(
+        "dialog",
+        RootProps { id: props.id, label: props.label, agent: props.agent, look: props.look, style: props.style },
+        true,
+    )
+    let dialog = Dialog { root, props }
+    if f.describes(root) {
+        let open = dialog.is_open(mut f)
+        f.describe(root, "dialog", props.label, state: [state_flag("open", open), state_text("title", props.title)], actions: ["open", "close"])
+    }
+    if f.call_for(root) is .Some(call) {
+        if call.action == "open" || call.action == "close" {
+            let _ = dialog.set_open(mut f, call.action == "open")
+            f.answer_call("")
+        }
+    }
+    body(mut f, dialog)
+    let state = f.take_state(root) { => DialogState { open: Value.new(props.default_open) } }
+    let open_changed = state.open.take_change()
+    f.put_state(root, move state)
+    DialogEvents { open_changed }
+}
+
+/// Whether it's open now.
+pub fn Dialog.is_open(dialog: Dialog, mut f: Frame) -> bool {
+    let props = dialog.props
+    if props.open is .Some(given) { return given }
+    let state = f.take_state(dialog.root) { => DialogState { open: Value.new(props.default_open) } }
+    let open = state.open.stored
+    f.put_state(dialog.root, move state)
+    open
+}
+
+/// Opens or closes it. False when its owner canceled the change.
+pub fn Dialog.set_open(dialog: Dialog, mut f: Frame, open: bool) -> bool {
+    dialog.change_open(mut f, open, "imperative", false)
+}
+
+priv fn Dialog.change_open(dialog: Dialog, mut f: Frame, open: bool, reason: view str, by_key: bool) -> bool {
+    let props = dialog.props
+    let cause = Cause { name: "open", reason, by_key, controlled: props.open is .Some(_) }
+    let state = f.take_state(dialog.root) { => DialogState { open: Value.new(props.default_open) } }
+    let changed = f.set_value(dialog.root, mut state.open, open, cause)
+    f.put_state(dialog.root, move state)
+    changed
+}
+
+/// The box and what's in it, while the dialog is open. `body` gets the part, whose `rect` is the
+/// one left inside the border.
+pub fn Dialog.content(dialog: Dialog, mut f: Frame, rect: Rect, body: (mut Frame, Part) -> ()) {
+    if !dialog.is_open(mut f) { return }
+    let layer = LayerOptions { keys_first: dialog.props.keys }
+    let part = f.open_part(dialog.root, rect, name: "content", keys: true, layer: .Some(layer))
+    if part.hears is .Keys && dialog.props.dismissible && f.event_key().name is .Escape {
+        if dialog.change_open(mut f, false, "escape-key", true) { f.take_event() }
+    }
+    part.rect = draw_dialog(mut f, dialog, part)
+    body(mut f, part)
+    part.close(mut f)
+}
+
+priv fn draw_dialog(mut f: Frame, dialog: Dialog, part: Part) -> Rect {
+    f.paint(part.rect, part.style)
+    let border: Border = match f.glyphs_of(dialog.root).border {
+        .None => { return part.rect }
+        .Rounded => .Rounded
+        .Single => .Single
+        .Double => .Double
+        .Heavy => .Heavy
+        .Ascii => .Ascii
+    }
+    let theme = f.theme_of(dialog.root)
+    let style = f.styles.style(instance_style(theme.border, dialog.root.style))
+    let title_style = f.styles.style(instance_style(theme.heading, dialog.root.style))
+    draw_box(mut f.cells, part.rect, title: dialog.props.title, border: border, style: style, title_style: .Some(title_style))
+}

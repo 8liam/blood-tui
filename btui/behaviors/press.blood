@@ -1,0 +1,36 @@
+// Ported from vercel-labs/tui packages/tui/src/behaviors/press.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The activation shared by buttons, switches and triggers: Enter or Space, a left click, or a
+/// program.
+@derive(Copy)
+pub struct Press {
+    pub disabled: bool = false
+    /// Whether Space presses it along with Enter. A control can leave it to its app.
+    pub space: bool = true
+}
+
+/// Whether a key presses the control: Enter or Space, on its own.
+pub fn Press.keys(press: Press, key: Key) -> bool {
+    if press.disabled || !key.alone || key.ctrl || key.alt { return false }
+    match key.name {
+        .Enter => !key.shift
+        .Char => press.space && key.text == " "
+        _ => false
+    }
+}
+
+/// Whether a mouse report presses the control: a left click.
+pub fn Press.mouse(press: Press, key: Key) -> bool {
+    let .Some(mouse) = key.mouse else { return false }
+    !press.disabled && mouse.action is .Press && mouse.button is .Left
+}
+
+/// Whether a part hears a press of the control in this run of the view, as `keys` and `mouse` say.
+pub fn Press.heard(press: Press, f: Frame, part: Part) -> bool {
+    match part.hears {
+        .Keys => press.keys(f.event_key())
+        .Mouse | .Press => press.mouse(f.event_key())
+        _ => false
+    }
+}
