@@ -57,9 +57,12 @@ class Needs:
     codes: tuple[int, ...] = (0, CTRL_C_CODE)
     # Drawn below the cursor, on the main screen.
     inline: bool = False
+    # What it prints, for one that takes no terminal.
+    prints: bytes = b""
 
 
 NEEDS = {
+    "agent": Needs(codes=(0,), prints=b'{"ok":true,'),
     "deploy": Needs(inline=True),
     # Reads a small folder, and quits by a key of its own.
     "disk": Needs(args=("examples",), quit=b"\x11", codes=(0,)),
@@ -106,6 +109,10 @@ def check_restored(app: App, needs: Needs) -> None:
 
 
 def drive(app: App, needs: Needs) -> None:
+    if needs.prints:
+        app.until(needs.prints)
+        check((code := app.finish()) in needs.codes, f"exit code {code}")
+        return
     # An app below the cursor doesn't clear the screen.
     start = b"" if needs.inline else ERASE_SCREEN
     wait_for_frame(app, 0, start, "no first frame")

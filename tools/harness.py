@@ -1,4 +1,4 @@
-"""Builds the programs in tools/harness, in a workspace where they depend on btui as an app would."""
+"""Builds the programs in tools/harness and the examples, in a workspace where they depend on btui as an app would."""
 
 import os
 import shutil
@@ -17,19 +17,19 @@ def blood() -> str:
 
 
 def build(folder: Path, names: list[str]) -> dict[str, Path]:
-    """Builds each program into `folder`, and says where it is."""
-    for member in ("btui", "tools/harness"):
+    """Builds each program, named like `harness.live`, into `folder`, and says where it is."""
+    for member in ("btui", "tools/harness", "examples"):
         target = folder / Path(member).name
         shutil.copytree(ROOT / member, target, ignore=shutil.ignore_patterns("tests", ".blood"))
     (folder / "workspace.blood").write_text(
-        f'Workspace {{\n    toolchain: "{TOOLCHAIN}"\n    members: ["btui", "harness"]\n}}\n'
+        f'Workspace {{\n    toolchain: "{TOOLCHAIN}"\n    members: ["btui", "harness", "examples"]\n}}\n'
     )
     env = {**os.environ, "BLOOD_TOOLCHAIN": TOOLCHAIN}
     built = {}
     for name in names:
-        built[name] = folder / name
+        built[name] = folder / name.split(".")[-1]
         done = subprocess.run(
-            [blood(), "build", f"harness.{name}.main", "-o", str(built[name])],
+            [blood(), "build", f"{name}.main", "-o", str(built[name])],
             cwd=folder, env=env, capture_output=True, text=True, timeout=BUILD_TIMEOUT_S,
         )
         if done.returncode != 0:

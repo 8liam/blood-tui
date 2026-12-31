@@ -1,0 +1,30 @@
+namespace examples.driven
+
+/// Makes the script's next call, as the example does.
+priv fn call_in_test(mut app: btui.TestApp<App>) {
+    app.update { mut state => begin_call(mut state) }
+    let steps = steps_of_call(app.state())
+    if steps.is_empty() {
+        let snapshot = app.snapshot()
+        app.update { mut state => tell_snapshot(mut state, snapshot) }
+    } else {
+        let result = app.act(steps)
+        app.update { mut state => tell_result(mut state, result) }
+    }
+}
+
+/// Moves the clock on, with the calls that are due by then.
+priv fn advance(mut app: btui.TestApp<App>, mut now: f64, ms: f64) {
+    now += ms
+    while app.state().due <= now { call_in_test(mut app) }
+    app.advance(ms)
+}
+
+test "driven draws what upstream's does" {
+    provide { std.sys.Host } {
+        let recording = examples.support.Recording.read("driven")?
+        let app = btui.test_app(App {}, view, columns: recording.columns, rows: recording.rows, fps: FPS, mouse: .Motion)
+        let now: f64 = 0.0
+        assert examples.support.replay_by(mut app, recording) { mut app, ms => advance(mut app, mut now, ms) }? == ""
+    }
+}

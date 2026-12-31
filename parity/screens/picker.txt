@@ -1,0 +1,621 @@
+size 80 24
+> start
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> type ap
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> press tab
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+cursor 0 1
+> press down ; press enter
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+cursor 0 1
+> press enter
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+cursor 0 1
+> press shift+tab ; press ctrl+u
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> press ctrl+o
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon                   ╭ Add a fruit ───────────────╮
+=26 13 - - b
+|                         │                            │
+|                         ╰────────────────────────────╯
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+cursor 26 11
+> type Mango
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon                   ╭ Add a fruit ───────────────╮
+=26 13 - - b
+|                         │Mango                       │
+|                         ╰────────────────────────────╯
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+cursor 31 11
+> press enter
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> press ctrl+o ; type x ; press escape
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> press ctrl+o ; press enter
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> press shift+tab
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> press right
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> press tab ; press up
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> press shift+tab ; press left
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> click 5 6
+| All  Picked
+=0 5 i6 - bu
+=5 8 - - d
+|Filter                                  Picked Cherry
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry                              ✓
+=0 39 i6 - bv
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> click 12 0
+| All  Picked
+=0 5 - - d
+=5 8 i6 - buv
+|Picked Cherry
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> click 3 0
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter                                  Picked Cherry
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> wheel 5 6 down
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter                                  Picked Cherry
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d
+> resize 40 10
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter              Picked Cherry
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| tab moves · ←→ switch tabs · enter pick
+=1 39 - - d
+> resize 12 4
+| All
+=0 5 i6 - buv
+|Filte Picked
+=0 5 - - d
+| Ap…
+| tab moves ·
+=1 11 - - d
+> resize 3 2
+|
+| ta
+=1 2 - - d
+> resize 100 30
+| All  Picked
+=0 5 i6 - buv
+=5 8 - - d
+|Filter                                            Picked Cherry
+=0 6 - - d
+| Apple
+| Apricot
+| Banana
+| Blueberry
+| Cherry
+| Fig
+| Grape
+| Kiwi
+| Lemon
+| Mango
+| x
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits
+=1 69 - - d

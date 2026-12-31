@@ -156,7 +156,7 @@ priv fn unescape(source: view str) -> str fails { std.Malformed } {
     out
 }
 
-priv fn act<S: std.Storable>(mut app: btui.TestApp<S>, action: str) fails { std.Malformed } {
+priv fn act<S: std.Storable>(mut app: btui.TestApp<S>, action: str, advance: (mut btui.TestApp<S>, f64) -> ()) fails { std.Malformed } {
     let parts = words(action)
     let name = parts[0].clone()
     let rest = if action.len() > name.len() { action[name.len() + 1..] } else { "" }
@@ -180,7 +180,7 @@ priv fn act<S: std.Storable>(mut app: btui.TestApp<S>, action: str) fails { std.
     } else if name == "advance" {
         let times = if parts.len() > 2 { number(parts[2])? } else { 1 }
         let ms = std.num.parse_f64(parts[1])?
-        for _ in 0..times { app.advance(ms) }
+        for _ in 0..times { advance(mut app, ms) }
     } else if name != "start" {
         fail std.Malformed { at: 0 }
     }
@@ -189,10 +189,20 @@ priv fn act<S: std.Storable>(mut app: btui.TestApp<S>, action: str) fails { std.
 /// Runs the recording's steps on the port. Returns the lines that differ from upstream's, or "".
 /// What the port drew is left in `build/screens/<name>.txt`, to compare the two files.
 pub fn replay<S: std.Storable>(mut app: btui.TestApp<S>, recording: Recording) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    replay_by(mut app, recording, { mut app, ms => app.advance(ms) })?
+}
+
+/// Runs a recording for an example that does something outside its view as time passes: `advance`
+/// does that, and moves the app's clock on.
+pub fn replay_by<S: std.Storable>(
+    mut app: btui.TestApp<S>,
+    recording: Recording,
+    advance: (mut btui.TestApp<S>, f64) -> (),
+) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let differences: Vec<str> = []
     let whole = ""
     for step in recording.steps {
-        for action in step.actions { act(mut app, action)? }
+        for action in step.actions { act(mut app, action, advance)? }
         let screen = drawn(mut app)
         whole.push("> ${std.text.join(step.actions, " ; ")}\n")
         for line in screen { whole.push("$line\n") }

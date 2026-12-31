@@ -1,0 +1,39 @@
+// Ported from vercel-labs/tui examples/agent.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.agent
+
+priv const COLUMNS: i64 = 40
+priv const ROWS: i64 = 5
+
+priv struct App {
+    query: str = ""
+    file: str = ""
+}
+
+priv fn files(query: str) -> Vec<btui.ListboxItem> {
+    let items: Vec<btui.ListboxItem> = []
+    for (value, label) in [("readme", "README.md"), ("license", "LICENSE"), ("package", "package.json")] {
+        if label.lower().contains(query) { items.push(btui.ListboxItem { value: value.clone(), label: label.clone() }) }
+    }
+    items
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    let (top, rest) = btui.rows2(f.rect, 1, -1)
+    let search = btui.input(mut f, top, id: "search", label: "Search", value: .Some(app.query))
+    if search.changed is .Some(change) { app.query = change.value }
+    let list = btui.listbox(mut f, rest, id: "files", label: "Files", items: files(app.query), value: .Some(app.file))
+    if list.changed is .Some(change) { app.file = change.value }
+}
+
+/// Finds the license the way a model would: by typing into the search, then picking a file.
+priv fn find_license() -> btui.AgentResult {
+    let app = btui.test_app(App {}, view, columns: COLUMNS, rows: ROWS)
+    app.act([
+        btui.AgentStep { component_id: "Search", action: "type", args: ["e"] },
+        btui.AgentStep { component_id: "files", action: "select", args: ["license"] },
+    ])
+}
+
+fn main() fails { std.sys.IoError } {
+    provide { std.sys.SystemStdio } { std.sys.Stdio.write_out("${find_license().to_json()}\n")? }
+}

@@ -1,13 +1,13 @@
 // Ported from vercel-labs/tui examples/picker.ts (Apache-2.0). Rewritten in Blood.
-/// The app tools/pty_check.py has an agent drive: `picker` takes the terminal, and `picker mcp`
-/// serves its tools.
-namespace harness.picker
+/// Fruit to filter and pick, which an agent can drive too: `picker` takes the terminal, and
+/// `picker mcp` serves the tools of the one that runs.
+namespace examples.picker
 
 priv const DIALOG_COLUMNS: i64 = 30
 priv const DIALOG_ROWS: i64 = 3
 priv const HINT: str = "tab moves · ←→ switch tabs · enter picks · ctrl+o adds · ctrl+c quits"
 
-priv struct Picker {
+priv struct App {
     query: str = ""
     fruits: Vec<str> = ["Apple", "Apricot", "Banana", "Blueberry", "Cherry", "Fig", "Grape", "Kiwi", "Lemon"]
     picked: Vec<str> = []
@@ -15,7 +15,7 @@ priv struct Picker {
     draft: str = ""
 }
 
-priv fn matching(app: Picker) -> Vec<btui.ListboxItem> {
+priv fn matching(app: App) -> Vec<btui.ListboxItem> {
     let query = app.query.lower()
     let items: Vec<btui.ListboxItem> = []
     for fruit in app.fruits {
@@ -24,7 +24,7 @@ priv fn matching(app: Picker) -> Vec<btui.ListboxItem> {
     items
 }
 
-priv fn fruits(mut app: Picker, mut f: btui.Frame, body: btui.Rect) {
+priv fn fruits(mut app: App, mut f: btui.Frame, body: btui.Rect) {
     let sides = btui.split(body, .Columns, [-1, -1], 1)
     let rows = btui.split(sides[0], .Rows, [1, -1])
     let search = btui.input(mut f, rows[0], id: "search", label: "Filter", value: .Some(app.query), placeholder: "Filter")
@@ -34,7 +34,7 @@ priv fn fruits(mut app: Picker, mut f: btui.Frame, body: btui.Rect) {
     let _ = btui.scroll_area(mut f, sides[1], id: "log", lines: app.picked)
 }
 
-priv fn add_dialog(mut app: Picker, mut f: btui.Frame) {
+priv fn add_dialog(mut app: App, mut f: btui.Frame) {
     let place = btui.center(f.rect, DIALOG_COLUMNS, DIALOG_ROWS)
     let events = btui.Dialog.root(mut f, .{ id: "add", open: .Some(app.adding), title: "Add a fruit" }) { mut f, dialog =>
         dialog.content(mut f, place) { mut f, part =>
@@ -51,7 +51,7 @@ priv fn add_dialog(mut app: Picker, mut f: btui.Frame) {
     if events.open_changed is .Some(change) { app.adding = change.value }
 }
 
-priv fn view(mut app: Picker, mut f: btui.Frame) {
+priv fn view(mut app: App, mut f: btui.Frame) {
     let rows = btui.split(f.rect, .Rows, [1, -1, 1])
     let tabs: Vec<btui.ListboxItem> = [btui.ListboxItem { value: "all", label: "All" }, btui.ListboxItem { value: "picked", label: "Picked" }]
     let _ = btui.Tabs.root(mut f, .{ id: "tabs", label: "View", items: tabs }) { mut f, tabs =>
@@ -73,10 +73,10 @@ priv fn view(mut app: Picker, mut f: btui.Frame) {
 
 priv fn allow_all(action: btui.AgentAction) -> bool { true }
 
-pub fn main() fails { btui.TerminalError } {
+fn main() fails { btui.TerminalError } {
     provide { btui.Live } {
         // An agent may do anything a person can here.
         let agent = btui.AgentServer { name: "picker", allow: allow_all }
-        let _ = btui.run(Picker {}, { mut app, mut f => view(mut app, mut f) }, .{ mouse: .Motion, agent: .Some(agent) })?
+        let _ = btui.run(App {}, { mut app, mut f => view(mut app, mut f) }, .{ mouse: .Motion, agent: .Some(agent) })?
     }
 }

@@ -29,7 +29,7 @@ def main() -> int:
     ops = node("ops").splitlines()
     want = node("keys").splitlines()
     with harness.workspace() as folder:
-        program = harness.build(Path(folder), ["key_dump"])["key_dump"]
+        program = harness.build(Path(folder), ["harness.key_dump"])["harness.key_dump"]
         got = subprocess.run(
             [str(program)], input="\n".join(ops) + "\n", check=True, stdout=subprocess.PIPE, text=True, timeout=RUN_TIMEOUT_S
         ).stdout.splitlines()

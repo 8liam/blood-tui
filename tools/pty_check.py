@@ -1091,7 +1091,7 @@ def run_all(names: list[str]) -> int:
         return done.returncode == 0, (done.stdout + done.stderr).strip()
 
     with harness.workspace() as folder:
-        program = harness.build(Path(folder), ["live", "app", "prompt", "picker"])["live"]
+        program = harness.build(Path(folder), ["harness.live", "harness.app", "harness.prompt", "examples.picker"])["harness.live"]
         with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
             results = list(pool.map(run_one, names))
     for name, (passed, said) in zip(names, results):

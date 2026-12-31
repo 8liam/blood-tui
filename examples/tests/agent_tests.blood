@@ -1,0 +1,9 @@
+namespace examples.agent
+
+test "agent draws what upstream's does" {
+    provide { std.sys.Host } {
+        // What upstream's example prints, on one line.
+        let printed = std.sys.Fs.read_text("parity/screens/agent.json")?
+        assert find_license().to_json() == printed.trim()
+    }
+}

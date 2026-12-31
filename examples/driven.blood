@@ -1,0 +1,242 @@
+// Ported from vercel-labs/tui examples/driven.ts (Apache-2.0). Rewritten in Blood.
+//
+// An app, and an agent using it: the left side is a file picker, and the right side is every call
+// the agent makes to it. No model is behind it: a script makes the calls, through the same
+// `snapshot` and `act` a model gets, and the picker also takes your keys.
+namespace examples.driven
+
+priv const FILES: [str; 9] = [
+    "README.md",
+    "package.json",
+    "src/cart.ts",
+    "src/checkout.ts",
+    "src/delivery.ts",
+    "src/format.ts",
+    "test/cart.test.ts",
+    "test/checkout.test.ts",
+    "test/delivery.test.ts",
+]
+
+/// The script's calls: a component, an action and its argument. The first is a snapshot.
+priv const SCRIPT: [(str, str, str); 6] = [
+    ("", "snapshot", ""),
+    ("Search", "type", "delivery"),
+    ("Files", "highlight", "test/delivery.test.ts"),
+    ("Files", "select", "test/delivery.test.ts"),
+    ("Search", "setValue", ""),
+    ("Files", "select", "src/delivery.ts"),
+]
+
+// How long the agent waits before its first call, between calls, and before it starts over.
+priv const FIRST_MS: f64 = 600.0
+priv const PACE_MS: f64 = 1500.0
+priv const REST_MS: f64 = 4000.0
+
+priv const FPS: f64 = 30.0
+/// The columns from which the agent's calls are beside the app and not below it.
+priv const WIDE: i64 = 72
+priv const APP_COLUMNS: i64 = 48
+/// The rows from which there is room for the calls below the app.
+priv const TALL: i64 = 16
+
+priv const ACCENT: u32 = 0x7aa2ff
+priv const DONE: u32 = 0x5fd787
+priv const FAILED: u32 = 0xff7a90
+priv const QUIET: u32 = 0x878787
+
+/// A line of what the agent did.
+priv enum Entry {
+    Call { name: str, input: str }
+    Note { mark: str, body: str, color: u32 }
+    Gap
+}
+
+priv struct App {
+    query: str = ""
+    file: str = ""
+    by_agent: bool = false
+    calls: i64 = 0
+    /// Which of the script's calls comes next, and when.
+    next: u64 = 0
+    due: f64 = FIRST_MS
+    log: Vec<Entry> = []
+}
+
+priv fn matching(query: str) -> Vec<btui.ListboxItem> {
+    let items: Vec<btui.ListboxItem> = []
+    for file in FILES {
+        if file.contains(query) { items.push(btui.ListboxItem { value: file.clone(), label: file.clone() }) }
+    }
+    items
+}
+
+priv fn draw_picker(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let muted = f.theme.muted
+    let border = f.styles.style(muted)
+    let inside = btui.draw_box(mut f.cells, rect, .{ title: "files", style: border })
+    let (search, rule, list, status) = btui.rows4(inside, 1, 1, -1, 1)
+    f.text(inside.x + 1, search.y, "/", muted)
+    let typed = btui.input(
+        mut f,
+        btui.Rect { x: inside.x + 3, columns: inside.columns - 4, ..search },
+        id: "search",
+        label: "Search",
+        value: .Some(app.query),
+        placeholder: "Search files",
+    )
+    if typed.changed is .Some(change) {
+        app.query = change.value
+        app.by_agent = change.source is .Agent
+    }
+    f.text(inside.x, rule.y, "─".repeat(inside.columns.to_u64()), muted)
+    let picked = btui.listbox(
+        mut f,
+        btui.Rect { x: inside.x + 1, columns: inside.columns - 2, ..list },
+        id: "files",
+        label: "Files",
+        items: matching(app.query),
+        value: .Some(app.file),
+    )
+    if picked.changed is .Some(change) {
+        app.file = change.value
+        app.by_agent = change.source is .Agent
+    }
+    if app.file.is_empty() { return }
+    let by = if app.by_agent { "by the agent" } else { "by you" }
+    f.text_in(inside, inside.x + 1, status.y, "Opened ", muted)
+    f.text_in(inside, inside.x + 8, status.y, app.file, bold: true)
+    f.text_in(inside, inside.x + inside.columns - by.len().to_i64() - 1, status.y, by, fg: .Rgb(ACCENT), bold: true)
+}
+
+priv fn spans(entry: Entry, mut f: btui.Frame) -> Vec<btui.Span> {
+    let muted = f.styles.style(f.theme.muted)
+    match entry {
+        .Call { name, input } => [
+            btui.Span { text: "▸ ", style: f.styles.style(fg: .Rgb(ACCENT)) },
+            btui.Span { text: name.clone(), style: f.styles.style(bold: true) },
+            btui.Span { text: if input.is_empty() { "" } else { "  $input" }, style: muted },
+        ]
+        .Note { mark, body, color } => [
+            btui.Span { text: "  $mark ", style: f.styles.style(fg: .Rgb(color)) },
+            btui.Span { text: body.clone(), style: muted },
+        ]
+        .Gap => []
+    }
+}
+
+priv fn draw_calls(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let border = f.styles.style(f.theme.muted)
+    let title = "agent · ${app.calls} calls"
+    let calls = btui.draw_box(mut f.cells, rect, .{ title, style: border })
+    let room = btui.Rect { x: calls.x + 1, columns: calls.columns - 2, ..calls }
+    // Only the newest lines that fit are drawn.
+    let first = app.log.len().saturating_sub(room.rows.to_u64())
+    let lines: Vec<Vec<btui.Span>> = []
+    for i in first..app.log.len() { lines.push(spans(app.log[i], mut f)) }
+    btui.draw_lines(mut f, room, lines)
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    // Side by side with room for both, and the agent's calls below the app without.
+    let (picker, calls) = if f.rect.columns >= WIDE {
+        btui.columns2(f.rect, std.num.min(APP_COLUMNS, f.rect.columns / 2), -1, 1)
+    } else {
+        btui.rows2(f.rect, -1, if f.rect.rows >= TALL { f.rect.rows / 2 } else { 0 })
+    }
+    draw_picker(mut app, mut f, picker)
+    if calls.rows > 2 { draw_calls(app, mut f, calls) }
+}
+
+/// Starts the script's next call.
+priv fn begin_call(mut app: App) {
+    if app.next == SCRIPT.len() { app = App { due: app.due } }
+    let (component, action, arg) = SCRIPT[app.next]
+    app.next += 1
+    app.calls += 1
+    app.log.push(if component.is_empty() {
+        .Call { name: action.clone(), input: "" }
+    } else {
+        .Call { name: "act", input: "$component  $action  \"$arg\"" }
+    })
+}
+
+/// The steps of the call that started: none for a snapshot.
+priv fn steps_of_call(app: App) -> Vec<btui.AgentStep> {
+    let (component, action, arg) = SCRIPT[app.next - 1]
+    if component.is_empty() { return [] }
+    [btui.AgentStep { component_id: component.clone(), action: action.clone(), args: [arg.clone()] }]
+}
+
+/// Ends a call, and waits for the next one.
+priv fn end_call(mut app: App) {
+    app.log.push(.Gap)
+    app.due += if app.next == SCRIPT.len() { REST_MS } else { PACE_MS }
+}
+
+priv fn about(component: btui.AgentComponent) -> str {
+    if !component.items.is_empty() { return "${component.items.len()} items" }
+    let value = ""
+    for state in component.state {
+        if state.name == "value" && state.value is .Text(text) { value = text.clone() }
+    }
+    "value \"$value\""
+}
+
+priv fn tell_snapshot(mut app: App, snapshot: btui.AgentSnapshot) {
+    for component in snapshot.components {
+        let body = "${component.component} \"${component.label}\"  ${about(component)}"
+        app.log.push(.Note { mark: "·", body, color: QUIET })
+        let actions = "actions: focus, press, type, ${std.text.join(component.actions, ", ")}"
+        app.log.push(.Note { mark: " ", body: actions, color: QUIET })
+    }
+    end_call(mut app)
+}
+
+priv fn value_text(value: btui.AgentValue) -> str {
+    match value {
+        .Text(text) => text.clone()
+        .Number(number) => btui.number_text(number)
+        .Flag(flag) => "$flag"
+        .List(values) => std.text.join(values, ",")
+    }
+}
+
+priv fn tell_result(mut app: App, result: btui.AgentResult) {
+    if !result.ok { app.log.push(.Note { mark: "✕", body: result.error.clone(), color: FAILED }) }
+    for i in 0..result.changes.len() {
+        let change = result.changes[i]
+        // Typing changes a value once a character: only where each value ended up is told.
+        let changed_later = false
+        for later in result.changes[i + 1..] {
+            if later.component_id == change.component_id && later.name == change.name { changed_later = true }
+        }
+        if changed_later { continue }
+        let body = "${change.component_id}.${change.name} = \"${value_text(change.value)}\""
+        app.log.push(.Note { mark: "✓", body, color: DONE })
+    }
+    end_call(mut app)
+}
+
+/// Makes the script's next call.
+priv fn call(mut app: btui.RunningApp<App>) {
+    app.update { mut state => begin_call(mut state) }
+    let steps = steps_of_call(app.state())
+    if steps.is_empty() {
+        let snapshot = app.snapshot(view)
+        app.update { mut state => tell_snapshot(mut state, snapshot) }
+    } else {
+        let result = app.act(view, steps)
+        app.update { mut state => tell_result(mut state, result) }
+    }
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        let app = btui.start(App {}, view, fps: FPS, mouse: .Motion)?
+        while app.is_running() {
+            let left = app.state().due - app.time()
+            if left > 0.0 { app.step(view, .Some(left)) } else { call(mut app) }
+        }
+        let _ = btui.RunningApp.finish(move app, view)
+    }
+}
