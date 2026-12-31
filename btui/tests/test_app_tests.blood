@@ -1,0 +1,167 @@
+// Ported from vercel-labs/tui packages/tui/test/test-app.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// A list beside a log, and what each one reported.
+priv struct Finding {
+    items: Vec<ListboxItem>
+    list_columns: i64 = 12
+    lines: Vec<str> = numbered_lines(20, 0)
+    /// Whether the parts take the mouse, when the view decides it.
+    capture: Option<bool> = .None
+    picked: Vec<str> = []
+    offsets: Vec<i64> = []
+}
+
+priv fn finding_view(mut app: Finding, mut f: Frame) {
+    if app.capture is .Some(on) { f.mouse = on }
+    let rect = f.rect
+    let (left, right) = columns2(rect, app.list_columns, -1)
+    let list = listbox(mut f, left, id: "items", items: app.items)
+    if list.changed is .Some(change) { app.picked.push(change.value.clone()) }
+    let log = scroll_area(mut f, right, id: "log", lines: app.lines)
+    if log.offset_changed is .Some(change) { app.offsets.push(change.value) }
+}
+
+priv fn small_fruits() -> Vec<ListboxItem> {
+    [ListboxItem { value: "apple" }, ListboxItem { value: "banana" }, ListboxItem { value: "cherry" }]
+}
+
+/// Clicks what the screen shows, by its text.
+priv fn click_text(mut app: TestApp<Finding>, text: view str) {
+    let at = app.find(text)
+    assert at is .Some(_)
+    if at is .Some(point) { app.click(point.x, point.y) }
+}
+
+test "a test app clicks what it finds on the screen, and turns the wheel" {
+    let app = test_app(Finding { items: small_fruits() }, finding_view, columns: 30, rows: 4, mouse: .Motion)
+    assert app.find("cherry") == .Some(Point { x: 1, y: 2 })
+    click_text(mut app, "cherry")
+    assert app.state().picked == ["cherry"]
+    assert app.find("nowhere") is .None
+    for down in [true, true, false] { app.wheel(15, 1, down) }
+    assert app.state().offsets == [3, 6, 3]
+    assert app.find("line 3") == .Some(Point { x: 12, y: 0 })
+    app.close()
+}
+
+test "a test app with mouse motion off still clicks and scrolls" {
+    let state = Finding { items: numbered_items(10, "i", "Item"), list_columns: 10 }
+    let app = test_app(state, finding_view, columns: 30, rows: 3, mouse: .Clicks)
+    click_text(mut app, "Item 2")
+    assert app.state().picked == ["i-2"]
+    app.wheel(15, 1, true)
+    assert app.state().offsets == [3]
+    app.close()
+}
+
+test "a view can turn the mouse off for its parts" {
+    let state = Finding { items: small_fruits(), capture: .Some(true) }
+    let app = test_app(state, finding_view, columns: 30, rows: 3, mouse: .Motion)
+    click_text(mut app, "banana")
+    assert app.state().picked == ["banana"]
+    app.update { mut state => state.capture = .Some(false) }
+    // The parts take no clicks while capture is off.
+    click_text(mut app, "apple")
+    assert app.state().picked == ["banana"]
+    app.close()
+}
+
+/// What of a key says which one it is.
+priv fn key_shape(key: Key) -> Key {
+    Key { name: key.name, text: key.text.clone(), base: key.base.clone(), ctrl: key.ctrl, alt: key.alt, shift: key.shift }
+}
+
+test "press sends Space as a terminal does, with its modifiers" {
+    let first: Vec<Key> = []
+    let app = test_app(first, { mut _pressed, mut f => f.text(0, 0, "space") }, columns: 10, rows: 2, keys: .Some({ key, mut pressed, mut _f =>
+        pressed.push(key_shape(key))
+        true
+    }))
+    for shortcut in ["space", "ctrl+space", "shift+space"] { app.press(shortcut) }
+    let reader = KeyReader.new()
+    let read: Vec<Key> = []
+    for input in [" ", "\u{0}", "\u{1b}[32;2u"] { reader.read(input, mut read) }
+    let real: Vec<Key> = []
+    for key in read { real.push(key_shape(key)) }
+    assert real.len() == 3
+    assert app.state() == real
+    app.close()
+}
+
+test "find counts wide characters as the two cells they take" {
+    let app = test_app(0i64, { mut _app, mut f => f.text(0, 1, "日本 go") }, columns: 20, rows: 2)
+    assert app.find("go") == .Some(Point { x: 5, y: 1 })
+    assert app.find("本") == .Some(Point { x: 2, y: 1 })
+    app.close()
+}
+
+test "a test app's cells say how they're drawn" {
+    let app = test_app(0i64, { mut _app, mut f =>
+        let link = f.link("https://example.com")
+        f.text(0, 0, "ok", fg: .Index(2), bold: true)
+        f.text(3, 0, "link", fg: hex("#ff8800"), underline: true, link: link)
+        f.text(9, 0, "日")
+        draw_shader(mut f, look_row(1, 1, 1)) { _, _, _ => rgb(1.0, 0.0, 0.0) }
+    }, columns: 12, rows: 2)
+    assert app.cell(0, 0) == TestCell { text: "o", fg: .Index(2), bold: true }
+    assert app.cell(3, 0) == TestCell { text: "l", fg: .Rgb(0xff8800), underline: true, link: "https://example.com" }
+    assert app.cell(9, 0).text == "日"
+    assert app.cell(10, 0).text == ""
+    assert app.cell(2, 0).text == " "
+    // A shader's pixels: the top one red, the bottom one too.
+    assert app.cell(0, 1).fg == .Rgb(0xff0000)
+    assert app.cell(0, 1).bg == .Rgb(0xff0000)
+    // Off the screen: nothing.
+    assert app.cell(40, 0).text == ""
+    app.close()
+}
+
+priv fn pixels(width: i64, height: i64) -> Option<PixelSize> { .Some(PixelSize { width, height }) }
+
+test "a test app reports a cell's pixel size, follows a resize, and falls back to unknown" {
+    let app = test_app(0i64, blank_view, columns: 10, rows: 4, cell_size: pixels(8, 16))
+    assert app.frame().cell_size == pixels(8, 16)
+    assert app.frame().pixel_size == pixels(80, 64)
+    app.resize(20, 4)
+    // A cell's size still holds.
+    assert app.frame().cell_size == pixels(8, 16)
+    assert app.frame().pixel_size == pixels(160, 64)
+    app.resize(20, 4, pixel_size: pixels(300, 100))
+    assert app.frame().pixel_size == pixels(300, 100)
+    // The reported cell wins.
+    assert app.frame().cell_size == pixels(8, 16)
+    app.close()
+
+    let inferred = test_app(0i64, blank_view, columns: 10, rows: 4, pixel_size: pixels(80, 64))
+    assert inferred.frame().cell_size == pixels(8, 16)
+    inferred.resize(20, 4, pixel_size: pixels(300, 100))
+    // Worked out from the screen.
+    assert inferred.frame().cell_size == pixels(15, 25)
+    assert inferred.frame().pixel_size == pixels(300, 100)
+    inferred.close()
+
+    let unknown = test_app(0i64, blank_view, columns: 10, rows: 4)
+    assert unknown.frame().cell_size is .None
+    assert unknown.frame().pixel_size is .None
+    unknown.close()
+}
+
+const TOO_MANY_STYLES: u32 = 200_000
+
+test "a view that fills the style table is drawn again from the table that's left" {
+    let app = test_app(false, { mut filled, mut f =>
+        f.text(0, 0, "ok", fg: hex("#ff0000"))
+        if !filled {
+            filled = true
+            // More styles than the table holds, once: the frame drawn before it filled holds ids
+            // the table no longer has.
+            for index in 0..TOO_MANY_STYLES { let _ = f.styles.style(.{ fg: .Rgb(index) }) }
+        }
+    }, columns: 6, rows: 1)
+    assert app.screen() == ["ok"]
+    // The table keeps only what it can hold, and the cell's style is the one the view asked for.
+    assert app.frame().styles.foregrounds.len() < TOO_MANY_STYLES.to_u64()
+    assert app.cell(0, 0).fg == .Rgb(0xff0000)
+    app.close()
+}

@@ -1,0 +1,168 @@
+// Ported from vercel-labs/tui packages/tui/test/anchor.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+/// The screen without the scroll bar a scroll area draws in its last column.
+priv fn without_bar(lines: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in lines { out.push(line.replace("┃", "").replace("│", "").trim_end()) }
+    out
+}
+
+priv fn with_new_above(lines: Vec<str>, count: i64) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..count { out.push("new $i") }
+    for line in lines { out.push(line.clone()) }
+    out
+}
+
+priv struct AnchoredArea {
+    lines: Vec<str> = numbered_lines(20, 0)
+    offset: Option<i64> = .None
+    anchor: ScrollAnchor = .End
+    cancels: bool = false
+    changes: Vec<str> = []
+}
+
+priv fn anchored_area_view(mut app: AnchoredArea, mut f: Frame) {
+    let rect = f.rect
+    let area = scroll_area(mut f, rect, lines: app.lines, offset: app.offset, anchor: app.anchor)
+    if area.offset_changed is .Some(change) {
+        app.changes.push("${change.value} ${change.reason}")
+        if app.cancels { change.cancel(mut f) }
+    }
+}
+
+priv fn anchored_app(move state: AnchoredArea) -> TestApp<AnchoredArea> {
+    test_app(state, anchored_area_view, columns: 12, rows: 4)
+}
+
+/// Goes to the end, then up `steps` rows.
+priv fn above_the_end(mut app: TestApp<AnchoredArea>, steps: i64) {
+    app.press("end")
+    for _ in 0..steps { app.press("up") }
+}
+
+test "anchoredOffset keeps the end's distance and clamps" {
+    assert anchored_offset(13, 20, 25, 4, .End) == 18
+    assert anchored_offset(13, 20, 25, 4, .Top) == 13
+    // A shrink past the start clamps.
+    assert anchored_offset(10, 20, 3, 4, .End) == 0
+    // A resize keeps the first row.
+    assert anchored_offset(10, 20, 20, 6, .End) == 10
+}
+
+test "anchor end keeps the visible rows when content grows above them" {
+    let app = anchored_app(AnchoredArea {})
+    above_the_end(mut app, 3)
+    assert without_bar(app.screen()) == numbered_lines(4, 13)
+    app.update { mut state => state.lines = with_new_above(state.lines, 5) }
+    assert without_bar(app.screen()) == numbered_lines(4, 13)
+    app.close()
+}
+
+test "anchor top keeps the absolute first row" {
+    let app = anchored_app(AnchoredArea { anchor: .Top })
+    above_the_end(mut app, 3)
+    app.update { mut state => state.lines = with_new_above(state.lines, 5) }
+    assert without_bar(app.screen()) == numbered_lines(4, 8)
+    app.close()
+}
+
+test "returning to the end with anchor end follows new rows" {
+    let app = anchored_app(AnchoredArea {})
+    above_the_end(mut app, 3)
+    app.press("end")
+    app.update { mut state => state.lines = numbered_lines(25) }
+    assert without_bar(app.screen()) == numbered_lines(4, 21)
+    app.close()
+}
+
+test "a shrink below the viewport clamps and reports follow" {
+    let app = anchored_app(AnchoredArea {})
+    above_the_end(mut app, 6)
+    app.update { mut state => state.lines = numbered_lines(3) }
+    assert without_bar(app.screen()) == ["line 0", "line 1", "line 2", ""]
+    // The clamp is reported.
+    assert app.state().changes.contains("0 follow")
+    app.update { mut state => state.lines = numbered_lines(10) }
+    assert without_bar(app.screen()) == numbered_lines(4, 6)
+    app.close()
+}
+
+test "a resize keeps the anchored row" {
+    let app = anchored_app(AnchoredArea {})
+    above_the_end(mut app, 6)
+    app.resize(12, 6)
+    assert without_bar(app.screen()) == numbered_lines(6, 10)
+    app.resize(12, 2)
+    assert without_bar(app.screen()) == numbered_lines(2, 10)
+    app.close()
+}
+
+priv fn anchored_lists_view(mut app: i64, mut f: Frame) {
+    let items = numbered_items(app, "i", "Item")
+    let nodes: Vec<TreeItem> = []
+    let rows: Vec<TableRow> = []
+    for i in 0..app {
+        nodes.push(TreeItem { value: "t$i", label: "Node $i" })
+        rows.push(TableRow { value: "$i", cells: ["Row $i"] })
+    }
+    let _ = listbox(mut f, look_row(0, 3, 20), items: items, anchor: .End)
+    let _ = table(mut f, look_row(3, 3, 20), columns: [TableColumn { label: "Name" }], rows: rows, anchor: .End)
+    let _ = tree(mut f, look_row(6, 3, 20), items: nodes, anchor: .End)
+}
+
+test "the anchor keeps a list, table and tree view across content changes" {
+    let app = test_app(10i64, anchored_lists_view, columns: 20, rows: 9, mouse: .Motion)
+    for y in [1i64, 4, 7] { app.wheel(1, y, true) }
+    assert app.screen() == [" Item 3", " Item 4", " Item 5", "Name", "Row 3", "Row 4", "  Node 3", "  Node 4", "  Node 5"]
+    app.update { mut count => count = 12 }
+    assert app.screen() == [" Item 5", " Item 6", " Item 7", "Name", "Row 5", "Row 6", "  Node 5", "  Node 6", "  Node 7"]
+    app.close()
+}
+
+test "a controlled anchor end view follows only the offset its owner passes" {
+    let app = anchored_app(AnchoredArea { offset: .Some(10) })
+    assert without_bar(app.screen()) == numbered_lines(4, 10)
+    app.update { mut state => state.lines = with_new_above(state.lines, 5) }
+    // The view follows the unchanged controlled offset, and the anchored row is reported.
+    assert without_bar(app.screen()) == numbered_lines(4, 5)
+    assert app.state().changes.contains("15 follow")
+    app.update { mut state => state.offset = .Some(15) }
+    // The same rows once the owner passes it.
+    assert without_bar(app.screen()) == numbered_lines(4, 10)
+    app.close()
+}
+
+test "a canceled follow leaves a controlled anchor end view where it is" {
+    let app = anchored_app(AnchoredArea { offset: .Some(10), cancels: true })
+    assert without_bar(app.screen()) == numbered_lines(4, 10)
+    app.update { mut state => state.lines = with_new_above(state.lines, 5) }
+    assert without_bar(app.screen()) == numbered_lines(4, 5)
+    // The follow is reported once, and not again.
+    assert app.state().changes == ["15 follow"]
+    app.redraw()
+    app.settle()
+    assert app.state().changes == ["15 follow"]
+    app.close()
+}
+
+test "a shrink under a fixed controlled offset clamps the rendered row" {
+    let app = anchored_app(AnchoredArea { offset: .Some(10), anchor: .Top })
+    assert without_bar(app.screen()) == numbered_lines(4, 10)
+    app.update { mut state => state.lines = numbered_lines(5) }
+    // The stale row is clamped instead of drawing nothing, and the clamped row is reported.
+    assert without_bar(app.screen()) == numbered_lines(4, 1)
+    assert app.state().changes.contains("1 follow")
+    app.close()
+}
+
+test "a canceled follow after a shrink still renders a valid row" {
+    let app = anchored_app(AnchoredArea { offset: .Some(10), cancels: true })
+    assert without_bar(app.screen()) == numbered_lines(4, 10)
+    app.update { mut state => state.lines = numbered_lines(5) }
+    // The canceled follow doesn't leave a blank view, and the clamped row is reported.
+    assert without_bar(app.screen()) == numbered_lines(4, 1)
+    assert app.state().changes.contains("1 follow")
+    app.close()
+}

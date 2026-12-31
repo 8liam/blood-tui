@@ -1,0 +1,211 @@
+// Ported from vercel-labs/tui packages/tui/test/compose.test.ts (Apache-2.0). Rewritten in Blood.
+namespace btui
+
+const DOWN_KEY: str = "\u{1b}[B"
+
+/// The wheel's report for a cell counted from 0.
+priv fn wheel_down_report() -> str { mouse_report(WHEEL_DOWN, 1, 1, "M") }
+
+/// A scrolling app: it counts the frames it draws, and keeps every row it hears.
+priv struct ScrollingLog {
+    lines: Vec<str> = numbered_lines(200, 0)
+    /// The first row, when the app holds it.
+    offset: Option<i64> = .None
+    offsets: Vec<i64> = []
+    frames: i64 = 0
+    /// Another view in its place, until a key the app takes.
+    plain: bool = false
+    handled: i64 = 0
+}
+
+priv fn scrolling_log_view(mut app: ScrollingLog, mut f: Frame) {
+    let rect = f.rect
+    if f.is_drawing() { app.frames += 1 }
+    if app.plain {
+        f.text(0, 0, "plain")
+        return
+    }
+    let log = scroll_area(mut f, rect, id: "log", lines: app.lines, offset: app.offset)
+    if log.offset_changed is .Some(change) {
+        app.offsets.push(change.value)
+        if app.offset is .Some(_) { app.offset = .Some(change.value) }
+    }
+}
+
+priv fn scrolling_log(move state: ScrollingLog = .{}) -> TestApp<ScrollingLog> {
+    test_app(state, scrolling_log_view, columns: 20, rows: 5, mouse: .Motion)
+}
+
+/// Sends the same keys to two apps of one kind, in one read and in one read each, and checks that
+/// both end the same. Gives the first app back, with how many frames each drew.
+priv fn read_both_ways(move batched: TestApp<ScrollingLog>, move singly: TestApp<ScrollingLog>, keys: [str]) -> (TestApp<ScrollingLog>, i64, i64) {
+    let before = batched.state().frames
+    let read = ""
+    for key in keys { read.push(key) }
+    batched.input(read)
+    let together = batched.state().frames - before
+    let start = singly.state().frames
+    for key in keys { singly.input(key) }
+    let apart = singly.state().frames - start
+    assert batched.state().offsets == singly.state().offsets
+    assert batched.state().handled == singly.state().handled
+    assert batched.screen() == singly.screen()
+    assert (batched.frame().pointer_x, batched.frame().pointer_y) == (singly.frame().pointer_x, singly.frame().pointer_y)
+    singly.close()
+    (batched, together, apart)
+}
+
+priv fn repeated(key: view str, count: i64) -> Vec<str> {
+    let keys: Vec<str> = []
+    for _ in 0..count { keys.push(key.to_owned()) }
+    keys
+}
+
+test "ten wheel reports in one read draw once and land where one at a time lands" {
+    let (app, together, apart) = read_both_ways(scrolling_log(), scrolling_log(), repeated(wheel_down_report(), 10))
+    assert (together, apart) == (1, 10)
+    assert app.state().offsets.len() == 10
+    app.close()
+}
+
+test "a burst of arrows in one read draws once and lands where one at a time lands" {
+    let (app, together, apart) = read_both_ways(scrolling_log(), scrolling_log(), repeated(DOWN_KEY, 10))
+    assert (together, apart) == (1, 10)
+    assert app.state().offsets == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    app.close()
+}
+
+test "every movement key in one read keeps its order" {
+    let keys = ["\u{1b}[B", "\u{1b}[B", "\u{1b}[6~", "\u{1b}[5~", "\u{1b}[H", "\u{1b}[F"]
+    let (app, together, _apart) = read_both_ways(scrolling_log(), scrolling_log(), keys)
+    assert together == 1
+    assert app.state().offsets == [1, 2, 6, 2, 0, 195]
+    app.close()
+}
+
+priv struct TypedValue {
+    value: str = ""
+    frames: i64 = 0
+}
+
+test "a key that types draws before the next, so a controlled input keeps both" {
+    let app = test_app(TypedValue {}, { mut app, mut f =>
+        let rect = f.rect
+        if f.is_drawing() { app.frames += 1 }
+        let name = input(mut f, rect, id: "name", value: .Some(app.value))
+        if name.changed is .Some(change) { app.value = change.value.clone() }
+    }, columns: 10, rows: 1)
+    let before = app.state().frames
+    app.input("ab")
+    assert app.state().value == "ab"
+    assert app.state().frames - before == 2
+    assert app.screen() == ["ab"]
+    app.close()
+}
+
+test "a controlled movement value reaches its new props before the next key" {
+    let (app, _together, _apart) = read_both_ways(
+        scrolling_log(offset: .Some(0)),
+        scrolling_log(offset: .Some(0)),
+        repeated(DOWN_KEY, 10),
+    )
+    assert app.state().offsets == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    assert app.find("line 10") == .Some(Point { x: 0, y: 0 })
+    app.close()
+}
+
+test "movement is drawn before a key that acts in the same read" {
+    let app = test_app(ScrollingLog {}, scrolling_log_view, columns: 20, rows: 5, keys: .Some({ key, mut app, mut _f =>
+        if key.text != "x" { return false }
+        app.handled += 1
+        true
+    }))
+    let before = app.state().frames
+    app.input("${DOWN_KEY.repeat(5)}x")
+    assert app.state().frames - before == 2
+    assert app.state().handled == 1
+    app.close()
+}
+
+/// The app's own keys: a movement swaps the plain view for the log.
+priv fn swap_on_movement(key: Key, mut app: ScrollingLog, mut _f: Frame) -> bool {
+    if !app.plain || !is_navigation(key) { return false }
+    app.plain = false
+    app.handled += 1
+    true
+}
+
+priv fn swapping_log() -> TestApp<ScrollingLog> {
+    test_app(ScrollingLog { plain: true }, scrolling_log_view, columns: 20, rows: 5, mouse: .Motion, keys: .Some(swap_on_movement))
+}
+
+test "an arrow the app handles draws before the next arrow in the read" {
+    let app = swapping_log()
+    app.input(DOWN_KEY.repeat(3))
+    assert app.state().handled == 1
+    // The second and third arrows reached the scroll area the first one drew.
+    assert app.state().offsets == [1, 2]
+    app.close()
+}
+
+test "a wheel report the app handles draws before the next one in the read" {
+    let (app, _together, _apart) = read_both_ways(swapping_log(), swapping_log(), repeated(wheel_down_report(), 3))
+    assert app.state().handled == 1
+    assert app.state().offsets == [3, 6]
+    app.close()
+}
+
+@derive(Copy)
+priv enum LongList {
+    Listbox
+    Table
+    Tree
+}
+
+priv fn long_list_view(mut app: LongList, mut f: Frame) {
+    let rect = f.rect
+    match app {
+        .Listbox => {
+            let items = numbered_items(20, "v", "item")
+            let _ = listbox(mut f, rect, id: "list", items: items)
+        }
+        .Table => {
+            let rows = body_rows(20)
+            let _ = table(mut f, rect, id: "table", columns: [TableColumn { label: "Row" }], rows: rows)
+        }
+        .Tree => {
+            let nodes: Vec<TreeItem> = []
+            for i in 0..20 { nodes.push(TreeItem { value: "v$i", label: "item $i" }) }
+            let _ = tree(mut f, rect, id: "tree", items: nodes)
+        }
+    }
+}
+
+test "a wheel after keyboard movement starts from the view the keys scrolled to" {
+    for (list, rows) in [(LongList.Listbox, 5i64), (LongList.Table, 6), (LongList.Tree, 5)] {
+        let batched = test_app(list, long_list_view, columns: 20, rows: rows, mouse: .Motion)
+        let top = batched.screen()
+        let wheel = wheel_down_report()
+        batched.input("${DOWN_KEY.repeat(5)}$wheel")
+        let singly = test_app(list, long_list_view, columns: 20, rows: rows, mouse: .Motion)
+        for _ in 0..5 { singly.input(DOWN_KEY) }
+        singly.input(wheel)
+        assert batched.screen() == singly.screen()
+        assert batched.screen() != top
+        batched.close()
+        singly.close()
+    }
+}
+
+test "async redraws and timers still draw after a batch" {
+    let app = scrolling_log()
+    app.input(DOWN_KEY.repeat(4))
+    let before = app.state().frames
+    app.redraw()
+    app.settle()
+    assert app.state().frames - before == 1
+    app.redraw()
+    app.advance(16.0)
+    assert app.state().frames - before == 2
+    app.close()
+}
