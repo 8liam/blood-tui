@@ -1,0 +1,205 @@
+// Ported from vercel-labs/tui examples/shader.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.shader
+
+priv const FPS: f64 = 60.0
+priv const MS_PER_SECOND: f64 = 1000.0
+
+@derive(Copy)
+priv enum Scene {
+    Torus
+    Tunnel
+    Plasma
+}
+
+priv struct App {
+    scene: Scene = .Torus
+}
+
+/// What every pixel of a frame shares: the size of the picture in pixels, and the rotation of the
+/// torus.
+@derive(Copy)
+priv struct Picture {
+    width: f64
+    height: f64
+    sin_a: f64
+    cos_a: f64
+    sin_b: f64
+    cos_b: f64
+}
+
+@derive(Copy)
+priv struct Point {
+    x: f64
+    y: f64
+    z: f64
+}
+
+priv fn Scene.next(scene: Scene) -> Scene {
+    match scene {
+        .Torus => .Tunnel
+        .Tunnel => .Plasma
+        .Plasma => .Torus
+    }
+}
+
+priv fn Scene.name(scene: Scene) -> str {
+    match scene {
+        .Torus => "torus"
+        .Tunnel => "tunnel"
+        .Plasma => "plasma"
+    }
+}
+
+/// A wave from 0 to 1.
+priv fn wave(angle: f64) -> f64 { 0.5 + 0.5 * angle.sin() }
+
+priv fn is_odd(value: f64) -> bool { value.to_i64() & 1 == 1 }
+
+priv fn plasma(p: Picture, x: f64, y: f64, time: f64) -> u32 {
+    let u = x / p.height
+    let v = y / p.height
+    let value = (u * 6.0 + time).sin()
+        + ((v * 5.0 - time) * 1.3).sin()
+        + ((u + v) * 4.0 + time * 0.7).sin()
+        + (std.f64.hypot(u - 0.9 - (time * 0.5).sin(), v - 0.5) * 9.0 - time * 2.0).sin()
+    let angle = value * std.f64.PI
+    btui.rgb(wave(angle), wave(angle + 2.1), wave(angle + 4.2))
+}
+
+priv fn tunnel(p: Picture, x: f64, y: f64, time: f64) -> u32 {
+    let u = (x - p.width / 2.0) / p.height
+    let v = (y - p.height / 2.0) / p.height
+    let distance = std.f64.max(0.0001, std.f64.hypot(u, v))
+    let depth = 0.3 / distance + time * 1.5
+    let angle = std.f64.atan2(v, u) / std.f64.PI + time * 0.1
+    // A checkerboard on the tunnel's wall, darker with depth.
+    let light = std.f64.min(1.0, distance * 2.2)
+    let stripe = wave(depth * 2.0)
+    if is_odd((depth * 4.0).floor() + (angle * 8.0).floor()) {
+        btui.rgb(light * 0.2, light * (0.5 + stripe * 0.4), light)
+    } else {
+        btui.rgb(light * 0.9, light * 0.25 * stripe, light * 0.6)
+    }
+}
+
+/// The distance from a point to the scene: a torus turning above a floor.
+priv fn distance_to(p: Picture, x: f64, y: f64, z: f64) -> f64 {
+    // Turned about x, then about y.
+    let y1 = y * p.cos_a - z * p.sin_a
+    let z1 = y * p.sin_a + z * p.cos_a
+    let x2 = x * p.cos_b + z1 * p.sin_b
+    let z2 = -x * p.sin_b + z1 * p.cos_b
+    let ring = std.f64.hypot(x2, z2) - 1.0
+    let tube = std.f64.hypot(ring, y1) - 0.38
+    std.f64.min(tube, y + 1.3)
+}
+
+/// How long the vector to a point is.
+priv fn length_of(x: f64, y: f64, z: f64) -> f64 { (x * x + y * y + z * z).sqrt() }
+
+// How far and how often a ray steps, and how near a surface it has met it.
+priv const RAY_STEPS: i64 = 64
+priv const RAY_REACH: f64 = 12.0
+priv const SURFACE: f64 = 0.002
+
+/// Follows a ray from the camera until it meets the scene: where, and how far it went.
+priv fn march(p: Picture, u: f64, v: f64) -> Option<(Point, f64)> {
+    let length = length_of(u, v, 1.4)
+    let travelled: f64 = 0.0
+    for _ in 0..RAY_STEPS {
+        if travelled >= RAY_REACH { return .None }
+        let at = Point {
+            x: u / length * travelled
+            y: v / length * travelled + 0.9
+            z: 1.4 / length * travelled - 4.2
+        }
+        let near = distance_to(p, at.x, at.y, at.z)
+        if near < SURFACE { return .Some((at, travelled)) }
+        travelled += near
+    }
+    .None
+}
+
+/// How much of the lamp's light a surface gets, by its normal: the distance around the hit gives it.
+priv fn diffuse_at(p: Picture, at: Point) -> f64 {
+    let e = SURFACE
+    let nx = distance_to(p, at.x + e, at.y, at.z) - distance_to(p, at.x - e, at.y, at.z)
+    let ny = distance_to(p, at.x, at.y + e, at.z) - distance_to(p, at.x, at.y - e, at.z)
+    let nz = distance_to(p, at.x, at.y, at.z + e) - distance_to(p, at.x, at.y, at.z - e)
+    let n = std.f64.max(0.000001, length_of(nx, ny, nz))
+    let lamp = Point { x: 0.6, y: 0.7, z: -0.4 }
+    std.f64.max(0.0, (nx * lamp.x + ny * lamp.y + nz * lamp.z) / n)
+}
+
+priv fn torus(p: Picture, x: f64, y: f64, time: f64) -> u32 {
+    let u = (x - p.width / 2.0) / p.height
+    let v = (p.height / 2.0 - y) / p.height - 0.18
+    let .Some((at, travelled)) = march(p, u, v) else {
+        // The sky: a gradient.
+        return btui.rgb(0.05 + v * 0.1, 0.06 + v * 0.15, 0.12 + v * 0.3)
+    }
+    let diffuse = diffuse_at(p, at)
+    let fog = (-travelled * 0.12).exp()
+    if at.y < -1.29 {
+        // The floor: checks, lit and fading into the distance.
+        let check = is_odd((at.x * 1.5).floor() + (at.z * 1.5 + time).floor())
+        let shade = (if check { 0.55 } else { 0.2 }) * (0.4 + diffuse * 0.6) * fog
+        return btui.rgb(shade * 0.9, shade * 0.85, shade)
+    }
+    // The torus: its color turns with the angle around it, and a highlight.
+    let hue = std.f64.atan2(at.z, at.x) + time
+    let specular = diffuse.pow(24.0)
+    btui.rgb(
+        (wave(hue) * diffuse + 0.08 + specular) * fog,
+        (wave(hue + 2.1) * diffuse + 0.08 + specular) * fog,
+        (wave(hue + 4.2) * diffuse + 0.12 + specular) * fog,
+    )
+}
+
+priv fn picture_of(stage: btui.Rect, time: f64) -> Picture {
+    Picture {
+        width: stage.columns.to_f64()
+        height: (stage.rows * 2).to_f64()
+        sin_a: (time * 0.7).sin()
+        cos_a: (time * 0.7).cos()
+        sin_b: (time * 1.1).sin()
+        cos_b: (time * 1.1).cos()
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) && take_key(mut app, mut f, key) { f.take_event() }
+    if f.cells.muted { return }
+    let (stage, footer) = btui.rows2(f.rect, -1, 1)
+    let picture = picture_of(stage, f.time / MS_PER_SECOND)
+    match app.scene {
+        .Torus => btui.draw_shader(mut f, stage) { x, y, time => torus(picture, x, y, time) }
+        .Tunnel => btui.draw_shader(mut f, stage) { x, y, time => tunnel(picture, x, y, time) }
+        .Plasma => btui.draw_shader(mut f, stage) { x, y, time => plasma(picture, x, y, time) }
+    }
+    // The rate counts the frames of the last second: until a second has passed, it would read low.
+    let rate = if f.time > MS_PER_SECOND { " · ${std.f64.min(FPS, f.fps).to_i64()} fps" } else { "" }
+    let label = "${app.scene.name()} · ${stage.columns}×${stage.rows * 2} pixels$rate"
+    f.text(1, footer.y, label, f.theme.muted)
+    f.text(footer.columns - 18, footer.y, "tab next · q quit", f.theme.muted)
+}
+
+/// The app's keys. True when it used this one.
+priv fn take_key(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if btui.matches_shortcut(key, "tab") {
+        app.scene = app.scene.next()
+        return true
+    }
+    if btui.matches_shortcut(key, "q") {
+        f.exit(0)
+        return true
+    }
+    false
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(App {}, view, fps: FPS)?
+        ()
+    }
+}
