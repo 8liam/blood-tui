@@ -1,0 +1,505 @@
+// Ported from vercel-labs/tui examples/ink.ts (Apache-2.0). Rewritten in Blood.
+namespace examples.ink
+
+// Ink on paper, stirred with the pointer: a fluid solved on a grid each frame (the velocity is
+// carried along itself, then made to neither gather nor thin anywhere), and three inks carried
+// by it at twice the detail, one value a pixel each. A drop of ink falls every few seconds.
+
+/// The grid's cells each way, without the ones round its edge, and with them.
+priv const N: i64 = 90
+priv const ROW: i64 = N + 2
+priv const CELLS: u64 = 8464
+/// `ROW` as an offset between two cells, one above the other.
+priv const DOWN: u64 = 92
+/// The inks' pixels each way.
+priv const M: i64 = 180
+priv const PIXELS: u64 = 32400
+priv const INK_DOWN: u64 = 180
+priv const STEP: f64 = 1.0 / 60.0
+/// How much of an ink is left a step later: it dries slowly, and a fresh drop falls every few
+/// seconds, so the paper neither empties nor fills.
+priv const KEEP: f64 = 0.999
+priv const DROP_EVERY: i64 = 180
+/// The most ink a pixel holds, and how many times the fluid's pressure is worked out again.
+priv const DEEPEST: f64 = 1.6
+priv const PASSES: i64 = 10
+
+priv const PAPER: [f64; 3] = [243.0, 234.0, 214.0]
+/// What a full depth of each dark ink lets through of red, green and blue.
+priv const INDIGO: [f64; 3] = [0.1, 0.15, 0.44]
+priv const SAFFRON: [f64; 3] = [0.97, 0.62, 0.06]
+/// What white ink covers with.
+priv const PALE: [f64; 3] = [255.0, 255.0, 252.0]
+/// How many depths of an ink are told apart, and how many of them a depth of 1 is.
+priv const DEPTHS: u64 = 256
+priv const DEPTH_SCALE: f64 = 170.0
+priv const TEXT: u32 = 0x2a2f55
+priv const FAINT: u32 = 0x9a917c
+
+/// What a field on the grid holds, for its cells at the edge: a speed turns back at the walls it
+/// runs into.
+@derive(Copy, Eq)
+priv enum Field {
+    Plain
+    Across
+    Down
+}
+
+@derive(Copy)
+priv struct Spot {
+    x: f64
+    y: f64
+}
+
+priv struct App {
+    picture: examples.shared.Picture
+    /// The fluid's speed across and down, and the same a step ago.
+    u: Vec<f32>
+    v: Vec<f32>
+    u0: Vec<f32>
+    v0: Vec<f32>
+    pressure: Vec<f32>
+    spread: Vec<f32>
+    curl: Vec<f32>
+    /// How much of each ink is at a pixel, and room for the next step's.
+    indigo: Vec<f32>
+    saffron: Vec<f32>
+    white: Vec<f32>
+    next_indigo: Vec<f32>
+    next_saffron: Vec<f32>
+    next_white: Vec<f32>
+    /// An ink's depth as drawn, 0 to 255, by its depth in the fluid: thin ink hardly shows.
+    edge: Vec<u8>
+    /// What each depth of indigo, then of saffron, lets through of red, green and blue.
+    through: Vec<f32>
+    started: bool = false
+    /// The last random number.
+    seed: u32 = 7
+    steps: i64 = 0
+    drops: i64 = 0
+    /// The pointer, in the inks' pixels, where it was at the last push, and whether its button is
+    /// down.
+    pointer: Option<Spot> = .None
+    last: Option<Spot> = .None
+    held: bool = false
+}
+
+priv fn grid() -> Vec<f32> { Vec.filled(CELLS, 0.0) }
+priv fn sheet() -> Vec<f32> { Vec.filled(PIXELS, 0.0) }
+
+priv fn new_app() -> App {
+    App {
+        picture: examples.shared.Picture.new()
+        u: grid()
+        v: grid()
+        u0: grid()
+        v0: grid()
+        pressure: grid()
+        spread: grid()
+        curl: grid()
+        indigo: sheet()
+        saffron: sheet()
+        white: sheet()
+        next_indigo: sheet()
+        next_saffron: sheet()
+        next_white: sheet()
+        edge: edge_table()
+        through: through_table()
+    }
+}
+
+priv fn edge_table() -> Vec<u8> {
+    Vec.from_fn(DEPTHS) { index =>
+        let share = examples.shared.unit((index.to_f64() / DEPTH_SCALE - 0.24) / 0.45)
+        examples.shared.round(255.0 * share * share * (3.0 - 2.0 * share)).to_u8()
+    }
+}
+
+priv fn through_table() -> Vec<f32> {
+    let out: Vec<f32> = []
+    for ink in [INDIGO, SAFFRON] {
+        for share in ink {
+            for index in 0..DEPTHS { out.push(share.pow((index.to_f64() / 255.0) * 1.25).to_f32()) }
+        }
+    }
+    out
+}
+
+/// Where a cell of the grid is in its list.
+priv fn cell_at(i: i64, j: i64) -> u64 { (j * ROW + i).to_u64() }
+
+/// Adds `by` to a cell of a field.
+priv fn add(mut field: Vec<f32>, at: u64, by: f64) { field[at] = (field[at].to_f64() + by).to_f32() }
+
+priv fn edges(kind: Field, mut field: Vec<f32>) {
+    for i in 1..=N {
+        let top = field[cell_at(i, 1)]
+        let bottom = field[cell_at(i, N)]
+        let left = field[cell_at(1, i)]
+        let right = field[cell_at(N, i)]
+        field[cell_at(i, 0)] = if kind == .Down { -top } else { top }
+        field[cell_at(i, N + 1)] = if kind == .Down { -bottom } else { bottom }
+        field[cell_at(0, i)] = if kind == .Across { -left } else { left }
+        field[cell_at(N + 1, i)] = if kind == .Across { -right } else { right }
+    }
+}
+
+/// The value between four of a field's: `at` and the ones right of it and below it, `s` of the way
+/// across and `t` of the way down.
+priv fn between(field: Vec<f32>, at: u64, s: f64, t: f64) -> f64 {
+    (1.0 - s) * ((1.0 - t) * field[at].to_f64() + t * field[at + DOWN].to_f64())
+        + s * ((1.0 - t) * field[at + 1].to_f64() + t * field[at + DOWN + 1].to_f64())
+}
+
+/// Carries `from` along the velocity into `to`: each cell takes what was upstream of it.
+priv fn carry(kind: Field, mut to: Vec<f32>, from: Vec<f32>, by_x: Vec<f32>, by_y: Vec<f32>) {
+    let scale = STEP * N.to_f64()
+    let most = N.to_f64() + 0.5
+    for j in 1..=N {
+        for i in 1..=N {
+            let at = cell_at(i, j)
+            let x = (i.to_f64() - scale * by_x[at].to_f64()).clamp(0.5, most)
+            let y = (j.to_f64() - scale * by_y[at].to_f64()).clamp(0.5, most)
+            let i0 = x.floor()
+            let j0 = y.floor()
+            to[at] = between(from, cell_at(i0.to_i64(), j0.to_i64()), x - i0, y - j0).to_f32()
+        }
+    }
+    edges(kind, mut to)
+}
+
+/// Takes out of the velocity the part that gathers or thins the fluid.
+priv fn project(mut app: App) {
+    let h = 1.0 / N.to_f64()
+    for j in 1..=N {
+        for i in 1..=N {
+            let at = cell_at(i, j)
+            let gathers = app.u[at + 1].to_f64() - app.u[at - 1].to_f64() + app.v[at + DOWN].to_f64() - app.v[at - DOWN].to_f64()
+            app.spread[at] = (-0.5 * h * gathers).to_f32()
+            app.pressure[at] = 0.0
+        }
+    }
+    edges(.Plain, mut app.spread)
+    edges(.Plain, mut app.pressure)
+    for _ in 0..PASSES { relax(mut app.pressure, app.spread) }
+    for j in 1..=N {
+        for i in 1..=N {
+            let at = cell_at(i, j)
+            let across = app.pressure[at + 1].to_f64() - app.pressure[at - 1].to_f64()
+            let down = app.pressure[at + DOWN].to_f64() - app.pressure[at - DOWN].to_f64()
+            app.u[at] = (app.u[at].to_f64() - (0.5 * across) / h).to_f32()
+            app.v[at] = (app.v[at].to_f64() - (0.5 * down) / h).to_f32()
+        }
+    }
+    edges(.Across, mut app.u)
+    edges(.Down, mut app.v)
+}
+
+/// One pass over the pressure: each cell takes the mean of those round it.
+priv fn relax(mut pressure: Vec<f32>, spread: Vec<f32>) {
+    for j in 1..=N {
+        for i in 1..=N {
+            let at = cell_at(i, j)
+            let total = spread[at].to_f64() + pressure[at - 1].to_f64() + pressure[at + 1].to_f64()
+                + pressure[at - DOWN].to_f64() + pressure[at + DOWN].to_f64()
+            pressure[at] = (total / 4.0).to_f32()
+        }
+    }
+    edges(.Plain, mut pressure)
+}
+
+/// Pushes the fluid round where it already turns, so small curls last.
+priv fn sharpen(mut app: App, amount: f64) {
+    for j in 1..=N {
+        for i in 1..=N {
+            let at = cell_at(i, j)
+            let turn = app.v[at + 1].to_f64() - app.v[at - 1].to_f64() - app.u[at + DOWN].to_f64() + app.u[at - DOWN].to_f64()
+            app.curl[at] = (0.5 * turn).to_f32()
+        }
+    }
+    for j in 2..N {
+        for i in 2..N {
+            let at = cell_at(i, j)
+            let dx = app.curl[at + 1].to_f64().abs() - app.curl[at - 1].to_f64().abs()
+            let dy = app.curl[at + DOWN].to_f64().abs() - app.curl[at - DOWN].to_f64().abs()
+            let length = (dx * dx + dy * dy).sqrt() + 1e-5
+            let turn = app.curl[at].to_f64()
+            add(mut app.u, at, amount * (dy / length) * turn)
+            add(mut app.v, at, -(amount * (dx / length) * turn))
+        }
+    }
+}
+
+/// How much of something is left `dx` and `dy` from its middle, 1 there and less further out.
+priv fn fall(dx: f64, dy: f64, radius: f64) -> f64 {
+    (-(dx * dx + dy * dy) / (radius * radius)).exp()
+}
+
+/// A push on the fluid round a point, in the inks' pixels.
+priv fn push(mut app: App, spot: Spot, fx: f64, fy: f64) {
+    let cx = spot.x / 2.0 + 1.0
+    let cy = spot.y / 2.0 + 1.0
+    let radius: f64 = 5.0
+    let reach = radius * 2.0
+    for j in std.num.max(1, (cy - reach).to_i64())..=std.num.min(N, (cy + reach).to_i64()) {
+        for i in std.num.max(1, (cx - reach).to_i64())..=std.num.min(N, (cx + reach).to_i64()) {
+            let share = fall(i.to_f64() - cx, j.to_f64() - cy, radius)
+            let at = cell_at(i, j)
+            add(mut app.u, at, fx * share)
+            add(mut app.v, at, fy * share)
+        }
+    }
+}
+
+/// A round blot of an ink.
+priv fn blot(mut ink: Vec<f32>, cx: f64, cy: f64, radius: f64, depth: f64) {
+    let reach = radius * 2.0
+    for y in std.num.max(0, (cy - reach).to_i64())..std.num.min(M, (cy + reach).ceil().to_i64()) {
+        for x in std.num.max(0, (cx - reach).to_i64())..std.num.min(M, (cx + reach).ceil().to_i64()) {
+            let share = fall(x.to_f64() - cx, y.to_f64() - cy, radius)
+            let at = (y * M + x).to_u64()
+            ink[at] = std.f64.min(DEEPEST, ink[at].to_f64() + depth * share).to_f32()
+        }
+    }
+}
+
+/// A whirl in the fluid round a point of the grid.
+priv fn whirl(mut app: App, cx: f64, cy: f64, radius: f64, strength: f64) {
+    for j in 1..=N {
+        for i in 1..=N {
+            let dx = i.to_f64() - cx
+            let dy = j.to_f64() - cy
+            let share = fall(dx, dy, radius)
+            let at = cell_at(i, j)
+            add(mut app.u, at, -((strength * dy * share) / radius))
+            add(mut app.v, at, (strength * dx * share) / radius)
+        }
+    }
+}
+
+priv fn step(mut app: App) {
+    sharpen(mut app, 0.035)
+    std.mem.swap(mut app.u, mut app.u0)
+    std.mem.swap(mut app.v, mut app.v0)
+    carry(.Across, mut app.u, app.u0, app.u0, app.v0)
+    carry(.Down, mut app.v, app.v0, app.u0, app.v0)
+    project(mut app)
+    carry_inks(mut app)
+    std.mem.swap(mut app.indigo, mut app.next_indigo)
+    std.mem.swap(mut app.saffron, mut app.next_saffron)
+    std.mem.swap(mut app.white, mut app.next_white)
+}
+
+/// Where a pixel's ink comes from: the pixel up and left of it, and how much of each of the four
+/// round it.
+@derive(Copy)
+priv struct Source {
+    at: u64
+    here: f64
+    below: f64
+    right: f64
+    corner: f64
+}
+
+priv fn Source.take(source: Source, ink: Vec<f32>) -> f32 {
+    let at = source.at
+    (source.here * ink[at].to_f64() + source.below * ink[at + INK_DOWN].to_f64()
+        + source.right * ink[at + 1].to_f64() + source.corner * ink[at + INK_DOWN + 1].to_f64()).to_f32()
+}
+
+/// What was upstream of a pixel of the inks.
+priv fn source_of(app: App, x: i64, y: i64) -> Source {
+    let scale = STEP * N.to_f64() * 2.0
+    let most = M.to_f64() - 1.001
+    let gx = (x.to_f64() + 0.5) / 2.0 + 0.5
+    let gy = (y.to_f64() + 0.5) / 2.0 + 0.5
+    let cell = cell_at(gx.to_i64(), gy.to_i64())
+    let s = gx - gx.floor()
+    let t = gy - gy.floor()
+    let sx = (x.to_f64() - scale * between(app.u, cell, s, t)).clamp(0.0, most)
+    let sy = (y.to_f64() - scale * between(app.v, cell, s, t)).clamp(0.0, most)
+    let p = sx - sx.floor()
+    let q = sy - sy.floor()
+    Source {
+        at: (sy.to_i64() * M + sx.to_i64()).to_u64()
+        here: KEEP * (1.0 - p) * (1.0 - q)
+        below: KEEP * (1.0 - p) * q
+        right: KEEP * p * (1.0 - q)
+        corner: KEEP * p * q
+    }
+}
+
+/// The inks, at twice the detail: the velocity between the grid's cells, then what was upstream.
+priv fn carry_inks(mut app: App) {
+    for y in 0..M {
+        for x in 0..M {
+            let source = source_of(app, x, y)
+            let at = (y * M + x).to_u64()
+            app.next_indigo[at] = source.take(app.indigo)
+            app.next_saffron[at] = source.take(app.saffron)
+            app.next_white[at] = source.take(app.white)
+        }
+    }
+}
+
+/// The paper at the start: blots of ink already turning.
+priv fn start(mut app: App) {
+    app.started = true
+    blot(mut app.indigo, 58.0, 62.0, 19.0, 1.3)
+    blot(mut app.indigo, 132.0, 128.0, 16.0, 1.3)
+    blot(mut app.indigo, 150.0, 40.0, 9.0, 1.3)
+    blot(mut app.saffron, 122.0, 58.0, 17.0, 1.3)
+    blot(mut app.saffron, 54.0, 126.0, 16.0, 1.3)
+    blot(mut app.saffron, 30.0, 30.0, 8.0, 1.3)
+    blot(mut app.saffron, 150.0, 96.0, 12.0, 1.3)
+    blot(mut app.saffron, 96.0, 150.0, 10.0, 1.3)
+    blot(mut app.white, 92.0, 92.0, 10.0, 1.3)
+    blot(mut app.white, 150.0, 150.0, 7.0, 1.2)
+    blot(mut app.white, 96.0, 24.0, 6.0, 1.1)
+    whirl(mut app, 34.0, 34.0, 16.0, 0.55)
+    whirl(mut app, 60.0, 56.0, 15.0, -0.5)
+    whirl(mut app, 48.0, 20.0, 9.0, 0.4)
+    whirl(mut app, 22.0, 66.0, 10.0, -0.4)
+    // A moment of it before the first frame, so the blots have begun to curl.
+    for _ in 0i64..40 { step(mut app) }
+}
+
+priv fn random(mut app: App) -> f64 {
+    app.seed = app.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+    app.seed.to_f64() / 4_294_967_296.0
+}
+
+/// A drop of indigo or saffron somewhere on the paper, and a whirl by it.
+priv fn drop_ink(mut app: App) {
+    let room = M.to_f64() - 48.0
+    let x = 24.0 + random(mut app) * room
+    let y = 24.0 + random(mut app) * room
+    let radius = 9.0 + random(mut app) * 6.0
+    if app.drops % 2 == 0 {
+        blot(mut app.indigo, x, y, radius, 1.3)
+    } else {
+        blot(mut app.saffron, x, y, radius, 1.3)
+    }
+    let turn = if random(mut app) < 0.5 { -0.45 } else { 0.45 }
+    let cx = x / 2.0 + 1.0 + (random(mut app) - 0.5) * 8.0
+    let cy = y / 2.0 + 1.0 + (random(mut app) - 0.5) * 8.0
+    let across = 10.0 + random(mut app) * 6.0
+    whirl(mut app, cx, cy, across, turn)
+    app.drops += 1
+}
+
+priv fn hear_mouse(mut app: App, mouse: btui.Mouse) {
+    let across = (mouse.x - app.picture.left).to_f64() + 0.5
+    let down = ((mouse.y - app.picture.top) * 2 + 1).to_f64()
+    app.pointer = .Some(Spot {
+        x: (across * M.to_f64()) / app.picture.width.to_f64()
+        y: (down * M.to_f64()) / app.picture.height.to_f64()
+    })
+    if mouse.action is .Press {
+        app.held = true
+    } else if mouse.action is .Release {
+        app.held = false
+    }
+}
+
+/// The pointer's move since the last frame, as pushes along it. With its button down it leaves
+/// white ink.
+priv fn stir(mut app: App) {
+    // Off the picture's left or top edge the pointer doesn't stir.
+    let .Some(to) = app.pointer else { return }
+    if to.x < 0.0 { return }
+    if app.last is .Some(from) && from.x >= 0.0 && (from.x != to.x || from.y != to.y) {
+        let dx = to.x - from.x
+        let dy = to.y - from.y
+        let count = std.f64.max(1.0, ((dx * dx + dy * dy).sqrt() / 3.0).ceil())
+        let force = if app.held { 0.045 } else { 0.025 }
+        for index in 1..=count.to_i64() {
+            let share = index.to_f64() / count
+            let spot = Spot { x: from.x + dx * share, y: from.y + dy * share }
+            push(mut app, spot, (dx * force) / count, (dy * force) / count)
+            if app.held { blot(mut app.white, spot.x, spot.y, 3.2, 0.05) }
+        }
+    }
+    app.last = .Some(to)
+}
+
+/// Paper has a grain: a little lighter and darker from pixel to pixel.
+priv fn grain(x: i64, y: i64) -> f64 {
+    let n = x.to_u32().wrapping_mul(374_761_393).wrapping_add(y.to_u32().wrapping_mul(668_265_263))
+    n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177)
+    (n >> 24).to_f64() / 255.0 - 0.5
+}
+
+/// An ink's depth as drawn, 0 to 255. An ink reads as ink where it is deep and as paper where it is
+/// thin, with a short edge between.
+priv fn depth_of(app: App, ink: f32) -> u8 {
+    app.edge[std.num.min(DEPTHS - 1, (ink.to_f64() * DEPTH_SCALE).to_u64())]
+}
+
+/// The paper's color at a pixel, under the inks at `at`.
+priv fn paper_at(app: App, x: i64, y: i64, at: u64) -> u32 {
+    let blue = depth_of(app, app.indigo[at])
+    let gold = depth_of(app, app.saffron[at])
+    let pale = depth_of(app, app.white[at]).to_f64() / 255.0
+    let rough = 1.0 + grain(x, y) * 0.035
+    // Dark inks take light away, each its own share of red, green and blue; white ink covers.
+    // Where two inks meet, the deeper one shows.
+    let deep = std.num.max(blue, gold).to_u64()
+    let blue_part = blue.to_f64()
+    let gold_part = gold.to_f64()
+    let warm = (gold_part * gold_part) / (blue_part * blue_part + gold_part * gold_part + 1.0)
+    let colors: [f64; 3] = [0.0; 3]
+    for channel in 0..PAPER.len() {
+        let cool = app.through[channel * DEPTHS + deep].to_f64()
+        let hot = app.through[(channel + PAPER.len()) * DEPTHS + deep].to_f64()
+        let color = PAPER[channel] * rough * (cool * (1.0 - warm) + hot * warm)
+        colors[channel] = std.f64.min(255.0, color + (PALE[channel] - color) * pale * 0.9)
+    }
+    examples.shared.pack(colors[0], colors[1], colors[2])
+}
+
+priv fn draw_paper(mut app: App) {
+    let width = app.picture.width
+    let height = app.picture.height
+    for y in 0..height {
+        let sy = std.num.min(M - 1, (y * M) / height)
+        for x in 0..width {
+            let sx = std.num.min(M - 1, (x * M) / width)
+            app.picture.put(x, y, paper_at(app, x, y, (sy * M + sx).to_u64()))
+        }
+    }
+    let base = (height - examples.shared.FONT_HEIGHT - 3).to_f64()
+    let after = app.picture.label(4.0, base, "ink", TEXT, 0.9)
+    let _ = app.picture.label(after + 5.0, base, "drag to stir", FAINT, 0.9)
+}
+
+priv fn hear(mut app: App, mut f: btui.Frame, key: btui.Key) {
+    if key.mouse is .Some(mouse) {
+        hear_mouse(mut app, mouse)
+        f.take_event()
+    } else {
+        examples.shared.quit_on(mut f, key)
+    }
+}
+
+priv fn view(mut app: App, mut f: btui.Frame) {
+    if f.unhandled_key() is .Some(key) { hear(mut app, mut f, key) }
+    if f.cells.muted { return }
+    app.picture.resize(f)
+    if !app.started { start(mut app) }
+    stir(mut app)
+    app.steps += 1
+    if app.steps % DROP_EVERY == 0 { drop_ink(mut app) }
+    step(mut app)
+    draw_paper(mut app)
+    // A pane bigger than the picture keeps its color to the edges.
+    f.paint(f.rect, bg: .Rgb(0xf3ead6))
+    app.picture.present(mut f)
+}
+
+fn main() fails { btui.TerminalError } {
+    provide { btui.Live } {
+        btui.run(new_app(), view, fps: 60.0, mouse: .Motion)?
+        ()
+    }
+}
