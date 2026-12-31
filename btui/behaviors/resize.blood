@@ -77,6 +77,7 @@ priv fn moves_east(edge: ResizeEdge) -> bool { edge is .East | .NorthEast | .Sou
 priv fn moves_north(edge: ResizeEdge) -> bool { edge is .North | .NorthEast | .NorthWest }
 priv fn moves_south(edge: ResizeEdge) -> bool { edge is .South | .SouthEast | .SouthWest | .DividerY }
 
+@derive(Copy)
 priv struct ResizeLimits {
     min: CellSize
     max: CellSize
