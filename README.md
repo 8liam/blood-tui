@@ -62,6 +62,8 @@ $ ./btui
 
 `btui` lists the 45 examples: chats, tables, a million-line log, a fluid simulation, a first-person shooter. `./btui hello` runs one. The same command creates, builds, runs and checks your own projects: `btui init`, `build`, `run`, `check` and `doctor`. See [Command line](docs/reference/cli.md).
 
+A larger app is in [`showcase/pulse`](showcase/pulse/README.md): a system monitor for macOS that draws the computer as a beating heart. `blood run --release pulse.main` starts it.
+
 ## What's in it
 
 - Components: button, input, textarea, switch, checkbox and radio groups, slider, tabs, listbox, select, table, tree, scroll area, dialog and form. The behaviors under them are public, so you can build your own.
