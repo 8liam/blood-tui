@@ -1,0 +1,334 @@
+/// Where things go on the screen, which apps get a vessel, and what the keys and the mouse do.
+namespace pulse
+
+priv const FRAME_MS: f64 = 1000.0 / 60.0
+/// Seconds into the demo while its build runs, and after it.
+priv const BUILDING_MS: f64 = 9_000.0
+priv const SIZES: [(i64, i64); 6] = [(60, 18), (80, 24), (100, 30), (120, 36), (200, 60), (300, 90)]
+
+priv fn mount(columns: i64, rows: i64) -> btui.TestApp<App> {
+    let app = btui.test_app(App.new(true), demo_view, columns: columns, rows: rows, mouse: .Motion)
+    play(mut app, 1_000.0)
+    app
+}
+
+/// Lets time pass frame by frame, as a terminal would.
+priv fn play(mut app: btui.TestApp<App>, ms: f64) {
+    let left = ms
+    while left > 0.0 {
+        app.advance(FRAME_MS)
+        left -= FRAME_MS
+    }
+}
+
+priv fn shown(mut app: btui.TestApp<App>) -> str {
+    let out = ""
+    for line in app.screen() {
+        out.push(line)
+        out.push("\n")
+    }
+    out
+}
+
+priv fn point(mut app: btui.TestApp<App>, x: i64, y: i64) { app.input(btui.mouse_report(35, x, y, "M")) }
+
+priv fn group(name: str, cpu: f64) -> Group { Group { key: group_key(name), name: name.clone(), cpu, count: 1 } }
+
+// The layout
+
+test "the parts of the screen fill it without covering each other" {
+    for (columns, rows) in SIZES {
+        let at = places(btui.Rect { x: 0, y: 0, columns, rows })
+        assert at.head.y == 0
+        assert at.picture.y == 1
+        assert at.ecg.y == at.picture.y + at.picture.rows
+        assert at.foot.y == at.ecg.y + at.ecg.rows
+        assert at.foot.y == rows - 1
+        assert at.ecg.x + at.ecg.columns < at.panel.x
+        assert at.panel.x + at.panel.columns == columns - 1
+        assert at.ecg.columns >= 18
+    }
+}
+
+test "labels stay inside the picture and off each other at every size" {
+    for (columns, rows) in SIZES {
+        let app = mount(columns, rows)
+        play(mut app, 4_000.0)
+        let scene = app.state().scene
+        let picture = places(btui.Rect { x: 0, y: 0, columns, rows }).picture
+        assert scene.vessels.len() > 2
+        assert scene.vessels.len().to_i64() <= room_for(picture.rows)
+        for i in 0..scene.vessels.len() {
+            let one = scene.label_rect(i)
+            assert one.x >= 0 && one.x + one.columns <= columns
+            assert one.y >= 0 && one.y + one.rows <= picture.rows
+            for n in 0..i {
+                let other = scene.label_rect(n)
+                assert one.x != other.x || (one.y - other.y).abs() >= 2
+            }
+        }
+    }
+}
+
+test "a screen that's too small says what it needs, and a larger one draws again" {
+    let app = mount(40, 10)
+    assert shown(mut app).contains("Pulse needs 60 by 18 cells.")
+    app.resize(80, 24)
+    play(mut app, 500.0)
+    assert shown(mut app).contains("Browser")
+    app.press("q")
+    assert app.stopped() is .Some(_)
+}
+
+test "the demo says that its data is made up on every screen" {
+    let app = mount(60, 18)
+    assert shown(mut app).contains("DEMO: made-up data")
+    app.press("t")
+    play(mut app, 1_000.0)
+    assert shown(mut app).contains("DEMO: made-up data")
+}
+
+// Which apps get a vessel
+
+test "the busiest get a vessel, and one that has it keeps it against a near equal" {
+    let groups = [group("a", 0.10), group("b", 0.12), group("c", 0.02)]
+    let none: Map<u64, f64> = Map.new<u64, f64>()
+    assert choose(groups, none, 0, 1) == [group_key("b")]
+    let held: Map<u64, f64> = Map.new<u64, f64>()
+    held.insert(group_key("a"), 0.10)
+    assert choose(groups, held, 0, 1) == [group_key("a")]
+    // Clearly busier takes it, and the one whose details are open always stays.
+    let risen = [group("a", 0.10), group("b", 0.90), group("c", 0.02)]
+    assert choose(risen, held, 0, 1) == [group_key("b")]
+    assert choose(risen, held, group_key("c"), 1) == [group_key("c")]
+}
+
+test "a busier machine has a faster heart, and a busier app a faster and wider vessel" {
+    assert bpm_of(0.0) == 46.0
+    assert (bpm_of(1.0) - 184.0).abs() < 1e-9
+    let (slow, fast) = (speed_of(0.01), speed_of(4.0))
+    assert fast > slow * 2.0
+    assert radius_of(4_000, 10_000, 1.0) > radius_of(100, 10_000, 1.0)
+}
+
+test "a build flashes, heats its vessel, and fades out when it ends" {
+    let app = mount(120, 36)
+    let key = group_key("compiler")
+    let calm = app.state().scene.load.value
+    assert app.find("compiler") is .None
+    play(mut app, 5_400.0)
+    assert app.find("compiler") is .Some(_)
+    play(mut app, BUILDING_MS - 6_400.0)
+    assert app.state().scene.load.value > calm * 3.0
+    // It goes at 19 s. Just after, it's still there, fading. A little later it's gone.
+    play(mut app, 19_100.0 - BUILDING_MS)
+    let fading = false
+    for v in app.state().scene.vessels { if v.key == key { fading = v.leaving && v.look() > 0.0 } }
+    assert fading
+    play(mut app, 1_500.0)
+    for v in app.state().scene.vessels { assert v.key != key }
+}
+
+test "nothing jumps: brightness and place change a little from frame to frame" {
+    let app = mount(120, 36)
+    let before: Map<u64, (f64, f64)> = Map.new<u64, (f64, f64)>()
+    for frame in 0..1_200 {
+        app.advance(FRAME_MS)
+        for v in app.state().scene.vessels {
+            if before.lookup(v.key) is .Some(was) {
+                assert (v.look() - was.0).abs() < 0.15
+                assert (v.end.value - was.1).abs() < 3.0
+            } else {
+                assert frame == 0 || v.look() < 0.15
+            }
+            before.insert(v.key, (v.look(), v.end.value))
+        }
+    }
+}
+
+// Keys and the mouse
+
+test "the arrows pick vessels, and escape lets go, then quits" {
+    let app = mount(100, 30)
+    app.press("down")
+    assert app.state().selected == group_key("Browser")
+    play(mut app, 300.0)
+    assert shown(mut app).contains("14 processes  busiest pid 408")
+    app.press("right")
+    let side: f64 = 0.0
+    for v in app.state().scene.vessels { if v.key == app.state().selected { side = v.side } }
+    assert side == 1.0
+    app.press("escape")
+    assert app.state().selected == 0
+    assert app.stopped() is .None
+    app.press("escape")
+    assert app.stopped() is .Some(_)
+}
+
+test "every vessel can be reached with the arrows" {
+    let app = mount(120, 36)
+    app.press("j")
+    for _ in 0..12 { app.press("up") }
+    let seen: Set<u64> = Set.new<u64>()
+    for _ in 0..12 {
+        seen.insert(app.state().selected)
+        app.press("right")
+        seen.insert(app.state().selected)
+        app.press("left")
+        seen.insert(app.state().selected)
+        app.press("down")
+    }
+    assert seen.len() == app.state().scene.vessels.len()
+}
+
+test "the mouse lights a vessel by its label or its blood, and a click keeps it" {
+    let app = mount(120, 36)
+    let .Some(label) = app.find("Editor") else { assert false; return }
+    point(mut app, label.x, label.y)
+    play(mut app, 50.0)
+    assert app.state().hovered == group_key("Editor")
+    assert app.state().selected == 0
+    app.click(label.x, label.y)
+    assert app.state().selected == group_key("Editor")
+    // Three cells toward the heart from the label is the vessel itself.
+    let .Some(browser) = app.find("Browser") else { assert false; return }
+    point(mut app, browser.x + 7 + 4, browser.y + 1)
+    play(mut app, 50.0)
+    assert app.state().hovered == group_key("Browser")
+    // A key puts the mouse aside.
+    app.press("down")
+    play(mut app, 50.0)
+    assert app.state().hovered == 0
+    app.click(60, 1)
+    assert app.state().selected == 0
+}
+
+test "the filter keeps what it finds, by name or by pid" {
+    let app = mount(100, 30)
+    app.press("/")
+    app.type_text("data")
+    play(mut app, 1_500.0)
+    assert app.state().filter == "data"
+    let text = shown(mut app)
+    assert text.contains("database")
+    assert !text.contains("Browser")
+    app.press("enter")
+    assert !app.state().filtering
+    assert shown(mut app).contains("filter: data")
+    // Letters are commands again.
+    app.press("t")
+    assert app.state().table
+    app.press("escape")
+    assert app.state().filter.is_empty()
+    // It works the same over the table, which had the keys.
+    app.press("/")
+    app.type_text("408")
+    play(mut app, 1_500.0)
+    assert app.state().filter == "408"
+    assert app.find("Browser") is .Some(_)
+    assert app.find("database") is .None
+}
+
+priv fn first_row(mut app: btui.TestApp<App>) -> str {
+    let lines = app.screen()
+    lines[2].clone()
+}
+
+test "the table lists processes, and sorts by key and by a click on its header" {
+    let app = mount(100, 30)
+    app.press("t")
+    play(mut app, 1_000.0)
+    assert app.screen()[1].contains("CPU ▾")
+    assert first_row(mut app).contains("Browser")
+    app.press("m")
+    assert first_row(mut app).contains("2.0 GB")
+    app.press("n")
+    assert app.state().order == Order.Name
+    assert first_row(mut app).contains("backup")
+    app.press("n")
+    assert app.state().reversed
+    assert first_row(mut app).contains("web server")
+    let .Some(pid) = app.find("Pid") else { assert false; return }
+    app.click(pid.x, pid.y)
+    assert app.state().order == Order.Pid
+    assert first_row(mut app).contains("kernel")
+}
+
+test "the table's process is the one the details are about, and its app stays picked" {
+    let app = mount(100, 30)
+    app.press("t")
+    play(mut app, 1_000.0)
+    app.press("down")
+    play(mut app, 50.0)
+    let row = app.state().row.clone()
+    assert !row.is_empty()
+    let name = ""
+    for p in app.state().now.procs { if row_value(p.key) == row { name = p.app.clone() } }
+    assert shown(mut app).contains("part of $name")
+    app.press("t")
+    assert app.state().selected == group_key(name)
+}
+
+test "space holds the numbers still" {
+    let app = mount(100, 30)
+    app.press("space")
+    let looks = app.state().looks
+    play(mut app, 2_500.0)
+    assert app.state().looks == looks
+    assert shown(mut app).contains("frozen")
+    app.press("space")
+    play(mut app, 1_100.0)
+    assert app.state().looks > looks
+}
+
+test "help opens over everything, and any key closes it" {
+    let app = mount(100, 30)
+    app.press("?")
+    assert shown(mut app).contains("beats faster as all 10 cores")
+    app.press("x")
+    assert !app.state().help
+    assert app.stopped() is .None
+}
+
+test "the details of an app that ended close, and say so" {
+    let app = mount(100, 30)
+    play(mut app, 7_000.0)
+    app.press("down")
+    assert app.state().selected == group_key("compiler")
+    play(mut app, 12_000.0)
+    assert app.state().selected == 0
+    assert shown(mut app).contains("compiler ended")
+}
+
+test "without the focus the picture moves on about ten times a second, and the numbers go on" {
+    let app = mount(100, 30)
+    app.input("\u{1b}[O")
+    let (moves, looks) = (0i64, app.state().looks)
+    let phase = app.state().scene.phase
+    for _ in 0..120 {
+        app.advance(FRAME_MS)
+        if app.state().scene.phase != phase { moves += 1 }
+        phase = app.state().scene.phase
+    }
+    assert moves > 12 && moves < 24
+    assert app.state().looks > looks
+    app.input("\u{1b}[I")
+    play(mut app, 50.0)
+    phase = app.state().scene.phase
+    app.advance(FRAME_MS)
+    assert app.state().scene.phase != phase
+}
+
+// The trace
+
+test "a spike is as high as the load, and the line rests in between" {
+    assert height_of(0.25) == 0.5
+    let (top, rest): (f64, f64) = (0.0, 0.0)
+    for n in 0..1_000 {
+        let here = trace_at(n.to_f64() / 1_000.0, 0.8)
+        top = std.f64.max(top, here)
+        if n > 550 && n < 750 { rest = std.f64.max(rest, here.abs()) }
+    }
+    assert top > 0.7 && top < 0.85
+    assert rest < 0.01
+}

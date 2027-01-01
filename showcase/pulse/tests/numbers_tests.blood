@@ -1,0 +1,164 @@
+/// The kernel's records, `ps`'s text, and the arithmetic between two looks.
+namespace pulse
+
+priv fn put(mut bytes: Vec<u8>, at: u64, value: u64, size: u64) {
+    for i in 0..size { bytes[at + i] = ((value >> (i * 8)) & 255).to_u8() }
+}
+
+test "a process's record gives its parent and owner, and a short one gives nothing" {
+    let record = Vec.filled<u8>(SHORT_BSD_SIZE, 0)
+    put(mut record, 4, 77, 4)
+    put(mut record, 36, 501, 4)
+    let .Some(identity) = read_identity(record) else { assert false; return }
+    assert identity.parent == 77
+    assert identity.uid == 501
+    assert read_identity(record[0..40]) is .None
+}
+
+test "usage adds user and system time in the machine's ticks" {
+    let record = Vec.filled<u8>(RUSAGE_SIZE, 0)
+    put(mut record, 16, 2400, 8)
+    put(mut record, 24, 600, 8)
+    put(mut record, 72, 123_456_789, 8)
+    let .Some(usage) = read_usage(record, 125.0 / 3.0) else { assert false; return }
+    assert usage.cpu_ns == 125_000
+    assert usage.memory == 123_456_789
+    assert read_usage(record[0..100], 1.0) is .None
+}
+
+test "nice work counts as busy, and idle doesn't" {
+    let .Some(ticks) = read_ticks([100, 50, 800, 50]) else { assert false; return }
+    assert ticks.busy == 200
+    assert ticks.all == 1000
+    assert read_ticks([1, 2]) is .None
+}
+
+test "used memory leaves out what can be thrown away" {
+    let words = Vec.filled<u32>(VM_INFO_WORDS.to_u64(), 0)
+    words[VM_INTERNAL] = 1000
+    words[VM_PURGEABLE] = 100
+    words[VM_WIRED] = 20
+    words[VM_COMPRESSOR] = 3
+    assert read_memory_pages(words) == .Some(923)
+    assert read_memory_pages(words[0..10]) is .None
+}
+
+test "CPU is the time used over the time that passed" {
+    assert share(1_000, 1_500, 1_000) == 0.5
+    assert share(0, 8_000, 1_000) == 8.0
+    // A total that went back, or no time at all, gives nothing.
+    assert share(2_000, 1_000, 1_000) == 0.0
+    assert share(1_000, 2_000, 0) == 0.0
+}
+
+test "the first total of a process gives no CPU, unless it started since the last look" {
+    let old = Known { key: 1, pid: 1, name: "a", app: "a", source: .Yours }
+    old.update(9_000_000, 10, 5_000_000)
+    assert old.cpu == 0.0
+    old.update(10_000_000, 10, 7_000_000)
+    assert old.cpu == 0.5
+    let young = Known { key: 2, pid: 2, name: "b", app: "b", source: .Yours, at: 5_000_000 }
+    young.update(1_000_000, 10, 9_000_000)
+    assert young.cpu == 0.25
+}
+
+test "ps's times are read with minutes, hours and days" {
+    assert parse_cpu_time("0:01.50") == .Some(1_500_000_000)
+    let long = parse_cpu_time("125:00.25") ?? 0
+    assert long / 1000 == 7_500_250_000
+    assert parse_cpu_time("2:03:04.00") == .Some(7_384_000_000_000)
+    assert parse_cpu_time("1-00:00:01") == .Some(86_401_000_000_000)
+    for wrong in ["", "-", "abc", "1:xx", "1-5", "-1:00"] { assert parse_cpu_time(wrong) is .None }
+}
+
+test "ps's lines are read, and ones that read otherwise are left out" {
+    let listed = parse_ps("    1   1:02.00  2048\n  nonsense\n  12 0:00.01\n 99999999999 0:01.00 5\n  345 0:00.10    16\n")
+    assert listed.len() == 2
+    assert listed[0] == Listed { pid: 1, cpu_ns: 62_000_000_000, memory: 2048 * 1024 }
+    assert listed[1].pid == 345
+}
+
+test "a process goes by its program, its app, or the folder of its versions" {
+    assert program_name("/usr/libexec/daemon") == "daemon"
+    assert program_name("/home/tools/runner/versions/2.1.0") == "runner"
+    assert program_name("/2.1.0") == "2.1.0"
+    let helper = "/Applications/Browser.app/Contents/Frameworks/Browser Helper.app/Contents/MacOS/Browser Helper"
+    assert app_of(helper, "Browser Helper", "") == "Browser"
+    // A page's process is the browser's. A compiler in a terminal isn't the terminal's.
+    let browser = "/Applications/Browser.app/Contents/MacOS/Browser"
+    assert app_of("/System/Engine.xpc/Contents/MacOS/Page", "Page", browser) == "Browser"
+    assert app_of("/usr/bin/cc", "cc", "/Applications/Terminal.app/Contents/MacOS/Terminal") == "cc"
+}
+
+test "an app adds its processes up and knows the busiest" {
+    let procs = [
+        Proc { key: 1, pid: 10, name: "a", app: "App", cpu: 0.2, memory: 5, source: .Others }
+        Proc { key: 2, pid: 11, name: "b", app: "App", cpu: 0.7, memory: 6 }
+        Proc { key: 3, pid: 12, name: "c", app: "c", cpu: 0.1, memory: 7 }
+    ]
+    let groups: Vec<Group> = []
+    group_procs(procs, mut groups)
+    assert groups.len() == 2
+    assert groups[0].count == 2
+    assert (groups[0].cpu - 0.9).abs() < 1e-9
+    assert groups[0].memory == 11
+    assert groups[0].busiest == 11
+    assert groups[0].source == Source.Yours
+    assert groups[0].key == group_key("App")
+    assert groups[0].key != groups[1].key
+}
+
+test "numbers are written short" {
+    assert percent(0.042) == "4.2%"
+    assert percent(3.124) == "312%"
+    assert percent(-1.0) == "0.0%"
+    assert percent(0.0996) == "10%"
+    assert whole_percent(0.234) == "23%"
+    assert whole_percent(7.0) == "100%"
+    assert bytes(512 * 1024 * 1024) == "512 MB"
+    assert bytes(1_503_238_554) == "1.4 GB"
+}
+
+test "the demo is the same each time, and its parts add up" {
+    for time in [0.0f64, 8.0, 20.0, 25.0] {
+        let (one, two) = (demo_snapshot(time), demo_snapshot(time + DEMO_LOOP))
+        assert one.procs.len() == two.procs.len()
+        let (sum, grouped): (f64, f64) = (0.0, 0.0)
+        for p in one.procs { sum += p.cpu }
+        for g in one.groups { grouped += g.cpu }
+        assert (sum - grouped).abs() < 1e-9
+        assert (one.machine.cpu - sum / one.machine.cores.to_f64()).abs() < 1e-9
+        assert (one.machine.cpu - two.machine.cpu).abs() < 1e-6
+    }
+    assert demo_snapshot(8.0).machine.cpu > demo_snapshot(2.0).machine.cpu * 4.0
+}
+
+/// Uses CPU for a while that the sampler can find.
+priv fn spin(ns: u64) -> u64 {
+    let until = std.perf.now_ns() + ns
+    let count: u64 = 0
+    while std.perf.now_ns() < until { count = count.wrapping_add(1) }
+    count
+}
+
+test "a look at this machine finds this process and what it used" {
+    if !std.os.macos() { return }
+    provide { std.Unsafe } { provide { std.sys.Host, Kernel } {
+        let sampler = Sampler.new()
+        let first = sampler.sample()
+        for p in first.procs { assert p.cpu == 0.0 || p.source == Source.Remainder }
+        let _ = spin(300_000_000)
+        let look = sampler.sample()
+        assert look.machine.cores >= 1
+        assert look.machine.cpu > 0.0 && look.machine.cpu <= 1.0
+        assert look.machine.memory_used > 0 && look.machine.memory_used <= look.machine.memory_total
+        assert look.procs.len() > 10
+        let most: f64 = 0.0
+        for p in look.procs {
+            assert p.cpu >= 0.0 && p.cpu <= look.machine.cores.to_f64() * 1.5
+            assert !p.name.is_empty()
+            if p.source == Source.Yours { most = std.f64.max(most, p.cpu) }
+        }
+        assert most > 0.3
+    } }
+}
