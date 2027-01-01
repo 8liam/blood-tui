@@ -1,0 +1,231 @@
+/// Looks at the machine: turns the kernel's running totals into what happened since the last look.
+/// It remembers each process, so a name is asked for once and CPU is a difference of two totals.
+namespace pulse
+
+priv const NS_IN_SECOND: f64 = 1_000_000_000.0
+priv const SECONDS_IN_DAY: f64 = 86_400.0
+/// How often `ps` is asked about other users' processes. Starting it costs more than the rest.
+priv const PS_EVERY_NS: u64 = 3_000_000_000
+priv const PS_TIMEOUT_NS: u64 = 1_500_000_000
+/// What `ps` can't tell apart from nothing: its times have two decimals.
+priv const REMAINDER_LEAST: f64 = 0.01
+priv const REMAINDER_NAME: str = "kernel"
+
+/// One process as it was at the last look.
+pub struct Known {
+    key: u64
+    pid: i32
+    name: str
+    app: str
+    source: Source
+    cpu_ns: u64 = 0
+    /// When `cpu_ns` was read. For one that started since the last look it's then, when it had used
+    /// nothing. 0 when that isn't known.
+    at: u64 = 0
+    cpu: f64 = 0.0
+    memory: u64 = 0
+    /// The looks that first and last found it.
+    met: u64 = 0
+    seen: u64 = 0
+}
+
+/// A process as `ps` lists it.
+@derive(Copy, Eq, Show)
+pub struct Listed {
+    pub pid: i32
+    pub cpu_ns: u64
+    pub memory: u64
+}
+
+pub struct Sampler {
+    reader: Reader
+    known: Map<u64, Known>
+    ticks: Ticks = .{}
+    cpu: f64 = 0.0
+    look: u64 = 0
+    /// When the processes were last looked at, by itself and by `ps`. 0 for never.
+    looked_at: u64 = 0
+    listed_at: u64 = 0
+    /// Whether `ps` answered the last time.
+    has_listed: bool = false
+}
+
+pub fn Sampler.new() -> Sampler needs { Kernel } {
+    Sampler { reader: Reader.new(), known: Map.new<u64, Known>() }
+}
+
+/// CPU time between two looks as a share of one core. A total that went backwards gives nothing
+/// rather than a wild number.
+pub fn share(before: u64, after: u64, elapsed: u64) -> f64 {
+    if after < before || elapsed == 0 { return 0.0 }
+    (after - before).to_f64() / elapsed.to_f64()
+}
+
+/// `ps`'s CPU time, `[days-][hours:]minutes:seconds.hundredths`, in nanoseconds.
+pub fn parse_cpu_time(text: str) -> Option<u64> {
+    let days: u64 = 0
+    let rest = text.clone()
+    let dash = text.find("-") ?? text.len()
+    if dash < text.len() {
+        days = std.num.parse_u64(rest[0..dash]) ?? { return .None }
+        rest = rest[dash + 1..].clone()
+    }
+    let total: f64 = 0.0
+    for part in rest.split(":") { total = total * 60.0 + (std.num.parse_f64(part) ?? { return .None }) }
+    // Days come only with hours, minutes and seconds.
+    if days > 0 && rest.split(":").len() != 3 { return .None }
+    total += days.to_f64() * SECONDS_IN_DAY
+    if !(total >= 0.0 && total < 1e10) { return .None }
+    .Some((total * NS_IN_SECOND).to_u64())
+}
+
+/// What `ps -axo pid=,time=,rss=` wrote. A line that reads otherwise is left out.
+pub fn parse_ps(text: str) -> Vec<Listed> {
+    let out: Vec<Listed> = []
+    for line in text.lines() {
+        let words: Vec<str> = []
+        for word in line.split(" ") { if !word.is_empty() { words.push(word.clone()) } }
+        if words.len() != 3 { continue }
+        let pid = std.num.parse_u64(words[0]) ?? { continue }
+        let .Some(cpu_ns) = parse_cpu_time(words[1]) else { continue }
+        let kilobytes = std.num.parse_u64(words[2]) ?? { continue }
+        if pid > 0x7fff_ffff || kilobytes > 0xffff_ffff_ffff { continue }
+        out.push(Listed { pid: pid.to_i32(), cpu_ns, memory: kilobytes * 1024 })
+    }
+    out
+}
+
+/// Asks `ps`, which may read every user's processes. `None` when it can't be run.
+priv fn ask_ps() -> Option<Vec<Listed>> needs { std.sys.Process } {
+    let command = std.sys.command("/bin/ps")
+    for arg in ["-axo", "pid=,time=,rss="] { std.sys.arg(mut command, arg) }
+    std.sys.timeout(mut command, PS_TIMEOUT_NS)
+    let ran: Option<std.sys.Output> = try std.sys.Process.run(command)
+    if ran is .Some(output) { .Some(parse_ps(output.stdout)) } else { .None }
+}
+
+/// Meets a process for the first time: finds its name and its app.
+priv fn Sampler.meet(mut s: Sampler, pid: i32, key: u64) -> Option<Known> needs { Kernel, std.Unsafe } {
+    let .Some(identity) = s.reader.identity(pid) else { return .None }
+    let path = s.reader.path(pid)
+    let name = if path.is_empty() { s.reader.short_name(pid) } else { program_name(path) }
+    if name.is_empty() { return .None }
+    let owner = s.reader.responsible_for(pid)
+    let responsible = if owner > 0 && owner != pid { s.reader.path(owner) } else { "" }
+    let app = app_of(path, name, responsible)
+    let source: Source = if identity.uid == s.reader.uid { .Yours } else { .Others }
+    // It wasn't there at the look before, so all its CPU time is from after that.
+    let at = if source == Source.Yours { s.looked_at } else { s.listed_at }
+    .Some(Known { key, pid, name: move name, app: move app, source, at, met: s.look })
+}
+
+/// Asks for the name again at the second look. The first may have come between a fork and the
+/// start of the program, when it still had its parent's.
+priv fn Sampler.name_again(mut s: Sampler, pid: i32, key: u64) needs { Kernel, std.Unsafe } {
+    let .Some(known) = s.known.get_view(key) else { return }
+    if known.met + 1 != s.look { return }
+    let .Some(again) = s.meet(pid, key) else { return }
+    let _ = s.known.modify(key) { mut known =>
+        known.name = again.name.clone()
+        known.app = again.app.clone()
+    }
+}
+
+/// Takes in a new total for a process.
+pub fn Known.update(mut known: Known, cpu_ns: u64, memory: u64, now: u64) {
+    if known.at > 0 { known.cpu = share(known.cpu_ns, cpu_ns, now - known.at) }
+    known.cpu_ns = cpu_ns
+    known.memory = memory
+    known.at = now
+}
+
+priv fn Sampler.look_at_processes(mut s: Sampler, mut pids: Map<i32, u64>) needs { Kernel, std.Unsafe } {
+    let started = std.perf.now_ns()
+    for i in 0..s.reader.list() {
+        let pid = s.reader.pid(i)
+        if pid <= 0 { continue }
+        let .Some(key) = s.reader.key(pid) else { continue }
+        if !s.known.contains(key) {
+            let .Some(met) = s.meet(pid, key) else { continue }
+            s.known.insert(key, move met)
+        } else {
+            s.name_again(pid, key)
+        }
+        pids.insert(pid, key)
+        let usage = s.reader.usage(pid)
+        let now = std.perf.now_ns()
+        let look = s.look
+        let _ = s.known.modify(key) { mut known =>
+            known.seen = look
+            if usage is .Some(read) {
+                known.source = .Yours
+                known.update(read.cpu_ns, read.memory, now)
+            } else {
+                known.source = .Others
+            }
+        }
+    }
+    s.looked_at = started
+}
+
+priv fn Sampler.take_listed(mut s: Sampler, pids: Map<i32, u64>, listed: [Listed], now: u64) {
+    for row in listed {
+        let .Some(key) = pids.lookup(row.pid) else { continue }
+        let _ = s.known.modify(key) { mut known =>
+            if known.source == Source.Others { known.update(row.cpu_ns, row.memory, now) }
+        }
+    }
+}
+
+/// Everything there is to know now. CPU is what was used since the look before, so the first look
+/// has none.
+pub fn Sampler.sample(mut s: Sampler) -> Snapshot needs { Kernel, std.Unsafe, std.sys.Process } {
+    s.look += 1
+    let pids: Map<i32, u64> = Map.new<i32, u64>()
+    s.look_at_processes(mut pids)
+    let now = std.perf.now_ns()
+    if s.listed_at == 0 || now - s.listed_at >= PS_EVERY_NS {
+        s.listed_at = now
+        let listed = ask_ps()
+        s.has_listed = listed is .Some(_)
+        if listed is .Some(rows) { s.take_listed(pids, rows, now) }
+    }
+    let ticks = s.reader.ticks() ?? s.ticks
+    if s.ticks.all > 0 && ticks.all > s.ticks.all && ticks.busy >= s.ticks.busy {
+        s.cpu = (ticks.busy - s.ticks.busy).to_f64() / (ticks.all - s.ticks.all).to_f64()
+    }
+    s.ticks = ticks
+    s.snapshot()
+}
+
+priv fn Sampler.snapshot(mut s: Sampler) -> Snapshot needs { Kernel } {
+    let snapshot = Snapshot {
+        machine: Machine {
+            cores: s.reader.cores
+            cpu: s.cpu
+            memory_used: s.reader.memory_used()
+            memory_total: s.reader.memory
+            load: s.reader.load()
+        }
+    }
+    let look = s.look
+    s.known.retain { _key, known => known.seen == look }
+    let sum: f64 = 0.0
+    for key in s.known.keys_view() {
+        let .Some(known) = s.known.get_view(key) else { continue }
+        // Without `ps` the system's processes have no CPU of their own, rather than that of a while
+        // ago. What they use is then part of the remainder.
+        let cpu = if known.source == Source.Others && !s.has_listed { 0.0 } else { known.cpu }
+        sum += cpu
+        snapshot.procs.push(Proc {
+            key, pid: known.pid, name: known.name.clone(), app: known.app.clone()
+            cpu, memory: known.memory, source: known.source
+        })
+    }
+    let rest = s.cpu * s.reader.cores.to_f64() - sum
+    if rest > REMAINDER_LEAST {
+        snapshot.procs.push(Proc { key: 0, pid: 0, name: REMAINDER_NAME, app: REMAINDER_NAME, cpu: rest, source: .Remainder })
+    }
+    group_procs(snapshot.procs, mut snapshot.groups)
+    snapshot
+}

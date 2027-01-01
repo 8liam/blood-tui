@@ -1,0 +1,27 @@
+/// What a frame costs without a terminal, in microseconds, over ten seconds of the demo's build:
+/// `blood run --release pulse.bench.main`.
+namespace pulse.bench
+
+priv const FRAMES: u64 = 600
+/// Into the build, when the heart is at its fastest.
+priv const WARM: u64 = 480
+priv const FRAME_MS: f64 = 1000.0 / 60.0
+priv const REPEATS: u64 = 100
+
+priv fn measure(columns: i64, rows: i64) -> str {
+    let app = btui.test_app(pulse.App.new(true), pulse.demo_view, columns: columns, rows: rows)
+    for _ in 0..WARM { app.advance(FRAME_MS) }
+    let started = std.perf.now_ns()
+    for _ in 0..FRAMES { app.advance(FRAME_MS) }
+    let whole = (std.perf.now_ns() - started) / FRAMES / 1000
+    let begun = std.perf.now_ns()
+    app.update { mut state => for _ in 0..REPEATS { state.scene.paint() } }
+    let painting = (std.perf.now_ns() - begun) / REPEATS / 1000
+    "$columns by $rows: $whole us a frame, $painting us of it painting\n"
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        for (columns, rows) in [(80i64, 24i64), (120, 36), (200, 60)] { std.sys.Stdio.write_out(measure(columns, rows))? }
+    }
+}

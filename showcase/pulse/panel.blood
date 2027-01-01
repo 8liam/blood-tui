@@ -1,0 +1,223 @@
+/// The words and numbers around the picture: labels, the header, the details and the help.
+namespace pulse
+
+priv const METER_LEAST: i64 = 8
+/// A heavy line: thinner than a block, so that two meters over each other stay two.
+priv const BAR: u32 = 0x2501
+priv const NUMBER_WIDE: i64 = 8
+
+/// What the details tell about an app, a process, or the whole machine.
+priv struct Detail {
+    title: str
+    tag: str
+    cpu: str
+    cpu_part: f64
+    memory: str
+    memory_part: f64
+    about: str
+    history: Vec<f64>
+    /// The value at the top of the history's bars.
+    top: f64
+    heat: f64
+}
+
+/// How loud a color is for a vessel that's lit, dimmed or fading.
+priv fn faded(color: u32, shown: f64) -> u32 { Glow.of(PAGE).toward(Glow.of(color), unit(shown)).pack() }
+
+pub fn App.draw_labels(app: App, mut f: btui.Frame, window: btui.Rect) {
+    for i in 0..app.scene.vessels.len() {
+        let v = app.scene.vessels[i]
+        // The words of an app that ended go first, as its neighbors slide into their place.
+        let shown = if v.leaving { v.look() * v.shown.value * v.shown.value } else { v.look() }
+        if shown < 0.05 { continue }
+        let spot = app.scene.label_rect(i)
+        let (x, y) = (window.x + spot.x, window.y + spot.y)
+        let lit = app.lit() == v.key
+        let name = btui.truncate(v.name, LABEL_COLUMNS)
+        let cpu = percent(v.cpu)
+        let memory = if v.source == Source.Remainder { "" } else { bytes(v.memory) }
+        let long = f.width(cpu) + if memory.is_empty() { 0 } else { f.width(memory) + 2 }
+        // Words lean against their vessel, on both sides.
+        let name_x = if v.side < 0.0 { x + LABEL_COLUMNS - f.width(name) } else { x }
+        let value_x = if v.side < 0.0 { x + LABEL_COLUMNS - long } else { x }
+        let flash = Glow.of(if lit { 0xffffff } else { BONE }).toward(Glow.of(0xffffff), v.spark())
+        app.scene.light.write(mut f, window, name_x, y, name, faded(flash.pack(), shown), lit || v.cpu >= 0.5)
+        app.scene.light.write(mut f, window, value_x, y + 1, cpu, faded(heat_ink(heat_of(v.cpu)), shown), true)
+        app.scene.light.write(mut f, window, value_x + f.width(cpu) + 2, y + 1, memory, faded(FAINT, shown))
+    }
+    let beat = app.scene.beat()
+    let total = if app.looks < 2 { "..." } else { whole_percent(app.scene.load.target) }
+    let middle = window.x + beat.x.to_i64()
+    let row = window.y + (beat.y / 2.0).to_i64() - 1
+    app.scene.light.write(mut f, window, middle - f.width(total) / 2, row, total, 0xffffff, true)
+    app.scene.light.write(mut f, window, middle - 1, row + 1, "CPU", 0xffd9d2)
+}
+
+pub fn App.draw_head(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let beat = clench(app.scene.phase)
+    let heart = Glow.of(0x8c1a34).toward(Glow.of(0xff6a5c), beat).pack()
+    let x = f.write(rect.x + 1, rect.y, "♥", strong(heart))
+    x = f.write(x + 1, rect.y, "Pulse", strong(BONE)) + 2
+    if app.demo { x = f.write(x, rect.y, " DEMO: made-up data ", fg: .Rgb(PAGE), bg: .Rgb(AMBER), bold: true) + 2 }
+    if app.frozen { x = f.write(x, rect.y, "frozen", strong(AMBER)) + 2 }
+    if !app.filter.is_empty() && !app.filtering { x = f.write(x, rect.y, "filter: ${app.filter}", ink(AMBER)) + 2 }
+    if !app.note.is_empty() {
+        if app.note_until < 0.0 { app.note_until = f.time + NOTE_MS }
+        if f.time > app.note_until { app.note = "" }
+        x = f.write(x, rect.y, app.note, ink(SOFT)) + 2
+    }
+    let machine = app.now.machine
+    let text = "${app.now.procs.len()} processes  ${machine.cores} cores  load ${btui.truncate("${(machine.load * 10.0).round() / 10.0}", 5)}"
+    let at = rect.x + rect.columns - 1 - f.width(text)
+    if app.looks > 0 && at > x { f.text(at, rect.y, text, ink(FAINT)) }
+}
+
+pub fn App.draw_ecg(mut app: App, mut f: btui.Frame, rect: btui.Rect) {
+    let (title, plot) = btui.rows2(rect, 1, -1)
+    let x = f.write(title.x, title.y, "Heartbeat", strong(BONE)) + 1
+    let bpm = bpm_of(app.scene.load.value).round().to_i64()
+    x = f.write(x, title.y, "$bpm bpm", ink(TRACE)) + 1
+    if title.columns > 46 { f.text_in(title, x, title.y, " a spike is as high as the CPU is busy", ink(FAINT)) }
+    app.ecg.draw(mut f, plot)
+}
+
+priv fn App.machine_detail(app: App) -> Detail {
+    let m = app.now.machine
+    let part = m.memory_used.to_f64() / std.num.max(1, m.memory_total).to_f64()
+    Detail {
+        title: if app.demo { "Made-up computer" } else { "This computer" }, tag: "", cpu: whole_percent(m.cpu), cpu_part: m.cpu
+        memory: bytes(m.memory_used), memory_part: part
+        about: "of ${m.cores} cores and ${bytes(m.memory_total)}"
+        history: app.machine_track.clone(), top: 1.0, heat: heat_of(m.cpu * m.cores.to_f64())
+    }
+}
+
+/// The height of the history's bars: what it has reached, and never so little that noise fills it.
+priv fn top_of(values: [f64]) -> f64 {
+    let most: f64 = 0.10
+    for value in values { most = std.f64.max(most, value) }
+    most
+}
+
+priv fn tag_of(source: Source) -> str {
+    match source { .Yours => "", .Others => "system", .Remainder => "estimate" }
+}
+
+priv fn App.detail(app: App) -> Detail {
+    let m = app.now.machine
+    let total = std.num.max(1, m.memory_total).to_f64()
+    if app.table {
+        for p in app.now.procs {
+            if row_value(p.key) != app.row { continue }
+            let past = match app.tracks.get_view(p.key) { .Some(track) => track.values.clone(), .None => [] }
+            return Detail {
+                title: p.name.clone(), tag: tag_of(p.source), cpu: percent(p.cpu), cpu_part: p.cpu, memory: bytes(p.memory)
+                memory_part: p.memory.to_f64() / total, about: "pid ${p.pid}  part of ${p.app}", top: top_of(past), history: past, heat: heat_of(p.cpu)
+            }
+        }
+        return app.machine_detail()
+    }
+    let key = app.lit()
+    for g in app.now.groups {
+        if g.key != key { continue }
+        let past = match app.tracks.get_view(key) { .Some(track) => track.values.clone(), .None => [] }
+        let about = if g.source == Source.Remainder { "and processes too brief to see" } else if g.count == 1 { "pid ${g.busiest}" } else { "${g.count} processes  busiest pid ${g.busiest}" }
+        return Detail {
+            title: g.name.clone(), tag: tag_of(g.source), cpu: percent(g.cpu), cpu_part: g.cpu, memory: bytes(g.memory)
+            memory_part: g.memory.to_f64() / total, about, top: top_of(past), history: past, heat: heat_of(g.cpu)
+        }
+    }
+    for v in app.scene.vessels {
+        if v.key != key || key == 0 { continue }
+        return Detail {
+            title: "Everything else", tag: "", cpu: percent(v.cpu), cpu_part: v.cpu, memory: bytes(v.memory), memory_part: v.memory.to_f64() / total
+            about: "apps without a vessel  t lists them", history: [], top: 1.0, heat: heat_of(v.cpu)
+        }
+    }
+    app.machine_detail()
+}
+
+priv fn meter_row(mut f: btui.Frame, rect: btui.Rect, y: i64, label: str, number: str, part: f64, color: u32) {
+    f.text_in(rect, rect.x, y, label, ink(FAINT))
+    f.text_in(rect, rect.x + 7 + NUMBER_WIDE - f.width(number), y, number, strong(BONE))
+    let x = rect.x + 7 + NUMBER_WIDE + 1
+    let bar = btui.Rect { x, y, columns: rect.x + rect.columns - x, rows: 1 }
+    if bar.columns < METER_LEAST { return }
+    let full = (unit(part) * bar.columns.to_f64()).round().to_i64()
+    for column in 0..bar.columns {
+        f.cells.set_cell(bar.x + column, y, BAR, f.styles.colors((if column < full { color } else { LINE }).to_i64(), PAGE.to_i64()))
+    }
+}
+
+pub fn App.draw_panel(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    if app.looks == 0 { return }
+    let d = app.detail()
+    let title = btui.truncate(d.title, rect.columns - f.width(d.tag) - 2)
+    f.text_in(rect, rect.x, rect.y, title, strong(BONE))
+    f.text_in(rect, rect.x + rect.columns - f.width(d.tag), rect.y, d.tag, ink(FAINT))
+    let blood = heat_ink(d.heat)
+    meter_row(mut f, rect, rect.y + 1, "CPU", d.cpu, d.cpu_part, blood)
+    if d.tag != "estimate" { meter_row(mut f, rect, rect.y + 2, "Memory", d.memory, d.memory_part, 0x9a8fc4) }
+    f.text_in(rect, rect.x, rect.y + 3, btui.truncate(d.about, rect.columns), ink(SOFT))
+    let bars = btui.Rect { y: rect.y + 4, rows: rect.rows - 5, ..rect }
+    if d.history.len() > 1 {
+        btui.draw_sparkline(mut f, bars, d.history, max: .Some(d.top), style: .Some(ink(blood)))
+        let seconds = std.num.min(d.history.len().to_i64(), rect.columns)
+        f.text_in(rect, rect.x, rect.y + rect.rows - 1, "last $seconds s, up to ${if d.top == 1.0 && app.lit() == 0 && !app.table { "100%" } else { percent(d.top) }}", ink(FAINT))
+    }
+}
+
+priv const KEYS: [(str, str); 6] = [("↑↓←→", "pick"), ("/", "filter"), ("t", "table"), ("space", "freeze"), ("?", "help"), ("q", "quit")]
+priv const TABLE_KEYS: [(str, str); 6] = [("↑↓", "move"), ("c m n p", "sort"), ("/", "filter"), ("t", "vessels"), ("space", "freeze"), ("q", "quit")]
+
+/// What `q quit` takes at the end, with the gap before it.
+priv const QUIT_WIDE: i64 = 9
+
+pub fn App.draw_foot(app: App, mut f: btui.Frame, rect: btui.Rect) {
+    if app.filtering {
+        f.text_in(rect, rect.x + 46, rect.y, "enter keeps it  esc clears it", ink(FAINT))
+        return
+    }
+    let x = rect.x + 1
+    let hints = if app.table { TABLE_KEYS } else { KEYS }
+    for i in 0..hints.len() {
+        let (key, what) = hints[i]
+        // A narrow screen leaves some out, and never how to quit.
+        let kept = if i + 1 == hints.len() { 0 } else { QUIT_WIDE }
+        if f.width(key) + f.width(what) + 1 > rect.x + rect.columns - x - kept { continue }
+        x = f.write_in(rect, x, rect.y, key, strong(SOFT)) + 1
+        x = f.write_in(rect, x, rect.y, what, ink(FAINT)) + 3
+    }
+}
+
+priv fn help_lines(cores: u64) -> [(str, str); 14] {
+    [
+        ("The heart", "beats faster as all $cores cores together get busier")
+        ("A vessel", "is an app, with all its processes")
+        ("  its flow", "is CPU: faster and hotter is more. 100% is one core")
+        ("  its width", "is memory")
+        ("  a flash", "is a sudden rise")
+        ("others", "is every app without a vessel")
+        ("system", "apps of other users. ps reads them every 3 s")
+        ("kernel", "is CPU that no process accounts for")
+        ("", "")
+        ("Arrows, hjkl", "pick a vessel. So does the mouse")
+        ("t", "lists processes. c m n p sort it")
+        ("/", "filters by name or pid")
+        ("Space", "freezes the numbers")
+        ("Esc, q", "go back, and quit")
+    ]
+}
+
+pub fn draw_help_sheet(mut f: btui.Frame, cores: u64) {
+    let lines = help_lines(cores)
+    let sheet = btui.center(f.rect, 72, lines.len().to_i64() + 2)
+    let paper = btui.Style { fg: .Rgb(SOFT), bg: .Rgb(PANEL) }
+    f.paint(sheet, paper)
+    for i in 0..lines.len() {
+        let (what, means) = lines[i]
+        let y = sheet.y + 1 + i.to_i64()
+        f.text_in(sheet, sheet.x + 2, y, what, btui.merge_styles(paper, .{ fg: .Rgb(BONE), bold: true }))
+        f.text_in(sheet, sheet.x + 16, y, means, paper)
+    }
+}

@@ -1,0 +1,152 @@
+/// A screen of light to paint on: square pixels, two to a cell, whose colors are kept with
+/// fractions so that soft edges and glows add up before they're rounded.
+namespace pulse
+
+priv const UPPER_HALF: u32 = 0x2580
+/// Light below this can't be told from the page.
+priv const LEAST_LIGHT: f32 = 0.006
+/// Below this every channel of a pixel is a shade of its own. The 32 levels that suit bright colors
+/// make steps that show in the dark.
+priv const DIM: u32 = 64
+/// How far apart the shades of dim pixels are, as channels from 0 to 255. Few enough that they all
+/// stay in the table of styles.
+priv const DIM_STEP: u32 = 3
+
+pub struct Light {
+    pub width: i64 = 0
+    pub height: i64 = 0
+    priv red: Vec<f32> = []
+    priv green: Vec<f32> = []
+    priv blue: Vec<f32> = []
+    /// Each pixel's color as it was last put on the screen.
+    priv shown: Vec<u32> = []
+}
+
+/// Makes it `columns` by `rows` cells of darkness.
+pub fn Light.clear(mut l: Light, columns: i64, rows: i64) {
+    let size = std.num.max(0, columns * rows * 2).to_u64()
+    l.width = std.num.max(0, columns)
+    l.height = std.num.max(0, rows * 2)
+    if l.red.len() != size {
+        l.red = Vec.filled<f32>(size, 0.0)
+        l.green = Vec.filled<f32>(size, 0.0)
+        l.blue = Vec.filled<f32>(size, 0.0)
+        l.shown = Vec.filled<u32>(size, PAGE)
+        return
+    }
+    std.slice.fill(mut l.red.view_of_mut(), 0.0)
+    std.slice.fill(mut l.green.view_of_mut(), 0.0)
+    std.slice.fill(mut l.blue.view_of_mut(), 0.0)
+}
+
+/// Adds light to a pixel.
+pub fn Light.add(mut l: Light, at: u64, glow: Glow, by: f64) {
+    l.red[at] += (glow.red * by).to_f32()
+    l.green[at] += (glow.green * by).to_f32()
+    l.blue[at] += (glow.blue * by).to_f32()
+}
+
+/// Lights a pixel at least this much. Two vessels over each other are as bright as the brighter.
+pub fn Light.raise(mut l: Light, at: u64, glow: Glow, by: f64) {
+    l.red[at] = std.num.max(l.red[at], (glow.red * by).to_f32())
+    l.green[at] = std.num.max(l.green[at], (glow.green * by).to_f32())
+    l.blue[at] = std.num.max(l.blue[at], (glow.blue * by).to_f32())
+}
+
+/// Covers a pixel, hiding what's under it as far as `cover` says.
+pub fn Light.cover(mut l: Light, at: u64, glow: Glow, cover: f64) {
+    let keep = (1.0 - cover).to_f32()
+    l.red[at] = l.red[at] * keep + (glow.red * cover).to_f32()
+    l.green[at] = l.green[at] * keep + (glow.green * cover).to_f32()
+    l.blue[at] = l.blue[at] * keep + (glow.blue * cover).to_f32()
+}
+
+priv fn Light.is_dark(l: Light, at: u64) -> bool {
+    l.red[at] < LEAST_LIGHT && l.green[at] < LEAST_LIGHT && l.blue[at] < LEAST_LIGHT
+}
+
+/// One channel, 0 to 255, over the page.
+priv fn over_page(light: f32, shift: u32) -> u32 {
+    let value = (light * 255.0).to_i32() + ((PAGE >> shift) & 255).to_i32()
+    if value > 255 { 255 } else { value.to_u32() }
+}
+
+priv fn is_close(a: u32, b: u32) -> bool {
+    // A bright color may be further off before it shows.
+    let room = 4 + (std.num.max(a, b) >> 4)
+    (if a > b { a - b } else { b - a }) <= room
+}
+
+/// Settles what a pixel shows. One that hardly changed keeps its color, so that the terminal is
+/// sent what an eye could see and no more. Most of the pixels of a moving picture hardly change.
+priv fn Light.settle(mut l: Light, at: u64) -> u32 {
+    if l.is_dark(at) {
+        l.shown[at] = PAGE
+        return PAGE
+    }
+    let (red, green, blue) = (over_page(l.red[at], 16), over_page(l.green[at], 8), over_page(l.blue[at], 0))
+    let old = l.shown[at]
+    if old != PAGE && is_close(red, (old >> 16) & 255) && is_close(green, (old >> 8) & 255) && is_close(blue, old & 255) { return old }
+    l.shown[at] = (red << 16) | (green << 8) | blue
+    l.shown[at]
+}
+
+priv fn is_dim(color: u32) -> bool { ((color >> 16) & 255) < DIM && ((color >> 8) & 255) < DIM && (color & 255) < DIM }
+
+/// A dim color with its channels at whole steps from the page's.
+priv fn dim_color(color: u32) -> i64 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let page = (PAGE >> shift) & 255
+        out |= (page + (((color >> shift) & 255) - page + DIM_STEP / 2) / DIM_STEP * DIM_STEP) << shift
+    }
+    out.to_i64()
+}
+
+/// Puts it on the screen at `rect`'s top left. A dark cell is left as it was.
+pub fn Light.present(mut l: Light, mut f: btui.Frame, rect: btui.Rect) {
+    let width = l.width.to_u64()
+    for row in 0..std.num.min(rect.rows, l.height / 2) {
+        let start = row.to_u64() * 2 * width
+        for column in 0..std.num.min(rect.columns, l.width) {
+            let upper = l.settle(start + column.to_u64())
+            let lower = l.settle(start + column.to_u64() + width)
+            if upper == PAGE && lower == PAGE { continue }
+            let style = if is_dim(upper) && is_dim(lower) {
+                f.styles.colors(dim_color(upper), dim_color(lower))
+            } else {
+                btui.Styles.rgb(upper, lower)
+            }
+            f.cells.set_cell(rect.x + column, rect.y + row, UPPER_HALF, style)
+        }
+    }
+}
+
+/// The color to put behind a letter in a cell: what its two pixels look like together, in few
+/// enough shades that letters over moving light don't make ever-new styles.
+pub fn Light.behind(l: Light, column: i64, row: i64) -> u32 {
+    if column < 0 || row < 0 || column >= l.width || row * 2 + 1 >= l.height { return PAGE }
+    let upper = (row * 2 * l.width + column).to_u64()
+    let lower = upper + l.width.to_u64()
+    if l.is_dark(upper) && l.is_dark(lower) { return PAGE }
+    let page = Glow.of(PAGE)
+    let middle = Glow {
+        red: page.red + (l.red[upper] + l.red[lower]).to_f64() / 2.0
+        green: page.green + (l.green[upper] + l.green[lower]).to_f64() / 2.0
+        blue: page.blue + (l.blue[upper] + l.blue[lower]).to_f64() / 2.0
+    }
+    btui.packed_color(btui.Styles.rgb(middle.pack(), 0), false)
+}
+
+/// Writes ASCII or any text of one-cell characters over the light, each on the color under it.
+pub fn Light.write(l: Light, mut f: btui.Frame, rect: btui.Rect, x: i64, y: i64, text: view str, fg: u32, bold: bool = false) {
+    let column = x
+    let from: u64 = 0
+    while from < text.len() {
+        let to = btui.prefix_end(text[from..], 1)
+        if to == 0 { return }
+        let back = l.behind(column - rect.x, y - rect.y)
+        column = f.write_in(rect, column, y, text[from..from + to], fg: .Rgb(fg), bg: .Rgb(back), bold: bold)
+        from += to
+    }
+}

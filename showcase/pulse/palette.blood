@@ -1,0 +1,71 @@
+/// Pulse's colors, and the arithmetic on them. `PAGE` is one of the 32 levels a channel that
+/// `btui.Styles.rgb` keeps, so a glow ends in the page without an edge.
+namespace pulse
+
+pub const PAGE: u32 = 0x080810
+pub const BONE: u32 = 0xf3e9e2
+pub const SOFT: u32 = 0xa79aa0
+pub const FAINT: u32 = 0x6f636c
+pub const LINE: u32 = 0x2b2430
+pub const PANEL: u32 = 0x14101a
+pub const TRACE: u32 = 0x6ff0b4
+pub const AMBER: u32 = 0xffc24b
+
+/// A color as light: red, green and blue, 0 to 1, and past it where light adds up.
+@derive(Copy)
+pub struct Glow {
+    pub red: f64 = 0.0
+    pub green: f64 = 0.0
+    pub blue: f64 = 0.0
+}
+
+pub fn Glow.of(color: u32) -> Glow {
+    Glow {
+        red: ((color >> 16) & 255).to_f64() / 255.0
+        green: ((color >> 8) & 255).to_f64() / 255.0
+        blue: (color & 255).to_f64() / 255.0
+    }
+}
+
+pub fn Glow.scale(g: Glow, by: f64) -> Glow { Glow { red: g.red * by, green: g.green * by, blue: g.blue * by } }
+
+pub fn Glow.toward(g: Glow, to: Glow, along: f64) -> Glow {
+    Glow {
+        red: g.red + (to.red - g.red) * along
+        green: g.green + (to.green - g.green) * along
+        blue: g.blue + (to.blue - g.blue) * along
+    }
+}
+
+pub fn Glow.pack(g: Glow) -> u32 { btui.rgb(g.red, g.green, g.blue) }
+
+/// `value` kept between 0 and 1.
+pub fn unit(value: f64) -> f64 { std.f64.maximum(0.0, std.f64.minimum(1.0, value)) }
+
+/// How hot an amount of work looks, 0 to 1: a hundredth of a core shows, one core is past the
+/// middle, and eight are white hot.
+pub fn heat_of(cpu: f64) -> f64 {
+    unit((1.0 + std.f64.maximum(0.0, cpu) * 30.0).log2() / 8.0)
+}
+
+// Plasma and cells by heat: wine at rest, scarlet at work, orange and then gold past a core.
+priv const PLASMA: [u32; 5] = [0x3f0c26, 0x6e1030, 0xa81630, 0xd8441c, 0xf08a1e]
+priv const CELLS: [u32; 5] = [0x94304c, 0xd63650, 0xff5450, 0xffa04a, 0xfff2b8]
+
+priv fn ramp(colors: [u32; 5], heat: f64) -> Glow {
+    let at = unit(heat) * (colors.len() - 1).to_f64()
+    let low = std.num.min(at.floor().to_u64(), colors.len() - 2)
+    Glow.of(colors[low]).toward(Glow.of(colors[low + 1]), at - low.to_f64())
+}
+
+pub fn plasma_color(heat: f64) -> Glow { ramp(PLASMA, heat) }
+pub fn cell_color(heat: f64) -> Glow { ramp(CELLS, heat) }
+
+/// A heat's color for text on the page, light enough to read.
+pub fn heat_ink(heat: f64) -> u32 {
+    cell_color(0.28 + unit(heat) * 0.66).toward(Glow.of(BONE), 0.22).pack()
+}
+
+pub fn ink(color: u32) -> btui.Style { btui.Style { fg: .Rgb(color), bg: .Rgb(PAGE) } }
+
+pub fn strong(color: u32) -> btui.Style { btui.Style { fg: .Rgb(color), bg: .Rgb(PAGE), bold: true } }

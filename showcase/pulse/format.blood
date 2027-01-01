@@ -1,0 +1,30 @@
+/// Numbers as Pulse writes them.
+namespace pulse
+
+priv const KB: f64 = 1024.0
+priv const UNITS: [str; 3] = ["MB", "GB", "TB"]
+
+priv fn tenths(value: f64) -> str {
+    let all = (value * 10.0).round().to_i64()
+    "${all / 10}.${all % 10}"
+}
+
+/// CPU as a share of one core, as `top` writes it: `4.2%`, `312%`.
+pub fn percent(cpu: f64) -> str {
+    let value = std.f64.maximum(0.0, cpu) * 100.0
+    if value < 9.95 { "${tenths(value)}%" } else { "${value.round().to_i64()}%" }
+}
+
+/// A whole share, such as of all cores: `23%`.
+pub fn whole_percent(part: f64) -> str { "${(unit(part) * 100.0).round().to_i64()}%" }
+
+/// `512 MB`, `1.4 GB`.
+pub fn bytes(count: u64) -> str {
+    let value = count.to_f64() / KB / KB
+    let at: u64 = 0
+    while value >= 1000.0 && at + 1 < UNITS.len() {
+        value /= KB
+        at += 1
+    }
+    if at == 0 || value >= 99.95 { "${value.round().to_i64()} ${UNITS[at]}" } else { "${tenths(value)} ${UNITS[at]}" }
+}

@@ -1,0 +1,111 @@
+/// The plain view: every process in a table, in the order asked for.
+namespace pulse
+
+@derive(Copy, Eq, Show)
+pub enum Order { Cpu, Memory, Name, Pid }
+
+priv const PID_WIDE: i64 = 7
+priv const CPU_WIDE: i64 = 8
+priv const MEMORY_WIDE: i64 = 9
+priv const TREND_WIDE: i64 = 12
+priv const APP_WIDE: i64 = 20
+/// The app has a column of its own only from this width on.
+priv const WIDE: i64 = 84
+priv const BARS: [str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+
+/// What the table knows a process by.
+pub fn row_value(key: u64) -> str { "$key" }
+
+/// Sorts by a column, or the other way around when it's sorted by that one already.
+pub fn App.sort_by(mut app: App, order: Order) {
+    if !app.table { return }
+    app.reversed = app.order == order && !app.reversed
+    app.order = order
+    app.fill_table()
+}
+
+/// Which of two processes comes first. Ties go by pid, so that rows don't swap for nothing.
+pub fn compare(a: Proc, b: Proc, order: Order, reversed: bool) -> std.Ordering {
+    let first = match order {
+        .Cpu => order_down(a.cpu, b.cpu)
+        .Memory => b.memory.cmp(a.memory)
+        .Name => std.text.ascii_lower_str(a.name).cmp(std.text.ascii_lower_str(b.name))
+        .Pid => a.pid.cmp(b.pid)
+    }
+    if first == std.Ordering.Equal { return a.pid.cmp(b.pid) }
+    if !reversed { first } else if first == std.Ordering.Less { .Greater } else { .Less }
+}
+
+/// The last values as one row of bars, a root so that small ones show.
+priv fn trend(values: [f64]) -> str {
+    let out = ""
+    let from = if values.len() > TREND_WIDE.to_u64() { values.len() - TREND_WIDE.to_u64() } else { 0 }
+    for value in values[from..] { out.push(BARS[(unit(value).sqrt() * 8.0).round().to_u64()]) }
+    out
+}
+
+pub fn App.fill_table(mut app: App) {
+    let shown: Vec<Proc> = []
+    for p in app.now.procs { if passes(p, app.filter) { shown.push(p.clone()) } }
+    let (order, reversed) = (app.order, app.reversed)
+    shown.sort_by { (a: Proc, b: Proc) -> std.Ordering => compare(a, b, order, reversed) }
+    app.rows.clear()
+    let kept = false
+    for p in shown {
+        if row_value(p.key) == app.row { kept = true }
+        let past = match app.tracks.get_view(p.key) { .Some(track) => trend(track.values), .None => "" }
+        app.rows.push(btui.TableRow {
+            value: row_value(p.key)
+            cells: [p.name.clone(), p.app.clone(), if p.pid > 0 { "${p.pid}" } else { "" }, percent(p.cpu), if p.source == Source.Remainder { "" } else { bytes(p.memory) }, past]
+        })
+    }
+    // The details are about a row that can be seen, or else about the machine.
+    if !kept { app.row = "" }
+}
+
+priv fn App.mark(app: App, order: Order) -> str {
+    if app.order != order { return "" }
+    // Names and pids start with the smallest, numbers of work with the largest.
+    let down = (order == Order.Cpu || order == Order.Memory) != app.reversed
+    if down { " ▾" } else { " ▴" }
+}
+
+/// The order a click on the header asks for.
+pub fn column_at(rect: btui.Rect, x: i64) -> Option<Order> {
+    let from_right = rect.x + rect.columns - 1 - x
+    let edges = [(TREND_WIDE, Order.Cpu), (MEMORY_WIDE, Order.Memory), (CPU_WIDE, Order.Cpu), (PID_WIDE, Order.Pid)]
+    let edge: i64 = 0
+    for (wide, order) in edges {
+        edge += wide + 1
+        if from_right < edge { return .Some(order) }
+    }
+    .Some(.Name)
+}
+
+pub fn App.show_table(mut app: App, mut f: btui.Frame, rect: btui.Rect, opened: f64) {
+    let rows = std.num.max(1, (rect.rows.to_f64() * opened).round().to_i64())
+    let sheet = btui.Rect { x: rect.x + 1, y: rect.y + rect.rows - rows, columns: rect.columns - 2, rows }
+    f.paint(btui.Rect { x: rect.x, columns: rect.columns, ..sheet }, bg: .Rgb(PAGE))
+    let columns: Vec<btui.TableColumn> = [
+        btui.TableColumn { label: "Process${app.mark(.Name)}" }
+        btui.TableColumn { label: "App", width: .Some(if rect.columns >= WIDE { APP_WIDE } else { 0 }) }
+        btui.TableColumn { label: "Pid${app.mark(.Pid)}", width: .Some(PID_WIDE), align: .Right }
+        btui.TableColumn { label: "CPU${app.mark(.Cpu)}", width: .Some(CPU_WIDE), align: .Right }
+        btui.TableColumn { label: "Memory${app.mark(.Memory)}", width: .Some(MEMORY_WIDE), align: .Right }
+        btui.TableColumn { label: "Last ${TREND_WIDE} s", width: .Some(TREND_WIDE) }
+    ]
+    let events = btui.table(
+        mut f, sheet, id: TABLE_ID, label: "Processes", columns: columns, rows: app.rows, typeahead: false, space_selects: false
+        auto_focus: true, loops: false, style: ink(SOFT)
+    )
+    // The table keeps a press on its header to itself, so a part over it listens for one.
+    let root = f.open_root("sorting", btui.RootProps {})
+    let header = f.open_part(root, btui.Rect { rows: 1, ..sheet }, name: "header", mouse: true)
+    if header.hears is .Mouse && f.event_mouse() is .Some(mouse) && mouse.action is .Press {
+        if column_at(rect, mouse.x) is .Some(order) { app.sort_by(order) }
+        f.take_event()
+    }
+    header.close(mut f)
+    if events.highlighted is .Some(change) { app.row = change.value.clone() }
+    if events.changed is .Some(change) { app.row = change.value.clone() }
+}

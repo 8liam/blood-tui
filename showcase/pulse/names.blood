@@ -1,0 +1,49 @@
+/// What to call a process, and which app it belongs to, from where its program is on disk.
+namespace pulse
+
+priv const BUNDLE: str = ".app/"
+
+/// The part of a path after its last slash.
+priv fn last_part(path: str) -> str {
+    let at = path.len()
+    while at > 0 && path.byte(at - 1) != '/' { at -= 1 }
+    path[at..].clone()
+}
+
+/// Whether a name is only a version, as some programs are stored: `tool/versions/2.1.0`.
+priv fn is_version(name: str) -> bool {
+    if name.is_empty() { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if (c < '0' || c > '9') && c != '.' { return false }
+    }
+    true
+}
+
+/// A process's name: its program's, or the folder's that holds its versions.
+pub fn program_name(path: str) -> str {
+    let rest = path.clone()
+    let first = last_part(rest)
+    let name = first.clone()
+    while is_version(name) || name == "versions" {
+        if name.len() + 1 >= rest.len() { return first }
+        rest = rest[0..rest.len() - name.len() - 1].clone()
+        name = last_part(rest)
+    }
+    if name.is_empty() { first } else { name }
+}
+
+/// The outermost app a path is in: `Browser` for `/Applications/Browser.app/Contents/.../Helper.app/...`.
+pub fn bundle_of(path: str) -> Option<str> {
+    let end = path.find(BUNDLE) ?? { return .None }
+    .Some(last_part(path[0..end]))
+}
+
+/// The app a process belongs to. A program inside an app is that app's. A part of the system that
+/// works for an app, such as a web page's process, is that app's too. Anything else, such as what
+/// runs in a terminal, goes by its own name, so ten compilers are one vessel and not the terminal's.
+pub fn app_of(path: str, name: str, responsible: str) -> str {
+    if bundle_of(path) is .Some(app) { return app }
+    if path.contains(".xpc/") && bundle_of(responsible) is .Some(app) { return app }
+    name.clone()
+}

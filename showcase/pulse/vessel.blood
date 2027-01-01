@@ -1,0 +1,189 @@
+/// One vessel: the way it takes, which pixels it covers, and how blood moves through it.
+namespace pulse
+
+priv const STEPS: u64 = 40
+/// How far past its wall a vessel glows, in pixels.
+priv const GLOW_REACH: f64 = 2.6
+/// A wave from a beat swells it by this share of its radius.
+priv const SWELL: f64 = 0.42
+/// It's drawn again at another place once an end has moved this far, in pixels.
+priv const MOVED: f64 = 0.04
+/// A vessel is this much wider where it leaves the heart.
+priv const TAPER: f64 = 0.55
+/// Blood cells follow each other this far apart, in pixels, and are this long.
+priv const CELL_GAP: f64 = 7.0
+priv const CELL_LONG: f64 = 1.25
+priv const WAVE_PLACES: u64 = 160
+
+@derive(Copy)
+pub struct Spot { pub x: f64 = 0.0, pub y: f64 = 0.0 }
+
+/// The curve a vessel takes: where it starts and ends, and the two points that bend it.
+@derive(Copy)
+pub struct Path {
+    pub from: Spot = .{}
+    pub out: Spot = .{}
+    pub back: Spot = .{}
+    pub to: Spot = .{}
+}
+
+pub fn Path.at(p: Path, t: f64) -> Spot {
+    let u = 1.0 - t
+    let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t)
+    Spot {
+        x: a * p.from.x + b * p.out.x + c * p.back.x + d * p.to.x
+        y: a * p.from.y + b * p.out.y + c * p.back.y + d * p.to.y
+    }
+}
+
+priv fn is_near(a: Spot, b: Spot) -> bool { (a.x - b.x).abs() < MOVED && (a.y - b.y).abs() < MOVED }
+
+/// A pixel near a vessel: how far along it is, from 0 to 1 and in pixels, and how far off its middle.
+@derive(Copy)
+priv struct Near {
+    at: u32
+    along: f32
+    run: f32
+    off: f32
+}
+
+/// The pixels around a path, kept until it moves.
+pub struct Course {
+    priv path: Path = .{}
+    priv wide: f64 = 0.0
+    priv width: i64 = 0
+    priv height: i64 = 0
+    priv near: Vec<Near> = []
+    /// For each pixel, 1 and where it is in `near`, or 0. Empty again after each trace.
+    priv place: Vec<u32> = []
+}
+
+/// Follows `path` with room for a vessel `wide` pixels from middle to wall, if it isn't there yet.
+pub fn Course.trace(mut c: Course, path: Path, wide: f64, width: i64, height: i64) {
+    let still = width == c.width && height == c.height && wide <= c.wide && wide > c.wide - 1.5
+        && is_near(path.from, c.path.from) && is_near(path.to, c.path.to)
+    if still { return }
+    c.path = path
+    c.wide = wide + 0.5
+    c.width = width
+    c.height = height
+    c.near.clear()
+    let size = (width * height).to_u64()
+    if c.place.len() != size { c.place = Vec.filled<u32>(size, 0) }
+    let reach = c.wide + GLOW_REACH
+    let run: f64 = 0.0
+    let a = path.at(0.0)
+    for step in 0..STEPS {
+        let b = path.at((step + 1).to_f64() / STEPS.to_f64())
+        let (dx, dy) = (b.x - a.x, b.y - a.y)
+        let long = std.f64.maximum(1e-6, std.f64.hypot(dx, dy))
+        for y in first_pixel(std.f64.min(a.y, b.y) - reach)..past_pixel(std.f64.max(a.y, b.y) + reach, height) {
+            for x in first_pixel(std.f64.min(a.x, b.x) - reach)..past_pixel(std.f64.max(a.x, b.x) + reach, width) {
+                let (px, py) = (x.to_f64() + 0.5 - a.x, y.to_f64() + 0.5 - a.y)
+                let ahead = (px * dx + py * dy) / (long * long)
+                // It ends flat, short of its label, however wide it is.
+                if step == STEPS - 1 && ahead > 1.0 { continue }
+                let t = unit(ahead)
+                let far = std.f64.hypot(px - dx * t, py - dy * t)
+                if far > reach { continue }
+                let off = if px * dy - py * dx < 0.0 { -far } else { far }
+                let at = (y * width + x).to_u64()
+                let spot = Near { at: at.to_u32(), along: ((step.to_f64() + t) / STEPS.to_f64()).to_f32(), run: (run + long * t).to_f32(), off: off.to_f32() }
+                let known = c.place[at]
+                if known == 0 {
+                    c.near.push(spot)
+                    c.place[at] = c.near.len().to_u32()
+                } else if far.to_f32() < c.near[known.to_u64() - 1].off.abs() {
+                    c.near[known.to_u64() - 1] = spot
+                }
+            }
+        }
+        run += long
+        a = b
+    }
+    for spot in c.near { c.place[spot.at.to_u64()] = 0 }
+}
+
+/// How a vessel is drawn in one frame.
+@derive(Copy)
+pub struct Flow {
+    /// From its middle to its wall, in pixels.
+    pub radius: f64
+    /// 0 to 1, as `heat_of` gives it.
+    pub heat: f64
+    /// How far its blood has come, in pixels.
+    pub moved: f64
+    /// How far it has grown from the heart, 0 to 1.
+    pub grown: f64
+    /// How bright it is: 0 is gone, 1 is as usual.
+    pub shown: f64
+    /// A flash of white, 1 just after a spike.
+    pub flash: f64
+}
+
+/// A number from 0 to 1 that's always the same for the same whole number.
+priv fn chance(n: i64) -> f64 {
+    let value = (n & 0xffff_ffff).to_u64().wrapping_mul(0x9e37_79b9_7f4a_7c15)
+    value = (value ^ (value >> 29)).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+    ((value >> 40) & 0xffff).to_f64() / 65536.0
+}
+
+/// The swelling of a vessel at a place, 0 to 1, as the beats' waves pass it. Each front is how far
+/// one has come along the vessel. Past 1, it's gone.
+priv fn wave_at(waves: [f64; 3], along: f64) -> f64 {
+    let most: f64 = 0.0
+    for front in waves {
+        let away = (along - front) / 0.10
+        // Steep ahead of it, with a tail behind.
+        let near = if away > 0.0 { away } else { away * -0.45 }
+        if near < 1.0 { most = std.f64.max(most, (1.0 - near) * (1.0 - near) * (1.0 - front * 0.45)) }
+    }
+    unit(most)
+}
+
+/// The swelling at evenly spread places of a vessel, worked out once a frame.
+pub fn waves_of(fronts: [f64; 3]) -> Vec<f64> {
+    let out: Vec<f64> = Vec.with_capacity(WAVE_PLACES + 1)
+    for i in 0..WAVE_PLACES + 1 { out.push(wave_at(fronts, i.to_f64() / WAVE_PLACES.to_f64())) }
+    out
+}
+
+/// Paints a vessel. `mine` is written over `owners` where the vessel can be pointed at.
+pub fn draw_vessel(mut l: Light, course: Course, flow: Flow, waves: [f64], mut owners: [u8], mine: u8) {
+    if flow.shown <= 0.003 { return }
+    let plasma = plasma_color(flow.heat)
+    let cells = cell_color(flow.heat)
+    let white = Glow.of(SHINE)
+    let halo = 0.10 + 0.34 * flow.heat + 0.5 * flow.flash
+    for spot in course.near {
+        let along = spot.along.to_f64()
+        if along > flow.grown { continue }
+        let at = spot.at.to_u64()
+        let wave = waves[(along * WAVE_PLACES.to_f64()).to_u64()]
+        let wide = flow.radius * (1.0 + TAPER * (1.0 - along) * (1.0 - along)) * (1.0 + SWELL * wave)
+        let off = spot.off.to_f64()
+        let past = off.abs() - wide
+        // The tip of a growing vessel is soft.
+        let shown = flow.shown * unit((flow.grown - along) * 14.0 + if flow.grown >= 1.0 { 1.0 } else { 0.0 })
+        if past > -0.5 && past < GLOW_REACH {
+            let fall = 1.0 - unit(past / GLOW_REACH)
+            l.raise(at, plasma, fall * fall * (halo + wave * 0.16) * shown)
+        }
+        let inside = unit(0.5 - past) * std.f64.min(1.0, wide * 1.6)
+        if inside <= 0.0 { continue }
+        if inside > 0.3 && flow.shown > 0.2 { owners[at] = mine }
+        // A tube is darker toward its walls.
+        let across = unit(off.abs() / (wide + 0.5))
+        let round = (1.0 - across * across).sqrt()
+        let run = (spot.run.to_f64() - flow.moved) / CELL_GAP
+        let number = run.floor()
+        let lane = (chance(number.to_i64()) - 0.5) * 2.0 * std.f64.maximum(0.0, wide - 1.1)
+        let ahead = (run - number - 0.5) * CELL_GAP / CELL_LONG
+        let beside = (off - lane) / std.f64.max(0.9, wide * 0.5)
+        let near = ahead * ahead + beside * beside
+        let cell = if near < 4.0 { (1.0 - near / 4.0) * (1.0 - near / 4.0) } else { 0.0 }
+        let body = plasma.scale(0.45 + 0.55 * round).toward(cells, cell)
+        let lit = body.toward(white, wave * 0.14 + flow.flash * 0.65 * round).scale(1.0 + wave * 0.45)
+        l.raise(at, lit, inside * shown)
+    }
+}

@@ -1,0 +1,14 @@
+/// Pulse: a system monitor that draws the computer as a beating heart, with a vessel for each busy app.
+/// Run it with `blood run --release pulse.main`.
+Package {
+    name: "pulse"
+    version: "0.1.0"
+    entry: "pulse.main"
+    // Reads process and machine counters. Nothing here writes, signals or asks for a right.
+    ffi: Ffi { symbols: [
+        "proc_listallpids", "proc_pidinfo", "proc_pidpath", "proc_pid_rusage",
+        "mach_timebase_info", "mach_host_self", "host_statistics", "host_statistics64",
+        "sysctlbyname", "getloadavg", "getuid", "dlsym", "@indirect",
+    ] }
+    deps: [Dep { name: "btui", source: .Path { path: "../../btui" }, allow_ffi: true, caps: [.Env, .Process] }]
+}

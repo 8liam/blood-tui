@@ -1,0 +1,153 @@
+/// Starting Pulse: its options, and the thread that looks at the machine while the screen is drawn.
+namespace pulse
+
+priv const VERSION: str = "0.1.0"
+priv const USAGE: str = "usage: pulse [--demo | --once]
+
+  (nothing)   watch this computer
+  --demo      watch a made-up one, for a look around or a recording
+  --once      print one look as text, and exit
+"
+/// CPU is a difference, so the second look comes soon after the first.
+priv const SECOND_LOOK_NS: u64 = 400_000_000
+priv const LOOK_EVERY_NS: u64 = 1_000_000_000
+/// Two looks of `ps`, which reads the system's processes, are this far apart.
+priv const ONCE_MS: i64 = 3100
+priv const ONCE_ROWS: u64 = 20
+priv const BAD_USAGE: u8 = 2
+
+priv enum Mode { Live, Demo, Once, Help, Version, Wrong(str) }
+
+priv fn mode_of(args: [str]) -> Mode {
+    if args.len() == 0 { return .Live }
+    if args.len() > 1 { return .Wrong(args[1].clone()) }
+    match args[0] {
+        "--demo" => .Demo
+        "--once" => .Once
+        "--help" | "-h" => .Help
+        "--version" | "-V" => .Version
+        _ => .Wrong(args[0].clone())
+    }
+}
+
+/// One look as text: the machine, then its busiest apps.
+pub fn report(look: Snapshot) -> str {
+    let m = look.machine
+    let out = "CPU ${whole_percent(m.cpu)} of ${m.cores} cores, memory ${bytes(m.memory_used)} of ${bytes(m.memory_total)}, ${look.procs.len()} processes\n\n"
+    out.push("    CPU    MEMORY  PROCESSES  APP\n")
+    let groups: Vec<Group> = []
+    for g in look.groups { groups.push(g.clone()) }
+    groups.sort_by { (a: Group, b: Group) -> std.Ordering => order_down(a.cpu, b.cpu) }
+    for i in 0..std.num.min(ONCE_ROWS, groups.len()) {
+        let g = groups[i]
+        let memory = if g.source == Source.Remainder { "" } else { bytes(g.memory) }
+        out.push("${right(percent(g.cpu), 7)}${right(memory, 10)}${right("${g.count}", 11)}  ${g.name}\n")
+    }
+    out
+}
+
+priv fn right(text: str, columns: u64) -> str {
+    let out = ""
+    for _ in text.len()..std.num.max(columns, text.len()) { out.push(" ") }
+    out.push(text)
+    out
+}
+
+/// Looks once a second and sends what it saw, until `stop` closes.
+priv fn watch(stop: std.sync.Channel<()>, looks: std.sync.Channel<Snapshot>) needs { Kernel, std.Unsafe, std.sys.Process } {
+    let sampler = Sampler.new()
+    // The first look has totals and no CPU.
+    let _ = sampler.sample()
+    let pause = SECOND_LOOK_NS
+    while stop.recv_timeout(pause) is .Err(.Timeout) {
+        let started = std.perf.now_ns()
+        let _ = looks.try_send(sampler.sample())
+        let took = std.perf.now_ns() - started
+        pause = if took < LOOK_EVERY_NS { LOOK_EVERY_NS - took } else { 0 }
+    }
+}
+
+priv fn options() -> btui.AppOptions {
+    btui.AppOptions {
+        mouse: .Motion
+        theme: btui.Theme {
+            highlight: .{ fg: .Rgb(0xffffff), bg: .Rgb(0x5c1630), bold: true }
+            heading: .{ fg: .Rgb(BONE), bold: true }
+            muted: .{ fg: .Rgb(FAINT) }
+            selected: .{ bold: true }
+            surface: .Own(.{ bg: .Rgb(PANEL) })
+            ..btui.default_theme()
+        }
+    }
+}
+
+priv fn run_demo() -> u8 needs { btui.Live } fails { btui.TerminalError } {
+    btui.run_until_done(App.new(true), demo_view, options())?.code
+}
+
+/// The demo's view: it makes up a look each second of its own clock, so a test can run it too.
+pub fn demo_view(mut app: App, mut f: btui.Frame) {
+    let due = (f.time / 1000.0).floor().to_u64() + 2
+    if f.is_drawing() && app.demo_looks < due {
+        app.demo_looks = due
+        if !app.frozen { app.take(demo_snapshot(f.time / 1000.0)) }
+    }
+    view(mut app, mut f)
+}
+
+priv fn run_live() -> u8 needs { btui.Live, std.tasks.Tasks, Kernel, std.Unsafe, std.sys.Process } fails { btui.TerminalError } {
+    let looks: std.sync.Channel<Snapshot> = std.sync.Channel.new(2)
+    let stop: std.sync.Channel<()> = std.sync.Channel.new(1)
+    let ended = scope {
+        let work = fork { watch(stop, looks) }
+        let ended = try btui.run_until_done(App.new(), { mut app, mut f =>
+            while looks.try_recv() is .Ok(look) { if !app.frozen { app.take(look) } }
+            view(mut app, mut f)
+        }, options())
+        std.sync.Channel.close(stop)
+        std.tasks.Task.join_ok(move work)
+        ended
+    }
+    std.sync.Channel.release(move looks)
+    std.sync.Channel.release(move stop)
+    (ended?).code
+}
+
+/// What doesn't need the whole screen, and the code to end with. `None` goes on to draw.
+priv fn answer(mode: Mode) -> Option<u8> needs { std.sys.Stdio, std.sys.Clock, std.sys.Process, std.Unsafe, Kernel } fails { std.sys.IoError } {
+    match mode {
+        .Help => { std.sys.Stdio.write_out(USAGE)?; return .Some(0) }
+        .Version => { std.sys.Stdio.write_out("pulse $VERSION\n")?; return .Some(0) }
+        .Wrong(what) => { std.sys.Stdio.eprintln("pulse: $what means nothing here\n\n$USAGE"); return .Some(BAD_USAGE) }
+        .Demo => return .None
+        _ => {}
+    }
+    if !std.os.macos() {
+        std.sys.Stdio.eprintln("pulse: reading processes works on macOS only so far. `pulse --demo` runs here.")
+        return .Some(1)
+    }
+    if !(mode is .Once) { return .None }
+    let sampler = Sampler.new()
+    let _ = sampler.sample()
+    std.sys.Clock.sleep(std.time.millis(ONCE_MS))
+    std.sys.Stdio.write_out(report(sampler.sample()))?
+    .Some(0)
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, btui.TerminalError } {
+    let (mode, answered) = provide { std.Unsafe } { provide { std.sys.Host, Kernel } {
+        let mode = mode_of(std.os.args())
+        let answered = answer(mode)?
+        (move mode, answered)
+    } }
+    if answered is .Some(code) { return code }
+    provide { btui.Live } {
+        let streams: btui.TerminalStreams = .Stdout
+        if streams.is_plain() {
+            provide { std.sys.Host } { std.sys.Stdio.eprintln("pulse: this needs a terminal. `pulse --once` prints text.") }
+            return 1
+        }
+        if mode is .Demo { return run_demo()? }
+        provide { std.Unsafe } { provide { std.tasks.PoolTasks, Kernel } { run_live()? } }
+    }
+}

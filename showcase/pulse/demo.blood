@@ -1,0 +1,78 @@
+/// A made-up computer, for a demo, a recording or a test. The screen says so for as long as it runs.
+/// It's the same each time: a quiet half minute with a build in it.
+namespace pulse
+
+pub const DEMO_LOOP: f64 = 36.0
+priv const DEMO_CORES: u64 = 10
+priv const GB: f64 = 1_073_741_824.0
+priv const TAU: f64 = std.f64.PI * 2.0
+
+/// An app that's there from `from` to `to`, in seconds of the loop.
+@derive(Copy)
+priv struct Part {
+    name: view str
+    processes: u64
+    cpu: f64
+    /// How much its CPU goes up and down, as a share of it.
+    sway: f64
+    memory: f64
+    from: f64 = 0.0
+    to: f64 = 99.0
+    source: Source = .Yours
+}
+
+priv fn parts() -> [Part; 17] {
+    [
+        Part { name: "Browser", processes: 14, cpu: 0.34, sway: 0.5, memory: 4.6 }
+        Part { name: "Editor", processes: 6, cpu: 0.16, sway: 0.6, memory: 2.1 }
+        Part { name: "Music", processes: 2, cpu: 0.05, sway: 0.3, memory: 0.4 }
+        Part { name: "Mail", processes: 2, cpu: 0.012, sway: 0.8, memory: 0.5 }
+        Part { name: "database", processes: 4, cpu: 0.11, sway: 0.5, memory: 1.3 }
+        Part { name: "web server", processes: 3, cpu: 0.07, sway: 0.7, memory: 0.35 }
+        Part { name: "Chat", processes: 5, cpu: 0.04, sway: 0.6, memory: 0.9 }
+        Part { name: "Terminal", processes: 1, cpu: 0.06, sway: 0.3, memory: 0.2 }
+        Part { name: "display server", processes: 1, cpu: 0.14, sway: 0.3, memory: 0.25, source: .Others }
+        Part { name: "compiler", processes: 8, cpu: 6.9, sway: 0.06, memory: 3.4, from: 6.0, to: 19.0 }
+        Part { name: "linker", processes: 1, cpu: 0.98, sway: 0.02, memory: 1.9, from: 18.0, to: 22.0 }
+        Part { name: "test runner", processes: 6, cpu: 2.7, sway: 0.25, memory: 0.8, from: 21.0, to: 30.0 }
+        Part { name: "search index", processes: 3, cpu: 0.05, sway: 0.7, memory: 0.15, source: .Others }
+        Part { name: "Photos", processes: 2, cpu: 0.02, sway: 0.5, memory: 1.1 }
+        Part { name: "backup", processes: 1, cpu: 0.03, sway: 0.9, memory: 0.08, source: .Others }
+        Part { name: "Notes", processes: 1, cpu: 0.008, sway: 0.5, memory: 0.14 }
+        Part { name: "kernel", processes: 1, cpu: 0.09, sway: 0.4, memory: 0.0, source: .Remainder }
+    ]
+}
+
+/// The made-up computer at a time, in seconds.
+pub fn demo_snapshot(time: f64) -> Snapshot {
+    let now = std.f64.rem_euclid(time, DEMO_LOOP)
+    let snapshot = Snapshot {}
+    let busy: f64 = 0.0
+    let held: f64 = 3.2 * GB
+    let pid: i32 = 401
+    for part in parts() {
+        for n in 0..part.processes {
+            pid += 7
+            if now < part.from || now >= part.to { continue }
+            // The first process of an app does most of its work, unless they share a job.
+            let even = 1.0 / part.processes.to_f64()
+            let weight = if part.cpu > 1.0 { even } else if n == 0 { 0.5 + even * 0.5 } else { 0.5 * even }
+            let turn = pid.to_f64() * 0.7
+            let wave = ((now * 0.9 + turn) % TAU).sin() * 0.6 + ((now * 2.3 + turn * 1.9) % TAU).sin() * 0.4
+            let cpu = part.cpu * weight * (1.0 + part.sway * wave)
+            let memory = part.memory * GB * (if n == 0 { 0.4 + even * 0.6 } else { 0.6 * even })
+            busy += cpu
+            held += memory
+            snapshot.procs.push(Proc {
+                key: pid.to_u64(), pid: if part.source == Source.Remainder { 0 } else { pid }, name: part.name.to_owned(), app: part.name.to_owned()
+                cpu, memory: memory.to_u64(), source: part.source
+            })
+        }
+    }
+    snapshot.machine = Machine {
+        cores: DEMO_CORES, cpu: unit(busy / DEMO_CORES.to_f64()), memory_used: held.to_u64()
+        memory_total: (32.0 * GB).to_u64(), load: busy * 0.9 + 0.4
+    }
+    group_procs(snapshot.procs, mut snapshot.groups)
+    snapshot
+}

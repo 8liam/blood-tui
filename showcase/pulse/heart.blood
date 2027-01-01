@@ -1,0 +1,160 @@
+/// The heart: a real surface, Taubin's heart, lit from the upper left. Its shape is worked out once.
+/// Each frame then reads it at the size the beat gives.
+namespace pulse
+
+/// The shape is kept as a square of this many points a side, over -EDGE to EDGE each way.
+priv const SIDE: i64 = 128
+priv const EDGE: f64 = 1.32
+priv const TILT: f64 = 0.16
+priv const SEARCH_STEPS: i64 = 18
+priv const DEEPEST: f64 = 1.1
+
+/// A point of the surface: how much of it is heart, and how the light falls on it.
+@derive(Copy)
+priv struct Facet {
+    cover: f32 = 0.0
+    light: f32 = 0.0
+    shine: f32 = 0.0
+    rim: f32 = 0.0
+}
+
+pub struct Heart { facets: Vec<Facet> }
+
+/// Taubin's heart is where this is 0. It's below 0 inside. His equation is written here with the
+/// cube root of each side, so that the slope never vanishes on the surface.
+priv fn outside(x: f64, y: f64, z: f64) -> f64 {
+    x * x + 2.25 * y * y + z * z - 1.0 - z * (x * x + 0.1125 * y * y).cbrt()
+}
+
+priv fn facet_at(px: f64, pz: f64) -> Facet {
+    let x = px * TILT.cos() - pz * TILT.sin()
+    let z = px * TILT.sin() + pz * TILT.cos()
+    if outside(x, 0.0, z) >= 0.0 { return Facet {} }
+    // The front of the surface, between a point inside and one surely outside.
+    let (near, far): (f64, f64) = (0.0, DEEPEST)
+    for _ in 0..SEARCH_STEPS {
+        let middle = (near + far) / 2.0
+        if outside(x, middle, z) < 0.0 { near = middle } else { far = middle }
+    }
+    // Which way the surface faces: up the slope.
+    let waist = std.f64.maximum(1e-6, x * x + 0.1125 * near * near)
+    let pull = z / (3.0 * waist.cbrt() * waist.cbrt())
+    let nx = 2.0 * x - 2.0 * x * pull
+    let ny = 4.5 * near - 0.225 * near * pull
+    let nz = 2.0 * z - waist.cbrt()
+    let long = std.f64.maximum(1e-9, (nx * nx + ny * ny + nz * nz).sqrt())
+    nx /= long
+    ny /= long
+    nz /= long
+    // From the upper left, in front.
+    let lit = unit(nx * -0.46 + ny * 0.62 + nz * 0.64)
+    let half = unit(nx * -0.27 + ny * 0.90 + nz * 0.37)
+    Facet { cover: 1.0, light: lit.to_f32(), shine: half.pow(38.0).to_f32(), rim: (1.0 - unit(ny)).pow(2.5).to_f32() }
+}
+
+pub fn Heart.new() -> Heart {
+    let facets: Vec<Facet> = Vec.with_capacity((SIDE * SIDE).to_u64())
+    let spread = EDGE * 2.0 / (SIDE - 1).to_f64()
+    for row in 0..SIDE {
+        for column in 0..SIDE { facets.push(facet_at(-EDGE + column.to_f64() * spread, EDGE - row.to_f64() * spread)) }
+    }
+    Heart { facets: move facets }
+}
+
+/// The shape at a place, between its points, so that an edge moves smoothly as the heart beats.
+priv fn Heart.at(h: Heart, x: f64, y: f64) -> Facet {
+    let spread = (SIDE - 1).to_f64() / (EDGE * 2.0)
+    let column = (x + EDGE) * spread
+    let row = (y + EDGE) * spread
+    if !(column >= 0.0 && row >= 0.0 && column < (SIDE - 1).to_f64() && row < (SIDE - 1).to_f64()) { return Facet {} }
+    let at = (row.to_i64() * SIDE + column.to_i64()).to_u64()
+    let (fx, fy) = (column.fract().to_f32(), row.fract().to_f32())
+    let (a, b) = (h.facets[at], h.facets[at + 1])
+    let (c, d) = (h.facets[at + SIDE.to_u64()], h.facets[at + SIDE.to_u64() + 1])
+    Facet {
+        cover: blend(a.cover, b.cover, c.cover, d.cover, fx, fy)
+        light: blend(a.light, b.light, c.light, d.light, fx, fy)
+        shine: blend(a.shine, b.shine, c.shine, d.shine, fx, fy)
+        rim: blend(a.rim, b.rim, c.rim, d.rim, fx, fy)
+    }
+}
+
+priv fn blend(a: f32, b: f32, c: f32, d: f32, fx: f32, fy: f32) -> f32 {
+    let top = a + (b - a) * fx
+    let bottom = c + (d - c) * fx
+    top + (bottom - top) * fy
+}
+
+/// How far the heart has clenched at a point of its beat, 0 to 1: the "lub", then the "dub".
+pub fn clench(phase: f64) -> f64 {
+    let lub = bump(phase, 0.09, 0.055)
+    let dub = bump(phase, 0.33, 0.075)
+    unit(lub + dub * 0.5)
+}
+
+/// A smooth bump of height 1 around a middle.
+pub fn bump(x: f64, middle: f64, wide: f64) -> f64 {
+    let away = (x - middle) / wide
+    (-away * away).exp()
+}
+
+/// How a heart is drawn in one frame.
+@derive(Copy)
+pub struct Beat {
+    /// Its middle, and how far it reaches at rest, in pixels.
+    pub x: f64
+    pub y: f64
+    pub radius: f64
+    pub clench: f64
+    /// The machine's load, 0 to 1.
+    pub load: f64
+    /// How much of its light it has, 0 to 1.
+    pub shown: f64 = 1.0
+}
+
+priv const HALO: f64 = 1.75
+
+/// The light around the heart, which vessels are drawn over.
+pub fn draw_halo(mut l: Light, beat: Beat) {
+    let reach = beat.radius * HALO
+    let glow = plasma_color(0.45 + beat.load * 0.25)
+    let bright = (0.10 + 0.10 * beat.load + beat.clench * (0.12 + 0.12 * beat.load)) * beat.shown
+    for y in first_pixel(beat.y - reach)..past_pixel(beat.y + reach, l.height) {
+        for x in first_pixel(beat.x - reach)..past_pixel(beat.x + reach, l.width) {
+            let far = std.f64.hypot(x.to_f64() + 0.5 - beat.x, y.to_f64() + 0.5 - beat.y) / reach
+            if far >= 1.0 { continue }
+            let fall = 1.0 - far * far
+            l.add((y * l.width + x).to_u64(), glow, bright * fall * fall * fall)
+        }
+    }
+}
+
+priv const DEEP: u32 = 0x3a0418
+priv const FLESH: u32 = 0xd3122e
+priv const FLUSHED: u32 = 0xff5a34
+priv const SHINE: u32 = 0xffe2d6
+priv const RIM: u32 = 0xff3a5c
+
+pub fn draw_heart(mut l: Light, h: Heart, beat: Beat) {
+    // It squeezes more across than down, and swells a little before each beat.
+    let across = beat.radius * (1.06 - 0.15 * beat.clench)
+    let down = beat.radius * (1.04 - 0.08 * beat.clench)
+    let reach = EDGE * beat.radius * 1.06
+    let flesh = Glow.of(FLESH).toward(Glow.of(FLUSHED), beat.load * 0.55 + beat.clench * 0.22)
+    let bright = (0.84 + beat.clench * 0.42) * beat.shown
+    for y in first_pixel(beat.y - reach)..past_pixel(beat.y + reach, l.height) {
+        for x in first_pixel(beat.x - reach)..past_pixel(beat.x + reach, l.width) {
+            let facet = h.at((x.to_f64() + 0.5 - beat.x) / across, (y.to_f64() + 0.5 - beat.y) / down)
+            if facet.cover <= 0.0 { continue }
+            let light = facet.light.to_f64() / facet.cover.to_f64()
+            let color = Glow.of(DEEP).toward(flesh, unit(light * 1.15)).scale(bright)
+            let at = (y * l.width + x).to_u64()
+            l.cover(at, color, facet.cover.to_f64() * beat.shown)
+            l.add(at, Glow.of(SHINE), facet.shine.to_f64() * 0.75 * beat.shown)
+            l.add(at, Glow.of(RIM), facet.rim.to_f64() * (0.10 + beat.clench * 0.22) * beat.shown)
+        }
+    }
+}
+
+pub fn first_pixel(at: f64) -> i64 { std.num.max(0, at.floor().to_i64()) }
+pub fn past_pixel(at: f64, size: i64) -> i64 { std.num.max(0, std.num.min(size, at.ceil().to_i64() + 1)) }

@@ -1,0 +1,290 @@
+/// The app: its state, the keys and the mouse, and where each part of the screen goes.
+namespace pulse
+
+/// Seconds of history kept for each app and process, one number a look.
+priv const HISTORY: u64 = 150
+priv const NOTE_MS: f64 = 4000.0
+/// The time between frames while another window has the focus.
+priv const AWAY_MS: f64 = 90.0
+/// The picture is painted on every second frame while the heart is slower than this, as nothing in
+/// it then moves a whole pixel from one to the next, and when it's this many cells. The trace and
+/// the words still move on each frame.
+priv const CALM: f64 = 100.0
+priv const HUGE: i64 = 7000
+priv const SECOND_FRAME_MS: f64 = 30.0
+/// The smallest screen Pulse draws on.
+pub const LEAST_COLUMNS: i64 = 60
+pub const LEAST_ROWS: i64 = 18
+priv const TALL: i64 = 34
+priv const FILTER_ID: str = "filter"
+priv const TABLE_ID: str = "processes"
+
+/// Past CPU, by app or process.
+pub struct Track {
+    pub values: Vec<f64> = []
+    /// The look that last added to it.
+    priv look: u64 = 0
+}
+
+pub struct App {
+    pub scene: Scene
+    pub now: Snapshot = .{}
+    pub ecg: Ecg
+    /// How many looks there were. The first has no CPU yet.
+    pub looks: u64 = 0
+    pub demo: bool = false
+    pub demo_looks: u64 = 0
+    /// The app whose details are open, by its key, and the one the pointer is on. 0 for none.
+    pub selected: u64 = 0
+    pub hovered: u64 = 0
+    pub filter: str = ""
+    pub filtering: bool = false
+    pub frozen: bool = false
+    pub help: bool = false
+    pub table: bool = false
+    pub order: Order = .Cpu
+    pub reversed: bool = false
+    /// The process the table is on.
+    pub row: str = ""
+    priv rows: Vec<btui.TableRow> = []
+    priv tracks: Map<u64, Track>
+    priv machine_track: Vec<f64> = []
+    priv sheet: btui.Spring
+    /// The pointer counts only while it's what was used last.
+    priv pointing: bool = false
+    priv note: str = ""
+    priv note_until: f64 = 0.0
+    /// When the picture last moved on, and was last painted.
+    priv moved: f64 = -1.0
+    priv painted: f64 = 0.0
+    /// Whether another window has the focus.
+    priv away: bool = false
+}
+
+pub fn App.new(demo: bool = false) -> App {
+    App {
+        scene: Scene.new(), ecg: Ecg.new(), demo, tracks: Map.new<u64, Track>()
+        sheet: btui.Spring.new(0.0, stiffness: 210.0, damping: 29.0, precision: 0.002)
+    }
+}
+
+/// Whether a group is one the filter asks for: by its name, or by a process's name or pid.
+priv fn App.passes(app: App, group: Group) -> bool {
+    if app.filter.is_empty() || btui.find_match(group.name, app.filter) is .Some(_) { return true }
+    for p in app.now.procs { if p.app == group.name && passes(p, app.filter) { return true } }
+    false
+}
+
+pub fn passes(p: Proc, filter: str) -> bool {
+    filter.is_empty() || btui.find_match(p.name, filter) is .Some(_) || btui.find_match(p.app, filter) is .Some(_) || "${p.pid}" == filter
+}
+
+priv fn remember(mut tracks: Map<u64, Track>, key: u64, cpu: f64, look: u64) {
+    let _ = tracks.ensure(key, Track {})
+    let _ = tracks.modify(key) { mut track =>
+        if track.values.len() >= HISTORY { let _ = track.values.remove(0) ?? 0.0 }
+        track.values.push(cpu)
+        track.look = look
+    }
+}
+
+/// Takes in a new look at the machine.
+pub fn App.take(mut app: App, move look: Snapshot) {
+    app.looks += 1
+    app.now = move look
+    let n = app.looks
+    for group in app.now.groups { remember(mut app.tracks, group.key, group.cpu, n) }
+    for p in app.now.procs { remember(mut app.tracks, p.key, p.cpu, n) }
+    app.tracks.retain { _key, track => track.look == n }
+    if app.machine_track.len() >= HISTORY { let _ = app.machine_track.remove(0) ?? 0.0 }
+    app.machine_track.push(app.now.machine.cpu)
+    if app.selected != 0 && app.selected != group_key(OTHERS) && !app.tracks.contains(app.selected) {
+        app.note = "${app.name_of(app.selected)} ended"
+        app.note_until = -1.0
+        app.selected = 0
+    }
+    app.refresh()
+}
+
+priv fn App.name_of(app: App, key: u64) -> str {
+    for v in app.scene.vessels { if v.key == key { return v.name.clone() } }
+    "It"
+}
+
+/// Gives the vessels and the table the groups and processes the filter lets through.
+pub fn App.refresh(mut app: App) {
+    let groups: Vec<Group> = []
+    for group in app.now.groups { if app.passes(group) { groups.push(group.clone()) } }
+    app.scene.take(groups, app.now.machine, app.selected)
+    if app.table { app.fill_table() }
+}
+
+/// What the details are about: the pointer's vessel, or else the chosen one.
+pub fn App.lit(app: App) -> u64 { if app.hovered != 0 { app.hovered } else { app.selected } }
+
+/// The parts of the screen.
+@derive(Copy)
+pub struct Places {
+    pub head: btui.Rect
+    pub picture: btui.Rect
+    pub ecg: btui.Rect
+    pub panel: btui.Rect
+    pub foot: btui.Rect
+}
+
+pub fn places(screen: btui.Rect) -> Places {
+    let strip: i64 = if screen.rows >= TALL { 9 } else { 7 }
+    let (head, picture, low, foot) = btui.rows4(screen, 1, -1, strip, 1)
+    let wide = std.num.max(38, std.num.min(56, screen.columns * 2 / 5))
+    let (ecg, panel) = btui.columns2(btui.Rect { x: low.x + 1, columns: low.columns - 2, ..low }, -1, wide, 2)
+    Places { head, picture, ecg, panel, foot }
+}
+
+priv fn App.toggle_table(mut app: App) {
+    app.table = !app.table
+    app.sheet.to(if app.table { 1.0 } else { 0.0 })
+    if app.table {
+        app.fill_table()
+        return
+    }
+    // The table's process stays chosen, as the vessel of its app.
+    for p in app.now.procs { if row_value(p.key) == app.row { app.selected = group_key(p.app) } }
+    app.row = ""
+    app.refresh()
+}
+
+priv fn App.leave(mut app: App, mut f: btui.Frame) {
+    if app.help { app.help = false } else if app.filtering || !app.filter.is_empty() {
+        app.filtering = false
+        app.filter = ""
+        app.refresh()
+    } else if app.table { app.toggle_table() } else if app.selected != 0 { app.selected = 0 } else { f.stop() }
+}
+
+priv fn App.go(mut app: App, way: Way) {
+    if app.scene.neighbor(app.selected, way) is .Some(at) { app.selected = app.scene.vessels[at].key }
+}
+
+/// Does what a key asks. True when it meant something.
+priv fn App.hear(mut app: App, mut f: btui.Frame, key: btui.Key) -> bool {
+    if key.mouse is .Some(mouse) { return app.hear_mouse(f.rect, mouse) }
+    app.pointing = false
+    app.hovered = 0
+    if btui.matches_shortcut(key, "escape") { app.leave(mut f); return true }
+    if app.help { app.help = false; return true }
+    if btui.matches_shortcut(key, "enter") { return true }
+    if !app.table {
+        let way: Option<Way> = match key.name { .Up => .Some(.Up), .Down => .Some(.Down), .Left => .Some(.Left), .Right => .Some(.Right), _ => .None }
+        if way is .Some(way) { app.go(way); return true }
+    }
+    if key.ctrl || key.alt { return false }
+    match key.text {
+        "q" => f.stop()
+        "t" => app.toggle_table()
+        "/" => app.filtering = true
+        "?" => app.help = true
+        " " => app.frozen = !app.frozen
+        "k" => if !app.table { app.go(.Up) }
+        "j" => if !app.table { app.go(.Down) }
+        "h" => if !app.table { app.go(.Left) }
+        "l" => if !app.table { app.go(.Right) }
+        "c" => app.sort_by(.Cpu)
+        "m" => app.sort_by(.Memory)
+        "n" => app.sort_by(.Name)
+        "p" => app.sort_by(.Pid)
+        _ => return false
+    }
+    true
+}
+
+priv fn App.hear_mouse(mut app: App, screen: btui.Rect, mouse: btui.Mouse) -> bool {
+    let at = places(screen)
+    app.pointing = true
+    if app.help {
+        if mouse.action == btui.MouseAction.Press { app.help = false }
+        return true
+    }
+    if mouse.action != btui.MouseAction.Press || mouse.button != btui.MouseButton.Left { return true }
+    if !app.table && at.picture.contains(mouse.x, mouse.y) {
+        let hit = app.scene.vessel_at(mouse.x - at.picture.x, mouse.y - at.picture.y)
+        app.selected = match hit { .Some(i) => app.scene.vessels[i].key, .None => 0 }
+    }
+    true
+}
+
+/// Draws the whole screen, and hears the keys.
+pub fn view(mut app: App, mut f: btui.Frame) {
+    let screen = f.rect
+    f.paint(screen, bg: .Rgb(PAGE))
+    if screen.columns < LEAST_COLUMNS || screen.rows < LEAST_ROWS {
+        f.text(0, 0, "Pulse needs $LEAST_COLUMNS by $LEAST_ROWS cells.", ink(BONE))
+        if f.unhandled_key() is .Some(key) && key.text == "q" { f.stop(); f.take_event() }
+        return
+    }
+    let at = places(screen)
+    if app.scene.resize(at.picture.columns, at.picture.rows) { app.refresh() }
+    let opened = app.sheet.update(mut f)
+    app.show_filter(mut f, at.foot)
+    if app.table { app.show_table(mut f, at.picture, opened) }
+    if f.unhandled_key() is .Some(key) { if app.hear(mut f, key) { f.take_event() } }
+    if f.window_focus() is .Some(here) { app.away = !here }
+    if !f.is_drawing() { return }
+    app.draw(mut f, at, opened)
+    if app.away { f.redraw_after(app.moved + AWAY_MS - f.time) } else { f.animate() }
+}
+
+priv fn App.is_paint_due(app: App, moves: bool, now: f64, picture: btui.Rect) -> bool {
+    let light = app.scene.light
+    if light.width != picture.columns || light.height != picture.rows * 2 { return true }
+    let eased = picture.columns * picture.rows >= HUGE || bpm_of(app.scene.load.value) < CALM
+    moves && now - app.painted >= if eased { SECOND_FRAME_MS } else { 0.0 }
+}
+
+priv fn App.show_filter(mut app: App, mut f: btui.Frame, foot: btui.Rect) {
+    if !app.filtering { return }
+    f.text(foot.x + 1, foot.y, "/", strong(AMBER))
+    let rect = btui.Rect { x: foot.x + 3, columns: std.num.min(40, foot.columns - 4), ..foot }
+    let input = btui.input(
+        mut f, rect, id: FILTER_ID, label: "Filter", value: .Some(app.filter), placeholder: "name or pid", submits: true
+        auto_focus: true, style: ink(BONE)
+    )
+    if input.changed is .Some(change) {
+        app.filter = change.value.clone()
+        app.refresh()
+    }
+    // The table may have the keys.
+    let _ = f.focus(FILTER_ID)
+    if input.submitted is .Some(_) { app.filtering = false }
+}
+
+priv fn App.draw(mut app: App, mut f: btui.Frame, at: Places, opened: f64) {
+    // A spring that moves asks for the next frame, so nothing moves in between when it's away.
+    let moves = !app.away || f.time - app.moved >= AWAY_MS
+    app.hovered = 0
+    if app.pointing && !app.table && !app.help && at.picture.contains(f.pointer_x, f.pointer_y) {
+        if app.scene.vessel_at(f.pointer_x - at.picture.x, f.pointer_y - at.picture.y) is .Some(i) { app.hovered = app.scene.vessels[i].key }
+    }
+    if moves {
+        let dt = if app.moved < 0.0 { 0.0 } else { std.f64.min(LONGEST_STEP, (f.time - app.moved) / 1000.0) }
+        app.moved = f.time
+        app.scene.step(mut f, app.now.machine.memory_total, app.lit())
+        let load = unit(app.scene.load.value)
+        app.ecg.step(at.ecg.columns, dt, app.scene.phase, bpm_of(load), load)
+    }
+    // The table covers the picture from the bottom up. Under a full one there's nothing to paint.
+    if opened < 0.999 {
+        let left = at.picture.rows - (at.picture.rows.to_f64() * opened).round().to_i64()
+        let window = btui.Rect { rows: std.num.max(0, left), ..at.picture }
+        if app.is_paint_due(moves, f.time, at.picture) {
+            app.scene.paint()
+            app.painted = f.time
+        }
+        app.scene.light.present(mut f, window)
+        app.draw_labels(mut f, window)
+    }
+    app.draw_head(mut f, at.head)
+    app.draw_ecg(mut f, at.ecg)
+    app.draw_panel(mut f, at.panel)
+    app.draw_foot(mut f, at.foot)
+    if app.help { draw_help_sheet(mut f, app.now.machine.cores) }
+}

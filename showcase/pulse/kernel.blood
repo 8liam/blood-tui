@@ -1,0 +1,249 @@
+/// The macOS calls Pulse reads from, and the records they fill. All of them only read, and none asks
+/// for a permission. The approach, and the offsets of the process records, come from the author's
+/// Venogram (https://github.com/8liam/venogram). A refusal is a value here: a reader gives `None` on
+/// a short answer, never a zero that looks real.
+namespace pulse
+
+pub shareable extern service Kernel {
+    @target(os: "macos")
+    fn listallpids(@ptr mut pids: [i32], bytes: i32) -> i32 = "proc_listallpids"
+    @target(os: "macos")
+    fn pidinfo(pid: i32, flavor: i32, arg: u64, @ptr mut buf: [u8], size: i32) -> i32 = "proc_pidinfo"
+    @target(os: "macos")
+    fn pidpath(pid: i32, @ptr mut buf: [u8], size: u32) -> i32 = "proc_pidpath"
+    @target(os: "macos")
+    fn rusage(pid: i32, flavor: i32, @ptr mut buf: [u8]) -> i32 = "proc_pid_rusage"
+    @target(os: "macos")
+    fn timebase(@ptr mut out: [u32]) -> i32 = "mach_timebase_info"
+    @target(os: "macos")
+    fn host() -> u32 = "mach_host_self"
+    @target(os: "macos")
+    fn host_stats(host: u32, flavor: i32, @ptr mut out: [u32], mut count: u32) -> i32 = "host_statistics"
+    @target(os: "macos")
+    fn host_stats64(host: u32, flavor: i32, @ptr mut out: [u32], mut count: u32) -> i32 = "host_statistics64"
+    @target(os: "macos")
+    fn sysctl(name: std.ffi.CStr, @ptr mut out: [u8], mut size: u64, new: u64, new_size: u64) -> i32 = "sysctlbyname"
+    @target(os: "macos")
+    fn loadavg(@ptr mut out: [f64], count: i32) -> i32 = "getloadavg"
+    @target(os: "macos")
+    fn uid() -> u32 = "getuid"
+    @target(os: "macos")
+    fn find(from: i64, name: std.ffi.CStr) -> u64 = "dlsym"
+    @indirect fn responsible(fp: u64, pid: i32) -> i32
+}
+
+priv const SHORT_BSD: i32 = 13
+priv const SHORT_BSD_SIZE: u64 = 64
+priv const UNIQUE_ID: i32 = 17
+priv const UNIQUE_ID_SIZE: u64 = 56
+priv const RUSAGE_V4: i32 = 4
+priv const RUSAGE_SIZE: u64 = 296
+priv const PATH_SIZE: u64 = 4096
+priv const CPU_LOAD: i32 = 3
+priv const CPU_LOAD_WORDS: u32 = 4
+priv const VM_INFO: i32 = 4
+priv const VM_INFO_WORDS: u32 = 38
+// Where the page counts are in `vm_statistics64`, in 32-bit words.
+priv const VM_WIRED: u64 = 3
+priv const VM_PURGEABLE: u64 = 22
+priv const VM_COMPRESSOR: u64 = 32
+priv const VM_INTERNAL: u64 = 35
+/// The default search order of `dlsym`.
+priv const ANYWHERE: i64 = -2
+priv const FIRST_PIDS: u64 = 4096
+
+/// A process's owner and parent.
+@derive(Copy)
+pub struct Identity {
+    pub parent: i32
+    pub uid: u32
+}
+
+/// CPU time so far, and memory now.
+@derive(Copy)
+pub struct Usage {
+    pub cpu_ns: u64
+    pub memory: u64
+}
+
+/// The machine's CPU time so far, in ticks.
+@derive(Copy)
+pub struct Ticks {
+    pub busy: u64 = 0
+    pub all: u64 = 0
+}
+
+priv fn u32_at(b: [u8], at: u64) -> u32 {
+    b[at].to_u32() | (b[at + 1].to_u32() << 8) | (b[at + 2].to_u32() << 16) | (b[at + 3].to_u32() << 24)
+}
+
+priv fn u64_at(b: [u8], at: u64) -> u64 { u32_at(b, at).to_u64() | (u32_at(b, at + 4).to_u64() << 32) }
+
+priv fn text_at(b: [u8], from: u64, most: u64) -> str {
+    let end = from
+    while end < from + most && b[end] != 0 { end += 1 }
+    std.text.from_utf8_lossy(b[from..end])
+}
+
+/// `proc_bsdshortinfo`. Given for every user's processes.
+pub fn read_identity(b: [u8]) -> Option<Identity> {
+    if b.len() < SHORT_BSD_SIZE { return .None }
+    .Some(Identity { parent: u32_at(b, 4).to_i32(), uid: u32_at(b, 36) })
+}
+
+/// `rusage_info_v4`: CPU in ticks of `tick_ns`, and the memory Activity Monitor shows.
+pub fn read_usage(b: [u8], tick_ns: f64) -> Option<Usage> {
+    if b.len() < RUSAGE_SIZE { return .None }
+    let ticks = u64_at(b, 16) + u64_at(b, 24)
+    .Some(Usage { cpu_ns: (ticks.to_f64() * tick_ns).to_u64(), memory: u64_at(b, 72) })
+}
+
+/// `host_cpu_load_info`: user, system, idle and nice ticks.
+pub fn read_ticks(words: [u32]) -> Option<Ticks> {
+    if words.len() < CPU_LOAD_WORDS.to_u64() { return .None }
+    let busy = words[0].to_u64() + words[1].to_u64() + words[3].to_u64()
+    .Some(Ticks { busy, all: busy + words[2].to_u64() })
+}
+
+/// `vm_statistics64` as Activity Monitor counts "Memory Used": what apps hold and can't be thrown
+/// away, what is wired, and what the compressor takes.
+pub fn read_memory_pages(words: [u32]) -> Option<u64> {
+    if words.len() < VM_INFO_WORDS.to_u64() { return .None }
+    let internal = words[VM_INTERNAL].to_u64()
+    let purgeable = std.num.min(internal, words[VM_PURGEABLE].to_u64())
+    .Some(internal - purgeable + words[VM_WIRED].to_u64() + words[VM_COMPRESSOR].to_u64())
+}
+
+/// Buffers and facts that every look uses again.
+pub struct Reader {
+    pids: Vec<i32>
+    buffer: std.bytes.Bytes
+    words: Vec<u32>
+    responsible: u64 = 0
+    tick_ns: f64 = 1.0
+    host: u32 = 0
+    page: u64 = 0
+    pub uid: u32 = 0
+    pub cores: u64 = 1
+    pub memory: u64 = 0
+}
+
+pub fn Reader.new() -> Reader needs { Kernel } {
+    let r = Reader {
+        pids: Vec.filled<i32>(FIRST_PIDS, 0)
+        buffer: std.bytes.Bytes.zeroed(PATH_SIZE)
+        words: Vec.filled<u32>(VM_INFO_WORDS.to_u64(), 0)
+    }
+    if std.os.target() is .MacOs {
+        let base: [u32; 2] = [1, 1]
+        let _ = Kernel.timebase(mut base)
+        r.tick_ns = base[0].to_f64() / base[1].to_f64()
+        r.responsible = Kernel.find(ANYWHERE, c"responsibility_get_pid_responsible_for_pid")
+        // Each call makes another reference to the same port, so it's asked for once.
+        r.host = Kernel.host()
+        r.uid = Kernel.uid()
+        r.cores = std.num.max(1, r.fact(c"hw.logicalcpu"))
+        r.memory = r.fact(c"hw.memsize")
+        r.page = r.fact(c"hw.pagesize")
+    }
+    r
+}
+
+/// A number the system keeps under a name, or 0.
+priv fn Reader.fact(mut r: Reader, name: std.ffi.CStr) -> u64 needs { Kernel } {
+    if std.os.target() is .MacOs {
+        let size: u64 = 8
+        std.slice.fill(mut r.buffer.slice_mut(0, 8), 0)
+        if Kernel.sysctl(name, mut r.buffer.slice_mut(0, 8), mut size, 0, 0) != 0 { return 0 }
+        return u64_at(r.buffer.view_of(), 0)
+    }
+    0
+}
+
+/// Every process id there is, in `pids` up to the count it gives.
+pub fn Reader.list(mut r: Reader) -> u64 needs { Kernel } {
+    if std.os.target() is .MacOs {
+        loop {
+            let room = r.pids.len()
+            let count = std.num.max(0, Kernel.listallpids(mut r.pids, (room * 4).to_i32())).to_u64()
+            if count < room { return count }
+            // A full list may have been cut.
+            r.pids = Vec.filled<i32>(room * 2, 0)
+        }
+    }
+    0
+}
+
+pub fn Reader.pid(r: Reader, at: u64) -> i32 { r.pids[at] }
+
+/// The part of the buffer that `flavor` filled, empty when the kernel refused.
+priv fn Reader.info(mut r: Reader, pid: i32, flavor: i32, size: u64) -> [u8] needs { Kernel } {
+    let got: i32 = 0
+    if std.os.target() is .MacOs { got = Kernel.pidinfo(pid, flavor, 0, mut r.buffer.slice_mut(0, size), size.to_i32()) }
+    r.buffer.view_of()[0..if got == size.to_i32() { size } else { 0 }]
+}
+
+pub fn Reader.identity(mut r: Reader, pid: i32) -> Option<Identity> needs { Kernel } {
+    read_identity(r.info(pid, SHORT_BSD, SHORT_BSD_SIZE))
+}
+
+/// A number no other process gets until the machine restarts.
+pub fn Reader.key(mut r: Reader, pid: i32) -> Option<u64> needs { Kernel } {
+    let b = r.info(pid, UNIQUE_ID, UNIQUE_ID_SIZE)
+    if b.len() < UNIQUE_ID_SIZE { .None } else { .Some(u64_at(b, 16)) }
+}
+
+/// The short name the kernel keeps, for a process without a path.
+pub fn Reader.short_name(mut r: Reader, pid: i32) -> str needs { Kernel } {
+    let b = r.info(pid, SHORT_BSD, SHORT_BSD_SIZE)
+    if b.len() < SHORT_BSD_SIZE { "" } else { text_at(b, 16, 16) }
+}
+
+/// The process macOS holds responsible for this one, such as the browser for a page's process.
+pub fn Reader.responsible_for(r: Reader, pid: i32) -> i32 needs { Kernel, std.Unsafe } {
+    if r.responsible == 0 { return 0 }
+    Kernel.responsible(r.responsible, pid)
+}
+
+/// `None` for another user's process.
+pub fn Reader.usage(mut r: Reader, pid: i32) -> Option<Usage> needs { Kernel } {
+    if std.os.target() is .MacOs {
+        if Kernel.rusage(pid, RUSAGE_V4, mut r.buffer.slice_mut(0, RUSAGE_SIZE)) != 0 { return .None }
+        return read_usage(r.buffer.view_of()[0..RUSAGE_SIZE], r.tick_ns)
+    }
+    .None
+}
+
+/// Where the program is on disk, or "".
+pub fn Reader.path(mut r: Reader, pid: i32) -> str needs { Kernel } {
+    if std.os.target() is .MacOs {
+        if Kernel.pidpath(pid, mut r.buffer.slice_mut(0, PATH_SIZE), PATH_SIZE.to_u32()) > 0 { return text_at(r.buffer.view_of(), 0, PATH_SIZE) }
+    }
+    ""
+}
+
+pub fn Reader.ticks(mut r: Reader) -> Option<Ticks> needs { Kernel } {
+    if std.os.target() is .MacOs {
+        let count = CPU_LOAD_WORDS
+        if Kernel.host_stats(r.host, CPU_LOAD, mut r.words, mut count) != 0 { return .None }
+        return read_ticks(r.words.view_of()[0..count.to_u64()])
+    }
+    .None
+}
+
+pub fn Reader.memory_used(mut r: Reader) -> u64 needs { Kernel } {
+    if std.os.target() is .MacOs {
+        let count = VM_INFO_WORDS
+        if Kernel.host_stats64(r.host, VM_INFO, mut r.words, mut count) != 0 { return 0 }
+        return (read_memory_pages(r.words.view_of()[0..count.to_u64()]) ?? 0) * r.page
+    }
+    0
+}
+
+pub fn Reader.load(mut _r: Reader) -> f64 needs { Kernel } {
+    if std.os.target() is .MacOs {
+        let loads: [f64; 1] = [0.0]
+        if Kernel.loadavg(mut loads, 1) == 1 { return loads[0] }
+    }
+    0.0
+}

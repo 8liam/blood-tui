@@ -1,0 +1,115 @@
+/// The trace at the bottom: each beat writes its spike, as high as the machine is busy. It sweeps
+/// like a monitor beside a bed, so a frame changes a few cells and not the whole strip.
+namespace pulse
+
+priv const DOTS_A_SECOND: f64 = 24.0
+/// Dots ahead of the pen that are already wiped.
+priv const GAP: i64 = 10
+priv const TRIES: i64 = 6
+priv const BRAILLE: u32 = 0x2800
+priv const DOTS: [u32; 8] = [0x01, 0x08, 0x02, 0x10, 0x04, 0x20, 0x40, 0x80]
+priv const AXIS: i64 = 5
+priv const NOTHING: f32 = -9.0
+/// How far up the strip the resting line is.
+priv const REST: f64 = 0.16
+priv const SHADES: i64 = 5
+
+pub struct Ecg {
+    /// The trace's height at each column of dots: 0 is the resting line, 1 the top.
+    priv heights: Vec<f32> = []
+    priv pen: f64 = 0.0
+    priv phase: f64 = 0.0
+    priv canvas: btui.Canvas
+}
+
+pub fn Ecg.new() -> Ecg { Ecg { canvas: btui.Canvas.new(.Braille) } }
+
+/// How high a spike is for a load. A root, so that a quiet machine still has a pulse to see.
+pub fn height_of(load: f64) -> f64 { unit(load).sqrt() }
+
+/// The trace at a point of a beat whose spike is `high`: P, Q, R, S and T.
+pub fn trace_at(phase: f64, high: f64) -> f64 {
+    let small = 0.35 + 0.65 * high
+    let spike = bump(phase, 0.085, 0.018) * high
+    let dips = bump(phase, 0.045, 0.014) * 0.10 + bump(phase, 0.125, 0.018) * 0.20 * high.sqrt()
+    let waves = bump(phase, 0.93, 0.030) * 0.07 + bump(phase, 0.36, 0.060) * 0.13
+    spike - dips * small + waves * small
+}
+
+/// Moves the pen to now, and writes what the heart did since.
+pub fn Ecg.step(mut e: Ecg, columns: i64, dt: f64, phase: f64, bpm: f64, load: f64) {
+    let size = std.num.max(0, (columns - AXIS) * 2)
+    if e.heights.len() != size.to_u64() {
+        e.heights = Vec.filled<f32>(size.to_u64(), NOTHING)
+        e.pen = 0.0
+    }
+    if size == 0 { return }
+    let end = e.pen + dt * DOTS_A_SECOND
+    let each = bpm / 60.0 / DOTS_A_SECOND
+    let high = height_of(load)
+    let dot = e.pen.floor() + 1.0
+    while dot <= end {
+        // The spike is narrower than a dot, so the strongest of a few points is kept.
+        let strongest: f64 = 0.0
+        for n in 0..TRIES {
+            let at = phase - (end - dot + n.to_f64() / TRIES.to_f64()) * each
+            let here = trace_at(std.f64.rem_euclid(at, 1.0), high)
+            if here.abs() > strongest.abs() { strongest = here }
+        }
+        e.heights[(dot.to_i64() % size).to_u64()] = strongest.to_f32()
+        dot += 1.0
+    }
+    e.pen = std.f64.rem_euclid(end, size.to_f64())
+}
+
+priv fn Ecg.row_of(e: Ecg, height: f64) -> f64 {
+    let tall = (e.canvas.height - 1).to_f64()
+    std.f64.max(0.0, std.f64.min(tall, tall * (1.0 - REST - height * (1.0 - REST))))
+}
+
+pub fn Ecg.draw(mut e: Ecg, mut f: btui.Frame, rect: btui.Rect) {
+    let plot = btui.Rect { x: rect.x + AXIS, columns: rect.columns - AXIS, ..rect }
+    let size = e.heights.len().to_i64()
+    if plot.columns <= 0 || rect.rows <= 0 || size != plot.columns * 2 { return }
+    e.canvas.resize(plot.columns, plot.rows)
+    for (load, label) in [(1.0f64, "100%"), (0.25, " 25%"), (0.0, "  0%")] {
+        let dot = e.row_of(height_of(load)).to_i64()
+        let row = rect.y + dot / 4
+        f.text_in(rect, rect.x, row, label, ink(FAINT))
+        for column in 0..plot.columns {
+            if column % 2 == 0 { f.cells.set_cell(plot.x + column, row, BRAILLE + DOTS[(dot % 4 * 2).to_u64()], f.styles.colors(LINE.to_i64(), PAGE.to_i64())) }
+        }
+    }
+    let pen = e.pen.floor().to_i64()
+    for dot in 0..size {
+        // How long ago the pen was here, in dots.
+        let age = (pen - dot + size) % size
+        if age >= size - GAP { continue }
+        let here = e.heights[dot.to_u64()]
+        if here == NOTHING { continue }
+        let before = if dot == 0 || age + 1 >= size - GAP { here } else { e.heights[dot.to_u64() - 1] }
+        let fresh = 1.0 - (age * SHADES / size).to_f64() / SHADES.to_f64()
+        let glow = Glow.of(PAGE).toward(Glow.of(TRACE), 0.22 + 0.78 * fresh * fresh)
+        let color = if age < 2 { BONE } else { glow.pack() }
+        let from = if before == NOTHING { here } else { before }
+        e.canvas.line(dot.to_f64(), e.row_of(from.to_f64()), dot.to_f64(), e.row_of(here.to_f64()), color.to_i64())
+    }
+    e.present(mut f, plot)
+}
+
+/// Puts the dots on the page's own color. `btui.draw_canvas` leaves the terminal's behind them.
+priv fn Ecg.present(e: Ecg, mut f: btui.Frame, rect: btui.Rect) {
+    for row in 0..rect.rows {
+        for column in 0..rect.columns {
+            let dots: u32 = 0
+            let color = btui.NO_PIXEL
+            for dot in 0i64..8 {
+                let value = e.canvas.get((column * 2 + dot % 2).to_f64(), (row * 4 + dot / 2).to_f64())
+                if value == btui.NO_PIXEL { continue }
+                dots |= DOTS[dot.to_u64()]
+                color = std.num.max(color, value)
+            }
+            if dots != 0 { f.cells.set_cell(rect.x + column, rect.y + row, BRAILLE + dots, f.styles.colors(color, PAGE.to_i64())) }
+        }
+    }
+}

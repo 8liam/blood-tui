@@ -1,0 +1,95 @@
+/// What a look at the machine gives. The sampler and the demo both make these, and the screen knows
+/// nothing else about where the numbers come from.
+namespace pulse
+
+/// Why a process's or an app's CPU is known, or how far.
+@derive(Copy, Eq, Show)
+pub enum Source {
+    /// Yours: read from the kernel each second, with the memory macOS counts against it.
+    Yours
+    /// Another user's, such as the system's: `ps` tells its CPU time and resident memory.
+    Others
+    /// What is left of the machine's CPU when every process is taken off: the kernel itself, and
+    /// processes that came and went between two looks.
+    Remainder
+}
+
+pub struct Proc {
+    /// Tells it apart from a later process with the same pid.
+    pub key: u64
+    pub pid: i32
+    pub name: str
+    /// The app or command it belongs to.
+    pub app: str
+    /// CPU time as a share of one core: 1.0 is one core kept busy.
+    pub cpu: f64 = 0.0
+    /// Bytes.
+    pub memory: u64 = 0
+    pub source: Source = .Yours
+}
+
+/// An app, or a command that may run many times: what a vessel is drawn for.
+pub struct Group {
+    pub key: u64
+    pub name: str
+    pub cpu: f64 = 0.0
+    pub memory: u64 = 0
+    /// How many processes it has now, and the busiest of them.
+    pub count: u64 = 0
+    pub busiest: i32 = 0
+    pub busiest_cpu: f64 = -1.0
+    pub source: Source = .Yours
+}
+
+/// The whole computer.
+@derive(Copy)
+pub struct Machine {
+    pub cores: u64 = 1
+    /// How busy all cores are together, 0 to 1.
+    pub cpu: f64 = 0.0
+    pub memory_used: u64 = 0
+    pub memory_total: u64 = 0
+    /// The system's load average over one minute.
+    pub load: f64 = 0.0
+}
+
+pub struct Snapshot {
+    pub machine: Machine = .{}
+    pub procs: Vec<Proc> = []
+    pub groups: Vec<Group> = []
+}
+
+/// Which processes make which app, and the totals. `procs` gives them in any order.
+pub fn group_procs(procs: [Proc], mut groups: Vec<Group>) {
+    groups.clear()
+    let places: Map<str, u64> = Map.new<str, u64>()
+    for i in 0..procs.len() {
+        let found: Option<u64> = places.lookup(procs[i].app)
+        let at = match found {
+            .Some(at) => at
+            .None => {
+                places.insert(procs[i].app.clone(), groups.len())
+                groups.push(Group { key: group_key(procs[i].app), name: procs[i].app.clone(), source: procs[i].source })
+                groups.len() - 1
+            }
+        }
+        groups[at].cpu += procs[i].cpu
+        groups[at].memory += procs[i].memory
+        groups[at].count += 1
+        if procs[i].source == Source.Yours { groups[at].source = .Yours }
+        if procs[i].cpu > groups[at].busiest_cpu {
+            groups[at].busiest = procs[i].pid
+            groups[at].busiest_cpu = procs[i].cpu
+        }
+    }
+}
+
+priv const GROUP_BIT: u64 = 0x8000_0000_0000_0000
+
+/// An app's key: the same each time for a name, and never a process's.
+pub fn group_key(name: view str) -> u64 { std.hash.xxh64(std.bytes.of_str(name), 0) | GROUP_BIT }
+
+/// Larger numbers first.
+pub fn order_down(a: f64, b: f64) -> std.Ordering {
+    if a > b { .Less } else if a < b { .Greater } else { .Equal }
+}

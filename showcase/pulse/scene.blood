@@ -1,0 +1,378 @@
+/// The circulation: which apps have a vessel, where each one goes, and how everything moves between
+/// one look at the machine and the next.
+namespace pulse
+
+/// Cells a label takes at the end of a vessel, and between it and the vessel.
+pub const LABEL_COLUMNS: i64 = 20
+priv const LABEL_GAP: i64 = 2
+/// Rows a vessel needs on its side, and the most vessels a side has.
+priv const ROWS_EACH: i64 = 3
+priv const MOST_ON_SIDE: i64 = 8
+/// A newcomer takes a vessel's place only when it's this much busier, so that two apps that are
+/// about as busy don't swap all the time.
+priv const CLEARLY_BUSIER: f64 = 1.6
+priv const A_BIT: f64 = 0.01
+priv const CHANGES_PER_LOOK: i64 = 2
+/// How much of a look goes into what a place is given by.
+priv const SCORE_EASE: f64 = 0.4
+/// A rise by this much of a core, to this many times what it was, is a spike.
+priv const SPIKE_BY: f64 = 0.35
+priv const SPIKE_TIMES: f64 = 1.8
+priv const FLASH_MS: f64 = 1100.0
+priv const FADE_MS: f64 = 900.0
+priv const GROW_MS: f64 = 1000.0
+priv const CALM_BPM: f64 = 46.0
+priv const MOST_BPM: f64 = 184.0
+/// How long the wave of a beat takes from the heart to a vessel's end, in seconds.
+priv const WAVE_S: f64 = 0.62
+/// A beat is drawn in this many steps, so that a heart at rest sends the terminal nothing.
+priv const CLENCH_STEPS: f64 = 32.0
+/// The most time a frame moves on by, in seconds, so that a stall doesn't make everything leap.
+pub const LONGEST_STEP: f64 = 0.1
+/// What's left when the busiest have their vessels.
+pub const OTHERS: str = "others"
+
+pub struct Vessel {
+    pub key: u64
+    pub name: str
+    pub cpu: f64 = 0.0
+    pub memory: u64 = 0
+    pub source: Source = .Yours
+    /// -1 on the left, 1 on the right, and its order there from the top.
+    pub side: f64
+    pub order: f64
+    pub leaving: bool = false
+    /// The pixel row it ends on.
+    pub end: btui.Spring
+    priv placed: bool = false
+    priv score: f64 = 0.0
+    priv flow: btui.Spring
+    priv wide: btui.Spring
+    priv shown: btui.Transition
+    priv grown: btui.Transition
+    priv flash: btui.Transition
+    priv focus: btui.Spring
+    priv moved: f64 = 0.0
+    priv course: Course
+}
+
+priv fn soft(value: f64) -> btui.Spring { btui.Spring.new(value, stiffness: 46.0, damping: 13.0) }
+
+priv fn Vessel.new(group: Group, side: f64) -> Vessel {
+    let v = Vessel {
+        key: group.key, name: group.name.clone(), cpu: group.cpu, memory: group.memory, source: group.source, side
+        order: (group.key & 0xffff).to_f64() / 65536.0
+        end: btui.Spring.new(0.0, stiffness: 60.0, damping: 15.0)
+        flow: soft(0.0), wide: soft(0.0)
+        shown: btui.Transition.new(0.0, duration: FADE_MS), grown: btui.Transition.new(0.0, duration: GROW_MS)
+        flash: btui.Transition.new(0.0, duration: FLASH_MS), focus: btui.Spring.new(1.0), course: Course {}
+    }
+    if group.name == OTHERS { v.order = 2.0 }
+    v.shown.to(1.0)
+    v.grown.to(1.0)
+    v.flow.to(group.cpu)
+    v
+}
+
+/// Takes in a new look at the app. A spike flashes.
+priv fn Vessel.take(mut v: Vessel, group: Group) {
+    if group.cpu > v.cpu + SPIKE_BY && group.cpu > v.cpu * SPIKE_TIMES {
+        v.flash.set(1.0)
+        v.flash.to(0.0)
+    }
+    v.cpu = group.cpu
+    v.memory = group.memory
+    v.source = group.source
+    v.flow.to(group.cpu)
+    v.score += (score_of(group) - v.score) * SCORE_EASE
+}
+
+/// How much an app deserves a vessel: its CPU, and a little for its memory, which orders an idle machine.
+priv fn score_of(group: Group) -> f64 {
+    std.f64.maximum(0.0, group.cpu) + (group.memory.to_f64() / 1e9).sqrt() * 0.012
+}
+
+pub struct Scene {
+    pub vessels: Vec<Vessel> = []
+    pub heart: Heart
+    pub light: Light
+    /// Which vessel each pixel belongs to: 1 and its place in `vessels`, or 0.
+    pub owners: Vec<u8> = []
+    pub load: btui.Spring
+    /// How far through its beat the heart is, and how many beats it has made.
+    pub phase: f64 = 0.0
+    pub beats: u64 = 0
+    /// Seconds since each of the last beats.
+    ages: [f64; 3] = [9.0, 9.0, 9.0]
+    last: f64 = -1.0
+    /// The size of the picture in cells, and the vessels it has room for.
+    columns: i64 = 0
+    rows: i64 = 0
+}
+
+pub fn Scene.new() -> Scene {
+    Scene { heart: Heart.new(), light: Light {}, load: btui.Spring.new(0.0, stiffness: 30.0, damping: 11.0) }
+}
+
+/// Beats a minute for a load: 46 at rest, 184 with every core busy. The first tenth counts most,
+/// as most of a day is spent there.
+pub fn bpm_of(load: f64) -> f64 { CALM_BPM + (MOST_BPM - CALM_BPM) * unit(load).pow(0.7) }
+
+/// How many vessels fit a picture, on both sides together.
+pub fn room_for(rows: i64) -> i64 { std.num.max(1, std.num.min(MOST_ON_SIDE, rows / ROWS_EACH)) * 2 }
+
+/// Which groups get a vessel, busiest first. `held` are the ones that have one, with what they
+/// score, and keep it unless another is clearly busier. `pinned` always gets one.
+pub fn choose(groups: [Group], held: Map<u64, f64>, pinned: u64, room: u64) -> Vec<u64> {
+    let ranks: Vec<(u64, f64)> = []
+    for group in groups {
+        let score = score_of(group)
+        if held.lookup(group.key) is .Some(kept) { score = std.f64.max(score, kept) * CLEARLY_BUSIER + A_BIT }
+        if group.key == pinned { score = std.f64.INFINITY }
+        ranks.push((group.key, score))
+    }
+    ranks.sort_by { (a: (u64, f64), b: (u64, f64)) -> std.Ordering => order_down(a.1, b.1) }
+    let out: Vec<u64> = []
+    for rank in ranks { if out.len() < room { out.push(rank.0) } }
+    out
+}
+
+/// Takes in a look at the machine. `groups` are those the filter lets through, and `pinned` is the
+/// one whose details are open.
+pub fn Scene.take(mut s: Scene, groups: [Group], machine: Machine, pinned: u64) {
+    s.load.to(machine.cpu)
+    if s.rows <= 0 { return }
+    let room = room_for(s.rows).to_u64()
+    let held: Map<u64, f64> = Map.new<u64, f64>()
+    for v in s.vessels { if !v.leaving { held.insert(v.key, v.score) } }
+    let fits = if groups.len() > room { room - 1 } else { room }
+    let chosen = choose(groups, held, pinned, fits)
+    let rest = Group { key: group_key(OTHERS), name: OTHERS, source: .Others }
+    let drawn: Set<u64> = Set.new<u64>()
+    let changes: i64 = 0
+    let first = s.vessels.is_empty()
+    for key in chosen {
+        // A few newcomers at a time, so that the picture grows instead of being replaced.
+        if !held.contains(key) && key != pinned && !first {
+            changes += 1
+            if changes > CHANGES_PER_LOOK { continue }
+        }
+        drawn.insert(key)
+    }
+    for group in groups {
+        if drawn.contains(group.key) {
+            s.place(group)
+            continue
+        }
+        rest.cpu += group.cpu
+        rest.memory += group.memory
+        rest.count += group.count
+    }
+    if rest.count > 0 {
+        drawn.insert(rest.key)
+        s.place(rest)
+    }
+    for i in 0..s.vessels.len() {
+        if s.vessels[i].leaving || drawn.contains(s.vessels[i].key) { continue }
+        s.vessels[i].leaving = true
+        s.vessels[i].flow.to(0.0)
+        s.vessels[i].shown.to(0.0)
+    }
+    s.spread()
+}
+
+/// Gives a group's numbers to its vessel, or a vessel to it on the side with fewer.
+priv fn Scene.place(mut s: Scene, group: Group) {
+    let balance: f64 = 0.0
+    for i in 0..s.vessels.len() {
+        if !s.vessels[i].leaving { balance += s.vessels[i].side }
+        if s.vessels[i].key != group.key { continue }
+        if s.vessels[i].leaving {
+            s.vessels[i].leaving = false
+            s.vessels[i].shown.to(1.0)
+        }
+        s.vessels[i].take(group)
+        return
+    }
+    let side: f64 = if group.name == OTHERS || balance < 0.0 { 1.0 } else { -1.0 }
+    let v = Vessel.new(group, side)
+    v.score = score_of(group)
+    s.vessels.push(move v)
+}
+
+/// Spreads the vessels of each side evenly down it. The ones there slide to their new places.
+priv fn Scene.spread(mut s: Scene) {
+    for side in [-1.0f64, 1.0] {
+        let places: Vec<(u64, f64)> = []
+        for i in 0..s.vessels.len() { if s.vessels[i].side == side && !s.vessels[i].leaving { places.push((i, s.vessels[i].order)) } }
+        places.sort_by { (a: (u64, f64), b: (u64, f64)) -> std.Ordering => order_down(b.1, a.1) }
+        let each = s.rows.to_f64() / std.num.max(1, places.len()).to_f64()
+        for n in 0..places.len() {
+            let at = places[n].0
+            // Two rows of label sit on either side of the line between them.
+            let row = ((n.to_f64() + 0.5) * each).round()
+            let y = std.f64.max(1.0, std.f64.min(s.rows.to_f64() - 1.0, row)) * 2.0
+            if s.vessels[at].placed { s.vessels[at].end.to(y) } else { s.vessels[at].end.set(y) }
+            s.vessels[at].placed = true
+        }
+    }
+}
+
+/// Fits the picture to a size. True when it has room for another number of vessels than before.
+pub fn Scene.resize(mut s: Scene, columns: i64, rows: i64) -> bool {
+    if columns == s.columns && rows == s.rows { return false }
+    let before = if s.rows > 0 { room_for(s.rows) } else { 0 }
+    s.columns = columns
+    s.rows = rows
+    s.spread()
+    for i in 0..s.vessels.len() { s.vessels[i].end.set(s.vessels[i].end.target) }
+    room_for(rows) != before
+}
+
+/// Blood's speed in pixels a second, and a vessel's radius, for an app's CPU and memory.
+pub fn speed_of(cpu: f64) -> f64 { 3.0 + 30.0 * std.f64.maximum(0.0, cpu).pow(0.45) }
+pub fn radius_of(memory: u64, total: u64, scale: f64) -> f64 {
+    let part = memory.to_f64() / std.num.max(1, total).to_f64()
+    (0.55 + 3.9 * unit(part).pow(0.42)) * scale
+}
+
+/// Moves time on for everything: the beat, the waves, and each vessel.
+pub fn Scene.step(mut s: Scene, mut f: btui.Frame, memory_total: u64, lit: u64) {
+    let now = f.time / 1000.0
+    let dt = if s.last < 0.0 { 0.0 } else { std.f64.min(LONGEST_STEP, std.f64.max(0.0, now - s.last)) }
+    s.last = now
+    let load = s.load.update(mut f)
+    s.phase += dt * bpm_of(load) / 60.0
+    for i in 0..s.ages.len() { s.ages[i] += dt }
+    while s.phase >= 1.0 {
+        s.phase -= 1.0
+        s.ages[(s.beats % 3)] = s.phase
+        s.beats += 1
+    }
+    let scale = s.scale()
+    let i: u64 = 0
+    while i < s.vessels.len() {
+        let gone = s.vessels[i].step(mut f, dt, memory_total, scale, lit)
+        if gone { let _ = s.vessels.remove(i) ?? { break } } else { i += 1 }
+    }
+}
+
+/// True once it has faded out.
+priv fn Vessel.step(mut v: Vessel, mut f: btui.Frame, dt: f64, memory_total: u64, scale: f64, lit: u64) -> bool {
+    let ease: fn(f64) -> f64 = btui.ease_in_out
+    let _ = v.shown.update(mut f)
+    let _ = v.grown.update(mut f, .Some(ease))
+    let _ = v.flash.update(mut f)
+    let _ = v.end.update(mut f)
+    v.wide.to(radius_of(v.memory, memory_total, scale))
+    let _ = v.wide.update(mut f)
+    v.focus.to(if lit == 0 || lit == v.key { 1.0 } else { 0.30 })
+    let _ = v.focus.update(mut f)
+    v.moved += speed_of(v.flow.update(mut f)) * dt * scale.sqrt()
+    v.leaving && !v.shown.moving
+}
+
+/// Pixels in the picture for each one in the size it was drawn for.
+priv fn Scene.scale(s: Scene) -> f64 { std.f64.max(0.75, std.f64.min(1.9, (s.rows * 2).to_f64() / 52.0)) }
+
+pub fn Scene.beat(s: Scene) -> Beat {
+    let (width, height) = (s.columns.to_f64(), (s.rows * 2).to_f64())
+    let radius = std.f64.min(height * 0.29, std.f64.min((width - 2.0 * LABEL_COLUMNS.to_f64()) * 0.25, 44.0))
+    Beat { x: width / 2.0, y: height * 0.50, radius: std.f64.max(3.0, radius), clench: (clench(s.phase) * CLENCH_STEPS).round() / CLENCH_STEPS, load: unit(s.load.value) }
+}
+
+/// The cells a vessel's label may take.
+pub fn Scene.label_rect(s: Scene, at: u64) -> btui.Rect {
+    let row = (s.vessels[at].end.value / 2.0).round().to_i64() - 1
+    let x = if s.vessels[at].side < 0.0 { 1 } else { s.columns - LABEL_COLUMNS - 1 }
+    btui.Rect { x, y: row, columns: LABEL_COLUMNS, rows: 2 }
+}
+
+/// From the heart's side to the label: out with the others, then apart, then level.
+priv fn Scene.path(s: Scene, beat: Beat, v: Vessel) -> Path {
+    let (x, y, r, side) = (beat.x, beat.y, beat.radius, v.side)
+    let high = (v.end.value - y) / y
+    let edge = (LABEL_COLUMNS + LABEL_GAP + 1).to_f64()
+    let to = Spot { x: if side < 0.0 { edge + 0.5 } else { s.columns.to_f64() - edge - 0.5 }, y: v.end.value }
+    // Two trunks leave each side of the heart, one by its shoulder and one by its flank. The vessels
+    // of a trunk start together and part on the way.
+    let upper = high < 0.0
+    let from = Spot { x: x + side * r * (if upper { 0.30 } else { 0.34 }), y: y + r * (if upper { -0.50 } else { 0.22 }) + high * r * 0.16 }
+    let long = (to.x - from.x).abs()
+    let lift = r * (if upper { -0.42 } else { 0.30 }) + high * r * 0.35
+    Path {
+        from
+        out: Spot { x: from.x + side * (r * 0.75 + long * 0.10), y: from.y + lift }
+        back: Spot { x: to.x - side * long * (0.44 + 0.14 * (v.order * 7.0).fract()), y: to.y }
+        to
+    }
+}
+
+/// Draws the whole picture into the light.
+pub fn Scene.paint(mut s: Scene) {
+    s.light.clear(s.columns, s.rows)
+    let size = (s.light.width * s.light.height).to_u64()
+    if s.owners.len() != size { s.owners = Vec.filled<u8>(size, 0) } else { std.slice.fill(mut s.owners.view_of_mut(), 0) }
+    let beat = s.beat()
+    draw_halo(mut s.light, beat)
+    let waves = waves_of([s.ages[0] / WAVE_S, s.ages[1] / WAVE_S, s.ages[2] / WAVE_S])
+    for i in 0..s.vessels.len() {
+        let path = s.path(beat, s.vessels[i])
+        let radius = s.vessels[i].wide.value
+        let flow = Flow {
+            radius, heat: heat_of(s.vessels[i].flow.value), moved: s.vessels[i].moved, grown: s.vessels[i].grown.value
+            shown: s.vessels[i].shown.value * s.vessels[i].focus.value, flash: s.vessels[i].flash.value
+        }
+        s.vessels[i].course.trace(path, radius * (1.0 + TAPER) * (1.0 + SWELL), s.light.width, s.light.height)
+        draw_vessel(mut s.light, s.vessels[i].course, flow, waves, mut s.owners.view_of_mut(), (i + 1).to_u8())
+    }
+    draw_heart(mut s.light, s.heart, beat)
+}
+
+/// The vessel at a cell of the picture, by its label or its blood, with a cell to spare.
+pub fn Scene.vessel_at(s: Scene, column: i64, row: i64) -> Option<u64> {
+    for i in 0..s.vessels.len() {
+        if !s.vessels[i].leaving && s.label_rect(i).contains(column, row) { return .Some(i) }
+    }
+    for (dx, dy) in [(0i64, 0i64), (0, 1), (0, -1), (0, 2), (1, 0), (-1, 0)] {
+        let (x, y) = (column + dx, row * 2 + dy)
+        if x < 0 || y < 0 || x >= s.light.width || y >= s.light.height { continue }
+        let owner = s.owners.get((y * s.light.width + x).to_u64()) ?? 0
+        if owner > 0 && owner.to_u64() <= s.vessels.len() { return .Some(owner.to_u64() - 1) }
+    }
+    .None
+}
+
+@derive(Copy, Eq, Show)
+pub enum Way { Up, Down, Left, Right }
+
+/// The vessel next to one in a direction. With none to start from, the busiest.
+pub fn Scene.neighbor(s: Scene, from: u64, way: Way) -> Option<u64> {
+    let start: Option<u64> = .None
+    let busiest: Option<u64> = .None
+    for i in 0..s.vessels.len() {
+        if s.vessels[i].leaving { continue }
+        if s.vessels[i].key == from { start = .Some(i) }
+        let most: f64 = match busiest { .Some(b) => s.vessels[b].cpu, .None => -1.0 }
+        if s.vessels[i].cpu > most && s.vessels[i].name != OTHERS { busiest = .Some(i) }
+    }
+    let .Some(at) = start else { return busiest }
+    let side: f64 = match way { .Left => -1.0, .Right => 1.0, _ => s.vessels[at].side }
+    if (way == Way.Left || way == Way.Right) && side == s.vessels[at].side { return .Some(at) }
+    let here = s.vessels[at].end.target
+    let best: Option<u64> = .None
+    let least: f64 = std.f64.INFINITY
+    for i in 0..s.vessels.len() {
+        if i == at || s.vessels[i].leaving || s.vessels[i].side != side { continue }
+        let down = s.vessels[i].end.target - here
+        let far = match way { .Up => -down, .Down => down, _ => down.abs() }
+        if far < 0.0 || far >= least { continue }
+        least = far
+        best = .Some(i)
+    }
+    .Some(best ?? at)
+}
+
+/// How bright a vessel's words are, and how white from a spike.
+pub fn Vessel.look(v: Vessel) -> f64 { v.shown.value * (0.25 + 0.75 * v.focus.value) }
+pub fn Vessel.spark(v: Vessel) -> f64 { v.flash.value }
